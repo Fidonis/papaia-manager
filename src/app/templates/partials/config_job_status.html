@@ -2,12 +2,18 @@
    ui_config.py (`_job_ctx`): any job in flight, because it holds this page's change behind
    itself, and otherwise a configuration job that finished within the last few minutes. The
    wrapper polls in every state, so a job started in another tab shows up here too; the fast
-   tick exists only while there is something to follow. #}
+   tick exists only while there is something to follow.
+
+   It announces its state instead of reloading from here: core/announce.js dispatches the
+   window event `papaia-config-job` with {active} after every swap, and the page decides what
+   a change of it means (a job that ended in another tab changes what the page should show). #}
 <div
   id="config-job-status"
   hx-get="/partials/config/job-status"
   hx-trigger="{% if job_active %}every 2s{% else %}every 10s{% endif %}"
   hx-swap="outerHTML"
+  data-announce="papaia-config-job"
+  data-active="{{ 'true' if (job_active and job_is_config) else 'false' }}"
 >
 {% if job and (job_active or job_is_config) %}
   {% set running, worked, failed = job_labels %}
@@ -34,16 +40,16 @@
       {% endif %}
 
       {% if job.finished_at %}
-      <p class="text-xs opacity-50">{% trans strftime=job.finished_at.strftime("%H:%M:%S") %}finished {{ strftime }}{% endtrans %}</p>
+      <p class="text-xs text-pk-text-muted">{% trans strftime=job.finished_at.strftime("%H:%M:%S") %}finished {{ strftime }}{% endtrans %}</p>
       {% elif job.started_at %}
-      <p class="text-xs opacity-50">{% trans strftime=job.started_at.strftime("%H:%M:%S") %}started {{ strftime }}{% endtrans %}</p>
+      <p class="text-xs text-pk-text-muted">{% trans strftime=job.started_at.strftime("%H:%M:%S") %}started {{ strftime }}{% endtrans %}</p>
       {% endif %}
 
-      <a href="/jobs/{{ job.id }}" class="link link-hover ml-auto text-xs opacity-60">{% trans %}View log{% endtrans %}</a>
+      <a href="/jobs/{{ job.id }}" class="link link-hover ml-auto text-xs text-pk-text-muted">{% trans %}View log{% endtrans %}</a>
     </div>
 
     {% if job_active and not job_is_config %}
-    <p class="mt-1 text-xs opacity-60">
+    <p class="mt-1 text-xs text-pk-text-muted">
       {% trans %}The change is queued behind it and starts when that job is done.{% endtrans %}
     </p>
     {% endif %}
@@ -53,12 +59,4 @@
     {% endif %}
   </div>
 {% endif %}
-
-{# Announces the state instead of reloading from here: the page decides what a change of it
-   means (a job that ended in another tab changes what the page should show). #}
-<script>
-  window.dispatchEvent(new CustomEvent("papaia-config-job", { detail: {
-    active: {{ "true" if (job_active and job_is_config) else "false" }},
-  }}));
-</script>
 </div>

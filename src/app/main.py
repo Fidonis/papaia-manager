@@ -1,6 +1,7 @@
 """FastAPI application factory for papaia-manager."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import logging.config
 from urllib.parse import quote
@@ -10,10 +11,12 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
+from app import csp
 from app.auth import roles
 from app.auth.csrf import get_csrf_token
 from app.auth.oidc import OIDCClaims
 from app.config import get_settings
+from app.core import installation, kit_audit, migrations, prefs
 from app.core.ingest.watcher import IngestWatcher
 from app.core.jobs import JobQueue
 from app.core.notifications.service import NotificationService
@@ -21,7 +24,7 @@ from app.core.papaia_lib import bootstrap
 from app.core.scheduler import BackupScheduler
 from app.core.vectordb.service import ConnectionService
 from app.i18n import gettext as _
-from app.i18n.middleware import LocaleMiddleware
+from app.i18n.middleware import LocaleMiddleware, settings_for_scope
 from app.routers import (
     account,
     api_addons,
@@ -32,12 +35,15 @@ from app.routers import (
     api_connections,
     api_ingest,
     api_ingest_jobs,
+    api_installation,
+    api_inventory,
     api_jobs,
     api_knowledge_map,
     api_knowledge_map_governance,
     api_mail,
     api_maintenance,
     api_models,
+    api_modules,
     api_nodes,
     api_notifications,
     api_roles,
@@ -48,7 +54,9 @@ from app.routers import (
     api_users,
     auth,
     health,
+    kit,
     ui,
+    ui_access_report,
     ui_config,
     ui_ingest,
     ui_knowledge_map,
@@ -56,6 +64,7 @@ from app.routers import (
     ui_models,
     ui_nodes,
     ui_notifications,
+    ui_person_requests,
     ui_widgets,
 )
 from app.templating import templates
@@ -64,6 +73,8 @@ _job_queue: JobQueue | None = None
 _backup_scheduler: BackupScheduler | None = None
 _ingest_watcher: IngestWatcher | None = None
 _notification_service: NotificationService | None = None
+_audit_delivery: kit_audit.Delivery | None = None
+_migrations_task: asyncio.Task[None] | None = None
 
 
 def create_app() -> FastAPI:
@@ -81,6 +92,14 @@ def create_app() -> FastAPI:
     # Registered before the session middleware, so it runs inside it: the language of a request
     # comes from the account in the session, and the exception handlers below run inside it too.
     app.add_middleware(LocaleMiddleware)
+    # Between the two: with Mein Bereich on the platform, the language and the appearance come
+    # from the preference service `prefs`, read before the language is chosen (app.core.prefs).
+    app.add_middleware(prefs.PreferencesMiddleware, settings=settings_for_scope)
+    # Inside the session middleware as well: every papaia.audit/1 row of the request names the
+    # signed-in person and the request's correlation id (app.core.kit_audit).
+    app.add_middleware(
+        kit_audit.AuditContextMiddleware, azp=lambda: settings.manager_oidc_client_id
+    )
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.manager_session_secret,
@@ -89,10 +108,14 @@ def create_app() -> FastAPI:
         https_only=settings.manager_host.startswith("https://"),
         max_age=28_800,
     )
+    # Outermost, so every HTML answer gets the page policy, the error pages of the
+    # middleware above included (app/csp.py).
+    app.add_middleware(csp.PolicyMiddleware)
 
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(account.router)
+    app.include_router(kit.router)
     app.include_router(ui.router)
     app.include_router(ui_config.router)
     app.include_router(ui_knowledge_map.router)
@@ -101,8 +124,11 @@ def create_app() -> FastAPI:
     app.include_router(ui_models.router)
     app.include_router(ui_nodes.router)
     app.include_router(ui_notifications.router)
+    app.include_router(ui_person_requests.router)
     app.include_router(ui_widgets.router)
     app.include_router(api_audit.router)
+    app.include_router(api_inventory.router)
+    app.include_router(ui_access_report.router)
     app.include_router(api_catalogs.router)
     app.include_router(api_collections.router)
     app.include_router(api_config.router)
@@ -116,10 +142,12 @@ def create_app() -> FastAPI:
     app.include_router(api_mail.router)
     app.include_router(api_maintenance.router)
     app.include_router(api_models.router)
+    app.include_router(api_modules.router)
     app.include_router(api_nodes.router)
     app.include_router(api_notifications.router)
     app.include_router(api_roles.router)
     app.include_router(api_settings.router)
+    app.include_router(api_installation.router)
     app.include_router(api_stack.router)
     app.include_router(api_tiles.router)
     app.include_router(api_upgrade.router)
@@ -155,6 +183,7 @@ def create_app() -> FastAPI:
             return JSONResponse({"detail": detail}, status_code=status.HTTP_403_FORBIDDEN)
 
         claims = _session_claims(request)
+        current = request.app.dependency_overrides.get(get_settings, get_settings)()
         return templates.TemplateResponse(
             request,
             "error.html",
@@ -162,6 +191,9 @@ def create_app() -> FastAPI:
                 "status_code": status.HTTP_403_FORBIDDEN,
                 "heading": _("Access denied"),
                 "message": detail,
+                # Whom to ask, worded as every module words it (UXA-N04).
+                "contact": installation.contact_point(current.papaia_config_dir),
+                "show_contact": True,
                 "csrf_token": get_csrf_token(request),
                 "user": claims,
                 "is_admin": claims is not None and roles.is_admin(claims, settings),
@@ -172,13 +204,27 @@ def create_app() -> FastAPI:
     @app.on_event("startup")
     async def _startup() -> None:
         global _job_queue, _backup_scheduler, _ingest_watcher, _notification_service  # noqa: PLW0603
+        global _audit_delivery, _migrations_task  # noqa: PLW0603
 
         logger = logging.getLogger(__name__)
+
+        # Rows wait in the outbox until papaia-audit acknowledges them; without the client
+        # certificate of the platform PKI they wait until it is mounted.
+        kit_audit.configure(settings)
+        transport = kit_audit.ingest_transport(settings)
+        if transport is None:
+            logger.info("papaia-audit delivery is off: no client certificate; rows stay queued")
+        else:
+            _audit_delivery = kit_audit.start_delivery(settings.papaia_config_dir, transport)
 
         try:
             bootstrap(settings.papaia_workspace_dir)
         except RuntimeError as exc:
             logger.warning("papaia workspace bootstrap skipped: %s", exc)
+
+        # Values an older release kept where this one no longer reads them (app.core.migrations).
+        # In the background: a migration may ask the core, and the pages must not wait for it.
+        _migrations_task = asyncio.create_task(migrations.run_at_start(settings))
 
         _job_queue = JobQueue(settings.papaia_config_dir)
         _job_queue.start()
@@ -232,6 +278,8 @@ def create_app() -> FastAPI:
 
     @app.on_event("shutdown")
     async def _shutdown() -> None:
+        if _migrations_task is not None and not _migrations_task.done():
+            _migrations_task.cancel()
         if _notification_service is not None:
             _notification_service.shutdown()
         if _ingest_watcher is not None:
@@ -240,6 +288,8 @@ def create_app() -> FastAPI:
             _backup_scheduler.shutdown()
         if _job_queue is not None:
             _job_queue.stop()
+        if _audit_delivery is not None:
+            _audit_delivery.stop()
 
     return app
 

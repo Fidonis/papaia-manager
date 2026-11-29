@@ -5,10 +5,12 @@ acts on and what `papaia-ctl setup --enable-...` edits (`deployment.yaml` only m
 so the state is read from there and a change is asked of `setup`
 (`app.core.ctl.run_module_setup`, `run_smtp_setup`). The manager does not write the file.
 
-Six modules are switched here, and this tab is the only place that switches them: LocalAI,
-web search, the RAG system, voice, the mail relay and the knowledge map (the AI map page). The
-RAG and Mail pages hold their settings and work with the module off as well. The manager runs
-this page and can't switch itself off.
+Eight modules are switched here, and this tab is the only place that switches them: LocalAI,
+web search, the RAG system, voice, the mail relay, the knowledge map (the AI map page), My area
+(on by default) and the connection registry (off by default). The RAG and Mail pages hold their
+settings and work with the module off as well. My area is served outside this panel: its row
+links to the address the platform catalog names for it. The connection registry has no page.
+The manager runs this page and can't switch itself off.
 
 Switching a module off can also delete what it leaves behind. The core knows what that is
 (`module-info`): the named volumes the module owns and the settings it keeps. Three results
@@ -22,6 +24,12 @@ The knowledge map also has operator files: the declarations, overrides, governan
 gold set an administrator wrote for it (the AI map page edits them). They are neither data nor
 settings, so no scope deletes them. A separate choice does, off by default and only on a single
 host (`validate_operator_files`); the edit history this manager keeps of them goes with them.
+
+LocalAI can also run as a process on an Apple Silicon Mac (`LOCALAI_RUNTIME=native`, see
+`app.core.localai_runtime`). This panel cannot reach that process, and the core asks no
+variant and no URL for it, so the row is read-only then: it names the command that changes
+the runtime on the Mac, and a switch either way is refused. The runtime is not a variant (the
+variants mirror the core's image table, see `tests/test_config_contract.py`).
 """
 
 from __future__ import annotations
@@ -32,7 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.core import ctl, nodes
+from app.core import ctl, localai_runtime, nodes
 from app.core import knowledge_map as km
 from app.core.ctl import (
     MODULE_URL_FLAGS,
@@ -44,7 +52,8 @@ from app.core.ctl import (
 )
 from app.core.envfile import load_env_file
 from app.core.inventory import core_inventory, profiles_in
-from app.core.mail.settings import load_mail_settings, settings_json
+from app.core.mail.settings import load_mail_settings, sender_name, settings_json
+from app.core.module_catalog import platform_catalog
 from app.core.state import load_deployment_yaml
 from app.i18n import N_, gettext
 
@@ -106,9 +115,12 @@ class ModuleDef:
     # Whether the link only works while the module is on (the RAG pages are not served
     # without the RAG system).
     link_needs_module: bool = False
+    # A module served outside this panel: the link is the public address of this surface of
+    # the platform catalog, offered only while the module is on.
+    link_surface: str = ""
     note: str = ""
-    # Other profiles whose containers read this module's rendered configuration: they are
-    # recreated after the module is switched on or off.
+    # Other profiles whose containers read this module's rendered configuration: the active
+    # ones are recreated after the module is switched on or off.
     recreate: tuple[str, ...] = ()
     # The module needs the core to ship the module operations, not only its own profile.
     needs_core_modules: bool = False
@@ -135,6 +147,10 @@ MODULES: tuple[ModuleDef, ...] = (
             )
         ),
         switchable=True,
+        # The core (1.9.0 and newer) renders LocalAI's models into LiteLLM's model_list while
+        # the profile is on and copies their key into its env file. A start of the localai
+        # profile does not touch LiteLLM, which reads both once at start.
+        recreate=("litellm",),
     ),
     ModuleDef(
         name="web-search",
@@ -214,6 +230,33 @@ MODULES: tuple[ModuleDef, ...] = (
         operator_files=True,
     ),
     ModuleDef(
+        name="me",
+        profile="me",
+        title=N_("My area"),
+        description=N_(
+            "Every person's own settings, data and delegations in one place, with the "
+            "preference service that every module follows. On by default."
+        ),
+        switchable=True,
+        link_surface="me",
+        link_label=N_("Open My area"),
+        needs_core_modules=True,
+    ),
+    ModuleDef(
+        name="connect",
+        profile="connect",
+        title=N_("Connection registry"),
+        description=N_(
+            "The one store of saved credentials: modules use them for a person without anyone "
+            "seeing them. Off by default; it has no page of its own."
+        ),
+        switchable=True,
+        # My area shows the person's accounts only while both are on, and me-web reads the
+        # registry's client certificate once at start.
+        recreate=("me",),
+        needs_core_modules=True,
+    ),
+    ModuleDef(
         name="manager",
         profile="manager",
         title="papaia-manager",
@@ -247,8 +290,14 @@ def stored_variant(config_dir: str, name: str = "localai") -> str:
     return value or DEFAULT_VARIANT
 
 
+def stored_runtime(config_dir: str) -> str:
+    """Where LocalAI runs as the core stored it: `container` (the default) or `native`."""
+    return localai_runtime.stored_runtime(config_dir)
+
+
 def revision(config_dir: str) -> str:
-    """A fingerprint of what the tab shows: the profile set and the stored variants.
+    """A fingerprint of what the tab shows: the profile set, the stored variants and the
+    LocalAI runtime.
 
     The form carries it back, so a switch made from an older page (or on the host
     meanwhile) is refused instead of overwriting the newer state."""
@@ -256,12 +305,19 @@ def revision(config_dir: str) -> str:
     profiles = ",".join(sorted(profiles_in(env)))
     variants = "\n".join(env.get(VARIANT_KEYS[name], "") for name in sorted(VARIANT_KEYS))
     material = f"{profiles}\n{variants}"
+    # Appended only for `native`, so the revision of a container installation stays what it
+    # was and a page loaded before an upgrade of the manager is not called stale.
+    if localai_runtime.runtime(env) == localai_runtime.NATIVE:
+        material += f"\n{localai_runtime.NATIVE}"
     return hashlib.sha256(material.encode()).hexdigest()[:16]
 
 
-def service_count(workspace_dir: str, profile: str) -> tuple[int, int]:
-    """(services, modules) the profile brings up, read from the shipped Compose fragments."""
-    items = [i for i in core_inventory(workspace_dir, {profile}) if profile in i.profiles]
+def service_count(
+    workspace_dir: str, profile: str, skip: frozenset[str] = frozenset()
+) -> tuple[int, int]:
+    """(services, modules) the profile brings up, read from the shipped Compose fragments.
+    `skip` names services that run no container here (see `inventory.core_inventory`)."""
+    items = [i for i in core_inventory(workspace_dir, {profile}, skip) if profile in i.profiles]
     return len(items), len({i.module for i in items})
 
 
@@ -291,24 +347,34 @@ def mail_configured(config_dir: str) -> bool:
 
 def mail_defaults(config_dir: str) -> dict[str, object]:
     """What the mail dialog starts from: whatever the core has stored of the mail server, with
-    only whether a password is stored (never the password)."""
-    stored = settings_json(load_mail_settings(config_dir))
-    return {
+    only whether a password is stored (never the password), and the name every mail goes out
+    under, which the dialog shows but does not ask for."""
+    current = load_mail_settings(config_dir)
+    stored = settings_json(current)
+    defaults: dict[str, object] = {
         key: stored[key]
-        for key in ("host", "port", "security", "user", "login", "has_password")
-        + ("from_address", "from_name")
+        for key in ("host", "port", "security", "user", "login", "has_password", "from_address")
     }
+    defaults["from_name"] = sender_name(config_dir, current)
+    return defaults
 
 
 def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
     """What the tab renders: one row per module, in the order of `MODULES`."""
     on = active(config_dir)
+    native = stored_runtime(config_dir) == localai_runtime.NATIVE
     manages = core_manages_modules(workspace_dir)
     distributed = nodes.is_distributed(config_dir)
     rows: list[dict[str, object]] = []
     for module in MODULES:
         services, modules = service_count(workspace_dir, module.profile)
         enabled = module.profile in on
+        if native and module.name == "localai":
+            containers, _ = service_count(
+                workspace_dir, module.profile, localai_runtime.NATIVE_SKIPPED_SERVICES
+            )
+            rows.append(_native_row(module, enabled=enabled, services=containers))
+            continue
         # A profile the core's Compose files don't have (a core older than the module): the
         # switch could only fail. The manager's own profile is always there.
         shipped = services > 0 or not module.switchable
@@ -328,7 +394,7 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
                 "switchable": module.switchable and (supported or enabled),
                 "supported": supported,
                 "problem": problem,
-                "link": module.link if (enabled or not module.link_needs_module) else "",
+                "link": _link(module, config_dir, enabled=enabled),
                 "link_label": gettext(module.link_label) if module.link_label else "",
                 "note": gettext(module.note) if module.note else "",
                 "services": services,
@@ -340,6 +406,7 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
                     if module.name in VARIANT_KEYS
                     else None
                 ),
+                "runtime": localai_runtime.CONTAINER if module.name == "localai" else None,
                 "configured": mail_configured(config_dir) if module.name == "mail" else None,
                 "mail_defaults": mail_defaults(config_dir) if module.name == "mail" else None,
                 "can_delete": manages and module.name in PURGE_MODULES,
@@ -354,6 +421,18 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
             }
         )
     return rows
+
+
+def _link(module: ModuleDef, config_dir: str, *, enabled: bool) -> str:
+    """The link of a row: a page of this panel, or the catalog's address of a module served
+    outside it (empty while that module is off or the catalog does not name it)."""
+    if module.link_surface:
+        if not enabled:
+            return ""
+        catalog = platform_catalog(config_dir)
+        surface = catalog.surface(module.link_surface) if catalog is not None else None
+        return surface.public_url if surface is not None else ""
+    return module.link if (enabled or not module.link_needs_module) else ""
 
 
 def operator_file_labels() -> dict[str, dict[str, str]]:
@@ -394,14 +473,60 @@ def validate_operator_files(
     return True
 
 
-def validate_enable(name: str, variant: str | None) -> str | None:
+# The note of the read-only LocalAI row, and the refusal of a switch, while it runs natively.
+NATIVE_NOTE = N_(
+    "LocalAI runs natively on the Mac, outside Docker, and is switched and started there: run "
+    "`papaia-ctl setup` on the Mac (`--localai-runtime=container` moves it back into its "
+    "container)."
+)
+
+
+def _native_row(module: ModuleDef, *, enabled: bool, services: int) -> dict[str, object]:
+    """The LocalAI row while it runs natively: shown, never switched from here. `services`
+    counts the containers, which is the model download job alone."""
+    return {
+        "name": module.name,
+        "profile": module.profile,
+        "title": gettext(module.title),
+        "description": gettext(module.description),
+        "enabled": enabled,
+        "switchable": False,
+        "supported": True,
+        "problem": "",
+        "link": "",
+        "link_label": "",
+        "note": gettext(NATIVE_NOTE),
+        "services": services,
+        "modules": 1 if services else 0,
+        "node": "",
+        "variant": None,
+        "runtime": localai_runtime.NATIVE,
+        "configured": None,
+        "mail_defaults": None,
+        "can_delete": False,
+        "keep_only": "",
+        "operator_files": None,
+    }
+
+
+def refuse_native(name: str, runtime: str) -> None:
+    """Raises ModuleError for a switch of LocalAI while it runs natively."""
+    if name == "localai" and runtime == localai_runtime.NATIVE:
+        raise ModuleError(gettext(NATIVE_NOTE))
+
+
+def validate_enable(
+    name: str, variant: str | None, *, runtime: str = localai_runtime.CONTAINER
+) -> str | None:
     """The variant to store for an enable request, or raises ModuleError.
 
     Only the modules in `MODULE_VARIANTS` have one; it is required then and must be one of
-    the variants this page offers."""
+    the variants this page offers. `runtime` is the stored LocalAI runtime (`stored_runtime`):
+    a native LocalAI is not switched from here."""
     module = SWITCHABLE.get(name)
     if module is None:
         raise ModuleError(gettext("This module can't be switched from here."))
+    refuse_native(name, runtime)
     variants = MODULE_VARIANTS.get(name)
     if variants is None:
         if variant is not None:
@@ -489,7 +614,8 @@ def validate_scope(
     """The deletion scope of a switch-off request, or raises ModuleError.
 
     Anything that deletes needs the module's name typed back, a core that can do it, and a
-    single host."""
+    single host. A native LocalAI is not switched off from here at all."""
+    refuse_native(name, stored_runtime(config_dir))
     if scope not in SCOPES:
         raise ModuleError(gettext("Choose what to do with the data and the settings."))
     if scope == SCOPE_KEEP:

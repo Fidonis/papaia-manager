@@ -9,9 +9,11 @@ settings, and that a stored password goes only where it was stored.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from app.core.mail import settings as mail_settings
 from app.core.mail.settings import (
     DEFAULT_PORTS,
     MailError,
@@ -20,11 +22,11 @@ from app.core.mail.settings import (
     module_env_path,
     password_path,
     read_password,
+    sender_name,
     settings_json,
     stored_secret_applies,
     supported,
     validate_address,
-    validate_display_name,
     validate_host,
     validate_input,
     validate_password,
@@ -229,12 +231,6 @@ def test_a_sender_address_needs_a_name_and_a_dotted_domain(address: str) -> None
         validate_address(address)
 
 
-def test_a_display_name_has_one_to_eighty_characters() -> None:
-    assert validate_display_name(" Our Mail ") == "Our Mail"
-    with pytest.raises(MailError):
-        validate_display_name("x" * 81)
-
-
 @pytest.mark.parametrize(
     "password", ["plain", "with $ # \" ' \\ symbols", "inner space ok", "x" * 512]
 )
@@ -274,7 +270,6 @@ def _request(**changes: object) -> dict[str, object]:
         "security": "starttls",
         "user": "mailer",
         "from_address": "noreply@example.org",
-        "from_name": "Our Mail",
         "password": None,
         "current": _stored(),
     }
@@ -337,9 +332,38 @@ def test_an_omitted_port_takes_the_default_of_the_chosen_security() -> None:
     assert data.port == 465
 
 
-def test_an_empty_sender_name_becomes_the_default() -> None:
-    data = validate_input(**_request(from_name="  "))  # type: ignore[arg-type]
-    assert data.from_name == "papAIa"
+def test_a_request_carries_no_sender_name() -> None:
+    # The core sends every mail under the name of the installation and refuses another one.
+    data = validate_input(**_request())  # type: ignore[arg-type]
+    assert not hasattr(data, "from_name")
+
+
+class _Catalog:
+    def __init__(self, branding: dict[str, Any] | None) -> None:
+        self.branding = branding
+
+
+def test_the_sender_name_is_the_name_of_the_installation_in_the_catalog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(mail_settings, "platform_catalog", lambda _: _Catalog({"name": " ACME "}))
+    assert sender_name("/c", _stored(from_name="papAIa")) == "ACME"
+
+
+@pytest.mark.parametrize("catalog", [None, _Catalog(None), _Catalog({}), _Catalog({"name": " "})])
+def test_without_a_name_in_the_catalog_the_sender_name_is_the_stored_one(
+    monkeypatch: pytest.MonkeyPatch, catalog: _Catalog | None
+) -> None:
+    monkeypatch.setattr(mail_settings, "platform_catalog", lambda _: catalog)
+    assert sender_name("/c", _stored()) == "Our Mail"
+
+
+def test_a_broken_catalog_still_gives_a_sender_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(_: str) -> None:
+        raise ValueError("not a catalog")
+
+    monkeypatch.setattr(mail_settings, "platform_catalog", broken)
+    assert sender_name("/c", _stored()) == "Our Mail"
 
 
 def test_the_stored_password_rule_needs_a_stored_login_and_password() -> None:

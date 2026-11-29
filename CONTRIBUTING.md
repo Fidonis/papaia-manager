@@ -92,7 +92,9 @@ latest release whenever either schema changes. `tests/test_mail_contract.py` and
 `tests/test_config_contract.py` do the same for the mail relay and the optional modules against the papAIa
 core (the real `setup` and `render-preview` run in a copy of the checkout): they are skipped unless
 `PAPAIA_SRC` points at a checkout of the core that has them (papAIa 1.6.0 or newer), so run them when
-either side's options or rules change. The tests that need a symbolic link or read a file mode are skipped
+either side's options or rules change. `tests/test_chat_history_contract.py` reads the summary of the
+core's `librechat clear-history` the same way and needs a core that has the command (papAIa 1.9.0 or
+newer). The tests that need a symbolic link or read a file mode are skipped
 where the platform cannot provide one (run them on Linux).
 
 Run `ruff` from the repository root, not from `src/`: `tests/` sits next to `src/`, and
@@ -117,14 +119,14 @@ cp .env.example .env
 uv run uvicorn app.main:create_app --factory --reload --port 8120
 ```
 
-The application expects a running Keycloak instance with a configured `papaia-manager` client. The compose file under `docker/` builds and runs the manager only, with the Docker socket and the workspace, config and backup directories mounted; it brings no Keycloak and does not join the stack's Docker network, so addresses such as `QDRANT_URL` and `QDRANT_INGEST_URL` have to be set to something it can reach.
+The application expects a running Keycloak instance with a configured `papaia-manager` client. The compose file under `docker/` builds and runs the manager only, with the workspace, config and backup directories mounted and no Docker socket; it brings no Keycloak and does not join the stack's Docker networks, so addresses such as `QDRANT_URL`, `QDRANT_INGEST_URL` and `DOCKER_GATE_URL` have to be set to something it can reach.
 
 ## Add or update a language
 
 The interface is written in English and ships a German catalogue. A language is a directory
 `src/app/locale/<code>/LC_MESSAGES/messages.po`; the application finds it at start-up, lists it in the
 account menu under its own name and uses it for browsers that ask for it. Nothing else names a language,
-so adding one needs no change to the code. See "Internationalisation" in `AGENTS.md` for how texts are
+so adding one needs no change to the code. The docstring of `src/app/i18n/__init__.py` describes how texts are
 marked in templates, JavaScript and Python.
 
 All commands run from `src/`:
@@ -148,24 +150,54 @@ a translation (the header's `Plural-Forms` line says how many there are), and do
 entries behind. `tests/test_i18n_catalog.py` runs for every catalogue it finds and fails with the
 texts that are missing, empty, fuzzy, stale or malformed, so a half-translated language does not pass
 CI. Texts that stay in English on purpose (logs, audit entries, notification mails) are listed in
-`AGENTS.md` and are not part of a catalogue.
+the docstring of `src/app/i18n/__init__.py` and are not part of a catalogue.
 
 A change to a text of the interface is a change to every catalogue: extract, update, translate the
 new entries, and run `uv run pytest -q ../tests/test_i18n_catalog.py`.
 
 ## Brand layer
 
-The visual identity of the interface (the daisyUI themes, the self-hosted fonts and the brand mark) is
-defined in this repository, in `docker/tailwind.config.js`, `docker/tailwind.brand.css`,
-`docker/tailwind.app.css`, the `asset_url()` fingerprinting in `src/app/templating.py` and the theme init,
-brand mark and theme toggle in `src/app/templates/base.html`. Each of these carries a `fidonis-brand: N`
-comment stamp.
+Since stamp 3 the visual identity of the interface is the platform's: the colours, radii and fonts are
+the design tokens of `papaia-kit`, and every page is the content of the kit's shared frame (brand, module
+switcher, navigation, account menu, page header; see "Shared frame" in the README). The manager's files
+only consume them: `docker/tailwind.config.js` builds the daisyUI themes from the kit's Tailwind preset
+(taken from the vendored wheel in the image build, no value of its own), `docker/tailwind.brand.css` opens
+the build, `docker/tailwind.app.css` holds the element defaults of the content (scoped to `#pk-main`, so the
+frame's layered stylesheet is never overridden), `src/app/templating.py` the `asset_url()` fingerprinting
+and `src/app/templates/base.html` the call of the frame. Each of these carries a `fidonis-brand: N` comment
+stamp. A colour or font changes in the kit, never here.
 
 Up to `qdrant-ingest` 0.3.0 its operator web interface carried copies of these files, and a brand change was
 finished only when both repositories carried the same stamp. `qdrant-ingest` 1.0.0 removed that interface,
 so there is no second copy to keep in step any more. The stamps remain as the version of the brand layer:
 change it in every file at once. `tests/test_brand_layer.py` catches a half-finished edit, that is a file
 that lost its stamp or stamps that disagree with each other.
+
+## Design check
+
+`ui/pages.yaml` lists every full page of the manager for the kit's checks. The CI job `design` runs the
+kit's `pk-conform --design` over all of them, in light and dark, at desktop and phone width, with axe.
+Locally (Node 22, uv; nothing is fetched beyond the locked npm packages and a Chromium build):
+
+```bash
+scripts/design-tools.sh                      # unpack the vendored kit tool, build app.css and the scripts
+scripts/design-check.sh 57880 /tmp/design-report.json
+```
+
+`tests/design_serve.py` serves the manager in a stand-in installation on 127.0.0.1 (no real Keycloak,
+Docker or LiteLLM) and signs a synthetic administrator in. Its `docker` is the stand-in command of
+`tests/fake_docker.py` (first on `PATH` of the server): the image report of the Upgrade page reads a
+small synthetic image set, every other call answers like an unreachable daemon, and the Docker of the
+host running the checks is never asked. Nor its network: every service address of the manager (Qdrant,
+the ingester, LiteLLM, the knowledge map, prefs, papaia-audit, Keycloak's endpoints) points at one
+stand-in on 127.0.0.1 that closes each connection at once, so those pages show "unreachable" at once
+on every host, and a guard refuses and logs every other name lookup or connection of the server
+(`tests/design_net.py`, log in `PAPAIA_DESIGN_NET_LOG`). A page settles for the check: nothing in a
+closed `<details>` animates, since the browser never finishes an animation there and the kit's
+check waits for every one (`tests/test_settle_browser.py`). `scripts/check_design.py` decides: a finding
+not in `ui/design-known.yaml` fails, and so does an entry that no longer matches a finding. Serious and
+critical axe findings are listed there as `axe-<rule>` so they can only go away, never come in. A new
+page goes into `ui/pages.yaml` and needs no entry. A finding is fixed in the page, not added to the list.
 
 ## License of your contributions (Inbound = Outbound)
 

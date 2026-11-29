@@ -61,7 +61,6 @@ def setup_spec(data: MailInput, *, relay_on: bool = True) -> SmtpSetup:
         user=data.user or None,
         no_auth=not data.user,
         sender=data.from_address,
-        sender_name=data.from_name,
         password=data.password,
     )
 

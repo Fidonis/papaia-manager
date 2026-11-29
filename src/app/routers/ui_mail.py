@@ -27,6 +27,7 @@ from app.core.mail.settings import (
     PROFILE,
     SECURITY_MODES,
     load_mail_settings,
+    sender_name,
     settings_json,
     supported,
 )
@@ -99,6 +100,7 @@ async def mail_page(
                 user,
                 mail_supported=supported(settings.papaia_workspace_dir),
                 mail=settings_json(current),
+                sender_name=sender_name(settings.papaia_config_dir, current),
                 security_modes=SECURITY_MODES,
                 default_ports=DEFAULT_PORTS,
             ),

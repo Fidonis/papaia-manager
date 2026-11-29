@@ -1,6 +1,6 @@
 [project]
 name = "papaia-manager"
-version = "1.7.0"
+version = "1.8.0"
 description = "Web-based addon management for the papAIa stack"
 readme = "../README.md"
 requires-python = ">=3.12"
@@ -31,6 +31,9 @@ dependencies = [
     # The interface languages: the .po catalogues are read and compiled at start-up, and
     # dates, numbers and the names of languages follow the CLDR data it ships.
     "babel>=2.16",
+    # Shared platform contract: catalog reader and papaia.audit/1 writer. No package
+    # index yet: the wheel is vendored; kit.lock names its version and SHA-256.
+    "papaia-kit==0.1.0",
 ]
 
 [dependency-groups]
@@ -41,10 +44,15 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.10",
     "types-pyyaml>=6.0",
+    "beautifulsoup4==4.13.4",
+    "soupsieve==2.7",
 ]
 
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+papaia-kit = { path = "vendor/papaia-kit/0.1.0/papaia_kit-0.1.0-py3-none-any.whl" }
 
 [tool.ruff]
 line-length = 100

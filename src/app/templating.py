@@ -2,34 +2,47 @@
 
 Page routes and the application-level error handlers both render templates.
 Sharing one environment keeps a single template search path and one compiled
-template cache, instead of each module standing up its own.
+template cache, instead of each module standing up its own. The kit's templates
+(`pk/shell.html`, the platform's shared frame, and `pk/components.html`, its component
+macros) are on the same search path, after the manager's own.
 
-fidonis-brand: 2 -- the asset fingerprinting below is vendored verbatim into
-Fidonis/qdrant-ingest's src/ui/templating.py. Keep the two in step; see that
-repo's docs/ui.md.
+fidonis-brand: 3 -- the asset fingerprinting below is part of the brand layer
+(CONTRIBUTING.md, "Brand layer").
 """
 from __future__ import annotations
 
 import hashlib
 from pathlib import Path
 
+import papaia_kit
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
+from papaia_kit.ui import extend_environment, shell_context
 
+from app import client_texts, csp, shell
+from app.auth.csrf import get_csrf_token
 from app.auth.oidc import OIDCClaims
-from app.auth.roles import is_identity_admin
-from app.config import get_settings
+from app.auth.roles import is_admin, is_auditor, is_confirmer, is_identity_admin
+from app.config import Settings, get_settings
+from app.core import prefs
 from app.core.ingest import display
 from app.core.knowledge_map import active as knowledge_map_active
+from app.core.module_catalog import platform_catalog
 from app.core.nodes import is_distributed, lock_reason
 from app.core.rag import rag_active
 from app.core.settings_store import EffectiveBranding, effective_branding
 from app.core.widgets import registry as widget_registry
 from app.core.widgets import view as widget_view
+from app.i18n import gettext
+from app.i18n import runtime as i18n_runtime
 from app.i18n.jinja import install as install_i18n
 
 templates = Jinja2Templates(directory="app/templates")
+# The kit's loader after the manager's own, and the helpers of its component macros
+# (`{% import "pk/components.html" as pk with context %}`); symbols point at the sprite the
+# manager serves from the vendored wheel (routers/kit.py).
+extend_environment(templates.env, sprite=f"/_kit/{papaia_kit.__version__}/icons/sprite.svg")
 
 # Resolved from this module rather than the working directory: unlike the
 # template search path above, this is read at request time, long after
@@ -75,8 +88,22 @@ def asset_url(name: str) -> str:
 
 templates.env.globals["asset_url"] = asset_url
 
+# The page policy (app/csp.py): the ids of data islands and sentences with bound values.
+templates.env.globals["island_id"] = csp.island_id
+templates.env.globals["bound"] = csp.bound_sentence
+templates.env.globals["core_error_texts"] = client_texts.core_error_texts
+
 # `_()`, `{% trans %}` and the language helpers. Not part of the brand layer above.
 install_i18n(templates.env)
+
+
+def _settings(context: dict[str, object]) -> Settings:
+    """The settings, honouring a dependency override so tests can point them elsewhere."""
+    request = context.get("request")
+    resolver = get_settings
+    if isinstance(request, Request):
+        resolver = request.app.dependency_overrides.get(get_settings, get_settings)
+    return resolver()
 
 
 @pass_context
@@ -183,6 +210,79 @@ def users_nav(context: dict[str, object]) -> bool:
 
 
 templates.env.globals["users_nav"] = users_nav
+
+
+@pass_context
+def pk_shell(
+    context: dict[str, object], title: str, breadcrumb: list[dict[str, str]] | None = None
+) -> dict[str, object]:
+    """The context of the kit's frame for the page being rendered (`templates/base.html`).
+
+    A global for the same reason as `rag_enabled`: the frame is part of every page, including
+    the ones an error handler renders. Everything it shows is presentation; the routes check
+    the roles themselves.
+    """
+    request = context.get("request")
+    settings = _settings(context)
+    config_dir = settings.papaia_config_dir
+    claims = context.get("user")
+    user = claims if isinstance(claims, OIDCClaims) else None
+    flags = shell.NavFlags(
+        admin=user is not None and is_admin(user, settings),
+        rag=rag_enabled(context),
+        knowledge_map=knowledge_map_enabled(context),
+        users=users_nav(context),
+        nodes=nodes_enabled(context),
+        auditor=user is not None and is_auditor(user, settings),
+        confirmer=user is not None and is_confirmer(user, settings),
+    )
+    csrf = context.get("csrf_token")
+    theme, sidebar, path = "system", "pinned", "/"
+    if isinstance(request, Request):
+        if not isinstance(csrf, str) or not csrf:
+            csrf = get_csrf_token(request)
+        view = prefs.view_of(request.scope)
+        if view is not None:
+            # The platform's preference service is the source (app.core.prefs).
+            theme = view.appearance
+        else:
+            theme = str(request.session.get(shell.APPEARANCE_KEY) or "system")
+        sidebar = request.cookies.get(shell.SIDEBAR_COOKIE, "pinned")
+        path = request.url.path
+    brand = branding(context)
+    state = i18n_runtime.locale_state()
+    doc = shell.document(
+        catalog=platform_catalog(config_dir),
+        installation=brand.name,
+        suffix=brand.tagline,
+        person=user.preferred_username if user is not None else gettext("Not signed in"),
+        roles=user.roles if user is not None else [],
+        lang=shell.frame_language(state.locale),
+        language=shell.language_setting(state.stored),
+        theme=theme,
+        sidebar=sidebar,
+        csrf=str(csrf or ""),
+        title=title,
+        breadcrumb=breadcrumb or [],
+        path=path,
+        groups=shell.nav_groups(flags, gettext),
+    )
+    return shell_context(shell.checked(doc))
+
+
+templates.env.globals["pk_shell"] = pk_shell
+
+
+def pk_frame_lang() -> str:
+    """The frame's language (de, en) for a partial that uses the kit's macros on its own.
+
+    A full page takes it from the frame (`pk.lang` in base.html); an htmx partial has no
+    frame, so it asks for the same value: the interface language of the request.
+    """
+    return shell.frame_language(i18n_runtime.locale_state().locale)
+
+
+templates.env.globals["pk_frame_lang"] = pk_frame_lang
 
 # Times, spans and sizes of the ingest pages. The zone is passed in by the page, because it
 # is the ingester's and not the manager's.

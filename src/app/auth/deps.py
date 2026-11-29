@@ -9,7 +9,13 @@ from typing import Annotated, Any
 from fastapi import Depends, HTTPException, Request, status
 
 from app.auth.oidc import OIDCClaims, OIDCError, get_oidc_client
-from app.auth.roles import has_manager_access, is_admin, is_identity_admin
+from app.auth.roles import (
+    has_manager_access,
+    is_admin,
+    is_auditor,
+    is_confirmer,
+    is_identity_admin,
+)
 from app.config import Settings, get_settings
 from app.core.audit import write_audit_entry
 from app.i18n import gettext
@@ -156,6 +162,48 @@ def require_identity_admin(
     return claims
 
 
+def require_auditor(
+    claims: Annotated[OIDCClaims, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OIDCClaims:
+    """Raise 403 unless the account holds the auditors' role (the inventory, GV-21)."""
+    if not is_auditor(claims, settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=gettext("the %(role)s role is required")
+            % {"role": settings.manager_auditor_role},
+        )
+    return claims
+
+
+def require_confirmer(
+    claims: Annotated[OIDCClaims, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OIDCClaims:
+    """Raise 403 unless the account may confirm requests for information or erasure."""
+    if not is_confirmer(claims, settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=gettext("the %(role)s role is required")
+            % {"role": settings.manager_confirm_role},
+        )
+    return claims
+
+
+def require_step_up_subject(
+    claims: Annotated[OIDCClaims, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OIDCClaims:
+    """An account with an action that needs a fresh sign-in: an administrator or a confirming
+    person. Signing in again grants nothing; each such action checks its own role."""
+    if not (is_admin(claims, settings) or is_confirmer(claims, settings)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=gettext("admin role required"),
+        )
+    return claims
+
+
 def require_manager_access(
     claims: Annotated[OIDCClaims, Depends(get_current_user)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -208,4 +256,27 @@ async def require_step_up(
 
 SteppedUpAdmin = Annotated[OIDCClaims, Depends(require_step_up)]
 AnyUser = Annotated[OIDCClaims, Depends(require_manager_access)]
+AuditorUser = Annotated[OIDCClaims, Depends(require_auditor)]
 IdentityAdmin = Annotated[OIDCClaims, Depends(require_identity_admin)]
+ConfirmerUser = Annotated[OIDCClaims, Depends(require_confirmer)]
+StepUpSubject = Annotated[OIDCClaims, Depends(require_step_up_subject)]
+
+
+def require_platform_admin(
+    claims: Annotated[OIDCClaims, Depends(require_admin)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OIDCClaims:
+    """An administrator of the manager who also holds the platform's administration role: the
+    settings of the whole installation (brand, contact point, four eyes, delegation lifetime)
+    are that role's (betrieb RE-19, E-18)."""
+    if not is_identity_admin(claims, settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=gettext(
+                "the %(role)s role is required to change the installation's settings"
+            ) % {"role": settings.manager_identity_admin_role},
+        )
+    return claims
+
+
+PlatformAdmin = Annotated[OIDCClaims, Depends(require_platform_admin)]

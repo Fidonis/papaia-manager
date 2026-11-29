@@ -11,7 +11,6 @@ import asyncio
 import base64
 import json
 import os
-import re
 import tempfile
 import time
 from collections.abc import Iterator
@@ -51,6 +50,7 @@ from app.core.services import (  # noqa: E402
 )
 from app.main import create_app  # noqa: E402
 from app.routers import ui  # noqa: E402
+from tests.shell_nav import nav_groups  # noqa: E402
 
 _GIB = 1024**3
 _BACKUP_PATH = "/mnt/backup-secret-volume"
@@ -730,8 +730,9 @@ def test_a_healthy_host_leaves_the_chip_green(
 
     assert "All healthy" in body
     assert "4 / 4 ok" in body
-    # A row of the sidebar, not a pill: in the rail the label goes and the dot stays.
-    assert '<span class="sidebar-label">All healthy</span>' in body
+    # One kit badge with a visible verdict; tone and state symbol repeat it.
+    assert '<span class="pk-badge" data-pk-tone="success">' in body
+    assert "pk-icon-circle-check" in body
 
 
 def test_a_critical_host_turns_the_chip_red_without_touching_the_stack_rows(
@@ -741,7 +742,7 @@ def test_a_critical_host_turns_the_chip_red_without_touching_the_stack_rows(
 
     body = _as(client, "user").get("/partials/service-status").text
 
-    assert "text-error" in body
+    assert 'data-pk-tone="error"' in body
     assert "1 issue" in body
     # The core stack row still reads fully running: the host has its own row.
     assert "1 / 1 running" in body
@@ -762,7 +763,7 @@ def test_without_a_reading_the_chip_has_no_host_row_and_is_not_dragged_down(
 
 
 # ---------------------------------------------------------------------------
-# The sidebar
+# The navigation and the status row
 # ---------------------------------------------------------------------------
 
 
@@ -771,49 +772,45 @@ def _between(body: str, start: str, end: str) -> str:
 
 
 def _nav_groups(body: str) -> dict[str, list[str]]:
-    """Caption -> the entries under it, in order; the caption-less lead is ''."""
-    nav = _between(body, "<nav", "</nav>")
-    parts = re.split(r'<p class="sidebar-label[^>]*>([^<]+)</p>', nav)
-    groups = {"": re.findall(r'aria-label="([^"]+)"', parts[0])}
-    for caption, chunk in zip(parts[1::2], parts[2::2], strict=True):
-        groups[caption] = re.findall(r'aria-label="([^"]+)"', chunk)
-    return groups
+    """Heading -> the entries under it, in order; the overview row is ''."""
+    return nav_groups(body)
 
 
 def test_the_admin_nav_is_grouped_by_what_an_entry_acts_on(client: TestClient) -> None:
     groups = _nav_groups(_as(client, "admin").get("/host").text)
 
-    assert list(groups) == ["", "Monitor", "Extensions", "System"]
-    assert groups[""] == ["Dashboard"]
+    assert list(groups) == ["", "Monitor", "Modules and add-ons", "System"]
+    assert groups[""] == ["Overview"]
     assert groups["Monitor"] == ["Services", "Host", "Models & Usage", "Jobs"]
-    assert groups["Extensions"] == ["Add-Ons", "Catalogs"]
+    assert groups["Modules and add-ons"] == ["Modules", "Add-Ons", "Add-on catalogs"]
     # Backup and upgrade are stack-level commands, so they sit with the system, and so does
     # the mail relay: it is the stack's, not a setting of the manager.
     assert groups["System"] == ["Backup / Restore", "Upgrade", "Mail", "Audit log", "Settings"]
 
 
-def test_a_user_without_the_admin_role_sees_the_dashboard_and_no_groups(
+def test_a_user_without_the_admin_role_sees_the_overview_and_no_groups(
     client: TestClient,
 ) -> None:
-    assert _nav_groups(_as(client, "user").get("/").text) == {"": ["Dashboard"]}
+    assert _nav_groups(_as(client, "user").get("/").text) == {"": ["Overview"]}
 
 
-def test_the_status_row_is_in_the_sidebar_for_every_role_and_not_in_the_header(
+def test_the_status_row_opens_the_content_for_every_role_and_not_the_header(
     client: TestClient,
 ) -> None:
     for roles in (("user",), ("admin",)):
         body = _as(client, *roles).get("/").text
         header = _between(body, "<header", "</header>")
-        sidebar = _between(body, "<aside", "</aside>")
+        main = _between(body, '<main id="pk-main"', "</main>")
 
         assert "/partials/service-status" not in header
-        # Between the nav and the footer, so the footer's divider sits right
-        # under it and the nav can scroll without taking it along.
-        assert (
-            sidebar.index("</nav>")
-            < sidebar.index('hx-get="/partials/service-status"')
-            < sidebar.index('aria-label="Toggle sidebar"')
-        )
+        assert "/partials/service-status" not in _between(body, "<aside", "</aside>")
+        # Above the page's own content, so it is the first thing under the header: the first
+        # element of the content area. Messages go to the frame's #pk-toasts, outside it.
+        content = main[main.index('class="mgr-page"') :]
+        first = content[content.index("<", 1) : content.index("</div>")]
+        assert 'hx-get="/partials/service-status"' in first
+        assert 'id="toasts"' not in body
+        assert ("/partials/nav/job-indicator" in main) == ("admin" in roles)
 
 
 # ---------------------------------------------------------------------------
@@ -845,3 +842,66 @@ def test_the_nav_dot_follows_the_worst_state(
 def test_the_sidebar_links_to_the_host_page_for_administrators_only(client: TestClient) -> None:
     assert 'href="/host"' in _as(client, "admin").get("/host").text
     assert 'href="/host"' not in _as(client, "user").get("/").text
+
+
+# ---------------------------------------------------------------------------
+# A native LocalAI on a Mac (doctor's `localai_native`)
+# ---------------------------------------------------------------------------
+
+
+def _native_doc(name: str) -> str:
+    """All-pass resources with the GPU and LocalAI checks of a Mac with the native runtime, as
+    the core writes them (see `fixtures/doctor_localai_native_*.json`)."""
+    fixture = json.loads(
+        (Path(__file__).parent / "fixtures" / f"doctor_localai_native_{name}.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    resources = [c for c in _resources(cpu_status="pass") if c["name"] != "gpu"]
+    return _doc(
+        backup_status="pass", cert_status="pass", resources=[*resources, *fixture["checks"]]
+    )
+
+
+@pytest.mark.parametrize(("name", "said"), [("pass", "running"), ("warn", "not running")])
+def test_the_page_shows_the_native_localai_apart_from_the_verdict(
+    client: TestClient, workspace: Path, monkeypatch: pytest.MonkeyPatch, name: str, said: str
+) -> None:
+    _prime(monkeypatch, workspace, _native_doc(name))
+
+    body = _as(client, "admin").get("/partials/host").text
+    assert "LocalAI (native)" in body
+    assert f"LocalAI (native) &nbsp;·&nbsp; {said}" in body
+    assert "http://host.docker.internal:8080/readyz" in body
+    assert "Not part of the host verdict" in body
+    if name == "warn":
+        assert (
+            "run &#39;papaia-ctl start&#39; on the Mac (log: "
+            "/Users/operator/workspace/localai/papaia/logs/localai.log)"
+        ) in body
+    # The GPU check skipped without a variant: no row for it.
+    assert "GPU" not in body.split("Resources")[1].split("LocalAI (native)")[0]
+    assert "3 measured" in body
+    # A LocalAI that does not run is no warning about the host.
+    assert "rounded-full" not in _as(client, "admin").get("/partials/nav/host-indicator").text
+    assert "All healthy" in _as(client, "user").get("/partials/service-status").text
+
+
+def test_the_container_runtime_has_no_native_section(
+    client: TestClient, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _prime(
+        monkeypatch,
+        workspace,
+        _doc(backup_status="pass", cert_status="pass", resources=_resources(cpu_status="pass")),
+    )
+    assert "LocalAI (native)" not in _as(client, "admin").get("/partials/host").text
+
+
+def test_a_switched_off_native_localai_has_no_native_section(
+    client: TestClient, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _prime(monkeypatch, workspace, _native_doc("skip"))
+    body = _as(client, "admin").get("/partials/host").text
+    assert "LocalAI (native)" not in body
+    assert "GPU" not in body.split("Resources")[1]

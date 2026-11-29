@@ -13,10 +13,11 @@ from fastapi.responses import RedirectResponse, Response
 
 from app.auth import user_token
 from app.auth.csrf import verify_csrf
-from app.auth.deps import STEP_UP_AT, STEP_UP_PENDING, STEP_UP_SKEW_SECONDS, AdminUser
+from app.auth.deps import STEP_UP_AT, STEP_UP_PENDING, STEP_UP_SKEW_SECONDS, StepUpSubject
 from app.auth.oidc import OIDCClaims, OIDCError, _pkce_pair, get_oidc_client
 from app.auth.roles import has_manager_access
 from app.config import Settings, get_settings
+from app.core import prefs
 from app.i18n import gettext as _
 
 logger = logging.getLogger(__name__)
@@ -88,11 +89,12 @@ async def login(
 @router.get("/step-up")
 async def step_up(
     request: Request,
-    user: AdminUser,
+    user: StepUpSubject,
     settings: Annotated[Settings, Depends(get_settings)],
     next_: Annotated[str, Query(alias="next")] = "/",
 ) -> RedirectResponse:
-    """Send an administrator to Keycloak to sign in again before a sensitive action.
+    """Send an administrator or a confirming person to Keycloak to sign in again before a
+    sensitive action (a change of the nodes, the confirmation of a person request).
 
     The pending entry ties the callback to this redirect through the PKCE verifier: an
     ordinary login in another tab is not mistaken for the step-up, and one the provider
@@ -194,6 +196,8 @@ async def callback(
         # itself ends -- see app.auth.deps._refresh_session.
         request.session["oidc"] = {"refresh_token": token_set.refresh_token}
     logger.info("user %s authenticated successfully", claims.preferred_username)
+    # With Mein Bereich, language and appearance come from the platform's preference service.
+    await prefs.load_on_sign_in(request, settings, token_set.access_token)
 
     if stepped_up_to is not None:
         return RedirectResponse(stepped_up_to, status_code=status.HTTP_302_FOUND)
@@ -207,12 +211,14 @@ async def callback(
 async def logout(
     request: Request,
     csrf_token: Annotated[str, Form()] = "",
+    pk_csrf: Annotated[str, Form()] = "",
 ) -> Response:
     """End the Keycloak session, clear the manager's own and show the login page.
 
-    The sidebar's sign-out is a plain HTML form, so the CSRF token arrives as the form field
-    `csrf_token`. There is deliberately no GET variant: it would end the SSO session shared
-    with the rest of the stack for anyone who can make a browser load a link.
+    The account menu's sign-out is a plain HTML form, so the CSRF token arrives as a form
+    field: `pk_csrf` from the platform's shared frame, `csrf_token` from older forms. There is
+    deliberately no GET variant: it would end the SSO session shared with the rest of the
+    stack for anyone who can make a browser load a link.
 
     The login page is the one the Keycloak realm shows: with its SSO session over, the
     redirect to `/auth/login` is answered with the login form instead of a silent sign-in.
@@ -226,7 +232,7 @@ async def logout(
         session.clear()
         return RedirectResponse("/auth/login", status_code=status.HTTP_303_SEE_OTHER)
 
-    verify_csrf(request, csrf_token)
+    verify_csrf(request, pk_csrf or csrf_token)
 
     username = _username(session)
     if refresh_token is not None:

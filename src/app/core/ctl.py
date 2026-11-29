@@ -6,6 +6,8 @@ take no target, `run_py_cli` for the core's own read-only Python
 sub-commands, and the writers of the core's Python entry point: `run_smtp_setup` /
 `run_module_setup` (the core's `setup`, restricted to the mail relay's or one optional
 module's options) and `run_module_purge` (delete one switched-off module's data or settings).
+`count_chat_history` and `clear_chat_history` run the core's `librechat clear-history` for one
+e-mail address, the first always as a dry run.
 Keeping the sets apart is what makes it
 impossible for an addon name to be dispatched as a stack operation, or the
 other way round.
@@ -113,6 +115,7 @@ ALLOWED_PY_COMMANDS: frozenset[str] = frozenset(
         "module-info",
         "node-list",
         "node-keyscan",
+        "settings-show",
     }
 )
 
@@ -137,7 +140,43 @@ NODE_CORE_VERBS: dict[str, str] = {"start": "compose-up", "stop": "compose-stop"
 # back to what the release ships. It is reachable only through `run_module_purge`, takes
 # nothing but a module name from `PURGE_MODULES` and the two switches, and the core refuses
 # it while the module is still switched on and never touches another module's data.
-ALLOWED_PY_WRITE_COMMANDS: frozenset[str] = frozenset({"setup", "module-purge"})
+#
+# The installation settings of the core (contact point, brand, four-eyes rule; `papaia-ctl
+# settings`) and the delegation lifetime (`papaia-ctl delegations lifetime`) are reachable only
+# through `run_installation_set`, `run_installation_unset` and `run_delegation_lifetime`. They
+# take a key of `INSTALLATION_KEYS` and nothing but its value, or two whole numbers of days. The
+# core checks every value again, applies the security profile, renders the platform catalog and
+# writes its own `papaia.audit/1` row. `catalog-render` writes the catalog from what the core
+# already stores and takes no argument.
+ALLOWED_PY_WRITE_COMMANDS: frozenset[str] = frozenset(
+    {
+        "setup",
+        "module-purge",
+        "settings-set",
+        "settings-unset",
+        "delegation-lifetime",
+        "catalog-render",
+    }
+)
+
+# The keys of `papaia-ctl settings set` and `unset`, as the core names them.
+INSTALLATION_KEYS: frozenset[str] = frozenset(
+    {
+        "branding.name",
+        "branding.suffix",
+        "branding.logo",
+        "contact.name",
+        "contact.mail",
+        "contact.phone",
+        "approvals.four_eyes",
+    }
+)
+INSTALLATION_UNSET_KEYS: frozenset[str] = frozenset(
+    {"branding.name", "branding.suffix", "branding.logo", "contact", "contact.mail",
+     "contact.phone"}
+)
+# The bounds of a delegation lifetime in days, in every profile; the profile narrows them.
+LIFETIME_DAYS = (1, 365)
 
 # The commands that change the set of nodes: reachable only through `run_node_command`,
 # from the routes that demand a fresh sign-in. `node-register` and `node-unregister` edit the
@@ -157,6 +196,8 @@ MODULE_SETUP_FLAGS: dict[str, str] = {
     "rag": "--enable-rag",
     "voice": "--enable-voice",
     "knowledge-map": "--enable-knowledge-map",
+    "me": "--enable-me",
+    "connect": "--enable-connect",
 }
 
 # The module whose `setup` asks for a public URL when it is switched on, and the option that
@@ -170,7 +211,7 @@ MAX_URL_LENGTH = 253
 
 # The modules `module-info` and `module-purge` know, by the core's names.
 PURGE_MODULES: frozenset[str] = frozenset(
-    {"localai", "web-search", "rag", "mail", "voice", "knowledge-map"}
+    {"localai", "web-search", "rag", "mail", "voice", "knowledge-map", "me", "connect"}
 )
 
 # The modules whose operator files (what the administrator wrote by hand for them) the core
@@ -223,6 +264,17 @@ TIMEOUT_EXIT_CODE = 124
 MAX_LINE_BYTES = 1024 * 1024
 TRUNCATION_MARKER = "... [truncated]"
 
+# `librechat clear-history` (papAIa core 1.9.0) removes one LibreChat user's conversations,
+# messages, files and shared links. It is neither a core verb nor a read-only command: the
+# dry run goes through `count_chat_history`, which always passes `--dry-run`, and the deletion
+# through `clear_chat_history`, which the Users page queues only after the dry run was
+# confirmed. Each takes an e-mail address and nothing else.
+#
+# The dry run counts documents in LibreChat's database; it answers within seconds even for a
+# long history, so a minute is ample and still ends a request that hangs on a paused container.
+HISTORY_COUNT_TIMEOUT_SECONDS = 60.0
+MAX_HISTORY_EMAIL_LENGTH = 254
+
 _ADDON_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
 # Restore selectors, mirroring the grammar in the core's tools/lib/backup.py.
@@ -274,6 +326,72 @@ async def run_addon_action(
         "run",
         name,
         action,
+        f"--config-dir={config_dir}",
+    ]
+    env = dict(os.environ)
+    env["PAPAIA_CONFIG_DIR"] = config_dir
+    return _stream_subprocess(cmd, env)
+
+
+def history_email(email: str) -> str:
+    """The e-mail address `librechat clear-history` is given, or ValueError.
+
+    The core checks it again; this keeps anything that would read as an option (a leading
+    `-`) or as a second argument (whitespace) from ever reaching the command line."""
+    value = email.strip()
+    if (
+        not value
+        or len(value) > MAX_HISTORY_EMAIL_LENGTH
+        or "@" not in value
+        or value.startswith("-")
+        or any(c.isspace() or not c.isprintable() for c in value)
+    ):
+        raise ValueError(_("%(email)r is not an e-mail address") % {"email": email})
+    return value
+
+
+async def count_chat_history(
+    *,
+    email: str,
+    workspace_dir: str,
+    config_dir: str,
+    limit: float = HISTORY_COUNT_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
+    """What `librechat clear-history --dry-run` would remove for one LibreChat user.
+
+    The core's Python entry point with `--dry-run` always set, so this cannot delete anything,
+    and kept out of ALLOWED_PY_COMMANDS: the same command without the flag is the deletion.
+    Returns the exit code, stdout (the counts) and stderr (an `ERROR:` line); a child that
+    outlives `limit` is killed (CtlError, exit code `TIMEOUT_EXIT_CODE`)."""
+    address = history_email(email)
+    return await _run_py(
+        command="librechat-clear-history",
+        workspace_dir=workspace_dir,
+        config_dir=config_dir,
+        extra_flags=[f"--email={address}", "--dry-run"],
+        limit=limit,
+    )
+
+
+async def clear_chat_history(
+    *,
+    email: str,
+    workspace_dir: str,
+    config_dir: str,
+) -> AsyncGenerator[str, None]:
+    """Yield output lines from ``papaia-ctl librechat clear-history <email> -y``.
+
+    The deletion itself, without the core's own prompt: the caller has had the dry run
+    confirmed. CtlError carries papaia-ctl's exit code (1 also when some files could not be
+    removed from storage; the counts are printed all the same)."""
+    address = history_email(email)
+    cmd: list[str] = [
+        "bash",
+        str(papaia_ctl_path(workspace_dir)),
+        "librechat",
+        "clear-history",
+        address,
+        "-y",
         f"--config-dir={config_dir}",
     ]
     env = dict(os.environ)
@@ -540,6 +658,10 @@ class SmtpSetup:
     sticky. `enable=None` stores the values and leaves the relay as it is (on or off): the
     settings can be prepared before the relay is switched on. `password` is the one field
     that travels in the environment; `None` keeps the stored one.
+
+    There is no sender name: the core sends every mail under the name of the installation
+    and stores that name itself on every `setup` run; it refuses an `--smtp-from-name` that
+    is not the same (papAIa core 1.10.0).
     """
 
     enable: bool | None
@@ -549,7 +671,6 @@ class SmtpSetup:
     user: str | None = None
     no_auth: bool = False
     sender: str | None = None
-    sender_name: str | None = None
     password: str | None = field(default=None, repr=False)
 
 
@@ -574,7 +695,6 @@ def smtp_setup_flags(spec: SmtpSetup) -> list[str]:
         spec.security,
         spec.user,
         spec.sender,
-        spec.sender_name,
         spec.password,
     )
     if spec.enable is False:
@@ -603,8 +723,6 @@ def smtp_setup_flags(spec: SmtpSetup) -> list[str]:
     elif spec.user:
         flags.append(f"--smtp-user={_plain('login', spec.user)}")
     flags.append(f"--smtp-from={_plain('sender address', spec.sender)}")
-    if spec.sender_name is not None:
-        flags.append(f"--smtp-from-name={_plain('sender name', spec.sender_name)}")
     return flags
 
 
@@ -788,6 +906,82 @@ async def run_module_purge(
         config_dir=config_dir,
         extra_flags=flags,
         limit=limit,
+    )
+
+
+async def run_installation_set(
+    key: str, value: str, *, workspace_dir: str, config_dir: str,
+    limit: float | None = SETUP_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
+    """`papaia-ctl settings set <key> <value>`: exit 0 done or unchanged, 1 refused by the
+    security profile (audited by the core), 2 invalid, 3 stored but the catalog not rendered.
+    For `branding.logo` the value is the path of the image file to take."""
+    if key not in INSTALLATION_KEYS:
+        raise ValueError(_("unknown installation setting %(key)r") % {"key": key})
+    if not isinstance(value, str) or "\x00" in value:
+        raise ValueError(_("the value of %(key)s is not a text") % {"key": key})
+    return await _run_py(
+        command="settings-set",
+        workspace_dir=workspace_dir,
+        config_dir=config_dir,
+        extra_flags=[f"--key={key}", f"--value={value}"],
+        limit=limit,
+    )
+
+
+async def run_installation_unset(
+    key: str, *, workspace_dir: str, config_dir: str, limit: float | None = SETUP_TIMEOUT_SECONDS
+) -> tuple[int, str, str]:
+    """`papaia-ctl settings unset <key>`, same exit codes as `run_installation_set`."""
+    if key not in INSTALLATION_UNSET_KEYS:
+        raise ValueError(_("installation setting %(key)r cannot be unset") % {"key": key})
+    return await _run_py(
+        command="settings-unset",
+        workspace_dir=workspace_dir,
+        config_dir=config_dir,
+        extra_flags=[f"--key={key}"],
+        limit=limit,
+    )
+
+
+async def run_delegation_lifetime(
+    *,
+    idle_days: int | None,
+    max_days: int | None,
+    workspace_dir: str,
+    config_dir: str,
+    limit: float | None = SETUP_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
+    """Show the delegation lifetime as JSON (both None) or set it. Exit 0 shown, set or
+    unchanged; 1 the stored setting cannot be used; 2 refused (audited by the core)."""
+    if idle_days is None and max_days is None:
+        flags = ["--show", "--json"]
+    else:
+        low, high = LIFETIME_DAYS
+        flags = []
+        for name, days in (("idle-days", idle_days), ("max-days", max_days)):
+            if days is None:
+                continue
+            if isinstance(days, bool) or not isinstance(days, int) or not low <= days <= high:
+                raise ValueError(_("%(name)s must be %(low)s to %(high)s days") % {
+                    "name": name, "low": low, "high": high})
+            flags.append(f"--{name}={days}")
+    return await _run_py(
+        command="delegation-lifetime",
+        workspace_dir=workspace_dir,
+        config_dir=config_dir,
+        extra_flags=flags,
+        limit=limit,
+    )
+
+
+async def run_catalog_render(
+    *, workspace_dir: str, config_dir: str, limit: float | None = SETUP_TIMEOUT_SECONDS
+) -> tuple[int, str, str]:
+    """Render the platform catalog from what the core stores: exit 0 written or unchanged,
+    3 the installation has no catalog yet."""
+    return await _run_py(
+        command="catalog-render", workspace_dir=workspace_dir, config_dir=config_dir, limit=limit
     )
 
 

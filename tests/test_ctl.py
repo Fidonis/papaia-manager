@@ -16,6 +16,7 @@ from app.core.ctl import (
     ALLOWED_PY_COMMANDS,
     ALLOWED_PY_WRITE_COMMANDS,
     ALLOWED_VERBS,
+    HISTORY_COUNT_TIMEOUT_SECONDS,
     MAX_SELECTORS,
     MODULE_URL_FLAGS,
     PURGE_MODULES,
@@ -24,6 +25,8 @@ from app.core.ctl import (
     CtlError,
     ModuleSetup,
     SmtpSetup,
+    clear_chat_history,
+    count_chat_history,
     module_setup_flags,
     profiles_flag,
     run_addon_action,
@@ -168,6 +171,88 @@ def test_run_is_not_a_general_add_on_verb() -> None:
 
 
 # ---------------------------------------------------------------------------
+# librechat clear-history
+# ---------------------------------------------------------------------------
+
+
+async def test_the_chat_history_count_is_always_a_dry_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, Any] = {}
+
+    async def run_py(**kwargs: Any) -> tuple[int, str, str]:
+        seen.update(kwargs)
+        return 0, "", ""
+
+    monkeypatch.setattr("app.core.ctl._run_py", run_py)
+
+    await count_chat_history(email=" jane@example.com ", workspace_dir="/w", config_dir="/c")
+
+    assert seen["command"] == "librechat-clear-history"
+    assert seen["extra_flags"] == ["--email=jane@example.com", "--dry-run"]
+    assert seen["limit"] == HISTORY_COUNT_TIMEOUT_SECONDS
+
+
+async def test_the_chat_history_deletion_passes_the_address_and_yes_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, Any] = {}
+
+    def spawn(cmd: list[str], env: dict[str, str]) -> None:
+        seen["cmd"] = cmd
+        seen["env"] = env
+
+    monkeypatch.setattr("app.core.ctl._stream_subprocess", spawn)
+
+    await clear_chat_history(email="jane@example.com", workspace_dir="/w", config_dir="/c")
+
+    assert seen["cmd"][0] == "bash"
+    assert seen["cmd"][2:] == [
+        "librechat",
+        "clear-history",
+        "jane@example.com",
+        "-y",
+        "--config-dir=/c",
+    ]
+    assert seen["env"]["PAPAIA_CONFIG_DIR"] == "/c"
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "",
+        "   ",
+        "jane",
+        "-y@x",
+        "--before=2020-01-01@x",
+        "jane doe@x",
+        "jane@x\n-y",
+        "a@" + "b" * 260,
+    ],
+)
+async def test_an_address_that_could_be_more_is_refused_before_anything_forks(
+    email: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def spawn(*_: Any, **__: Any) -> None:
+        raise AssertionError("nothing may fork")
+
+    monkeypatch.setattr("app.core.ctl._stream_subprocess", spawn)
+    monkeypatch.setattr("app.core.ctl._run_py", spawn)
+    with pytest.raises(ValueError, match="not an e-mail address"):
+        await clear_chat_history(email=email, workspace_dir="/w", config_dir="/c")
+    with pytest.raises(ValueError, match="not an e-mail address"):
+        await count_chat_history(email=email, workspace_dir="/w", config_dir="/c")
+
+
+def test_the_chat_history_command_is_in_no_allowlist() -> None:
+    # The same command without `--dry-run` deletes: it is reachable only through the two
+    # functions above, never through the generic runners.
+    for allowed in (ALLOWED_PY_COMMANDS, ALLOWED_PY_WRITE_COMMANDS, ALLOWED_CORE_VERBS):
+        assert "librechat-clear-history" not in allowed
+        assert "librechat" not in allowed
+
+
+# ---------------------------------------------------------------------------
 # The core's Python sub-commands
 # ---------------------------------------------------------------------------
 
@@ -180,7 +265,8 @@ def test_the_py_commands_are_exactly_the_read_only_ones() -> None:
     # is here for the overlay editor: it merges a draft in memory, prints it and
     # writes nothing. `module-info` is here for the Modules tab: it lists what a module
     # owns, as JSON, and writes nothing. The `node-*` ones are here for the Nodes page: they
-    # read the topology and what each node answers, and change nothing.
+    # read the topology and what each node answers, and change nothing. `settings-show` is
+    # here for Settings -> Installation: it prints the installation's settings as JSON.
     assert set(ALLOWED_PY_COMMANDS) == {
         "upgrade-resolve",
         "upgrade-plan",
@@ -190,6 +276,7 @@ def test_the_py_commands_are_exactly_the_read_only_ones() -> None:
         "module-info",
         "node-list",
         "node-keyscan",
+        "settings-show",
     }
 
 
@@ -274,9 +361,13 @@ def test_the_write_commands_are_setup_and_module_purge_and_kept_apart() -> None:
     # `setup` writes the configuration. It is reachable only through `run_smtp_setup` and
     # `run_module_setup`, which pass the options of the mail relay or of one module and
     # nothing else. `module-purge` deletes a switched-off module's volumes and settings and
-    # is reachable only through `run_module_purge`. Both share nothing with the read-only
-    # commands, so adding to either set is a decision of its own.
-    assert set(ALLOWED_PY_WRITE_COMMANDS) == {"setup", "module-purge"}
+    # is reachable only through `run_module_purge`. The installation settings and the
+    # delegation lifetime are reachable only through their typed runners. None shares anything
+    # with the read-only commands, so adding to either set is a decision of its own.
+    assert set(ALLOWED_PY_WRITE_COMMANDS) == {
+        "setup", "module-purge", "settings-set", "settings-unset", "delegation-lifetime",
+        "catalog-render",
+    }
     assert not (set(ALLOWED_PY_WRITE_COMMANDS) & set(ALLOWED_PY_COMMANDS))
     assert not (set(ALLOWED_PY_WRITE_COMMANDS) & set(ALLOWED_CORE_VERBS))
     assert not (set(ALLOWED_PY_WRITE_COMMANDS) & set(ALLOWED_VERBS))
@@ -446,13 +537,14 @@ _FULL = SmtpSetup(
     security="starttls",
     user="mailer",
     sender="noreply@example.org",
-    sender_name="papAIa",
     password="s3cret-value",
 )
 
 
 def test_a_full_request_names_every_value_and_no_password() -> None:
     flags = smtp_setup_flags(_FULL)
+    # No sender name: the core sends every mail under the name of the installation and
+    # refuses another one.
     assert flags == [
         "--enable-smtp=true",
         "--smtp-host=smtp.example.org",
@@ -460,7 +552,6 @@ def test_a_full_request_names_every_value_and_no_password() -> None:
         "--smtp-security=starttls",
         "--smtp-user=mailer",
         "--smtp-from=noreply@example.org",
-        "--smtp-from-name=papAIa",
     ]
     assert not any("s3cret" in flag for flag in flags)
 
@@ -612,8 +703,10 @@ def _spawn_recorder(monkeypatch: pytest.MonkeyPatch, seen: dict[str, Any]) -> No
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
 
 
-def test_the_purge_modules_are_the_six_optional_ones() -> None:
-    assert {"localai", "web-search", "rag", "voice", "mail", "knowledge-map"} == PURGE_MODULES
+def test_the_purge_modules_are_the_eight_optional_ones() -> None:
+    assert {
+        "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "me", "connect"
+    } == PURGE_MODULES
 
 
 async def test_module_info_asks_the_core_for_one_named_module(

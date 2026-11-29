@@ -2,9 +2,9 @@
    latest runs of the collection.
 
    It polls only while a run works. A run that has ended is rendered without a trigger, so
-   the polling stops by itself, and the strip announces the state to the page
-   (`embed-run-state`) so the page can drop the upload the run read. The same technique as
-   the backup strip: an inline script in a swapped partial.
+   the polling stops by itself. The strip announces whether its run works as
+   `papaia-embed-run` (`data-announce` and `data-active`, static/js/core/announce.js), so the
+   page can drop the upload the run read.
 
    The ingester reports its counters only when a run ends, so while it works the strip
    shows the points written so far, counted in Qdrant. That number is a hint: it is absent
@@ -15,6 +15,8 @@
      hx-trigger="every 2s"
      hx-swap="outerHTML"
      {% endif %}
+     data-announce="papaia-embed-run"
+     data-active="{{ 'true' if view and view.active else 'false' }}"
      class="flex flex-col gap-3">
 
   {% if problem %}
@@ -36,9 +38,9 @@
         <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-error"></span>
       {% endif %}
       <p class="text-sm font-semibold">{{ view.label }}</p>
-      <p class="text-xs opacity-60">{{ view.mode_label }}</p>
-      {% if view.started_at %}<p class="text-xs opacity-50">{% trans started_at=view.started_at[11:19] %}started {{ started_at }} UTC{% endtrans %}</p>{% endif %}
-      {% if view.finished_at %}<p class="text-xs opacity-50">{% trans finished_at=view.finished_at[11:19] %}finished {{ finished_at }} UTC{% endtrans %}</p>{% endif %}
+      <p class="text-xs text-pk-text-muted">{{ view.mode_label }}</p>
+      {% if view.started_at %}<p class="text-xs text-pk-text-muted">{% trans started_at=view.started_at[11:19] %}started {{ started_at }} UTC{% endtrans %}</p>{% endif %}
+      {% if view.finished_at %}<p class="text-xs text-pk-text-muted">{% trans finished_at=view.finished_at[11:19] %}finished {{ finished_at }} UTC{% endtrans %}</p>{% endif %}
       {% if view.active %}
       <button type="button" class="btn btn-outline btn-xs ml-auto" :disabled="aborting" @click="abort()">
         <span x-text="aborting ? {{ _('Aborting…')|tojson|forceescape }} : {{ _('Abort')|tojson|forceescape }}">{% trans %}Abort{% endtrans %}</span>
@@ -53,21 +55,21 @@
       {% else %}
       {% trans %}Embedding in the background.{% endtrans %}
       {% endif %}
-      <span class="opacity-60">{% trans %}The ingester reports its counts when the run ends.{% endtrans %}</span>
+      <span class="text-pk-text-muted">{% trans %}The ingester reports its counts when the run ends.{% endtrans %}</span>
     </p>
     {% else %}
     <div class="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
-      <div><span class="opacity-60">{% trans %}Files seen{% endtrans %}</span> <b>{{ view.counters.files_seen }}</b></div>
-      <div><span class="opacity-60">{% trans %}Embedded{% endtrans %}</span> <b>{{ view.counters.docs_indexed }}</b></div>
-      <div><span class="opacity-60">{% trans %}Unchanged{% endtrans %}</span> <b>{{ view.counters.docs_unchanged }}</b></div>
-      <div><span class="opacity-60">{% trans %}Chunks{% endtrans %}</span> <b>{{ '{:,}'.format(view.counters.chunks_upserted) }}</b></div>
-      <div><span class="opacity-60">{% trans %}Failed{% endtrans %}</span> <b>{{ view.counters.docs_failed }}</b></div>
+      <div><span class="text-pk-text-muted">{% trans %}Files seen{% endtrans %}</span> <b>{{ view.counters.files_seen }}</b></div>
+      <div><span class="text-pk-text-muted">{% trans %}Embedded{% endtrans %}</span> <b>{{ view.counters.docs_indexed }}</b></div>
+      <div><span class="text-pk-text-muted">{% trans %}Unchanged{% endtrans %}</span> <b>{{ view.counters.docs_unchanged }}</b></div>
+      <div><span class="text-pk-text-muted">{% trans %}Chunks{% endtrans %}</span> <b>{{ '{:,}'.format(view.counters.chunks_upserted) }}</b></div>
+      <div><span class="text-pk-text-muted">{% trans %}Failed{% endtrans %}</span> <b>{{ view.counters.docs_failed }}</b></div>
     </div>
     {% if view.source_kind == 'upload' %}
     {% if view.clean %}
-    <p class="mt-2 text-xs opacity-60">{% trans %}The upload this run read has been deleted.{% endtrans %}</p>
+    <p class="mt-2 text-xs text-pk-text-muted">{% trans %}The upload this run read has been deleted.{% endtrans %}</p>
     {% else %}
-    <p class="mt-2 text-xs opacity-60">{% trans %}The upload this run read is kept, so the run can be repeated. It is deleted after its time limit.{% endtrans %}</p>
+    <p class="mt-2 text-xs text-pk-text-muted">{% trans %}The upload this run read is kept, so the run can be repeated. It is deleted after its time limit.{% endtrans %}</p>
     {% endif %}
     {% endif %}
     {% endif %}
@@ -78,11 +80,11 @@
 
     {% if view.events %}
     <details class="mt-2" {% if not view.clean %}open{% endif %}>
-      <summary class="cursor-pointer text-xs opacity-70">{{ view.events | length }}{% if view.events_truncated %}+{% endif %} {% trans n=view.events | length %}message from the ingester{% pluralize n %}messages from the ingester{% endtrans %}</summary>
+      <summary class="cursor-pointer text-xs text-pk-text-muted">{{ view.events | length }}{% if view.events_truncated %}+{% endif %} {% trans n=view.events | length %}message from the ingester{% pluralize n %}messages from the ingester{% endtrans %}</summary>
       <ul class="mt-1 max-h-48 overflow-y-auto rounded bg-base-300 p-2 text-xs">
         {% for event in view.events %}
         <li class="flex gap-2 py-0.5">
-          <span class="shrink-0 {{ 'text-error' if event.level == 'error' else 'text-warning' if event.level == 'warning' else 'opacity-60' }}">{{ event.level }}</span>
+          <span class="shrink-0 {{ 'text-error' if event.level == 'error' else 'text-warning' if event.level == 'warning' else 'text-pk-text-muted' }}">{{ event.level }}</span>
           <span class="font-mono break-all">{% if event.source %}{{ event.source }}: {% endif %}{{ event.message }}</span>
         </li>
         {% endfor %}
@@ -95,15 +97,15 @@
   {% if history %}
   <div class="card bg-base-100 border border-base-300">
     <div class="card-body p-4">
-      <p class="text-sm font-semibold opacity-60 uppercase tracking-wide">{% trans %}Earlier runs{% endtrans %}</p>
+      <p class="text-sm font-semibold text-pk-text-muted uppercase tracking-wide">{% trans %}Earlier runs{% endtrans %}</p>
       <ul class="flex flex-col divide-y divide-base-300 text-sm">
         {% for run in history %}
         <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5">
           <span class="badge badge-sm {{ 'badge-success' if run.clean else 'badge-warning' if run.active else 'badge-error' }}">{{ run.label }}</span>
-          <span class="text-xs opacity-60">{{ run.mode_label }}</span>
-          <span class="text-xs opacity-60">{{ run.started_at[:16] | replace('T', ' ') }} UTC</span>
+          <span class="text-xs text-pk-text-muted">{{ run.mode_label }}</span>
+          <span class="text-xs text-pk-text-muted">{{ run.started_at[:16] | replace('T', ' ') }} UTC</span>
           {% if not run.active %}
-          <span class="text-xs opacity-60">{% trans docs_indexed=run.counters.docs_indexed, docs_failed=run.counters.docs_failed, value='{:,}'.format(run.counters.chunks_upserted) %}{{ docs_indexed }} embedded · {{ docs_failed }} failed · {{ value }} chunks{% endtrans %}</span>
+          <span class="text-xs text-pk-text-muted">{% trans docs_indexed=run.counters.docs_indexed, docs_failed=run.counters.docs_failed, value='{:,}'.format(run.counters.chunks_upserted) %}{{ docs_indexed }} embedded · {{ docs_failed }} failed · {{ value }} chunks{% endtrans %}</span>
           {% endif %}
         </li>
         {% endfor %}
@@ -111,11 +113,4 @@
     </div>
   </div>
   {% endif %}
-
-  <script>
-    window.dispatchEvent(new CustomEvent("embed-run-state", { detail: {
-      active: {{ "true" if view and view.active else "false" }},
-      runId: {{ (view.run_id | tojson) if view else "null" }},
-    }}));
-  </script>
 </div>

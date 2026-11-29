@@ -12,13 +12,13 @@
      from the menu item that opens it. `showModal()` puts them in the top layer
      regardless of where in the document they sit. -->
 <div id="addon-actions" hx-swap-oob="true" class="flex items-center gap-2"
-     x-data="{ busy: false, activeVerb: '' }">
-  {{ primary_action(addon, s, 'addonAction') }}
-  {{ upgrade_action(addon, 'addonAction') }}
-  {{ overflow_actions(addon, s, 'addonAction', include_upgrade=False) }}
-  {{ remove_modal(addon, s, 'addonAction') }}
-  {{ uninstall_modal(addon, 'addonAction') }}
-  {{ install_modal(addon, s, 'addonAction') }}
+     x-data="addonControls">
+  {{ primary_action(addon, s, 'detail') }}
+  {{ upgrade_action(addon, 'detail') }}
+  {{ overflow_actions(addon, s, 'detail', include_upgrade=False) }}
+  {{ remove_modal(addon, s, 'detail') }}
+  {{ uninstall_modal(addon, 'detail') }}
+  {{ install_modal(addon, s, 'detail') }}
 </div>
 
 <!-- Status bar -->
@@ -39,7 +39,7 @@
     <span class="badge badge-warning">{% trans %}upgrade available{% endtrans %}</span>
   {% endif %}
 
-  <span class="text-sm opacity-60">
+  <span class="text-sm text-pk-text-muted">
     {% if addon.catalog %}{% trans catalog=addon.catalog %}catalog: {{ catalog }}{% endtrans %}{% endif %}
     {% if addon.catalog_version %} &middot; v{{ addon.catalog_version }}{% endif %}
     {% if addon.installed_version and addon.installed_version != addon.catalog_version %}
@@ -61,28 +61,101 @@
 
 {% if addon.actions %}
 {# Maintenance actions the add-on declares. The request carries only the action name;
-   papaia-ctl looks it up in the manifest and runs it. Destructive ones ask first. #}
-<div class="mb-6" x-data="{ busy: false, activeVerb: '' }">
-  <h2 class="text-sm font-semibold opacity-70 mb-2">{% trans %}Maintenance actions{% endtrans %}</h2>
+   papaia-ctl looks it up in the manifest and runs it. A destructive one asks first, in a
+   dialog of the page like Remove and Uninstall (the browser's own confirm() can be switched
+   off or answered by the browser), and only that dialog sends `confirmed`, which the API
+   demands for it. The outcome of the last run is rendered below from its job, so it stays on
+   the page after the panel is refreshed, with its exit status and output; while it runs the
+   component keeps the buttons locked (`resumeAction`). #}
+{% set run = addon.get("last_action") %}
+{% set running = run is not none and run.status in ("queued", "running") %}
+<div class="mb-6" x-data="addonControls">
+  <div hidden x-init="resumeAction($el)" data-running-action="{{ run.action if running else '' }}"></div>
+  <h2 class="text-sm font-semibold text-pk-text-muted mb-2">{% trans %}Maintenance actions{% endtrans %}</h2>
   <div class="flex flex-wrap gap-2">
     {% for a in addon.actions %}
-    {% set confirm_text = _('Run "%(action)s" on %(name)s? This cannot be undone.', action=a.name, name=addon.name) %}
-    <button class="btn btn-sm {% if a.destructive %}btn-outline btn-error{% else %}btn-outline{% endif %}"
+    {% if a.destructive %}
+    <button class="btn btn-sm btn-outline btn-error"
             :disabled="busy"
             title="{{ a.description }}"
-            @click="if ({{ 'true' if a.destructive else 'false' }} && !confirm({{ confirm_text | tojson | forceescape }})) return;
-                    busy = true; activeVerb = {{ a.name | tojson | forceescape }};
-                    addonMaintenanceAction('{{ addon.name }}', '{{ a.name }}').then(ok => { if (!ok) { busy = false; activeVerb = '' } })">
-      <span style="display:none" x-show="activeVerb === {{ a.name | tojson | forceescape }}" class="loading loading-dots loading-xs"></span>
+            @click="$refs.confirmAction{{ loop.index }}.showModal()">
+      <span x-cloak x-show="activeVerb === {{ a.name | tojson | forceescape }}" class="loading loading-dots loading-xs"></span>
       <span>{{ a.name }}</span>
     </button>
+    <dialog x-ref="confirmAction{{ loop.index }}" class="modal">
+      <div class="modal-box max-w-sm">
+        <h3 class="font-bold text-base mb-1">{% trans action=a.name, name=addon.name %}Run {{ action }} on {{ name }}{% endtrans %}</h3>
+        {% if a.description %}
+        <p class="text-sm text-pk-text-muted mb-3">{{ a.description }}</p>
+        {% endif %}
+        <p class="text-sm text-error mb-5">{% trans %}This action cannot be undone.{% endtrans %}</p>
+        <div class="modal-action mt-0">
+          <button class="btn btn-ghost btn-sm" @click="$refs.confirmAction{{ loop.index }}.close()">{% trans %}Cancel{% endtrans %}</button>
+          <button class="btn btn-error btn-sm"
+                  @click="confirmMaintain('confirmAction{{ loop.index }}', '{{ addon.name }}', {{ a.name | tojson | forceescape }})">
+            {% trans action=a.name %}Run {{ action }}{% endtrans %}
+          </button>
+        </div>
+      </div>
+      <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+    </dialog>
+    {% else %}
+    <button class="btn btn-sm btn-outline"
+            :disabled="busy"
+            title="{{ a.description }}"
+            @click="maintain('{{ addon.name }}', {{ a.name | tojson | forceescape }}, false)">
+      <span x-cloak x-show="activeVerb === {{ a.name | tojson | forceescape }}" class="loading loading-dots loading-xs"></span>
+      <span>{{ a.name }}</span>
+    </button>
+    {% endif %}
     {% endfor %}
   </div>
   {% set described = addon.actions | selectattr('description') | list %}
   {% if described %}
-  <ul class="text-xs opacity-60 mt-2 space-y-0.5">
+  <ul class="text-xs text-pk-text-muted mt-2 space-y-0.5">
     {% for a in described %}<li><span class="font-mono">{{ a.name }}</span> — {{ a.description }}</li>{% endfor %}
   </ul>
+  {% endif %}
+
+  {# A request the API refused (409 while the stack is locked, 422, 404) never becomes a job. #}
+  <div x-cloak x-show="refused" role="alert" class="alert alert-error mt-3 py-2 text-sm">
+    <div>
+      <p x-text="refused"></p>
+      <p x-text="refusedTodo"></p>
+      <p class="text-xs" x-text="refusedReference"></p>
+    </div>
+  </div>
+
+  {% if run %}
+  <div id="addon-action-outcome" role="status"
+       class="mt-3 rounded-box border p-3 text-sm {% if running %}border-info{% elif run.status == 'succeeded' %}border-success{% else %}border-error{% endif %}">
+    <div class="flex items-center gap-2 flex-wrap">
+      {% if running %}
+        <span class="loading loading-spinner loading-xs text-info"></span>
+        <span>{% trans action=run.action %}The action "{{ action }}" is running.{% endtrans %}</span>
+      {% elif run.status == "succeeded" %}
+        <span class="badge badge-success badge-sm">{% trans %}succeeded{% endtrans %}</span>
+        <span>{% trans action=run.action, code=run.exit_code %}The action "{{ action }}" finished with exit status {{ code }}.{% endtrans %}</span>
+      {% else %}
+        <span class="badge badge-error badge-sm">{% trans %}failed{% endtrans %}</span>
+        {% if run.exit_code is not none %}
+        <span>{% trans action=run.action, code=run.exit_code %}The action "{{ action }}" failed with exit status {{ code }}.{% endtrans %}</span>
+        {% else %}
+        <span>{% trans action=run.action %}The action "{{ action }}" failed.{% endtrans %}</span>
+        {% endif %}
+      {% endif %}
+      {% if run.finished_at %}<span class="text-xs text-pk-text-muted">{{ run.finished_at | ingest_when }}</span>{% endif %}
+      <a class="link text-xs ml-auto" href="/jobs/{{ run.job_id }}">{% trans %}Open the job log{% endtrans %}</a>
+    </div>
+    {% if run.output and not running %}
+    <details class="mt-2"{% if run.status == "failed" %} open{% endif %}>
+      <summary class="cursor-pointer text-xs text-pk-text-muted">
+        {% if run.truncated %}{% trans %}Output (the end of it){% endtrans %}{% else %}{% trans %}Output{% endtrans %}{% endif %}
+      </summary>
+      <pre class="mt-1 max-h-80 overflow-auto bg-base-200 rounded p-2 text-xs whitespace-pre-wrap break-all">{{ run.output }}</pre>
+    </details>
+    {% endif %}
+  </div>
   {% endif %}
 </div>
 {% endif %}
@@ -97,30 +170,30 @@
 {% endif %}
 
 {% if addon.description %}
-<p class="mb-6 opacity-80">{{ addon.description }}</p>
+<p class="mb-6 text-pk-text-muted">{{ addon.description }}</p>
 {% endif %}
 
 <!-- Versions: where a rollback would go, and what the add-on ran before -->
 {% if addon.installed_version and (addon.previous or addon.history or addon.update_available) %}
 <div class="card bg-base-100 border border-base-300 mb-6"
-     x-data="{ mode: '', busy: false }">
+     x-data="addonControls">
   <div class="card-body">
     <h3 class="card-title text-base mb-2">{% trans %}Versions{% endtrans %}</h3>
     <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
-      <dt class="opacity-60">{% trans %}Running{% endtrans %}</dt>
+      <dt class="text-pk-text-muted">{% trans %}Running{% endtrans %}</dt>
       <dd class="font-mono text-xs">{{ addon.installed_version }}</dd>
       {% if addon.update_available %}
-      <dt class="opacity-60">{% trans %}Offered by the catalog{% endtrans %}</dt>
+      <dt class="text-pk-text-muted">{% trans %}Offered by the catalog{% endtrans %}</dt>
       <dd class="font-mono text-xs">{{ addon.catalog_version }} <a class="link font-sans ml-2" href="/addons/{{ addon.name }}/upgrade">{% trans %}Review upgrade{% endtrans %}</a></dd>
       {% endif %}
       {% if addon.previous %}
-      <dt class="opacity-60">{% trans %}Before the last upgrade{% endtrans %}</dt>
+      <dt class="text-pk-text-muted">{% trans %}Before the last upgrade{% endtrans %}</dt>
       <dd class="text-xs">
         <span class="font-mono">{{ addon.previous.version }}</span>
         {% if not addon.previous.available %}
           <span class="badge badge-error badge-xs ml-1">{% trans %}files gone{% endtrans %}</span>
         {% endif %}
-        <span class="block opacity-60">
+        <span class="block text-pk-text-muted">
           {% if addon.previous.restore_point and addon.previous.restore_point_available %}
             {% trans id=addon.previous.restore_point %}Restore point {{ id }}{% endtrans %}
           {% elif addon.previous.restore_point %}
@@ -136,8 +209,8 @@
     {% if addon.previous and addon.upgrades_supported %}
     <div class="mt-3">
       <button class="btn btn-outline btn-sm" :disabled="busy || {{ 'false' if addon.previous.available else 'true' }}"
-              @click="mode = ''; $refs.rollbackModal.showModal()">
-        <span style="display:none" x-show="busy" class="loading loading-dots loading-xs"></span>
+              @click="openRollback()">
+        <span x-cloak x-show="busy" class="loading loading-dots loading-xs"></span>
         <span x-show="!busy">{% trans version=addon.previous.version %}Roll back to {{ version }}…{% endtrans %}</span>
       </button>
     </div>
@@ -146,20 +219,20 @@
     <dialog x-ref="rollbackModal" class="modal">
       <div class="modal-box max-w-lg">
         <h3 class="font-bold text-base mb-1">{% trans name=addon.name, version=addon.previous.version %}Roll back {{ name }} to {{ version }}{% endtrans %}</h3>
-        <p class="text-sm opacity-60 mb-4">{% trans %}Choose what goes back. This is one step: afterwards the add-on has no earlier version to return to.{% endtrans %}</p>
+        <p class="text-sm text-pk-text-muted mb-4">{% trans %}Choose what goes back. This is one step: afterwards the add-on has no earlier version to return to.{% endtrans %}</p>
         <label class="flex items-start gap-2 text-sm mb-3 cursor-pointer">
           <input type="radio" class="radio radio-sm mt-0.5" value="code" x-model="mode">
           <span>
             {% trans %}Code and configuration only{% endtrans %}
-            <span class="block text-xs opacity-60">{% trans %}The data stays as it is now. If the newer version changed how the data is stored, the older one may not read it.{% endtrans %}</span>
+            <span class="block text-xs text-pk-text-muted">{% trans %}The data stays as it is now. If the newer version changed how the data is stored, the older one may not read it.{% endtrans %}</span>
           </span>
         </label>
-        <label class="flex items-start gap-2 text-sm mb-3 {{ '' if addon.previous.restore_point_available else 'opacity-50' }} cursor-pointer">
+        <label class="flex items-start gap-2 text-sm mb-3 {{ '' if addon.previous.restore_point_available else 'text-pk-text-muted' }} cursor-pointer">
           <input type="radio" class="radio radio-sm mt-0.5" value="data" x-model="mode"
                  {% if not addon.previous.restore_point_available %}disabled{% endif %}>
           <span>
             {% trans %}Code and data from the restore point{% endtrans %}
-            <span class="block text-xs opacity-60">
+            <span class="block text-xs text-pk-text-muted">
               {% if addon.previous.restore_point_available %}
                 {% trans id=addon.previous.restore_point %}Restores {{ id }}. What the add-on wrote since then is lost.{% endtrans %}
               {% else %}
@@ -168,13 +241,13 @@
             </span>
           </span>
         </label>
-        <div class="alert alert-warning py-2 mb-4" x-show="mode === 'data'" style="display:none">
+        <div class="alert alert-warning py-2 mb-4" x-show="mode === 'data'" x-cloak>
           <span class="text-xs">{% trans %}The add-on is stopped while its data is replaced. This cannot be undone.{% endtrans %}</span>
         </div>
         <div class="modal-action mt-0">
           <button class="btn btn-ghost btn-sm" @click="$refs.rollbackModal.close()">{% trans %}Cancel{% endtrans %}</button>
           <button class="btn btn-error btn-sm" :disabled="!mode"
-                  @click="$refs.rollbackModal.close(); busy = true; addonAction('{{ addon.name }}', 'rollback', { restore_data: mode === 'data' }).then(ok => { if (!ok) busy = false })">
+                  @click="rollback('{{ addon.name }}')">
             {% trans %}Roll back{% endtrans %}
           </button>
         </div>
@@ -182,13 +255,13 @@
       <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
     </dialog>
     {% elif addon.previous %}
-    <p class="text-xs opacity-60 mt-2">{{ addon.core_requirement }}</p>
+    <p class="text-xs text-pk-text-muted mt-2">{{ addon.core_requirement }}</p>
     {% endif %}
 
     {% if addon.history %}
     <details class="mt-3">
-      <summary class="text-xs opacity-60 cursor-pointer select-none">{% trans count=(addon.history | length) %}Earlier versions ({{ count }}){% endtrans %}</summary>
-      <ul class="mt-1 text-xs font-mono opacity-70 space-y-0.5">
+      <summary class="text-xs text-pk-text-muted cursor-pointer select-none">{% trans count=(addon.history | length) %}Earlier versions ({{ count }}){% endtrans %}</summary>
+      <ul class="mt-1 text-xs font-mono text-pk-text-muted space-y-0.5">
         {% for h in addon.history %}
         <li>{{ h.version }} · {{ h.commit }} · {{ h.installed_at[:10] }}</li>
         {% endfor %}
@@ -203,7 +276,7 @@
 {% if addon.components %}
 <div class="card bg-base-100 border border-base-300 mb-6">
   <div class="card-body">
-    <h3 class="card-title text-base mb-2">{% trans %}Components{% endtrans %}</h3>
+    <h3 class="card-title text-base mb-2">{% trans %}Services{% endtrans %}</h3>
     <div class="overflow-x-auto">
       <table class="table table-sm">
         <thead>
@@ -222,7 +295,7 @@
               {% else %}
                 {{ c.name }}
               {% endif %}
-              {% if c.image_var %}<br><span class="font-mono text-xs opacity-50">{{ c.image_var }}</span>{% endif %}
+              {% if c.image_var %}<br><span class="font-mono text-xs text-pk-text-muted">{{ c.image_var }}</span>{% endif %}
             </td>
             <td class="font-mono text-xs">
               {% if c.changed %}
@@ -260,7 +333,7 @@
 <!-- Configuration -->
 {% if addon.env_fields %}
 {% set editable = s in ("running", "installed", "inactive") and addon.installed_version %}
-<div class="card bg-base-100 border border-base-300 mb-6" x-data="{ editMode: false, dirty: false, busy: false }">
+<div class="card bg-base-100 border border-base-300 mb-6" x-data="addonControls" @input="noteInput($event)">
   <div class="card-body">
     <div class="flex items-center justify-between mb-2">
       <h3 class="card-title text-base">{% trans %}Configuration{% endtrans %}</h3>
@@ -268,17 +341,12 @@
       <div class="flex gap-2">
         <button class="btn btn-outline btn-sm" x-show="!editMode"
                 @click="editMode = true">{% trans %}Edit{% endtrans %}</button>
-        <button class="btn btn-ghost btn-sm" x-show="editMode" style="display:none"
-                @click="
-                  $el.closest('[x-data]').querySelectorAll('[data-env-key]').forEach(el => {
-                    el.value = el.dataset.isSecret === '1' ? '' : (el.dataset.initial ?? '');
-                  });
-                  editMode = false; dirty = false;
-                ">{% trans %}Cancel{% endtrans %}</button>
-        <button class="btn btn-primary btn-sm" x-show="editMode" style="display:none"
+        <button class="btn btn-ghost btn-sm" x-show="editMode" x-cloak
+                @click="cancelEdit()">{% trans %}Cancel{% endtrans %}</button>
+        <button class="btn btn-primary btn-sm" x-show="editMode" x-cloak
                 :disabled="!dirty || busy"
                 @click="$refs.saveConfigModal.showModal()">
-          <span style="display:none" x-show="busy" class="loading loading-dots loading-xs"></span>
+          <span x-cloak x-show="busy" class="loading loading-dots loading-xs"></span>
           <span x-show="!busy">{% trans %}Save{% endtrans %}</span>
         </button>
       </div>
@@ -301,23 +369,23 @@
               <!-- read-only display -->
               <div x-show="!editMode">
                 {% if f.auto_handled %}
-                  <span class="opacity-50 italic">{% trans %}auto (Keycloak){% endtrans %}</span>
+                  <span class="text-pk-text-muted italic">{% trans %}auto (Keycloak){% endtrans %}</span>
                 {% elif f.current_set %}
                   {% if f.is_secret %}
-                    <span class="opacity-50">••••</span>
+                    <span class="text-pk-text-muted">••••</span>
                   {% else %}
                     {{ f.current_value }}
                   {% endif %}
                 {% else %}
-                  <span class="opacity-40">{{ f.default }}</span>
+                  <span class="text-pk-text-muted">{{ f.default }}</span>
                 {% endif %}
-                {% if f.hint %}<br><span class="opacity-50">{{ f.hint }}</span>{% endif %}
+                {% if f.hint %}<br><span class="text-pk-text-muted">{{ f.hint }}</span>{% endif %}
               </div>
               <!-- edit input (all fields, including auto-handled) -->
-              <div x-show="editMode" style="display:none">
+              <div x-show="editMode" x-cloak>
                 {% set cur = f.current_value or '' %}
                 {{ env_input(f, display_value=cur, initial=cur) }}
-                {% if f.hint %}<br><span class="opacity-50 text-xs">{{ f.hint }}</span>{% endif %}
+                {% if f.hint %}<br><span class="text-pk-text-muted text-xs">{{ f.hint }}</span>{% endif %}
               </div>
             </td>
             <td>
@@ -339,42 +407,16 @@
     <dialog x-ref="saveConfigModal" class="modal">
       <div class="modal-box max-w-sm">
         <h3 class="font-bold text-base mb-2">{% trans %}Save configuration{% endtrans %}</h3>
-        <p class="text-sm opacity-70 mb-4">
+        <p class="text-sm text-pk-text-muted mb-4">
           {% trans %}Should the add-on be restarted after saving so the changes take effect?{% endtrans %}
         </p>
         <div class="modal-action">
           <button class="btn btn-ghost btn-sm"
                   @click="$refs.saveConfigModal.close()">{% trans %}Cancel{% endtrans %}</button>
           <button class="btn btn-outline btn-sm"
-                  @click="
-                    const env = {};
-                    $el.closest('[x-data]').querySelectorAll('[data-env-key]').forEach(el => {
-                      const val = el.value.trim();
-                      const send = el.dataset.isSecret === '1' ? val !== '' : (val !== '' || el.dataset.initial !== '');
-                      if (send) env[el.dataset.envKey] = val;
-                    });
-                    $refs.saveConfigModal.close();
-                    busy = true;
-                    _addonPost('{{ addon.name }}', 'save-config', { env, restart: false }).then(data => {
-                      if (!data) { busy = false; return; }
-                      _pollJob(data.job_id, () => htmx.ajax('GET', '/partials/addons/{{ addon.name }}', { target: '#addon-detail', swap: 'innerHTML' }));
-                    });
-                  ">{% trans %}No{% endtrans %}</button>
+                  @click="saveConfig('{{ addon.name }}', false)">{% trans %}No{% endtrans %}</button>
           <button class="btn btn-primary btn-sm"
-                  @click="
-                    const env = {};
-                    $el.closest('[x-data]').querySelectorAll('[data-env-key]').forEach(el => {
-                      const val = el.value.trim();
-                      const send = el.dataset.isSecret === '1' ? val !== '' : (val !== '' || el.dataset.initial !== '');
-                      if (send) env[el.dataset.envKey] = val;
-                    });
-                    $refs.saveConfigModal.close();
-                    busy = true;
-                    _addonPost('{{ addon.name }}', 'save-config', { env, restart: true }).then(data => {
-                      if (!data) { busy = false; return; }
-                      _pollJob(data.job_id, () => htmx.ajax('GET', '/partials/addons/{{ addon.name }}', { target: '#addon-detail', swap: 'innerHTML' }));
-                    });
-                  ">{% trans %}Yes, restart{% endtrans %}</button>
+                  @click="saveConfig('{{ addon.name }}', true)">{% trans %}Yes, restart{% endtrans %}</button>
         </div>
       </div>
       <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>

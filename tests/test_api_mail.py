@@ -12,6 +12,7 @@ import base64
 import json
 import logging
 import os
+import re
 import tempfile
 import time
 from collections.abc import Iterator
@@ -43,6 +44,7 @@ from app.config import get_settings  # noqa: E402
 from app.core import runner  # noqa: E402
 from app.core.audit import audit_path  # noqa: E402
 from app.core.jobs import JobQueue  # noqa: E402
+from app.core.mail import settings as mail_settings  # noqa: E402
 from app.core.mail import status as mail_status  # noqa: E402
 from app.core.mail.probe import ProbeResult, SendResult  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -193,7 +195,6 @@ def _put_body(client: TestClient, **changes: Any) -> dict[str, Any]:
         "security": "starttls",
         "user": "mailer",
         "from_address": "noreply@example.org",
-        "from_name": "Our Mail",
     }
     body.update(changes)
     return body
@@ -689,7 +690,7 @@ def test_the_page_has_the_form_and_the_test_mail_but_no_switch_off(client: TestC
         'id="mail-password"',
         'id="mail-from"',
         'id="mail-test-to"',
-        "Test Connection",
+        "Test mail server",
         "Save and apply",
     ):
         assert element in text
@@ -698,6 +699,31 @@ def test_the_page_has_the_form_and_the_test_mail_but_no_switch_off(client: TestC
     assert "disableMail" not in text
     assert 'value="smtp.example.org"' in text
     assert 'value="noreply@example.org"' in text
+
+
+def _sender_field(text: str) -> str:
+    return text.split('id="mail-from-name"')[1].split(">")[0]
+
+
+def test_the_sender_name_is_shown_but_cannot_be_typed(client: TestClient) -> None:
+    # The core sends every mail under the name of the installation; without a catalog the
+    # page shows the name the core stored.
+    text = _admin(client).get("/mail/server").text
+    field = _sender_field(text)
+    assert "readonly" in field and 'value="Our Mail"' in field
+    assert "the name of the installation. It is changed in Settings › Installation." in text
+    assert "former name" not in text
+
+
+def test_the_sender_name_follows_the_name_of_the_installation(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    catalog = SimpleNamespace(branding={"name": "ACME"})
+    monkeypatch.setattr(mail_settings, "platform_catalog", lambda _: catalog)
+    text = _admin(client).get("/mail/server").text
+    assert 'value="ACME"' in _sender_field(text)
+    # The relay still has the name `setup` stored last; the next save passes the new one on.
+    assert "former name “Our Mail”" in text
 
 
 def test_the_page_never_contains_the_stored_password(client: TestClient) -> None:
@@ -712,7 +738,7 @@ def test_a_relay_that_is_off_says_so_and_saves_without_applying(
 ) -> None:
     _configure(config_dir, on=False)
     text = _admin(_make_client(config_dir, workspace)).get("/mail/server").text
-    assert "Save settings" in text
+    assert re.search(r'id="mail-save"[^>]*>\s*Save\s*</button>', text)
     assert "Save and apply" not in text
     assert 'href="/settings/modules"' in text
     assert "relay is <strong>off</strong>" in text
@@ -829,3 +855,57 @@ def test_the_status_strip_names_the_node_of_the_relay(
     monkeypatch.setattr(nodes, "profile_node", lambda config_dir, profile: "edge")
     text = _admin(client).get("/partials/mail/status").text
     assert "on node edge" in text
+
+
+# -- the page script (T-UI-03) ------------------------------------------------------------
+
+
+def _csp_page() -> Any:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import csp_page
+
+    return csp_page
+
+
+def test_the_page_runs_on_the_csp_build_with_its_module(client: TestClient) -> None:
+    csp_page = _csp_page()
+    text = _admin(client).get("/mail/server").text
+    csp_page.assert_converted_page(text, "mail.js")
+    init = csp_page.island(text, "mail-init")
+    assert set(init) == {"mail", "default_ports", "texts"}
+    assert init["mail"]["host"] == "smtp.example.org"
+    assert init["default_ports"] == {"starttls": 587, "tls": 465, "none": 25}
+    assert init["texts"]["applying"] == "Applying the mail settings …"
+    assert init["texts"]["answered"] == "The mail server answered ({login}). No mail was sent."
+    assert _SECRET not in text
+    # The hooks the module finds its elements by stay as they were.
+    for hook in ('id="mail-login"', 'id="mail-probe"', 'id="mail-save"', 'id="mail-test-send"'):
+        assert hook in text
+
+
+def test_a_core_without_the_relay_loads_no_page_module(
+    config_dir: Path, tmp_path: Path, queue: JobQueue
+) -> None:
+    bare = tmp_path / "bare-workspace"
+    bare.mkdir()
+    text = _admin(_make_client(config_dir, bare)).get("/mail/server").text
+    assert "This papAIa core has no mail relay." in text
+    assert "js/pages/mail.js" not in text
+    assert 'id="mail-init"' not in text
+
+
+def test_the_job_strip_announces_its_state_without_a_script(
+    client: TestClient, queue: JobQueue
+) -> None:
+    idle = _admin(client).get("/partials/mail/job-status").text
+    assert 'data-announce="papaia-mail-job"' in idle
+    assert 'data-active="false"' in idle
+    assert "<script" not in idle
+    assert (
+        _admin(client).put(_BASE, json=_put_body(client), headers=_CSRF_HEADER).status_code == 202
+    )
+    queued = _admin(client).get("/partials/mail/job-status").text
+    assert 'data-active="true"' in queued
+    assert "<script" not in queued

@@ -47,8 +47,28 @@ from app.main import create_app  # noqa: E402
 from app.routers.rag_deps import get_http_transport  # noqa: E402
 from tests.fake_ingest import TOKEN, FakeIngest  # noqa: E402
 from tests.fake_qdrant import API_KEY, FakeQdrant, Fleet  # noqa: E402
+from tests.shell_nav import current_rows, nav_groups, nav_section  # noqa: E402
 
 _CSRF = "test-csrf-token-value"
+_PAGES_JS = Path(__file__).resolve().parents[1] / "src" / "app" / "static" / "js" / "pages"
+
+
+def _editor_module() -> str:
+    """The page module of the job editor and the credentials page."""
+    return (_PAGES_JS / "ingest-editor.js").read_text(encoding="utf-8")
+
+
+def _editor_components() -> str:
+    return (_PAGES_JS / "ingest-editor-components.js").read_text(encoding="utf-8")
+
+
+def _ingest_module() -> str:
+    """The page module of the ingest lists; the pages load it instead of an inline script."""
+    return (_PAGES_JS / "ingest.js").read_text(encoding="utf-8")
+
+
+def _ingest_components() -> str:
+    return (_PAGES_JS / "ingest-components.js").read_text(encoding="utf-8")
 
 
 class Deployment:
@@ -204,34 +224,28 @@ def test_the_pages_are_not_there_when_the_rag_system_is_off(
 
 
 def _nav(body: str) -> dict[str, list[str]]:
-    nav = body[body.index("<nav") : body.index("</nav>")]
-    parts = re.split(r'<p class="sidebar-label[^>]*>([^<]+)</p>', nav)
-    groups = {"": re.findall(r'aria-label="([^"]+)"', parts[0])}
-    for caption, chunk in zip(parts[1::2], parts[2::2], strict=True):
-        groups[caption] = re.findall(r'aria-label="([^"]+)"', chunk)
-    return groups
+    return nav_groups(body)
 
 
 def test_the_sidebar_lights_the_right_entry(client: TestClient) -> None:
     def active(path: str) -> list[str]:
-        body = _body(client, path)
-        return re.findall(r'aria-label="([^"]+)"\s+class="[^"]*bg-secondary/15', body)
+        return current_rows(_body(client, path))
 
-    assert active("/ingest/jobs") == ["Ingest Jobs"]
-    assert active("/ingest/secrets") == ["Ingest Jobs"]
-    assert active("/ingest/new") == ["Ingest Jobs"]
+    assert active("/ingest/jobs") == ["/ingest/jobs"]
+    assert active("/ingest/secrets") == ["/ingest/jobs"]
+    assert active("/ingest/new") == ["/ingest/jobs"]
     # The runs are a tab of the jobs section and have no entry of their own.
-    assert active("/ingest/runs") == ["Ingest Jobs"]
-    assert active("/ingest/runs/abc") == ["Ingest Jobs"]
+    assert active("/ingest/runs") == ["/ingest/jobs"]
+    assert active("/ingest/runs/abc") == ["/ingest/jobs"]
     # The manager's own queue is another page and does not light these.
-    assert "Ingest Jobs" not in active("/jobs")
+    assert "/ingest/jobs" not in active("/jobs")
 
 
 def test_the_sidebar_has_one_entry_for_the_ingest_pages(client: TestClient) -> None:
     body = _body(client, "/ingest/runs")
-    sidebar = body[body.index("<nav") : body.index("</nav>")]
+    sidebar = nav_section(body)
 
-    assert _nav(body)["RAG"] == ["Connections", "Collections", "Embedding", "Ingest Jobs"]
+    assert _nav(body)["RAG"] == ["Vector databases", "Collections", "Embedding", "Ingest Jobs"]
     assert 'href="/ingest/runs"' not in sidebar
     assert 'href="/ingest/runs" class="tab' in body, "the Runs tab is the way to the runs"
 
@@ -241,11 +255,11 @@ def test_the_pages_are_named_in_title_case(client: TestClient, deployment: Deplo
     jobs = _body(client, "/ingest/jobs")
     runs_page = _body(client, "/ingest/runs")
 
-    assert ">Ingest Jobs</h1>" in jobs and "<title>Ingest Jobs —" in jobs
-    assert ">Ingest Runs</h1>" in runs_page and "<title>Ingest Runs —" in runs_page
+    assert ">Ingest Jobs</h1>" in jobs and "<title>Ingest Jobs – Manager –" in jobs
+    assert ">Ingest Runs</h1>" in runs_page and "<title>Ingest Runs – Manager –" in runs_page
     # A page that names its parent says it the same way.
-    assert re.search(r"Ingest Jobs\s*</a>", _body(client, "/ingest/jobs/handbook"))
-    assert re.search(r"Ingest Runs\s*</a>", _body(client, "/ingest/runs/some-run"))
+    assert '<a href="/ingest/jobs">Ingest Jobs</a>' in _body(client, "/ingest/jobs/handbook")
+    assert '<a href="/ingest/runs">Ingest Runs</a>' in _body(client, "/ingest/runs/some-run")
     assert "Ingest Jobs" in _body(client, "/ingest/new")
 
 
@@ -398,9 +412,11 @@ def test_the_answer_to_a_deleted_job_is_shown_on_the_page_it_goes_to(
     deployment.write_catalog(_job())
 
     body = _body(client, "/ingest/jobs")
+    module = _ingest_module()
 
-    assert "sessionStorage.setItem('ingestToast'" in body
-    assert "sessionStorage.getItem('ingestToast')" in body
+    assert "/static/js/pages/ingest.js" in body
+    assert "env.store.setItem(WAITING_TOAST" in _ingest_components()
+    assert "showWaitingToast(storage" in module
 
 
 def test_the_job_page_offers_to_delete_the_runs(client: TestClient, deployment: Deployment) -> None:
@@ -419,10 +435,11 @@ def test_the_runs_page_deletes_runs_of_the_job_in_its_filter_and_lets_a_gone_job
 
     body = _body(client, "/ingest/runs?job=ghost")
 
-    assert "openDeleteRuns()" in body and "Delete runs…" in body
+    assert 'data-ingest-action="delete-runs"' in body and "Delete runs…" in body
     assert 'id="ingest-delete-runs"' in body
     assert 'list="ingest-delete-runs-jobs"' in body, "an id that is not listed can be typed"
-    assert "choose: true" in body and '["handbook"]' in body
+    assert '"job_choices": ["handbook"]' in body
+    assert "choose: true" in _ingest_module()
 
 
 def test_an_ingester_that_cannot_delete_runs_gets_no_such_menu_item_and_a_dialog_that_says_so(
@@ -437,7 +454,7 @@ def test_an_ingester_that_cannot_delete_runs_gets_no_such_menu_item_and_a_dialog
 
     assert '$dispatch("ingest-delete-runs"' not in rows
     assert '"can_delete_runs": false' in rows
-    assert 'onclick="ingestCloseMenu(); openDeleteRuns()"' not in runs_page
+    assert 'data-ingest-action="delete-runs"' not in runs_page
     assert "Delete runs…" not in runs_page and "Delete runs…" not in job_page
     assert "This ingester cannot delete runs" in _body(client, "/ingest/jobs")
 
@@ -469,7 +486,7 @@ def test_the_job_page_has_its_tabs_and_loads_the_first(
     for tab in ("overview", "runs", "files", "config"):
         assert f'data-tab="{tab}"' in body
     assert 'href="/ingest/jobs/handbook/edit"' in body and "Duplicate" in body
-    assert "const _JOB = &#34;handbook&#34;" in body or 'const _JOB = "handbook"' in body
+    assert '"page": "job"' in body and '"values": {"job": "handbook"}' in body
 
 
 def test_the_first_tab_starts_after_the_deferred_htmx_script_has_run(
@@ -481,9 +498,11 @@ def test_the_first_tab_starts_after_the_deferred_htmx_script_has_run(
     body = _body(client, "/ingest/jobs/handbook")
 
     assert re.search(r'<script src="[^"]*htmx[^"]*" defer>', body)
-    start = body.index("document.addEventListener('DOMContentLoaded'")
-    assert body.index("jobTab(hash || 'overview'") > start
-    assert "\njobTab(" not in body, "a bare call would run before htmx exists"
+    assert body.index("/static/js/pages/ingest.js") < body.index("htmx.min.js")
+    module = _ingest_module()
+    start = module.index('document.addEventListener("DOMContentLoaded"')
+    assert module.index('jobTab(hash || "overview"') > start
+    assert "\njobTab(" not in module, "a bare call would run before htmx exists"
 
 
 def test_an_unknown_job_is_a_page_that_says_so(client: TestClient) -> None:
@@ -622,12 +641,12 @@ def test_the_preview_lists_files_or_says_why_there_are_none(
 
 
 def _boot(body: str) -> dict[str, Any]:
-    """The JSON the editor starts from, as the browser would read it."""
-    import html
-
-    match = re.search(r"x-data='jobEditor\((.*?)\)'\s", body, re.S)
+    """The JSON the editor starts from, as the browser would read it (data island)."""
+    match = re.search(
+        r'<script type="application/json" id="ingest-editor">(.*?)</script>', body, re.S
+    )
     assert match, "the editor has no boot data"
-    return json.loads(html.unescape(match.group(1)))  # type: ignore[no-any-return]
+    return json.loads(match.group(1))["values"]  # type: ignore[no-any-return]
 
 
 def test_a_new_job_opens_a_blank_editor_with_everything_it_needs(client: TestClient) -> None:
@@ -667,9 +686,11 @@ def test_leaving_the_editor_with_unsaved_changes_asks_in_an_app_dialog(
         assert dialog, path
         assert "Discard your changes?" in dialog.group(0)
         assert "Keep editing" in dialog.group(0) and "Discard changes" in dialog.group(0)
-        assert "guardLink(event)" in body and "$refs.leave.showModal()" in body
-        # The browser's prompt stays as the last resort: a reload, a closed tab, the back button.
-        assert "addEventListener('beforeunload'" in body
+        assert "/static/js/pages/ingest-editor.js" in body
+    components = _editor_components()
+    assert "guardLink(event)" in components and "$refs.leave.showModal()" in components
+    # The browser's prompt stays as the last resort: a reload, a closed tab, the back button.
+    assert 'addEventListener("beforeunload"' in _editor_module()
 
 
 def test_an_existing_job_opens_with_its_values_and_its_etag(
@@ -786,7 +807,8 @@ def test_a_working_run_shows_progress_the_file_in_hand_and_an_abort(
 
     assert f'hx-get="/partials/ingest/runs/{run_id}"' in body and 'hx-trigger="every 2s"' in body
     assert "10 of 40 files" in body and "a/b.md" in body
-    assert f"ingestAbort('{run_id}'" in body and "takes effect between two files" in body
+    assert f'data-ingest-action="abort" data-run-id="{run_id}"' in body
+    assert "takes effect between two files" in body
 
 
 def test_an_ingester_without_progress_says_when_the_figures_arrive(
@@ -906,7 +928,11 @@ def test_the_row_menus_of_the_tables_that_scroll_float(
         menus = re.findall(r'<div class="dropdown dropdown-end([^"]*)"', body)
         assert menus, path
         assert all("dropdown-float" in menu for menu in menus), path
-        assert 'style="position:fixed" class="dropdown-content' in body, path
+        # `fixed` comes from the stylesheet (docker/tailwind.app.css), not an inline style,
+        # which the strict page policy refuses (T-UI-03).
+        assert 'style="position:fixed"' not in body, path
+    css = (Path(__file__).resolve().parents[1] / "docker" / "tailwind.app.css").read_text("utf-8")
+    assert ".dropdown-float .dropdown-content {\n  position: fixed;\n}" in css
 
 
 def test_a_poll_waits_while_a_row_menu_is_open_and_a_wide_table_cannot_widen_the_page(
@@ -916,9 +942,12 @@ def test_a_poll_waits_while_a_row_menu_is_open_and_a_wide_table_cannot_widen_the
     jobs = _body(client, "/ingest/jobs")
 
     # The list swaps itself every few seconds while a run works; that must not close a menu.
-    assert "htmx:beforeSwap" in jobs and "shouldSwap = false" in jobs
-    # Without `min-w-0` a table in `overflow-x-auto` widens the main column and with it the page.
-    assert 'class="app-main ml-64 flex min-h-screen w-full min-w-0 flex-col"' in jobs
+    module = _ingest_module()
+    assert "/static/js/pages/ingest.js" in jobs
+    assert "htmx:beforeSwap" in module and "shouldSwap = false" in module
+    # The frame's content column has `min-width: 0` (kit stylesheet), so a table in
+    # `overflow-x-auto` scrolls in its wrapper instead of widening the page; the page sits in it.
+    assert '<div class="pk-content">' in jobs and '<main id="pk-main"' in jobs
 
 
 def test_the_credentials_page_explains_a_missing_key_and_an_old_ingester(
