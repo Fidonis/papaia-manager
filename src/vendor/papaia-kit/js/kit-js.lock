@@ -9,8 +9,8 @@
 #   shasum -a 256 vendor/papaia-kit/js/papaia-kit-0.1.0.tgz
 
 version = "0.1.0"
-commit = "849e344064472d94a5c934170f58162ef296c94c"
+commit = "b0d9d819b7eef89ad3efd3c9916d604c776663dc"
 
 [[files]]
 path = "vendor/papaia-kit/js/papaia-kit-0.1.0.tgz"
-sha256 = "775af0d2b0d3332a67dbd91595a508401ba475177502f03d54403758735e23e6"
+sha256 = "a2e2f11b3b85412f4b6dd84804e742d6e3676d6364c04439622da3b1011847ad"
