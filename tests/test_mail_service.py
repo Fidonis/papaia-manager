@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from app.core.audit import audit_path
-from app.core.ctl import CtlError, SmtpSetup
+from app.core.ctl import CtlError, SmtpSetup, smtp_setup_flags
 from app.core.jobs import Job, JobContext
 from app.core.mail import service as mail_service
 from app.core.mail.service import (
@@ -90,7 +90,6 @@ def _data(**changes: Any) -> MailInput:
         "security": "starttls",
         "user": "mailer",
         "from_address": "noreply@example.org",
-        "from_name": "Our Mail",
         "password": _SECRET,
     }
     fields.update(changes)
@@ -128,9 +127,10 @@ def test_every_value_is_named_so_the_result_does_not_depend_on_what_was_sticky()
         user="mailer",
         no_auth=False,
         sender="noreply@example.org",
-        sender_name="Our Mail",
         password=_SECRET,
     )
+    # No sender name: the core sends every mail under the name of the installation.
+    assert "--smtp-from-name" not in " ".join(smtp_setup_flags(spec))
 
 
 def test_a_server_without_a_login_is_asked_for_by_name() -> None:

@@ -537,13 +537,14 @@ _FULL = SmtpSetup(
     security="starttls",
     user="mailer",
     sender="noreply@example.org",
-    sender_name="papAIa",
     password="s3cret-value",
 )
 
 
 def test_a_full_request_names_every_value_and_no_password() -> None:
     flags = smtp_setup_flags(_FULL)
+    # No sender name: the core sends every mail under the name of the installation and
+    # refuses another one.
     assert flags == [
         "--enable-smtp=true",
         "--smtp-host=smtp.example.org",
@@ -551,7 +552,6 @@ def test_a_full_request_names_every_value_and_no_password() -> None:
         "--smtp-security=starttls",
         "--smtp-user=mailer",
         "--smtp-from=noreply@example.org",
-        "--smtp-from-name=papAIa",
     ]
     assert not any("s3cret" in flag for flag in flags)
 

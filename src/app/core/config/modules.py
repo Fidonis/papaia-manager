@@ -52,7 +52,7 @@ from app.core.ctl import (
 )
 from app.core.envfile import load_env_file
 from app.core.inventory import core_inventory, profiles_in
-from app.core.mail.settings import load_mail_settings, settings_json
+from app.core.mail.settings import load_mail_settings, sender_name, settings_json
 from app.core.module_catalog import platform_catalog
 from app.core.state import load_deployment_yaml
 from app.i18n import N_, gettext
@@ -347,13 +347,16 @@ def mail_configured(config_dir: str) -> bool:
 
 def mail_defaults(config_dir: str) -> dict[str, object]:
     """What the mail dialog starts from: whatever the core has stored of the mail server, with
-    only whether a password is stored (never the password)."""
-    stored = settings_json(load_mail_settings(config_dir))
-    return {
+    only whether a password is stored (never the password), and the name every mail goes out
+    under, which the dialog shows but does not ask for."""
+    current = load_mail_settings(config_dir)
+    stored = settings_json(current)
+    defaults: dict[str, object] = {
         key: stored[key]
-        for key in ("host", "port", "security", "user", "login", "has_password")
-        + ("from_address", "from_name")
+        for key in ("host", "port", "security", "user", "login", "has_password", "from_address")
     }
+    defaults["from_name"] = sender_name(config_dir, current)
+    return defaults
 
 
 def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:

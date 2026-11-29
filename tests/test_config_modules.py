@@ -736,6 +736,8 @@ def test_the_mail_dialog_starts_from_what_the_core_stored_and_never_has_the_pass
         "from_address",
         "from_name",
     }
+    # Shown, not asked for: the name of the installation, here the one the core stored.
+    assert defaults["from_name"] == "papAIa"
 
 
 def test_a_module_that_was_never_set_up_starts_the_mail_dialog_empty(tmp_path: Path) -> None:

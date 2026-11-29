@@ -70,7 +70,7 @@ function page({ enabled = true, answer = () => ({ ok: true, data: {} }) } = {}) 
     "mail-user": element({ value: " mailer " }),
     "mail-password": element({ value: "" }),
     "mail-from": element({ value: " noreply@example.org " }),
-    "mail-from-name": element({ value: " Our Mail " }),
+    "mail-from-name": element({ value: "Our Mail" }),
     "mail-probe-result": element({ classes: ["hidden", "rounded-lg"] }),
     "mail-save": element(),
     "mail-probe": element(),
@@ -147,6 +147,8 @@ test("the port follows the mode unless one was typed on purpose", () => {
   assert.equal(els["mail-port"].value, "2525");
 });
 
+// The sender name is shown, never sent: the core sends every mail under the name of the
+// installation.
 test("save sends the form against the revision of the page and follows the job", async () => {
   const t = page({ answer: () => ({ ok: true, data: { job_id: "job-9" } }) });
   t.els["mail-password"].value = "typed-in-pass";
@@ -159,7 +161,6 @@ test("save sends the form against the revision of the page and follows the job",
     {
       revision: "rev-7",
       from_address: "noreply@example.org",
-      from_name: "Our Mail",
       host: "smtp.example.org",
       port: 587,
       security: "starttls",

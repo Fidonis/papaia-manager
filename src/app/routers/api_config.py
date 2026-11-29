@@ -51,7 +51,6 @@ class MailValues(BaseModel):
     security: str = "starttls"
     user: str | None = None
     from_address: str
-    from_name: str | None = None
     password: str | None = None
 
 
@@ -222,7 +221,6 @@ def _mail_input(
         security=values.security,
         user=values.user,
         from_address=values.from_address,
-        from_name=values.from_name,
         password=values.password,
         current=current,
     )

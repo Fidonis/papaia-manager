@@ -70,9 +70,9 @@ export function installMailPage(doc, { init, request, show, pollJob, refreshStri
     event.preventDefault();
     const button = el("mail-save");
     button.disabled = true;
+    // No sender name: the core sends every mail under the name of the installation.
     const reply = await request("PUT", "/api/v1/mail", Object.assign(
-      { revision: revision, from_address: el("mail-from").value.trim(),
-        from_name: el("mail-from-name").value.trim() },
+      { revision: revision, from_address: el("mail-from").value.trim() },
       values(),
     ));
     if (!reply.ok) {

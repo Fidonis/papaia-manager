@@ -811,7 +811,6 @@ def _mail_input() -> MailInput:
         security="starttls",
         user="mailer",
         from_address="noreply@example.org",
-        from_name="Our Mail",
         password=_MAIL_SECRET,
     )
 

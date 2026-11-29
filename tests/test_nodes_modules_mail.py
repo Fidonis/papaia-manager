@@ -961,7 +961,6 @@ def test_applying_mail_settings_skips_the_proxys_node_too(
             security="starttls",
             user="",
             from_address="papaia@example.org",
-            from_name="papAIa",
         ),
         current=MailSettings(profile_on=True),
         user="admin",

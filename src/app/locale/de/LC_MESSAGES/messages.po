@@ -2615,12 +2615,6 @@ msgstr "Die Absenderadresse"
 msgid "'%(value)s' is not a valid sender address (expected name@example.org)."
 msgstr "„%(value)s“ ist keine gültige Absenderadresse (erwartet wird name@example.org)."
 
-msgid "The sender name"
-msgstr "Der Absendername"
-
-msgid "The sender name must have 1-80 characters."
-msgstr "Der Absendername muss 1–80 Zeichen lang sein."
-
 #, python-format
 msgid "The mail server password must have 1-%(MAX_PASSWORD_LENGTH)s characters."
 msgstr "Das Passwort für den Mailserver muss 1–%(MAX_PASSWORD_LENGTH)s Zeichen lang sein."
@@ -11504,3 +11498,10 @@ msgstr "Verbindungsregister"
 
 msgid "The one store of saved credentials: modules use them for a person without anyone seeing them. Off by default; it has no page of its own."
 msgstr "Der eine Speicher für gespeicherte Zugangsdaten: Die Plattform nutzt sie für eine Person, ohne dass jemand sie einsehen kann. Standardmäßig aus; er hat keine eigene Seite."
+
+msgid "Every mail goes out under the name of the installation. It is changed in Settings › Installation."
+msgstr "Jede Mail wird unter dem Namen der Installation versendet. Sie ändern ihn unter Einstellungen › Installation."
+
+#, python-format
+msgid "The relay still has the former name “%(name)s”; saving these settings passes the new one on to it."
+msgstr "Das Relay hat noch den bisherigen Namen „%(name)s“; wenn Sie diese Einstellungen speichern, erhält es den neuen."

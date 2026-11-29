@@ -63,7 +63,6 @@ _SMTP_FLAGS = SmtpSetup(
     security="starttls",
     user="mailer",
     sender="noreply@example.org",
-    sender_name="Our Mail",
     password=_PASSWORD,
 )
 
@@ -147,7 +146,6 @@ _CORPUS: dict[str, list[Any]] = {
         "x" * 65 + "@example.org",
         "$a@example.org",
     ],
-    "display_name": ["Our Mail", " Our Mail ", "", "x" * 80, "x" * 81, "with # hash", "quote'x"],
     "password": [
         "plain",
         "with $ # \" ' \\ symbols",
@@ -169,7 +167,6 @@ _PAIRS = {
     "security": ("validate_security", "validate_security"),
     "user": ("validate_user", "validate_user"),
     "address": ("validate_address", "validate_address"),
-    "display_name": ("validate_display_name", "validate_display_name"),
     "password": ("validate_password", "validate_password"),
 }
 
@@ -310,7 +307,7 @@ async def test_switching_the_relay_on_changes_the_mail_settings_and_what_follows
     # Everything that moves is the mail relay's, or follows from it: the profile list in the
     # env files and in the manifest, the realm the profile adds a mail server to, and the
     # record of when setup last ran.
-    assert changed == {
+    expected = {
         "config:.env",
         "config:deployed.lock",
         "config:deployment.yaml",
@@ -320,6 +317,11 @@ async def test_switching_the_relay_on_changes_the_mail_settings_and_what_follows
         "src:.env",
         "src:infra/smtp-relay/.env",
     }
+    if "me" in before_root["COMPOSE_PROFILES"].split(","):
+        # Mein Bereich sends its test message through the relay: setup derives the relay's
+        # address, sender and name into its settings (papAIa core 1.10.0).
+        expected |= {"config:infra/me/.env", "src:infra/me/.env"}
+    assert changed == expected
     after_root = deployment.env(".env")
     moved = {
         k for k in set(before_root) | set(after_root) if before_root.get(k) != after_root.get(k)
@@ -389,7 +391,8 @@ async def test_what_setup_stored_is_what_the_manager_reads(deployment: _Deployme
         "starttls",
         "mailer",
     )
-    assert (stored.from_address, stored.from_name) == ("noreply@example.org", "Our Mail")
+    # The name of the installation; without a brand overlay the product name.
+    assert (stored.from_address, stored.from_name) == ("noreply@example.org", "papAIa")
     password_file = deployment.config / "infra" / "smtp-relay" / "upstream-password"
     assert password_file.read_text(encoding="utf-8") == _PASSWORD
     if os.name == "posix":
@@ -398,6 +401,27 @@ async def test_what_setup_stored_is_what_the_manager_reads(deployment: _Deployme
     for relative, content in deployment.snapshot().items():
         if not relative.endswith("upstream-password"):
             assert _PASSWORD.encode() not in content, relative
+
+
+async def test_every_mail_goes_out_under_the_name_of_the_installation_the_pages_show(
+    core: ModuleType, deployment: _Deployment
+) -> None:
+    """The core refuses a sender name other than the name of the installation (papAIa core
+    1.10.0), so the manager passes none and shows the one `setup` stores."""
+    if not hasattr(core, "KEY_FROM_HEADER"):
+        pytest.skip("this core lets the sender name be chosen")
+    branding = deployment.config / "overlay" / "platform" / "branding.yaml"
+    branding.parent.mkdir(parents=True, exist_ok=True)
+    branding.write_text("name: Our Mail\n", encoding="utf-8")
+    flags = ctl.smtp_setup_flags(_SMTP_FLAGS)
+    assert not any(flag.startswith("--smtp-from-name") for flag in flags)
+
+    code, _, err = await _apply(deployment, _SMTP_FLAGS)
+
+    assert code == 0, err
+    stored = load_mail_settings(str(deployment.config))
+    assert stored.from_name == "Our Mail"
+    assert mine.sender_name(str(deployment.config), stored) == "Our Mail"
 
 
 async def test_the_same_values_again_change_nothing_but_the_time_setup_ran(

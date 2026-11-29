@@ -66,7 +66,6 @@ class MailBody(BaseModel):
     security: str = "starttls"
     user: str | None = None
     from_address: str
-    from_name: str | None = None
     # Declared so the schema documents it; read from the raw body, see `_body`.
     password: str | None = None
 
@@ -191,7 +190,6 @@ async def put_mail(
             security=body.security,
             user=body.user,
             from_address=body.from_address,
-            from_name=body.from_name,
             password=body.password,
             current=current,
         )
