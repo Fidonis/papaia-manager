@@ -419,6 +419,31 @@ def test_the_container_runtime_still_reports_a_missing_localai(
     )
 
 
+def test_the_native_row_and_the_declared_restart_policy_meet_in_one_snapshot(
+    native: Path, workspace: Path
+) -> None:
+    # Both lines of the release meet here: the container list comes through the gate and a
+    # container's restart policy is the one its Compose file declares, while the native
+    # LocalAI is listed as a host process. A stopped LibreChat that declares `unless-stopped`
+    # is stopped, the model-init job that declares nothing has completed, and the process
+    # keeps the state of the doctor check.
+    compose = workspace / "papaia" / "src" / "ai" / "librechat" / "docker-compose.yml"
+    compose.write_text(_LIBRECHAT_COMPOSE + "    restart: unless-stopped\n", encoding="utf-8")
+    stopped = ("papaia-librechat-1", "exited", "Exited (0) 1 hour ago", "librechat",
+               "papaia-librechat", "")  # fmt: skip
+
+    snapshot = build_snapshot(
+        str(native), str(workspace), _ps(_MODEL_INIT, stopped), _native("pass")
+    )
+
+    by_service = {c.service: c for m in snapshot.core for c in m.containers}
+    assert by_service["librechat"].health is ServiceHealth.STOPPED
+    assert by_service["localai-model-init"].health is ServiceHealth.COMPLETED
+    process = next(c for c in _localai(snapshot).containers if c.native)
+    assert process.health is ServiceHealth.HEALTHY
+    assert "localai" not in {c.service for c in by_service.values() if not c.native}
+
+
 def test_the_snapshot_takes_the_check_from_the_last_host_reading(
     native: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -428,7 +453,6 @@ def test_the_snapshot_takes_the_check_from_the_last_host_reading(
     monkeypatch.setattr(host_health, "cached_host_health", lambda: reading)
     monkeypatch.setattr(services, "_CACHE", None)
     monkeypatch.setattr(services, "query_containers", lambda: _ps(_MODEL_INIT, _LIBRECHAT))
-    monkeypatch.setattr(services, "query_restart_policies", lambda names: {})
 
     snapshot = services.load_snapshot(str(native), str(workspace))
     services.invalidate_snapshot()

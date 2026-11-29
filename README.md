@@ -34,8 +34,16 @@ This builds the image from `docker/Dockerfile` and publishes the UI on
 `127.0.0.1:8120`, with a `/health` health check. Every variable is documented
 in [`docker/.env.example`](docker/.env.example).
 
-The manager mounts `/var/run/docker.sock` plus the papAIa workspace, config
-and backup directories **at their host paths** (path parity — required so that
+Debian security fixes that the base image does not carry yet are pinned in the runtime stage
+of `docker/Dockerfile` as `ARG FIXED_<PACKAGE>=<version>`; only these packages are upgraded,
+to exactly that version from the Debian archive. `docker/check-fixed-packages.sh <Dockerfile>
+<image> <linux/amd64|linux/arm64>` checks a built image for them, and the release workflow runs
+it on both platforms before the image is signed. A pin is dropped once the base image ships
+the fixed version.
+
+The manager mounts **no Docker socket**. It reaches Docker only through the
+core's `papaia-docker-gate` (see *Docker access* below). It mounts the papAIa
+workspace, config and backup directories **at their host paths** (path parity — required so that
 bind-mount sources in add-on compose files resolve identically whether
 `docker compose` is invoked by the manager or by an operator on the host
 directly). Because of this, the `manager` profile needs a **Linux host or
@@ -48,27 +56,252 @@ the VM boundary.
 
 ## How it works
 
-**Language.** The interface is available in English and German. Every account chooses its
-own language in the account menu at the bottom of the sidebar (**Automatic**, **English** or
-**Deutsch**). The choice is stored on the server with the account, not in the browser, so it is
-the same on every computer the account signs in from. **Automatic**, which is also what an account has before
-it chooses, follows the browser's language and falls back to the installation's default
-(`MANAGER_DEFAULT_LOCALE`, English unless set). Another language is a catalogue file under
-`src/app/locale/` and needs no change to the code; see [CONTRIBUTING.md](CONTRIBUTING.md). Log
-lines, the audit log, job logs and the emails and webhooks of notifications stay in English.
+**Shared frame.** Every page is the content of the platform's shared frame from
+`papaia-kit` (the vendored wheel under `src/vendor/`): the installation's name, the module
+switcher, the navigation, the footer with the sidebar and appearance buttons and the account
+menu (**Language**, **My area**, **Help**, **Sign out**), and the page header with the one
+heading. The switcher lists the modules of the platform catalog
+`$PAPAIA_CONFIG_DIR/platform/services.json` that the account may open; without a catalog it
+names the manager alone, the brand leads to the dashboard and **My area** is `/me`, the
+account's own page. With a catalog the brand and **My area** lead to Mein Bereich. A catalog
+the frame cannot verify is left out, never half used. The frame is display only: every page
+and API route checks the roles itself. Below 1024 px the sidebar is a drawer behind the menu
+button. The frame's stylesheet, script, symbols and fonts are served from the wheel at
+`/_kit/<kit version>/…`, the platform logo at `/_kit/brand/logo` while its SHA-256 matches the
+catalog; nothing is loaded from another host. The footer forms (`POST /_kit/sidebar`,
+`/_kit/appearance`, `/_kit/language`) need the session and its CSRF token, accept exactly one
+of their values and write an audit entry each: the sidebar state is kept in the `pk_sidebar`
+cookie; where the appearance (light, dark, or the system setting until one is chosen) and the
+language are kept is described under **Language and appearance**. **Help** (`/help`) explains the manager's
+terms from the platform glossary and names the contact of the installation.
+`cd src && uv run python -m app.shell --input <file>` renders a shell input as the manager
+does, for the kit's markup check. On every page the skip link to the content is the first
+element the keyboard reaches, and the browser title reads `<page> – Manager – <installation>`
+(`tests/test_page_frame_guard.py` checks every page of `ui/pages.yaml` and the state page
+"Kein Zugang").
+
+**Specimen page.** `/_kit/specimen` shows the reference content of the vendored kit inside the
+frame, for signed-in persons only (a browser without a session is sent to the sign-in). It
+carries `<meta name="papaia-kit">` with the version of `src/kit.lock` and nothing of the
+manager's own styles or scripts except the CSP build of Alpine: it is the first page on the
+strict policy (see **Content security policy**). The kit's design and conformance checks
+read this page.
+
+**Language and appearance.** The interface is available in English and German. Every account
+chooses its own language in the account menu at the bottom of the sidebar (**Language**:
+**Automatic**, **Deutsch** or **English**) and its appearance with the button above it (light or
+dark; the system setting until one is chosen). The button names the appearance it turns on:
+**Dark mode** while the page is light, **Light mode** while it is dark, also while the system
+setting is followed. Neither is kept in the browser's storage.
+
+- *On a platform with Mein Bereich* (the platform catalog lists `me`), both come from the
+  platform's preference service `prefs`, the one place every module reads them from. The manager
+  reads them when the account signs in (`GET /api/v1/preferences/me` at `PREFS_URL`, default
+  `http://prefs:8080`) and keeps them in the session. A change made in another module (Studio,
+  Flow, Mein Bereich) shows on the manager's next page without signing in again: that module sets
+  the session cookie `pk_ui` (`<appearance>.<language>.<etag>`), and when its etag differs from the
+  session's, the manager reads `prefs` again before it renders the page, so the page arrives in
+  the new language and appearance (`<html lang=… data-theme=…>`). The footer and menu forms write
+  `PUT /api/v1/preferences/me` with `If-Match`; after a change by someone else in between, the
+  current record is read and the change sent once more. Each write leaves one `papaia.audit/1`
+  row (catalog `prefs`, operation `write_own`, the field name, never the value) and an audit-log
+  entry `kit.appearance` or `kit.language`, and sets `pk_ui` (no lifetime, not `HttpOnly`, no
+  personal data). `PREFS_COOKIE_DOMAIN` (for example `papaia.example.org`) shares the cookie with
+  the modules below that domain; unset, it is the manager's own host only. Every call carries the
+  signed-in account's own token, exchanged with the manager's client for the audience
+  `papaia-prefs`; the realm has to allow that exchange for the client `papaia-manager` (optional
+  scope `aud-papaia-prefs`). **Automatic** follows the browser the way every module does
+  (German when the browser asks for neither). The token's `locale` claim and the manager's
+  language file are not read. When `prefs` cannot be reached, pages render with the values the
+  session last held, else with the system appearance and the browser's language, and `prefs` is
+  not asked again for that account for 30 seconds; a change cannot be saved then (503).
+- *Without Mein Bereich*, the language is stored on the server with the account (by its OIDC
+  subject in `manager/preferences.yaml`), so it is the same on every computer the account signs
+  in from, and the appearance in the signed session. **Automatic**, which is also what an account
+  has before it chooses, follows the browser's language and falls back to the installation's
+  default (`MANAGER_DEFAULT_LOCALE`, English unless set).
+
+Another language is a catalogue file under `src/app/locale/` and needs no change to the code; see
+[CONTRIBUTING.md](CONTRIBUTING.md). Log lines, the audit log, job logs and the emails and webhooks
+of notifications stay in English.
+
+**Modules.** **Modules and add-ons → Modules** (`/modules`) lists the modules of the
+suite (Studio, Data, Flow, Assistant) with the version of the suite bill of materials of the
+core checkout (`compat/suite-<VERSION>.yaml`, repos with role `module`) and their state here:
+*available* (not installed; the row says "<module> is not set up in this installation." and
+names `papaia-ctl addon install <name>`, nothing has to be copied out of a module repository),
+*running* with **Open** (the module's address) and, when its catalog entry names an
+administration overview (`ui[].admin_url`), **Manage**, *not reachable* (installed but
+stopped: a locked entry "<module> is currently not reachable.") or *installed*. Both
+sentences are the platform kit's fixed texts, the same in every module. The addresses and the
+state come from the platform catalog `$PAPAIA_CONFIG_DIR/platform/services.json`, read with
+the platform kit's reader: a broken file keeps the last valid state and the page says so.
+When the core pins a release key (`compat/release-key.pub`) the bill of materials must carry
+a valid signature (`suite-<VERSION>.yaml.sig`) or it is not used; without a pinned key the
+versions are marked as not verified. The page only reads.
+
+**Administration places.** The platform kit's map of administration places
+(`contract/admin-map.yaml`) assigns each administration task to one place. The manager's
+places are rows of its navigation: installing and upgrading modules (`/modules`, `/upgrade`),
+backup and restore (`/backup`), users and roles (`/users`), name, logo and contact
+(`/settings`) and the audit log (`/audit`). A module's group **Verwaltung** leads into the
+manager for the audit log and for assigning roles; `tests/test_admin_map.py` checks that every
+such place is a page here.
+
+**Terms and word check.** The interface uses the terms of the platform glossary (shipped in
+the kit). `cd src && uv run python -m app.i18n.export` writes every interface text with its
+kind (navigation, title, tab, button, text) to `i18n/export/{de,en}.json`;
+`uv run python -m app.i18n.wordcheck` runs the kit's word check over that export and the
+templates. `i18n/glossary-map.yaml` names the keys of the glossary's mandatory places (they
+must read exactly as the glossary says) and the only keys allowed to use the restricted words
+*Module*, *Add-on catalog* and *Review*. Findings that stay for a reason are listed with that
+reason in `i18n/words-known.yaml`; the check fails on any finding that is not listed and on a
+listed one that is gone, so the list only shrinks. `tests/test_word_check.py` runs both and
+checks that the export is current.
+
+**Delegations.** For an account with the `MANAGER_IDENTITY_ADMIN_ROLE`, the modules page
+also shows the delegations (offline sessions at `flow-engine` for Flow and `assist-gate` for
+Assistant): how many each person has granted per module, and nothing else (no session,
+address, time, purpose or token). **Revoke** ends every delegation of that person at that
+module by removing the person's consent at the module's client. The calls use the
+administrator's own Keycloak token, so Keycloak decides: listing reads the clients and their
+offline sessions, revoking changes the user's consents. A refusal by Keycloak is shown as such.
+
+**Inventory.** The page **Inventory** (`/inventory`, German "Bestand") lists the work objects
+built in the modules: apps and dashboards (Studio), workflows (Flow), metrics and dashboards
+(Data), event rules and event reminders (Assistant), with owner, deputy, state, highest data
+class, the effects of their bindings, last use and flags (`owner_inactive`, `deputy_missing`,
+`unused_180d`, `confirmation_due`, `class_above_role`). Only the realm role
+`MANAGER_AUDITOR_ROLE` (default `papaia-auditor`) sees it; the admin role does not include
+it. The manager asks every module at `GET /internal/inventory` on each visit, over mutual
+TLS with the client certificate of `AUDIT_TLS_CERT_FILE`, at the addresses in
+`INVENTORY_SOURCES`, and keeps no copy. An answer counts only when it is a valid
+`papaia.inventory/1` document of the platform kit's schema with objects of that module alone
+and a correct checksum; a module that does not answer that way, or an installed module
+without an address, is listed as `nicht erreichbar` and the page says that the list is
+incomplete. Filters: flag, module, data class, effect, person (account id; owner, deputy or
+approver). **Export (CSV)** and **Export (JSON)** hand out the filtered list; the JSON form is
+the `papaia.inventory/1` document, the CSV form has one row per object and one row per module
+that did not answer (`state` = `nicht erreichbar`), with formula-like cells quoted. Every
+export, a refused one too, is one entry in the audit log and one `inventory_exported` row
+with the checksum of what was handed out. The inventory never carries content: no rows, no
+conditions, no reminder text. The page is drawn with the platform kit's patterns (table, badge,
+alert, select field, empty state) and is listed in `ui/pages.yaml` as the page of the
+auditor; the design check signs in as the list's test person of each page.
+
+**Data subject requests.** Information and erasure for a person without an account
+(`papaia-ctl person export|erase` on the host) need a second person: the request names her, and
+she confirms or rejects it on the page **Data subject requests** (`/person-requests`, German
+"Betroffenenanträge"). Only the realm role `MANAGER_CONFIRM_ROLE` (default `papaia-confirm`) or
+`MANAGER_IDENTITY_ADMIN_ROLE` (default `papaia-admin`) sees the page; it signs in like the user
+role and reaches no administration page. The page lists the requests of the last 7 days that
+name the signed-in person, read on every visit from the core's `papaia-audit` at
+`AUDIT_READ_URL` (default `https://papaia-audit:8443`) over mutual TLS with the client
+certificate of `AUDIT_TLS_CERT_FILE` and the person's own token, exchanged for the audience
+`papaia-audit`; the manager keeps no copy. Each row shows the request id, the kind
+(information or erasure, with or without hand-over of owned objects), the person concerned and
+the person who filed it as pseudonyms, the time it was filed and its state. **Confirm** needs a
+sign-in of at most five minutes ago (**Confirm your sign-in**); papaia-audit checks it again.
+The person who filed a request cannot confirm it: the manager refuses from papaia-audit's own
+answer before sending anything, and papaia-audit refuses as well. Either person may
+**Reject**. Confirming an information request shows the passphrase of the archive once, on the
+answer to the confirmation (`Cache-Control: no-store`); it is not stored, logged or written
+into an audit row, and reloading does not show it again. Every decision, a refused one too, is
+one entry in the audit log and one `papaia.audit/1` row (`person_request.confirm` or
+`person_request.reject`, `object_ref` `person_request` with the request id) under the
+request's correlation id, which papaia-audit receives with the decision.
+
+**Permission report.** The page **Permission report** (`/access-report`, German
+"Berechtigungsbericht", navigation group Review) shows the platform's permission report
+(format `papaia.access-report/1`) by person or by connected system. Only
+`MANAGER_AUDITOR_ROLE` sees it; without the role page and download answer `403` before
+anything else happens, and that refusal is one `inventory_exported` row with result
+`denied`. The report is built by the core's papaia-audit, not by the manager: on every
+request the manager exchanges the signed-in person's token for the audience `papaia-audit`
+(token exchange with the manager's client, `audience=papaia-audit`, `scope=aud-papaia-audit`)
+and calls `POST /v1/access-reports/build` at `AUDIT_READ_URL` (default
+`https://papaia-audit:8443`) over mutual TLS with the client certificate of
+`AUDIT_TLS_CERT_FILE`, with the request's correlation id. The exchanged token serves that
+one call and is dropped; it never reaches the session, a log or the page. The manager holds
+no Keycloak credential and no realm right for the report and calls neither the Admin API
+nor Docker. By person a row shows realm and module roles, groups, owned and deputised
+service accounts, delegations per module, a separation-of-duties conflict and the emergency
+account; by system the clients with an exchange right and its effects, who asked for and
+confirmed it, the service accounts with that audience and `im Zielsystem geführt` for the
+rights inside the target system. Every row shows when it was last confirmed and, when the
+recertification is due, the mark "Confirmation due"; a filter shows the due rows only. The
+page shows the report's checksum. **Download (CSV)** and **Download (JSON)** hand out the
+bytes papaia-audit answered, unchanged; the manager keeps no copy and writes no audit row of
+its own for a retrieval, since papaia-audit records each one. A JSON answer is used only
+when it is valid against the published schema (`src/app/core/schemas/`), of the kind asked
+for, with sorted rows and matching row digests and checksum. A refusal of papaia-audit
+(`403`) is shown with its own message and hint; a failed exchange, an unreachable
+papaia-audit or an unusable answer shows an error state with the correlation id and no
+partial data. Confirming rows (recertification) stays on the host (`papaia-ctl report
+confirm`).
+
+**Audit rows.** Besides the local audit log, every write, send and delete of the manager
+leaves one `papaia.audit/1` row: who acted (the signed-in person, or the manager's own service
+identity for scheduled work), the operation, its result and the request's
+`X-Papaia-Correlation-Id` (a missing, oversized or token-shaped value is replaced with a new
+one; the response carries the id back). A row never carries a target, a parameter or a name.
+Rows are written with the platform kit's outbox writer to `AUDIT_OUTBOX_PATH` (default
+`$PAPAIA_CONFIG_DIR/manager/audit/outbox.sqlite3`, mode 0600) and delivered to
+`AUDIT_INGEST_URL` over mutual TLS with the client certificate in `AUDIT_TLS_CERT_FILE` /
+`AUDIT_TLS_KEY_FILE`, checked against `AUDIT_TLS_CA_FILE`. A row leaves the outbox only once
+papaia-audit acknowledged it; while papaia-audit is unreachable, or the certificate files are
+not mounted, the rows wait and the manager keeps working.
 
 **Settings and branding.** Administrators open **Settings** to change the
 name and second line shown at the top of the sidebar (defaults: "papAIa
 manager" / "by Fidonis") and to upload their own logo (PNG, JPEG, WebP or SVG,
-up to 512 KB; it is scaled to fit the header). The values are stored in
+up to 512 KB). With a platform catalog the frame shows the platform's branding
+instead (name, second line and logo from `platform/services.json`), and the shared
+frame shows a logo only from there: the uploaded logo is kept and served at
+`/brand/logo`, but not shown in the sidebar. The values are stored in
 `$PAPAIA_CONFIG_DIR/manager/settings.yaml`, one section per topic, and the logo
 in `$PAPAIA_CONFIG_DIR/manager/branding/`, so both are part of a backup.
-Without a settings file nothing changes. A second card, **Host monitoring**, sets
+Without a settings file nothing changes. On papAIa core 1.10.0 and newer the brand of an
+older manager is handed once to the installation's settings (see *Upgrades of the manager's
+data* below). A second card, **Host monitoring**, sets
 how often the Host page re-measures the machine (10 seconds to 60 minutes,
 default 60 seconds); it applies to every administrator.
 
-**Modules and overlay.** Settings has three tabs: **Manager** (the cards above),
-**Modules** and **Overlay**. **Modules** is the one place that switches the
+**Installation.** The tab **Installation** of Settings holds what applies to the whole
+installation and every module, as the core keeps it (papAIa 1.10.0 and newer): the name, the
+suffix and the logo (PNG, JPEG or WebP, up to 1 MiB) shown at the top of every module's
+sidebar, the contact point (a name, and a mail address or phone number) that every module
+names when someone has no access or a function is not allowed, the four-eyes principle for
+approvals (`approvals.four_eyes`) and how long a delegation lives (days without use and days in
+all, 1 to 365). The manager stores none of these values: each card hands its values to the
+core's own commands (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`),
+which check them again, apply the security profile, write their own audit row and render the
+platform catalog. Every module reads the catalog at least once a minute and serves the logo
+from its own origin under `/_kit/brand/logo`, so a change reaches all modules within 60
+seconds. In the security profile `kritis` the four-eyes principle is shown as fixed (always
+on) and the core refuses a delegation lifetime above 7 days without use or 30 days in all;
+the refusal is audited and shown on the page. Without a contact point, a denial reads "No
+contact point on record" ("Ansprechstelle nicht hinterlegt"). The tab needs the manager's
+administrator role and the platform's administration role (`MANAGER_IDENTITY_ADMIN_ROLE`);
+every change also leaves one entry in the manager's audit log, which names the settings but
+never the contact point's values.
+
+**Upgrades of the manager's data.** The files under `$PAPAIA_CONFIG_DIR/manager/` are read by
+a newer manager as an older one wrote them; the tests hold 1.8.0 to a data set written by 1.6.0.
+A value that a release moves to another owner is moved once, in the background, when the
+manager starts (`app.core.migrations`), and `manager/migrations.json` (mode 0600) records what
+became of each field: `applied`, `kept` (the new owner has a value of its own), `refused` or
+`unsupported`. A move that cannot finish, because the core does not answer or publishes no
+platform catalog yet, is tried again at the next start; a ledger that cannot be read stops every
+move rather than repeating one. Each move that writes leaves one audit entry (`migration.<topic>`,
+as `papaia-manager`) naming the fields, never their values. 1.8.0 has one move,
+`1.8.0-branding`: the sidebar name, second line and logo of 1.7.0 and earlier become the
+installation's name, suffix and logo in the core where the core has none yet (an SVG logo, which
+the core does not take, stays with the manager). The old values stay in `settings.yaml`. The
+upgrade steps are in the [changelog](CHANGELOG.md).
+
+**Modules and overlay.** Settings has four tabs: **Manager** (the cards above),
+**Installation**, **Modules** and **Overlay**. **Modules** is the one place that switches the
 optional parts of the stack on and off: LocalAI, web search, the RAG system, voice
 (local speech-to-text and text-to-speech, papAIa 1.9.0 and newer), the mail relay and
 the AI map (the core's knowledge map, papAIa 1.9.0 and newer; switching it on also
@@ -91,7 +324,7 @@ anything. Switching a module on asks the questions `papaia-ctl setup` asks, inli
 its row (no dialog, so it reads the same on a phone), but only when the answers are missing (the module is new to this installation, or its settings
 were deleted): the public URL of the RAG system and of LocalAI, prefilled with what the
 core derives from the stack's address, and for the mail relay the mail server (host,
-connection, port, login, password, sender), which **Test Connection** tries before the
+connection, port, login, password, sender), which **Test mail server** tries before the
 relay is switched on without sending a mail or saving anything. A module whose settings exist switches on
 without a dialog. The mail server can also be saved on the Mail page with the relay off.
 The manager itself cannot be switched off.
@@ -146,10 +379,10 @@ Overlay content is never written to the audit log.
 Users; `MANAGER_IDENTITY_ADMIN_ROLE` (default `papaia-admin`) sits above it and
 also opens Users (see below); `MANAGER_USER_ROLE` (default `user`) reaches the
 dashboard only. Accounts holding none of the roles are rejected at login. The
-dashboard at `/` is a tile overview of the deployed applications, held in
+dashboard at `/` (titled **Overview**, the glossary's name for a module's start page) is a tile overview of the deployed applications, held in
 `$PAPAIA_CONFIG_DIR/manager/tiles.yaml` and seeded with the applications the
 stack ships today on first run. Administrators edit it in place: **Edit
-dashboard** turns the page into an editor for groups and tiles, with drag and
+overview** turns the page into an editor for groups and tiles, with drag and
 drop reordering, a live preview of each tile, and one **Save changes** that
 writes the whole file. Hand editing the file keeps working, but a save from the
 UI rewrites the document, so comments are not preserved; a concurrent change on
@@ -157,7 +390,12 @@ the host is detected and refused rather than overwritten. The raw file is also
 editable from the editor's overflow menu. The default tiles (LibreChat, LiteLLM,
 Keycloak, NGINX Proxy Manager and Qdrant) show an icon that ships with the
 manager; a tile of an older `tiles.yaml` without an icon gets it by its name, and
-an `icon` set on the tile always wins. The files, their sources and licences are
+an `icon` set on the tile wins. An `icon` is a path on the manager's own site
+(`/…`) or a `data:image/` value of at most 64 KiB, because the enforced content
+security policy loads images from nowhere else (`img-src 'self' data:`); an
+address on another site is refused on save, and a stored one (from a file
+written before 1.8.0) is not shown: the tile falls back to its bundled icon or
+the lettered badge, and the file stays as it is. The files, their sources and licences are
 listed in `src/app/static/icons/NOTICE.txt`; the logos stay the property of their
 owners (see [TRADEMARK.md](TRADEMARK.md)). `{{KEY}}` placeholders in tile links
 resolve against the core `.env`, and each tile's `visibility: all | admin` is
@@ -213,8 +451,8 @@ administrators:
 **RAG system.** When the core runs its optional RAG system (the `rag` profile
 in `COMPOSE_PROFILES` of the core `.env`), administrators get two more things.
 The dashboard shows a **RAG** group with a *Qdrant* tile (the vector database's
-dashboard), and the sidebar gets a **RAG** category between *Extensions* and
-*System* with the pages described below: *Connections*, *Collections*,
+dashboard), and the sidebar gets a **RAG** category between *Modules and add-ons* and
+*System* with the pages described below: *Vector databases*, *Collections*,
 *Embedding* and *Ingest Jobs*. The ingest service's own web interface (removed in
 `qdrant-ingest` 1.0.0) has no tile and no menu entry: what it offered is on those
 pages.
@@ -233,7 +471,7 @@ ingest features need `qdrant-ingest` 1.0.0 or newer, the first release that repo
 the features the Embedding and Ingest Jobs pages adapt to (see the end of *Ingest
 jobs*); an older ingester keeps working, with the parts it lacks left out.
 
-**Connections.** An admin-only page at `/connections`, first under *RAG* in the
+**Vector databases.** An admin-only page at `/connections`, first under *RAG* in the
 sidebar and only while the `rag` profile is active, for the vector databases the
 RAG system works with. A connection is a name, a type and the values that type
 needs; Qdrant, the only type so far, takes an address and an optional api-key.
@@ -349,7 +587,7 @@ Azure Blob Storage or a web directory), which collection on which connection the
 result goes to, what a run does with files that are new, changed or gone, and when
 it runs. Jobs are kept in `ai/rag/catalog/jobs.yaml`, the file the ingester reads,
 and the page is one more editor of it. Five tabs run across the top: *Jobs*,
-*Runs*, *Credentials*, *Leftovers* and *Catalog file*.
+*Runs*, *Credentials*, *Leftovers* and *Job file*.
 
 The **job list** shows each job with its state (active, disabled, not loaded with
 the ingester's reason, or running its previous version while the ingester keeps an
@@ -416,7 +654,7 @@ says so, and says when the ingester is too old to read the file.
 **Leftovers and the catalog file.** What a deleted or renamed job embedded stays in
 its collection with the ingester's records of it; *Leftovers* lists those and
 removes them on request (the id of the job is typed to confirm). Deleting a job
-offers to remove its content in the same step. *Catalog file* has the defaults every
+offers to remove its content in the same step. *Job file* has the defaults every
 job inherits (the embedding model, chunking, filters, the time zone of schedules, the
 removal limit) as a form that checks every job against the new values before it
 writes, and `jobs.yaml` as text, edited as typed with comments kept, checked before
@@ -446,15 +684,32 @@ files tab that says so, the manager's own checks, no way to delete runs (deletin
 job leaves them in its history), and no stored credentials. `qdrant-ingest` 1.0.0 reports
 all five; 0.3.0 has none of them.
 
+**Docker access.** Whoever can talk to the Docker socket is root on the host, so the
+manager does not mount it. It talks HTTP to `papaia-docker-gate`, the core's socket
+broker, which runs with the `manager` profile on an internal network that holds the
+gate and the manager only (`DOCKER_GATE_URL`, default `http://papaia-docker-gate:2375`).
+The gate allows the status of the containers of the installation's own compose project
+and `start` / `stop` of those containers; it refuses everything else (`exec`, creating
+containers, other projects, images, volumes) with 403 and writes an audit row for every
+start, stop and refusal. The manager sends the correlation id of the request or job
+along (`X-Papaia-Correlation-Id`), so the gate's rows and the manager's share it.
+
+Running the manager without the gate is **not supported**: the services page then says
+that the gate does not answer and that running without it is not supported, and the
+group actions answer 503. What needs more than the gate allows is `papaia-ctl` on the
+host: creating containers (a service that was never started, `--clean-up`), add-on
+projects, which the gate does not name, image clean-up and Docker's disk use.
+
 **Services.** An admin-only page at `/services` showing what this deployment is
-configured to run and how much of it is up. Containers are read from `docker ps`
-and grouped by the `de.fidonis.module` label the Compose files put on every
-service, so each module lists its own containers with their role, uptime,
-healthcheck result and published ports; the module in the worst state sorts to
-the top. A container without a healthcheck counts as healthy while it runs, and
-a one-shot container that has finished its work is reported as completed rather
-than dragging its module down — recognised by its restart policy, so a service
-that was shut down still reads as stopped even though it exited just as cleanly.
+configured to run and how much of it is up. Containers are read through
+`papaia-docker-gate` and grouped by the `de.fidonis.module` label the Compose files
+put on every service, so each module lists its own containers with their role, uptime
+and healthcheck result (the gate does not hand out published ports); the module in the
+worst state sorts to the top. A container without a healthcheck counts as healthy while
+it runs, and a one-shot container that has finished its work is reported as completed
+rather than dragging its module down — recognised by the restart policy its Compose
+file declares, so a service that was shut down still reads as stopped even though it
+exited just as cleanly.
 
 Live containers alone cannot say what is *missing*, so the page reads the
 declared state next to them. For the core stack that is the Compose fragments
@@ -465,12 +720,14 @@ and their own Compose files. A declared service with no container renders as
 configured but was never started" from "this deployment has no LocalAI". A
 torn-down stack therefore reports every module rather than an empty page —
 `papaia-ctl down` removes containers, it does not stop them. An unreachable
-Docker socket still reports nothing at all: not knowing is not the same as
-knowing it is gone.
+gate still reports nothing at all: not knowing is not the same as
+knowing it is gone; the page shows why there is no reading.
 
 Add-ons appear in their own section below the core stack. They run in a separate
 Compose project each, but use the same labels, so they group into modules exactly
-like core services do. Bear in mind that few add-ons define healthchecks, so a
+like core services do. The gate shows only the projects it names (the installation's
+own); an add-on project with no container in its answer reads as *not visible through
+papaia-docker-gate*, not as missing. Bear in mind that few add-ons define healthchecks, so a
 green add-on module says only that its containers are running.
 
 **Service groups.** The page is also where the stack is started and stopped. The
@@ -480,12 +737,18 @@ header carries its profile and a checkbox, and ticking one module ticks every
 module the same profile brings up: `librechat-websearch` alone covers Firecrawl,
 SearXNG, Jina and the Firecrawl MCP server, and stopping one without the others
 is not something Compose can do. Several groups can be selected and started,
-stopped or restarted in one run. Restart is a stop followed by a start, so it
-picks up a changed configuration.
+stopped or restarted in one run. On a single host this goes through
+`papaia-docker-gate`, one container at a time: a stop stops the group's running
+containers, a start starts its stopped ones, a restart does both. A service of the
+group without a container cannot be created through the gate; the job says so and
+names `papaia-ctl start` on the host. In a distributed installation the groups still go
+through `papaia-ctl` with the node that owns them.
 
 Stopping leaves the containers in place. Every confirmation dialog that stops
 something — a stop, and the stop half of a restart — offers to remove them as
 well (`--clean-up`, i.e. `docker compose down` instead of `docker compose stop`).
+The gate does not remove containers, so on a single host the API answers that with
+409 and points to `papaia-ctl stop --clean-up` on the host.
 Volumes and `$PAPAIA_CONFIG_DIR` are untouched in either case. After a stop with
 it the modules read as *not deployed* rather than *stopped*, because a removed
 container is indistinguishable from one that was never created; after a restart
@@ -504,8 +767,8 @@ The profile serving this panel is the one group that cannot be selected. Stoppin
 it would remove the container handling the request, which could then never report
 whether it worked.
 
-The same data drives a status row in the sidebar of every page, visible to every
-authenticated account regardless of role. Its popover keeps three rows apart: the
+The same data drives a status chip in the status row at the top of every page, visible
+to every authenticated account regardless of role. Its popover keeps three rows apart: the
 core stack, the add-ons and the host. Each carries counts only, so a user without
 the admin role learns that something is unhealthy, but not which service, disk or
 certificate. Core and add-ons stay separate so that a failing add-on out of a
@@ -535,8 +798,9 @@ containers, volumes and build cache, with what the daemon calls reclaimable) is
 listed under "Docker usage" when the core has the `docker_usage` check. The
 daemon has to size every volume to answer, so it is measured on its own, every
 tenth interval and no sooner than every 5 minutes, and a slow or failing
-measurement leaves the rest of the page as it is. The Host entry in the sidebar carries a
-dot while a check warns or has failed.
+measurement leaves the rest of the page as it is. For administrators the status row also
+says "Host needs attention" while a check warns or has failed, and in the same way when a
+job is running, an add-on upgrade or a newer papAIa release is available.
 
 **Models & Usage.** An admin-only page at `/models`, in the *Monitor* group after Host, that
 shows which models LiteLLM serves and what they consumed. A window of days is chosen at the top:
@@ -738,6 +1002,11 @@ stack and the installed add-ons — so it can be removed later. An image counts 
 outdated only if no container uses it, the installed release does not declare it,
 and it belongs to a repository the stack declares; unrelated images are never
 touched, and nothing is offered while the declared images cannot be resolved.
+Reading the list gets 20 seconds for all its Docker calls together (the images
+are inspected in chunks of 50, four chunks at a time). A daemon that takes longer
+is stopped there: its calls are ended and the page says that Docker did not answer
+in time instead of waiting, with no removal offered from the incomplete reading.
+The removal after an upgrade and the **Remove** buttons keep their per-call limits.
 
 **Upgrades.** An add-on is offered an upgrade when a catalog on disk has a
 higher version than the one installed (SemVer precedence; a version that is not
@@ -785,6 +1054,339 @@ filters drive `GET /api/v1/audit/export` (CSV or JSONL). `POST /api/v1/audit/pru
 permanently removes entries older than an operator-chosen cutoff date behind a
 dry-run preview; the prune itself is recorded as its own audit entry.
 
+## Content security policy
+
+Every HTML response carries this policy, **enforced**:
+
+```
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self';
+  img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self';
+  form-action 'self'; frame-ancestors 'self'
+```
+
+No directive allows `unsafe-inline`, `unsafe-eval` or `unsafe-hashes`, and there is no
+exception for `style` attributes: the browser runs only the manager's own script files, applies
+only its own stylesheets, and lets only the manager's own host frame a page. A script that gets
+into a page by way of a value (a display name, a collection name, the text of a notification)
+is not run. There is no report endpoint, so the policy adds no input to the server. A
+response with an enforced policy of its own keeps it (the logo at `/_kit/brand/logo`). The
+middleware is `src/app/csp.py`. Images load from the manager's own site and from `data:` only,
+so a dashboard tile's `icon` is held to the same rule (see **Dashboard and access tiers**).
+
+**How to check it.**
+
+- In a browser: open any page, then the developer tools. The response headers of the page show
+  `Content-Security-Policy` as above (not `-Report-Only`), and the console shows no
+  "Refused to ..." message.
+- From the command line: `curl -sI -b 'papaia_manager_session=<cookie>' https://<manager>/ |
+  grep -i content-security-policy` prints the policy line.
+- In the repository: `tests/test_csp_policy.py` checks the header on every page of
+  `ui/pages.yaml`, the no-access page and the partials; `tests/test_csp_zero.py` checks that
+  no template has anything the policy refuses; `scripts/csp-check.sh` (below) opens every page
+  in a browser in both colour schemes and fails on any violation; and
+  `tests/test_csp_hostile_browser.py` puts markup and script into a display name, a collection
+  name and a notification and checks that each is shown as text, with no dialog and no
+  violation; it also opens the dashboard and the tile editor with tiles whose stored icon is on
+  another site and checks that no such image is built.
+
+**Rules for every page.** A page has no inline script, no inline event handler
+(`onclick`, ...), no inline style and no Alpine expression that needs `eval`:
+
+- Page code is an ES module under `src/app/static/js/pages/<group>.js`, shared helpers are
+  under `src/app/static/js/core/`; both are served as they are from `/static/js/`, without a
+  bundler. Every page built on `base.html` loads `js/core/main.js`. A page loads its own
+  module in the block `page_modules` of `base.html`, which comes after `main.js` and before
+  htmx and Alpine: modules and deferred scripts run in document order, so the stores and
+  components a module registers on `alpine:init` exist when Alpine starts. A module imports
+  what it uses (`fmt`, `csrfToken`, `readIsland`, ...) instead of reaching for the transition
+  globals; the page's toaster, failure report and actions are the one instance of
+  `js/core/page.js` (`pageCore()`), which `main.js` uses as well through `js/core/runtime.js`. `main.js` is never imported
+  again, and it puts no name on `window`: the transition globals are gone.
+- Global functions become methods of an Alpine store or of an `Alpine.data` component the
+  module registers; `on*` attributes become Alpine event bindings. An expression is a plain
+  call or property (no arrow function, template literal, several statements, `window`,
+  `document`, or globals such as `Math`, `Number`, `Object`, `Boolean` or `JSON`), and
+  `x-html` gives way to `x-text` or to nodes the module builds with `textContent`. Script a
+  partial needs after an htmx swap runs from the module, through an `x-data` component's
+  `init()` or `htmx:afterSettle`, never as script in the fragment.
+- Server values reach a module as a JSON data island, never inside a script: the macro
+  `data_island(id, value)` of `templates/partials/_csp.html` writes
+  `<script type="application/json">` (escaped with `tojson`, so `<`, `>`, `&` and `'` never end
+  it) and `readIsland(id)` of `js/core/islands.js` reads it. A partial that htmx swaps into a
+  page uses `swapped_island(id, value)` instead, which writes
+  `<template data-island="application/json">`: htmx drops every script element of a swapped
+  fragment, data islands included, but keeps a template. `readIsland(id)` reads both.
+- Alpine runs in its CSP build on every page, the only build the image ships: the macros
+  `strict_marker` and `alpine_build` of `templates/partials/_csp.html` write the marker the
+  browser check reads and the build.
+- A page module that registers Alpine components (`Alpine.data` on `alpine:init`) is loaded
+  in the block `page_modules` of `base.html`, after `js/core/main.js` and before Alpine; module
+  and deferred scripts run in document order, so its components exist when Alpine starts.
+  Expressions call plain methods of the component: no arrow function, template literal,
+  `window`, `document`, `Math` or `JSON`. A sentence whose translation carries markup of its
+  own is built with `fillMarked` of `js/core/marked.js` (its tags as elements, every value as
+  text) instead of `x-html`. An element shown by `x-show` starts hidden with `x-cloak`
+  (stylesheet rule) instead of `style="display:none"`; a size computed per render is a
+  `data-*` attribute the module sets as a style property.
+- htmx evaluates nothing (`<meta name="htmx-config">` with `allowEval: false`), runs no
+  script of a swapped fragment (`allowScriptTags: false`) and injects no style (`includeIndicatorStyles: false`; the indicator rules are in the stylesheet). A poll
+  that should pause while the tab is hidden carries `data-poll-visible` and the trigger
+  `visibilitychange from:document` instead of an htmx trigger filter; `js/core/poll.js`
+  cancels its requests while the page is hidden.
+- Buttons of a page and of the partials htmx swaps into it name what they do in a data
+  attribute (for example `data-backup-action` or `data-ingest-action`), and one listener of
+  the page module on the document runs it, so a swapped row needs nothing run for it. The
+  values of a row are `data-*` attributes. A dialog's cancel button names its dialog in `data-dialog-close`.
+- What a page module shares with the page script (texts, toaster, report, actions) it imports
+  from `js/core/runtime.js`.
+- A sentence that carries markup and a value is rendered by the server instead of `x-html`:
+  `bound(_('Roles of <span class="font-mono">{username}</span>'), username='username')`
+  (`src/app/csp.py`) writes each value as `<span x-text="...">`, so the browser fills it in as
+  text. The expression is a property path or a method call without arguments. The ingest
+  pages do the same for one value with the macro `filled` of
+  `templates/partials/_ingest_texts.html`.
+- An element that `x-show` hides at the start carries `x-cloak` instead of
+  `style="display:none"`; the rule is in `docker/tailwind.app.css`.
+
+**Converted pages.** The dashboard (`dashboard.html` with the partials `tile_gallery.html` and
+`tile_editor.html`): the editor is `js/pages/dashboard.js`, loaded for administrators only
+together with Sortable. Its texts come from the island `dashboard-texts`, and the draft from
+the island `tiles-editor` of the editor partial, which the component `tileEditor` hands to the
+store `tiles` as the partial comes in. What the editor hides until Alpine starts carries
+`x-cloak`. `tests/test_dashboard_scripts.py` checks the templates and the islands, and
+`tests/test_dashboard_browser.py` the browser path in both colour schemes: the tiles load and
+refresh, the editor adds, moves and removes a tile, the layout is saved.
+
+Users, Roles and Audit log (`users.html`, `roles.html`, `audit.html`
+with `partials/audit_list.html`; modules `js/pages/users.js`, `roles.js`, `audit.js`). The
+audit list hands its filter choices to the page in the island `audit-facets`;
+`tests/test_accounts_browser.py` walks the three pages in a real browser on the CSP build.
+
+`kit_specimen.html` (`/_kit/specimen`), on the strict policy from the start. It
+renders the kit's reference content only, so it loads neither `app.css`, htmx nor
+`js/core/main.js`; it loads the CSP build of Alpine, and the browser check confirms that the
+build starts on it without a report, refused expression or script error
+(`tests/test_kit_specimen.py`). The Manager and Core features tabs of the settings
+(`settings.html` with the branding and host partials, `settings_modules.html` with the job
+strip it swaps in) run `js/pages/settings.js` and `js/pages/settings-modules.js`; their values
+come from the islands `mgr-settings`, `mgr-settings-branding`, `mgr-settings-host` and
+`mgr-settings-modules` and from `data-*` attributes, and the modules add their listeners
+themselves (`tests/test_settings_scripts.py`, with the browser check of both pages and the
+paths of saving the host interval, the branding, a logo upload and its preview, and switching
+a module on and off in `tests/settings_browser.mjs`).
+`knowledge_map.html` (`/knowledge-map`): its component lives in
+`js/pages/knowledge-map/component.js`, registered by `js/pages/knowledge-map.js`; the styles
+of its graph are in the stylesheet. `tests/test_knowledge_map_browser.py` walks the page in
+Chromium in both themes (map, "View as", search, detail by click and keyboard, every tab)
+and measures each of its Alpine expressions against the CSP build.
+The release upgrade (`upgrade.html` with the partials it swaps in: status, check, runner,
+images) runs `js/pages/upgrade.js`. The header button is the component `upgradeActions`; the
+status partial announces what it found in the data island `upgrade-state` and the runner in
+`data-active`, `data-running` and `data-finished` of `#upgrade-runner`, and the module turns
+both into the window events the button listens for. The buttons of the partials name what
+they do in `data-upgrade-action`, and the sentences of the confirmation are built as DOM nodes
+with text, never as markup. The add-on upgrade (`addon_upgrade.html`) runs
+`js/pages/addon-upgrade.js` with the island `mgr-addon-upgrade`; both use `x-cloak`.
+`tests/test_upgrade_scripts.py` walks both pages in Chromium in
+both themes: check for upgrades, start and follow an upgrade, dismiss it, choose a release,
+remove outdated images, and review and apply an add-on upgrade.
+
+**Connections** (`connections.html` with the list it swaps in, `partials/connection_list.html`)
+and **Mail → Notifications** (`notifications.html`, `/mail`) run `js/pages/connections.js` and
+`js/pages/notifications.js`. Their dialogs and the Test button of a connection row are
+`Alpine.data` components of these modules; the sentences come from the islands
+`mgr-connections` and `mgr-notifications` (which also carries the recipients and events), the
+connection types from the island `mgr-connection-types` of the list. A translated sentence with
+markup around a value is rendered by the server with `bound(sentence, name='expression')`
+(`src/app/csp.py`): the value becomes `<span x-text="...">` and is filled in as text, which
+replaces `x-html`. An element hidden until Alpine starts carries `x-cloak` (rule in
+`docker/tailwind.app.css`) instead of `style="display:none"`, and the floating row menu of
+`overflow_menu(float=True)` gets `position: fixed` from the stylesheet.
+`tests/test_connections_notifications_scripts.py` checks the templates, islands and modules,
+runs the browser check on both pages and walks the paths in
+`tests/connections_notifications_browser.mjs`: add, test, edit and delete a connection; add,
+tick, edit, test (to a webhook on the loopback) and delete a recipient, and save the event
+settings, in light and dark.
+
+`backup.html` (`/backup`) with the partials it swaps in (`backup_job_status.html`,
+`backup_schedule.html`, `backup_schedule_preview.html`, `restore_point_list.html`,
+`restore_status.html`): its script is `js/pages/backup.js`, with the restore wizard's
+selection in `js/pages/backup-scope.js` (unit tests in `tests/js/backup.test.mjs`); its
+sentences come from the data island `backup-texts`. The job strip carries its state in
+`data-job-*` attributes, and the page module announces it as `papaia-job-state` whenever htmx
+has settled a new strip. `tests/test_backup_browser.py` walks the page in Chromium in both
+colour schemes (start a backup and follow its job, change the schedule, list and open restore
+points, select and clear them, start and confirm a restore) in the stand-in world with
+restore points (`tests/design_serve.py --with-backups`) and fails on any report of the
+policy, refused Alpine expression or script error.
+
+The ingest lists: `ingest_jobs.html` (`/ingest/jobs`), `ingest_job.html`
+(`/ingest/jobs/{id}`), `ingest_runs.html` (`/ingest/runs`), `ingest_run.html`
+(`/ingest/runs/{id}`), `ingest_orphans.html` (`/ingest/orphans`) and `ingest_catalog.html`
+(`/ingest/catalog`), with their dialogs (`partials/_ingest_dialogs.html`) and the partials
+htmx swaps into them. Their script is `js/pages/ingest.js`; the verbs and dialogs are in
+`js/pages/ingest-components.js` with unit tests in `tests/js/ingest.test.mjs`. Each page hands
+its module the data island `ingest-page` (macro `ingest_island` of
+`partials/_ingest_texts.html`): which page it is, its values and the sentences of the verbs.
+Buttons name their verb in `data-ingest-action`; a row opens a dialog with `$dispatch` and what
+the dialog needs to know. `tests/test_ingest_browser.py` walks the pages in Chromium in both
+colour schemes (filter the jobs, disable and enable one, start a run and abort it, delete runs,
+switch the tabs of a job, delete a job, remove a leftover, save the defaults and check the job
+file, a list that cannot be loaded) against the fake ingester of the page tests
+(`tests/design_serve.py --with-ingest`) and fails on any report of the policy, refused Alpine
+expression or script error.
+
+The job editor (`ingest_job_edit.html`, `/ingest/new` and `/ingest/jobs/{id}/edit`) and the
+credentials page (`ingest_secrets.html`, `/ingest/secrets`, with the list
+`partials/ingest_secret_list.html`), which share the credential dialog
+`partials/_ingest_credential_dialog.html`: their script is `js/pages/ingest-editor.js`, with
+the editor and the two credential dialogs in `js/pages/ingest-editor-components.js` (unit tests
+in `tests/js/ingest-editor.test.mjs`); the request helpers and the save outcome are imported
+from `js/pages/ingest-components.js`. Each page hands its module the data island
+`ingest-editor` (macro `editor_island` of `partials/_ingest_texts.html`): which page it is, the
+editor's start values and the sentences. The buttons of the page frame name their verb in
+`data-ingest-editor-action`. The same browser walk then creates a job in the editor, edits one
+(a link out of unsaved changes asks in the app's dialog), stores a credential from the editor,
+and stores, replaces and deletes one on the credentials page.
+
+Embedding (`embedding.html` with the body, tree, uploads and run strip partials), Collections
+(`collections.html` with `partials/collection_list.html`) and Models & Usage (`models.html` with
+`partials/models_body.html`) run `js/pages/embedding.js`, `js/pages/collections.js` and
+`js/pages/models.js`. Their sentences come from the islands `embed-texts` and
+`collections-texts`, the state of the Embedding body from the island `embed-state`; the run
+strip announces whether its run works as `papaia-embed-run` (`data-announce`); the chart's
+tooltips are its `data-tips` attribute and the bar geometry its `data-pct-*` attributes
+(`tests/test_rag_page_scripts.py`). `tests/test_rag_browser.py` walks the three pages in
+Chromium in both colour schemes (create and delete a collection, replace a collection with
+another embedding model and abort the run, read the chart by pointer and keyboard) against the
+stand-in RAG system of `tests/rag_serve.py` and fails on any report of the policy, refused
+Alpine expression or script error.
+
+**Zero rule.** `tests/test_csp_zero.py` counts per template the executable inline scripts,
+`on*` attributes, Alpine attributes the CSP build rejects, `<style>` blocks and `style`
+attributes (`tests/csp_scan.py`); every count of every template must be zero.
+`python3 tests/csp_scan.py` prints the templates with a finding and exits 1 if there is one.
+It replaced the ratchet of the conversion, which started from 46 inline scripts, 123 `on*`
+attributes, 109 Alpine attributes the CSP build rejects, 1 `<style>` block and 253 `style`
+attributes.
+
+**Browser check.** `scripts/csp-check.sh PORT REPORT [SUMMARY [LABEL=FILE ...]]` (CI job
+`csp`, after `scripts/design-tools.sh`) serves the manager in the stand-in world of the tests
+(its `docker` is the stand-in command of `tests/fake_docker.py`, never the host's daemon, and
+every service address points at a stand-in on 127.0.0.1, `tests/design_net.py`),
+signed in as the test person of each page, and opens every page of `ui/pages.yaml` in
+Chromium, in the light and the dark colour scheme. A page fails on any violation of the
+policy (`securitypolicyviolation`), refused Alpine expression or script error, and when it
+answers without the enforced policy; the counts are written to the summary. The pages of the
+list render every full page of the template folder (`tests/test_csp_policy.py`). Each
+`LABEL=FILE` is an Alpine build:
+every Alpine expression of every page is evaluated by that build in a blank page, and the
+expressions it cannot evaluate are counted per page.
+
+**Choice of the Alpine CSP build.** Measured on 23 November 2026 with that check over the 39
+pages of `ui/pages.yaml` (1,909 Alpine attributes in the templates): the CSP build of the
+newest release, `@alpinejs/csp` 3.17.5, needs 45 distinct expressions rewritten (53 summed
+over the pages), the CSP build of the release the manager used before, 3.14.9, needs 489
+(637); the standard build 3.17.5, as a control, rejects none. 3.14.9 accepts property and
+method names only, so every comparison, assignment, call with arguments and object literal
+would have to move into a component; 3.17.5 parses expressions and refuses `x-html`, arrow
+functions, template literals, global objects, statement sequences, `new`, `typeof`, optional
+chaining and methods inside `x-data` objects. The image therefore ships `@alpinejs/csp`
+3.17.5; the standard build left the image when the policy was enforced.
+The forms `tests/csp_scan.py` counts are the ones the 3.17.5 build refused; over all 1,909
+attributes of the templates the scanner and the build agree on all but one, an index the
+measurement's stand-in values cannot resolve.
+
+| Page | `@alpinejs/csp` 3.14.9 | `@alpinejs/csp` 3.17.5 |
+|---|---:|---:|
+| `/services` | 33 | 3 |
+| `/addons` | 3 | 1 |
+| `/addons/{name}` | 1 | 0 |
+| `/addons/{name}/upgrade` | 37 | 0 |
+| `/modules` | 5 | 0 |
+| `/catalogs` | 6 | 2 |
+| `/embedding` | 15 | 3 |
+| `/ingest/jobs` | 39 | 8 |
+| `/ingest/new` | 189 | 1 |
+| `/ingest/runs` | 39 | 8 |
+| `/ingest/secrets` | 11 | 0 |
+| `/ingest/orphans` | 7 | 2 |
+| `/ingest/catalog` | 11 | 1 |
+| `/backup` | 17 | 4 |
+| `/upgrade` | 24 | 8 |
+| `/users` | 72 | 6 |
+| `/users/roles` | 35 | 3 |
+| `/mail` | 30 | 1 |
+| `/audit` | 1 | 1 |
+| `/settings/overlay` | 62 | 1 |
+| 19 other pages | 0 | 0 |
+| **Total** | **637** | **53** |
+
+**Shared page script.** `base.html` carries no executable inline script. What every page
+shares lives in `src/app/static/js/core/`: `format.js` (filling and escaping sentences, plurals),
+`csrf.js`, `menus.js` (floating row menus), `session.js` (session end, refused htmx requests),
+`jobs.js` (job polling), `actions.js` (add-on, stack and catalog actions and the JSON request
+of the knowledge pages), `errors.js` (three-part error messages), `toasts.js` and
+`announce.js`. Their texts come from the data island `mgr-core` in the language of the page.
+`runtime.js` builds what a page shares once (texts, toaster, the three-part report, the
+actions); `main.js` and the page modules import it from there, so a page module calls
+`showToast` or `actions.ragRequest` as imports, never as globals. A fragment htmx swaps in
+announces its state without inline script: it names a window event in `data-announce`
+(`papaia-...`) and its state in `data-active`, and `announce.js` dispatches the event with
+`{active}` after every settle. The core modules put no name on `window`: the transition
+module `core/legacy.js`, which did while the pages moved into modules, is gone, and
+`tests/test_js_core.py` checks that no module assigns one of its former names. A template
+expression that formats a sentence (`fmt`, `fmtPlural`) calls a method of its component.
+
+**Page modules.** A page puts its module into the block `page_modules` of
+`base.html` (`<script type="module" src="...">`). It loads after `core/main.js` and before
+htmx and Alpine, so a component it registers with `Alpine.data` on `alpine:init` exists when
+Alpine starts. The module takes the page's toaster and actions from `core/runtime.js`, or from
+`pageCore()` of `core/page.js` on first use when unit tests import it; both are the instances
+`main.js` uses. It imports the helpers of `core/format.js` instead of reaching for the
+transition globals. Its texts and values come from data islands. An expression of the page
+calls only what the component offers, such as `fmt` and `fmtPlural`. An element that is hidden
+until Alpine starts carries `x-cloak` (a rule of `app.css`) instead of `style="display:none"`.
+The job strips of the configuration and mail pages (`partials/config_job_status.html`,
+`partials/mail_job_status.html`) announce `papaia-config-job` and `papaia-mail-job` through
+`data-announce` and `data-active`. Converted this way, among others: Settings › Overlay
+(`pages/settings-overlay.js`, component `overlayEditor`) and Mail › Server (`pages/mail.js`,
+listeners on the form instead of `on*` attributes).
+
+**Add-ons, catalogs, nodes and services.** The add-on pages (`pages/addons.js`) register
+`catalogRefresh` and `addonControls`; the macros of `partials/_addon_controls.html` call its
+methods (`run`, `confirmRun`, `install`, `maintain`, `rollback`, `saveConfig`) and name the
+view a verb redraws (`detail` or `gallery`), which the component maps to the shared action and
+refuses any other. The catalogs page (`pages/catalogs.js`) binds its dialogs by id and
+`data-dialog-open` / `data-dialog-close` and registers `catalogRow` for the swapped-in list.
+Services (`pages/services.js`) register `stackControls`, `serviceGroups`, `serviceAddon` and
+`stackRunner`; the 15 s swap of the list hands the group map to the selection through
+`x-init="setGroups($el)"` and `data-group-map`. Nodes (`pages/nodes.js`, after a fresh sign-in
+only) bind the form "Add a node" and the buttons marked `data-node-action`. Modules
+(`pages/modules.js`) register `delegationOverview`. The Host page needs no module: the local
+time of `[data-checked-at]` comes from `core/format.js`. A floating row menu
+(`overflow_menu(float=True)`) is fixed by a rule of `app.css` instead of an inline style. The
+shared add-on, stack and catalog actions are no globals any more.
+
+**Messages.** Toasts go to the frame's live regions `#pk-toasts` (one `role="status"`, one
+`role="alert"`, both present before the first message) and are the kit's toasts. Success,
+info and warning messages stand at least 6 s and as long as the pointer rests on them or the
+focus is inside; error messages stay until closed with their labelled close button. A refused
+request is told in three parts in this order: what happened, what to do, and "Reference:
+<correlation id>". The texts are the kit's per error class, so "connection stopped" (no answer,
+502, 503, 504), "right missing" (403), "input invalid" (400, 422) and "session expired" (401)
+read the same in every module; a plain sentence of the server may stand as part 1 of an input
+or conflict refusal, never a status code, a stack trace or a key name. Every request of a page
+sends a correlation id of its own (`X-Papaia-Correlation-Id`), and the manager logs a refused
+request with that id (`request refused: METHOD PATH answered STATUS, correlation id ID`), so
+the reference leads to the log line. A session end shows one message whose "Sign in again"
+reloads the page. `tests/test_toast_browser.py` checks all of this in Chromium.
+
+**Pinned libraries.** `docker/Dockerfile` downloads htmx, both Alpine builds and Sortable
+pinned by version and checks each file against the SHA-256 written next to it
+(`docker/verify-sha256.sh`); a file that does not match fails the image build. The browser
+checks install the same versions (`scripts/design/package.json`).
+
 ## REST API
 
 All mutating routes require the `MANAGER_ADMIN_ROLE` and a CSRF header, except those of the Users page (`/api/v1/users`, `/api/v1/roles`), which require the `MANAGER_IDENTITY_ADMIN_ROLE` instead.
@@ -794,6 +1396,14 @@ Long-running operations return `202` with a job id. The RAG routes
 
 ```
 GET  /health                              # unauthenticated
+
+GET    /api/v1/modules                    # modules: {bom, catalog_error, modules}; admin, read-only
+GET    /api/v1/delegations                # counts per module and person; identity admin
+DELETE /api/v1/delegations/{module}/persons/{user_id}   # revoke; module flow|assistant
+GET    /api/v1/inventory                  # papaia.inventory/1, ?flag=&module=&data_class=&effect=&person=; auditor
+GET    /api/v1/inventory/export?format=csv|json   # same filters; inventory_exported row; auditor
+GET    /access-report?by=person|system&due=1     # permission report page (papaia-audit); auditor
+GET    /access-report/download?by=person|system&format=csv|json   # answer of papaia-audit, unchanged; auditor
 
 GET    /api/v1/catalogs
 POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?}
@@ -1068,6 +1678,7 @@ papaia-manager/
 │       │                   # job editor and schedules, runs, the Embedding page's managed
 │       │                   # jobs, jailed browsing, staged uploads, background clean-up),
 │       │                   # settings_store (settings.yaml and the logo),
+│       │                   # migrations (one-time moves of older releases' data, migrations.json),
 │       │                   # config/ (Settings > Modules and Overlay: the optional modules, the
 │       │                   # overlay files, their saved versions, the jobs that apply a change),
 │       │                   # mail/ (the mail relay: stored settings and their rules, SMTP probes,
@@ -1076,7 +1687,9 @@ papaia-manager/
 │       │                   # find what to report, delivery by email and webhook, the background task),
 │       │                   # widgets/ (the dashboard's widgets: the payload they produce, the registry,
 │       │                   # reading and caching, the built-in types)
-│       ├── routers/        # auth, health, ui, api_catalogs, api_addons, api_jobs,
+│       ├── shell.py        # the input of the platform's shared frame (papaia-kit shell contract)
+│       ├── routers/        # auth, health, kit (the frame's assets, forms, help), ui, api_catalogs,
+│       │                   # api_addons, api_jobs,
 │       │                   # api_maintenance, api_stack, api_upgrade, api_audit,
 │       │                   # api_tiles, api_settings, api_collections, api_connections, api_ingest,
 │       │                   # api_ingest_jobs, ui_ingest, rag_deps (RAG role, profile and store),
@@ -1089,14 +1702,17 @@ papaia-manager/
 │       │                   # api_nodes, ui_nodes (a distributed installation),
 │       │                   # stack_guard (the refusals the configuration routes share)
 │       ├── templates/      # Jinja2 pages + HTMX partials
-│       └── static/         # htmx.min.js, alpine.min.js, sortable.min.js, app.css (Tailwind build),
-│                           # icons/ (the default tiles' logos, with NOTICE.txt)
-├── tests/                  # pytest suite (sibling to src/)
+│       └── static/         # htmx.min.js, alpine-csp.min.js, sortable.min.js,
+│                           # app.css (Tailwind build), icons/ (the default tiles' logos, with
+│                           # NOTICE.txt), js/core/ and js/pages/ (ES modules, no bundler)
+├── tests/                  # pytest suite (sibling to src/); test_csp_zero.py keeps every
+│                           # template free of what the content security policy refuses
 └── docker/
     ├── Dockerfile          # multi-stage build; installs Docker CLI + compose plugin and an SSH client
     ├── entrypoint.sh       # names the host's user id for OpenSSH, then runs the command
     ├── docker-compose.yml  # local development compose
     ├── git-askpass.sh      # GIT_ASKPASS helper for private catalog auth
+    ├── verify-sha256.sh    # build-time check of the pinned browser libraries
     ├── tailwind.config.js, tailwind.brand.css, tailwind.app.css   # stylesheet sources
     └── .env.example
 ```
@@ -1156,6 +1772,10 @@ by at [fidonis.de](https://fidonis.de).
   name "Fidonis" and the project name `papaia-manager`.
 - See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for the licenses
   of the third-party Python dependencies bundled with this project.
+- The platform kit `papaia-kit` 0.1.0 is vendored under `src/vendor/papaia-kit/`
+  (wheel, its `LICENSE` and the npm package of the design check, pinned by
+  SHA-256 in `src/kit.lock` and `src/vendor/papaia-kit/js/kit-js.lock`). It is
+  MIT-licensed and ships no `NOTICE`.
 - See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the *Inbound = Outbound (MIT)*
   rule and the list of license categories that contributions may not
   introduce without prior approval.

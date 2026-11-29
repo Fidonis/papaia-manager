@@ -580,10 +580,10 @@ def test_the_mail_row_carries_what_the_dialog_starts_from(
     assert 'id="panel-web-search"' not in html
     assert 'id="om-host"' in html
     # The mail server can be tried before the relay is switched on, with what is in the form.
-    assert 'id="om-probe"' in html and ">Test Connection</button>" in html
+    assert 'id="om-probe"' in html and ">Test mail server</button>" in html
     assert 'id="om-probe-result"' in html
     assert "/api/v1/mail/probe" in html
-    for title in ("Web Search", "RAG System", "Mail Relay", "Optional Modules"):
+    for title in ("Web Search", "RAG System", "Mail Relay", "Optional core features"):
         assert title in html
     assert "The relay forwards every mail to this server" in html
 
@@ -1144,7 +1144,7 @@ def test_rolling_back_from_a_stale_page_is_a_409(client: TestClient, config_dir:
 def test_settings_has_three_tabs_and_the_menu_has_no_new_entry(client: TestClient) -> None:
     for path, active in (
         ("/settings", "Manager"),
-        ("/settings/modules", "Modules"),
+        ("/settings/modules", "Core features"),
         ("/settings/overlay", "Overlay"),
     ):
         html = _admin(client).get(path).text
@@ -1157,8 +1157,10 @@ def test_settings_has_three_tabs_and_the_menu_has_no_new_entry(client: TestClien
 
 def test_the_modules_page_has_a_switch_for_the_five_optional_modules(client: TestClient) -> None:
     html = _admin(client).get("/settings/modules").text
-    assert html.count('onchange="moduleToggled(this)"') == 5
-    assert "Optional Modules" in html
+    # The page module binds every toggle that is not disabled (static/js/pages/settings-modules.js).
+    toggles = re.findall(r'<input type="checkbox"[^>]*data-module="[^"]+"[^>]*>', html)
+    assert len([t for t in toggles if not re.search(r"\sdisabled\b", t)]) == 5
+    assert "Optional core features" in html
     assert 'data-module="manager"' in html and 'data-module="rag"' in html
     assert 'data-module="voice"' in html and 'id="voice-variant"' in html
     # The manager is shown and locked.
@@ -1225,6 +1227,48 @@ def test_the_modules_and_the_overlays_name_their_node(
     assert targets["librechat"]["node"] == ""
 
 
+# -- the page script of the overlay (T-UI-03) ------------------------------------------------
+
+
+def _csp_page() -> Any:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import csp_page
+
+    return csp_page
+
+
+def test_the_overlay_page_runs_on_the_csp_build_with_its_module(client: TestClient) -> None:
+    csp_page = _csp_page()
+    html = _admin(client).get("/settings/overlay?target=searxng").text
+    csp_page.assert_converted_page(html, "settings-overlay.js")
+    init = csp_page.island(html, "overlay-init")
+    assert init["selected"] == "searxng"
+    assert {t["key"] for t in init["targets"]} == {t.key for t in overlay.TARGETS}
+    texts = csp_page.island(html, "overlay-texts")
+    assert texts["applyTitle"] == "Apply overlay to {label}?"
+    assert texts["cannotMerge"] == "The draft can't be merged."
+    assert 'x-data="overlayEditor"' in html
+    assert "x-html" not in html
+
+
+def test_the_effective_result_names_the_path_of_each_target_as_text(client: TestClient) -> None:
+    html = _admin(client).get("/settings/overlay").text
+    for target in overlay.TARGETS:
+        assert f'x-show="key === &#34;{target.key}&#34;"' in html, target.key
+    # The sentence keeps its markup; the path inside it is escaped text.
+    assert html.count('What <span class="font-mono">') == len(overlay.TARGETS)
+    assert "{path}" not in html
+
+
+def test_the_config_job_strip_announces_its_state_without_a_script(client: TestClient) -> None:
+    html = _admin(client).get("/partials/config/job-status").text
+    assert 'data-announce="papaia-config-job"' in html
+    assert 'data-active="false"' in html
+    assert "<script" not in html
+
+
 # -- LocalAI running natively on a Mac ------------------------------------------------
 
 
@@ -1268,13 +1312,15 @@ def test_the_native_localai_row_is_read_only_and_asks_nothing(
     _native(config_dir, "localai")
     html = _admin(client).get("/settings/modules").text
     row = html.split('data-module-row="localai"')[1].split("data-module-row=")[0]
-    assert "disabled>" in row
-    assert 'onchange="moduleToggled(this)"' not in row
+    toggle = row.split("<input", 1)[1].split(">", 1)[0]
+    assert 'data-module="localai"' in toggle
+    assert "disabled" in toggle
     assert 'id="localai-variant"' not in html
     assert 'id="panel-localai"' not in html
     assert "native on the Mac" in row
     assert "papaia-ctl setup" in row
     # The other four still switch, the voice module with its own variant picker.
-    assert html.count('onchange="moduleToggled(this)"') == 4
+    toggles = [t.split(">", 1)[0] for t in html.split('class="toggle toggle-sm mt-1"')[1:]]
+    assert sum("disabled" not in t for t in toggles) == 4
     assert 'id="panel-voice"' in html
     assert 'id="voice-variant"' in html

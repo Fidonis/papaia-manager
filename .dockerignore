@@ -14,9 +14,13 @@ tests
 docker
 !docker/entrypoint.sh
 !docker/git-askpass.sh
+!docker/verify-sha256.sh
 !docker/tailwind.config.js
 !docker/tailwind.brand.css
 !docker/tailwind.app.css
+
+# The npm package of the kit's browser tools serves the design check only.
+src/vendor/papaia-kit/js
 
 # Python / uv artifacts
 **/.venv

@@ -1,238 +1,128 @@
-/* fidonis-brand: 2 -- the application shell (sidebar geometry). Tracked
-   alongside the brand layer, adapted per interface rather than shared
-   verbatim -- see tailwind.brand.css for the file that is. */
+/* fidonis-brand: 3 -- the manager's content inside the kit's frame. The frame itself
+   (sidebar, drawer below 1024 px, page header, account menu) is the kit's stylesheet;
+   nothing here styles it.
 
-/* ── Sidebar: rail / peek / pin ───────────────────────────────────────────
-   Deliberately unlayered. Rules inside @layer components take part in
-   Tailwind's purge, and the selectors below hang off a data attribute the
-   content scanner cannot see; keeping them out of a layer guarantees they
-   survive the build.
+   Every rule below is unlayered and scoped to the content with `:where(#pk-main)`, which
+   adds no specificity: a Tailwind utility or a daisyUI component class on an element still
+   wins over these element defaults, the way it did over Tailwind's own reset. */
 
-   The whole thing is driven by [data-sidebar] on <html>, set before first
-   paint by the inline script in base.html — same anti-flicker trick as the
-   theme. Doing it in CSS rather than by swapping classes from Alpine means
-   a collapsed sidebar is already collapsed on the first frame, instead of
-   snapping 16rem -> 4rem once the deferred bundles boot.
+/* ── Element defaults inside the content ─────────────────────────────────── */
 
-     pinned     full width, pushes the content (default, = old behaviour)
-     collapsed  icon rail; hovering it peeks the full panel as an overlay
-     open       transient overlay drawer, below lg only, never persisted */
+/* They skip every element of a kit component (a class `pk-...` inside #pk-main,
+   pk/components.html of papaia-kit) and everything inside one: unlayered, they would beat
+   the kit's layered stylesheet and strip its buttons, fields, tables and links. The
+   exemption starts inside #pk-main on purpose: the kit frame wraps #pk-main itself in
+   pk-... elements (body.pk-body > .pk-shell > .pk-content), and a bare `[class^="pk-"] *`
+   would exempt every page. */
 
-:root {
-  --sidebar-w: 16rem;
-  --sidebar-rail: 4rem;
-  --sidebar-peek-shadow: 0 0 2rem rgb(0 0 0 / 35%);
+:where(#pk-main) *:not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)),
+:where(#pk-main) *:not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *))::before,
+:where(#pk-main) *:not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *))::after {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+  border-color: theme("borderColor.DEFAULT", currentColor);
 }
 
-/* A drop shadow alone is invisible where the panel overlays base-200 #101214,
-   so the dark theme separates the peeked panel with a hairline instead. Since
-   the card surfaces carry borders rather than shadows now, this is the rule
-   everything else follows rather than the exception it used to be. */
-[data-theme="fidonis-dark"] {
-  --sidebar-peek-shadow: 0 0 0 1px rgb(255 255 255 / 10%), 0 0 2rem rgb(0 0 0 / 60%);
+:where(#pk-main) :where(h1, h2, h3, h4, h5, h6, p, blockquote, figure, dl, dd, pre, hr):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  margin: 0;
 }
 
-/* The expanded geometry deliberately stays on the `w-64` / `ml-64` utilities in
-   the markup; only the deviations from it live here. app.css is a build
-   artifact, so if it is ever stale or missing the page still lays out the way
-   it always did instead of dropping the content underneath a shrink-to-fit
-   sidebar.
-
-   No overflow clipping on the panel, either: the user dropdown at the bottom is
-   a 13rem absolutely-positioned menu that has to escape the 4rem rail. Nothing
-   else can overflow, because the labels are display:none the instant the
-   attribute flips — before the width animation starts. */
-.app-sidebar {
-  transition: width 0.2s ease;
+:where(#pk-main) :where(h1, h2, h3, h4, h5, h6):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  font-family: theme("fontFamily.brand");
+  font-size: inherit;
+  font-weight: inherit;
 }
 
-.app-main {
-  transition: margin-left 0.2s ease;
+:where(#pk-main) :where(ol, ul, menu):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-/* Rows must not reflow while the width animates. */
-.sidebar-row {
-  white-space: nowrap;
+:where(#pk-main) :where(a):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  color: inherit;
+  text-decoration: inherit;
 }
 
-/* A configured logo keeps its aspect ratio and is bounded by height (h-8) and
-   by width: wide in the full panel, square-ish in the rail so it cannot push
-   the rail's contents off-centre. */
-.brand-logo {
-  max-width: 9rem;
+:where(#pk-main) :where(b, strong):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  font-weight: bolder;
 }
 
-[data-sidebar="collapsed"] .brand-logo {
-  max-width: 2rem;
+:where(#pk-main) :where(code, kbd, samp, pre):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  font-family: theme("fontFamily.mono");
+  font-size: 1em;
 }
 
-/* Only one of the two toggle glyphs is ever shown. */
-.sidebar-icon-expand {
-  display: none;
+:where(#pk-main) :where(button, input, optgroup, select, textarea):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
 }
 
-/* ── Collapsed: icon rail ── */
-
-[data-sidebar="collapsed"] .app-sidebar {
-  width: var(--sidebar-rail);
+:where(#pk-main) :where(button, [type="button"], [type="reset"], [type="submit"]):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  background-color: transparent;
+  background-image: none;
+  cursor: pointer;
 }
 
-[data-sidebar="collapsed"] .app-main {
-  margin-left: var(--sidebar-rail);
+:where(#pk-main) :where(table):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  border-collapse: collapse;
+  border-color: inherit;
+  text-indent: 0;
 }
 
-[data-sidebar="collapsed"] .sidebar-label {
-  display: none;
-}
-
-[data-sidebar="collapsed"] .sidebar-row {
-  justify-content: center;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-[data-sidebar="collapsed"] .sidebar-icon-collapse {
-  display: none;
-}
-
-[data-sidebar="collapsed"] .sidebar-icon-expand {
+:where(#pk-main) :where(img, svg, video, canvas, audio, iframe, embed, object):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
   display: block;
+  vertical-align: middle;
 }
 
-/* ── Hover-peek: overlay the content, never move it ──
-   Pointer devices only, and only where there is room for the panel to sit
-   on top of something. .app-main is untouched on purpose. */
-
-@media (hover: hover) and (min-width: 1024px) {
-  [data-sidebar="collapsed"] .app-sidebar:hover {
-    width: var(--sidebar-w);
-    box-shadow: var(--sidebar-peek-shadow);
-  }
-
-  [data-sidebar="collapsed"] .app-sidebar:hover .sidebar-label {
-    display: block;
-  }
-
-  [data-sidebar="collapsed"] .app-sidebar:hover .brand-logo {
-    max-width: 9rem;
-  }
-
-  [data-sidebar="collapsed"] .app-sidebar:hover .sidebar-row {
-    justify-content: flex-start;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-  }
-
-  [data-sidebar="collapsed"] .app-sidebar:hover .sidebar-icon-collapse {
-    display: block;
-  }
-
-  [data-sidebar="collapsed"] .app-sidebar:hover .sidebar-icon-expand {
-    display: none;
-  }
+:where(#pk-main) :where(img, video):not(:where(#pk-main [class^="pk-"], #pk-main [class*=" pk-"], #pk-main [class^="pk-"] *, #pk-main [class*=" pk-"] *)) {
+  max-width: 100%;
+  height: auto;
 }
 
-/* ── Below lg: rail is forced, regardless of the stored preference ──
-   Equal specificity to the base rules and later in the file, so these win
-   for `pinned` too. The toggle writes nothing here, so a phone session
-   cannot clobber the desktop choice. */
+:where(#pk-main) [hidden] {
+  display: none;
+}
 
-@media (max-width: 1023px) {
-  .app-sidebar {
-    width: var(--sidebar-rail);
-  }
+/* ── Without inline styles ─────────────────────────────────────────────────
+   The strict content security policy allows no `style` attribute (T-UI-03), so what the
+   templates used to write inline lives here (`x-cloak` further down). The rule comes after
+   daisyUI's components with at least their weight, so it wins over a position class.
 
-  .app-main {
-    margin-left: var(--sidebar-rail);
-  }
-
-  .sidebar-label {
-    display: none;
-  }
-
-  .sidebar-row {
-    justify-content: center;
-    padding-left: 0;
-    padding-right: 0;
-  }
-
-  .sidebar-icon-collapse {
-    display: none;
-  }
-
-  .sidebar-icon-expand {
-    display: block;
-  }
-
-  [data-sidebar="open"] .app-sidebar {
-    width: var(--sidebar-w);
-    box-shadow: var(--sidebar-peek-shadow);
-  }
-
-  .brand-logo {
-    max-width: 2rem;
-  }
-
-  [data-sidebar="open"] .brand-logo {
-    max-width: 9rem;
-  }
-
-  [data-sidebar="open"] .sidebar-label {
-    display: block;
-  }
-
-  [data-sidebar="open"] .sidebar-row {
-    justify-content: flex-start;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-  }
-
-  [data-sidebar="open"] .sidebar-icon-collapse {
-    display: block;
-  }
-
-  [data-sidebar="open"] .sidebar-icon-expand {
-    display: none;
-  }
+   A row menu of overflow_menu(float=True) is fixed, so a table that scrolls sideways neither
+   clips it nor grows a scrollbar for it; static/js/core/menus.js places it. */
+.dropdown-float .dropdown-content {
+  position: fixed;
 }
 
 /* ── Focus ────────────────────────────────────────────────────────────────
-   Unlayered for the same reason as the sidebar block: a rule that has to
-   survive the purge cannot depend on a class name appearing in the markup.
-
-   `--s` is the secondary role, which is the navigation-and-links blue in both
-   themes -- the same colour the active nav row is tinted with, so keyboard
-   focus and "you are here" read as one system. daisyUI 4 stores it as bare
-   OKLCH components, so it needs oklch() around it and the same --fallback-s
-   guard daisyUI's own rules use. Wrapping it in hsl() parses as an invalid
-   colour, which drops the whole shorthand and leaves outline-style: none --
-   a focus ring that silently does not exist.
-
-   This is the floor, not a reset: daisyUI ships its own :focus-visible rules
-   for .btn, .card, .link, .tab, .checkbox and friends, and those are class
-   selectors, so they keep winning on the components they are tuned for. What
-   is left over -- the nav rows, the sidebar toggle, plain anchors -- had no
-   visible focus state at all before this.
-
-   :focus-visible only: a mouse click on a card must not paint a ring. */
-:focus-visible {
+   The floor for the content; the frame has its own. `--s` is the secondary role, the
+   navigation-and-links blue in both themes. daisyUI 4 stores it as bare OKLCH components,
+   so it needs oklch() around it and the same --fallback-s guard daisyUI's own rules use.
+   daisyUI's :focus-visible rules for .btn, .card, .link and friends are class selectors
+   and keep winning on the components they are tuned for. :focus-visible only: a mouse
+   click on a card must not paint a ring. */
+:where(#pk-main) :focus-visible {
   outline: 2px solid var(--fallback-s, oklch(var(--s)));
   outline-offset: 2px;
   border-radius: 2px;
 }
 
 /* ── Charts (Models & Usage) ──────────────────────────────────────────────
-   The colours of a series, one slot per model, stable from one window to the
-   next (see app/core/charts.py). Unlayered like the blocks above, because the
-   template assembles the class name from the slot number and the purge cannot
-   see that.
+   The colours of a series, one slot per model, stable from one window to the next (see
+   app/core/charts.py). Unlayered because the template assembles the class name from the
+   slot number and the purge cannot see that.
 
-   Both sets were run through the dataviz palette validator against the surface
-   they sit on (white cards in the light theme, #17191c in the dark one): the
-   lightness band, the chroma floor and the separation for colour-blind readers
-   pass. In the light theme the green, the amber and the pink are below 3:1
-   against white, which the validator allows when every mark also carries a
-   name -- the legend, the tooltip and the table of days do. */
+   Both sets were run through the dataviz palette validator against the surface they sit
+   on (white cards in the light theme, #17191c in the dark one). In the light theme the
+   green, the amber and the pink are below 3:1 against white, which the validator allows
+   when every mark also carries a name -- the legend, the tooltip and the table of days do.
+
+   The dark set applies to an explicit dark theme and to the system setting when the
+   system is dark (the frame then sets no data-theme). */
 :root {
   --chart-0: #2a78d6;
   --chart-1: #eb6834;
@@ -244,7 +134,7 @@
   --chart-other: #8a8f98;
 }
 
-[data-theme="fidonis-dark"] {
+[data-theme="dark"] {
   --chart-0: #3987e5;
   --chart-1: #d95926;
   --chart-2: #199e70;
@@ -253,6 +143,19 @@
   --chart-5: #008300;
   --chart-6: #9085e9;
   --chart-other: #7b818b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --chart-0: #3987e5;
+    --chart-1: #d95926;
+    --chart-2: #199e70;
+    --chart-3: #c98500;
+    --chart-4: #d55181;
+    --chart-5: #008300;
+    --chart-6: #9085e9;
+    --chart-other: #7b818b;
+  }
 }
 
 .chart-s0 { background-color: var(--chart-0); }
@@ -267,10 +170,10 @@
 /* The output half of a model's tokens: the model's colour, lighter. */
 .chart-muted { opacity: 0.5; }
 
-/* A day's column: the segments are boxes with a height in percent, from the
-   baseline up. The 1.5 px of card surface between two of them is the gap the
-   dataviz rules ask for (drawn inside the box, so a height stays a height), and
-   only the top segment is rounded, so the stack stands on a flat baseline. */
+/* A day's column: the segments are boxes with a height in percent, from the baseline up.
+   The 1.5 px of card surface between two of them is the gap the dataviz rules ask for
+   (drawn inside the box, so a height stays a height), and only the top segment is
+   rounded, so the stack stands on a flat baseline. */
 .chart-seg:not(:first-child) {
   box-shadow: inset 0 1.5px 0 var(--fallback-b1, oklch(var(--b1)));
 }
@@ -279,9 +182,70 @@
   border-radius: 3px 3px 0 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .app-sidebar,
-  .app-main {
-    transition: none;
-  }
+/* ── The knowledge map's graph ────────────────────────────────────────────
+   The boxes and lines static/js/pages/knowledge-map/component.js draws into the SVG
+   #km-graph of knowledge_map.html. They lived in a <style> element of the page, which the
+   strict content security policy does not allow (T-UI-03). */
+
+.km-graph text { fill: oklch(var(--bc)); font-size: 12px; }
+.km-graph .lane { fill: oklch(var(--bc) / .5); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.km-graph .sub { fill: oklch(var(--bc) / .6); font-size: 10.5px; }
+.km-graph .node { cursor: pointer; }
+.km-graph .node rect.body { fill: oklch(var(--b1)); stroke: oklch(var(--b3)); }
+.km-graph .node:hover rect.body, .km-graph .node.sel rect.body { stroke: oklch(var(--s)); stroke-width: 2; }
+.km-graph .node.dim { opacity: .18; }
+.km-graph .edge { fill: none; stroke: oklch(var(--bc) / .35); stroke-width: 1.3; }
+.km-graph .edge.sot { stroke: oklch(var(--s)); stroke-width: 2.6; }
+.km-graph .edge.instead { stroke: oklch(var(--wa)); stroke-dasharray: 5 4; stroke-width: 1.6; }
+.km-graph .edge.dim { stroke-opacity: .05; }
+.km-graph .edge.hi { stroke: oklch(var(--s)); stroke-width: 2.4; }
+
+/* ── htmx request indicators ─────────────────────────────────────────────
+   htmx injects these rules as an inline <style> unless told not to; the strict content
+   security policy allows no inline style (T-UI-03), so base.html turns that off
+   (`includeIndicatorStyles: false`) and the rules live here, with htmx's default class
+   names and timing. */
+
+.htmx-indicator {
+  opacity: 0;
+}
+
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  opacity: 1;
+  transition: opacity 200ms ease-in;
+}
+
+/* ── Hidden until Alpine starts ───────────────────────────────────────────
+   An element whose `x-show` is false at the start carries `x-cloak`, which Alpine removes
+   once it has set the element's display itself (through the CSSOM, which the content
+   security policy allows). The rule replaces `style="display:none"`, an inline style the
+   strict policy refuses (T-UI-03). */
+
+[x-cloak] {
+  display: none !important;
+}
+
+/* ── Long values in kit messages ──────────────────────────────────────────
+   A message of the core can carry a path or an address with no place to break. Inside the
+   kit's alert it breaks anywhere rather than widening the page past a 320 px screen
+   (PLT-61-A6); the kit's own values (colour, space, type) are untouched. */
+
+:where(#pk-main) .pk-message-text {
+  overflow-wrap: anywhere;
+}
+
+/* ── Closed sections ──────────────────────────────────────────────────────
+   The hidden part of a closed <details> is not rendered, and the browser does not advance an
+   animation there: one that starts inside -- the checkmark of a box Alpine ticks after the
+   load, in the closed section "Processing" of the job editor -- never finishes, and whoever
+   waits for the page's animations (the kit's design check) waits for ever. Nothing in there
+   animates or transitions while the section is closed; opened, it renders as before. */
+
+details:not([open]) > :not(summary),
+details:not([open]) > :not(summary) *,
+details:not([open]) > :not(summary) *::before,
+details:not([open]) > :not(summary) *::after {
+  animation: none !important;
+  transition: none !important;
 }

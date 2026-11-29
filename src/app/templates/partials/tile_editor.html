@@ -11,12 +11,13 @@
    "Preview as user" filters the draft in the browser. It is a preview of what
    the gallery will return, never a substitute for it. #}
 {% from "partials/_actions.html" import overflow_menu %}
+{% from "partials/_csp.html" import swapped_island %}
 
 {# Header cluster, swapped out of band into the slot dashboard.html reserves.
    One filled primary button, everything else ghost or in the overflow menu --
    tier 1 of the contract in _actions.html. #}
 <div id="dashboard-actions" hx-swap-oob="true" class="flex items-center gap-2">
-  <button class="btn btn-ghost btn-sm" @click="$store.tiles.preview = !$store.tiles.preview">
+  <button class="btn btn-ghost btn-sm" @click="$store.tiles.togglePreview()">
     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
       <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
       <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
@@ -33,19 +34,23 @@
   <button class="btn btn-primary btn-sm"
           :disabled="$store.tiles.busy"
           @click="$store.tiles.save()">
-    <span class="loading loading-spinner loading-xs" x-show="$store.tiles.busy" style="display:none"></span>
+    <span class="loading loading-spinner loading-xs" x-show="$store.tiles.busy" x-cloak></span>
     {% trans %}Save changes{% endtrans %}
   </button>
 </div>
 
-{# `x-data` with no expression: the state lives in the store, this only opens a
-   scope for the directives below. The draft is handed over in x-init rather
-   than fetched, so the editor comes up populated instead of blank. #}
-<div
-  x-data
-  x-init='$store.tiles.load({{ draft|tojson }}, {{ revision|tojson }}, {{ link_keys|tojson }}, {{ widget_types|tojson }}, {{ widget_icons|tojson }}, {{ default_icons|tojson }})'
-  x-effect="$store.tiles.groups.length; $store.tiles.preview; $nextTick(() => tilesInitSortable())"
->
+{# The state lives in the store; the component `tileEditor` (static/js/pages/dashboard.js)
+   hands it the draft of the island below as the partial comes in, so the editor comes up
+   populated instead of blank, and keeps drag and drop in step with the groups. #}
+{{ swapped_island("tiles-editor", {
+  "draft": draft,
+  "revision": revision,
+  "linkKeys": link_keys,
+  "widgetTypes": widget_types,
+  "widgetIcons": widget_icons,
+  "defaultIcons": default_icons,
+}) }}
+<div x-data="tileEditor" x-effect="layout()">
 
   {% if error %}
   <div class="alert alert-warning mb-6">
@@ -54,8 +59,8 @@
     </svg>
     <div>
       <p class="font-semibold">{% trans %}tiles.yaml could not be parsed{% endtrans %}</p>
-      <p class="text-sm opacity-80">{{ error }}</p>
-      <p class="text-sm opacity-80">
+      <p class="text-sm">{{ error }}</p>
+      <p class="text-sm">
         {% trans %}The editor started from an empty dashboard. Saving replaces the file — open the raw editor first if the current content is worth keeping.{% endtrans %}
       </p>
     </div>
@@ -71,7 +76,7 @@
 
         <div class="flex items-center gap-2 mb-4">
           <span data-group-handle
-                class="cursor-grab opacity-30 hover:opacity-70 shrink-0"
+                class="cursor-grab text-pk-text-muted hover:text-base-content shrink-0"
                 x-show="!$store.tiles.preview"
                 title="{{ _('Drag to reorder groups') }}"
                 aria-hidden="true">
@@ -85,13 +90,13 @@
                    class="input input-bordered input-sm w-72 font-semibold uppercase tracking-wide"
                    aria-label="{{ _('Group name') }}"
                    :value="group.name"
-                   @input="group.name = $event.target.value; $store.tiles.touch()">
+                   @input="$store.tiles.renameGroup(group, $event.target.value)">
           </template>
           <template x-if="$store.tiles.preview">
-            <p class="text-sm font-semibold opacity-60 uppercase tracking-wide" x-text="group.name"></p>
+            <p class="text-sm font-semibold text-pk-text-muted uppercase tracking-wide" x-text="group.name"></p>
           </template>
 
-          <p class="text-sm opacity-40" x-text="$store.tiles.groupCount(group)"></p>
+          <p class="text-sm text-pk-text-muted" x-text="$store.tiles.groupCount(group)"></p>
 
           <span class="flex-1"></span>
 
@@ -103,7 +108,7 @@
             <li><a @click="$store.tiles.moveGroup(gi, 1)">{% trans %}Move group down{% endtrans %}</a></li>
             <li>
               <a class="text-error"
-                 @click="if (confirm(fmtPlural(group.tiles.length, {{ _('Delete the group and its {count} tile? Nothing is written until you save.')|tojson|forceescape }}, {{ _('Delete the group and its {count} tiles? Nothing is written until you save.')|tojson|forceescape }}))) $store.tiles.deleteGroup(gi)">
+                 @click="$store.tiles.confirmDeleteGroup(gi)">
                 {% trans %}Delete group{% endtrans %}
               </a>
             </li>
@@ -117,17 +122,15 @@
           <template x-for="(tile, ti) in group.tiles" :key="tile._id">
             {# `overflow-visible` because daisyUI's card clips its content and
                the overflow menu is absolutely positioned inside it. #}
-            {# A widget spans columns as it will on the dashboard. The classes are spelled
-               out in full because app.css is built by scanning the templates. #}
+            {# A widget spans columns as it will on the dashboard (cardClass). app.css is built
+               by scanning the templates, so the classes it returns are spelled out here:
+               cursor-pointer hover:border-base-content/25 transition-colors sm:col-span-2
+               xl:col-span-3 2xl:col-span-4 #}
             <div class="card bg-base-100 border border-base-300 overflow-visible relative"
-                 :class="[
-                   $store.tiles.preview ? '' : 'cursor-pointer hover:border-base-content/25 transition-colors',
-                   tile.type === 'widget' && tile.size === 'm' ? 'sm:col-span-2' : '',
-                   tile.type === 'widget' && tile.size === 'l' ? 'sm:col-span-2 xl:col-span-3 2xl:col-span-4' : '',
-                 ]"
+                 :class="$store.tiles.cardClass(tile)"
                  :data-tile-id="tile._id"
                  x-show="$store.tiles.tileVisible(tile)"
-                 @click="if (!$store.tiles.preview) $store.tiles.openTile(gi, ti)">
+                 @click="$store.tiles.clickTile(gi, ti)">
               <div class="card-body p-5 flex flex-col gap-3">
 
                 <div class="flex items-start gap-3">
@@ -138,14 +141,14 @@
                   <template x-if="tile.type !== 'widget' && !$store.tiles.iconFor(tile)">
                     <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold font-brand uppercase
                                  bg-base-300 text-base-content"
-                          x-text="(tile.name || '?').charAt(0)"></span>
+                          x-text="$store.tiles.initial(tile.name)"></span>
                   </template>
                   {# A widget shows its type's icon, from the same closed set the dashboard draws. #}
                   <template x-if="tile.type === 'widget'">
                     <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-base-300 text-base-content">
                       <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round"
-                              :d="$store.tiles.widgetIconPath(($store.tiles.widgetType(tile.widget) || {}).icon)"/>
+                              :d="$store.tiles.widgetTileIcon(tile)"/>
                       </svg>
                     </span>
                   </template>
@@ -157,7 +160,7 @@
                     </div>
                     {# Editing aid, not part of the card: hidden in preview so
                        what is on screen matches what the gallery renders. #}
-                    <p class="mt-1 text-xs opacity-50 truncate"
+                    <p class="mt-1 text-xs text-pk-text-muted truncate"
                        x-show="!$store.tiles.preview"
                        x-text="tile.type === 'widget' ? {{ _('Widget')|tojson|forceescape }} : tile.href"></p>
                   </div>
@@ -166,7 +169,7 @@
                        x-show="!$store.tiles.preview"
                        @click.stop>
                     <span data-tile-handle
-                          class="cursor-grab opacity-30 hover:opacity-70 px-0.5"
+                          class="cursor-grab text-pk-text-muted hover:text-base-content px-0.5"
                           title="{{ _('Drag to reorder tiles') }}"
                           aria-hidden="true">
                       <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -199,12 +202,10 @@
                   </div>
                 </div>
 
-                <p class="text-sm opacity-70 line-clamp-2 min-h-[2.5rem]"
-                   x-text="tile.type === 'widget'
-                             ? (($store.tiles.widgetType(tile.widget) || {}).description || {{ _('No widget with this id exists.')|tojson|forceescape }})
-                             : tile.description"></p>
+                <p class="text-sm text-pk-text-muted line-clamp-2 min-h-[2.5rem]"
+                   x-text="tile.type === 'widget' ? $store.tiles.widgetDescription(tile) : tile.description"></p>
 
-                <div x-show="!$store.tiles.preview && tile.visibility === 'admin'" style="display:none">
+                <div x-show="!$store.tiles.preview && tile.visibility === 'admin'" x-cloak>
                   <span class="badge badge-sm badge-ghost gap-1">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
@@ -221,12 +222,12 @@
         <div class="mt-4 flex gap-3" x-show="!$store.tiles.preview">
           <button type="button"
                   @click="$store.tiles.newTile(gi)"
-                  class="flex-1 rounded-2xl border border-dashed border-base-300 py-4 text-sm opacity-60 hover:opacity-100 hover:border-primary transition-colors">
-            <span x-html="fmtHtml({{ _('+ Add link to “{name}”')|tojson|forceescape }}, { name: group.name })"></span>
+                  class="flex-1 rounded-2xl border border-dashed border-base-300 py-4 text-sm text-pk-text-muted hover:text-base-content hover:border-primary transition-colors">
+            <span x-text="$store.tiles.addLinkLabel(group)"></span>
           </button>
           <button type="button"
                   @click="$store.tiles.newWidget(gi)"
-                  class="flex-1 rounded-2xl border border-dashed border-base-300 py-4 text-sm opacity-60 hover:opacity-100 hover:border-primary transition-colors">
+                  class="flex-1 rounded-2xl border border-dashed border-base-300 py-4 text-sm text-pk-text-muted hover:text-base-content hover:border-primary transition-colors">
             {% trans %}+ Add widget{% endtrans %}
           </button>
         </div>
@@ -237,25 +238,25 @@
   <button type="button"
           x-show="!$store.tiles.preview"
           @click="$store.tiles.addGroup()"
-          class="mt-10 w-full rounded-2xl border border-dashed border-base-300 py-5 text-sm opacity-60 hover:opacity-100 hover:border-primary transition-colors">
+          class="mt-10 w-full rounded-2xl border border-dashed border-base-300 py-5 text-sm text-pk-text-muted hover:text-base-content hover:border-primary transition-colors">
     {% trans %}+ Add group{% endtrans %}
   </button>
 
   {# Same geometry as the bulk bar in _actions.html: pinned to the bottom edge
      for as long as it has something to say, because it belongs to the work in
      the list above it and must not scroll away from it. #}
-  <div style="display:none"
+  <div x-cloak
        x-show="$store.tiles.dirty > 0 && !$store.tiles.preview"
        class="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 mt-6 px-5 py-3 rounded-xl border border-primary bg-base-100 shadow-lg">
     <span class="text-sm">
-      <span x-html="fmtPlural($store.tiles.dirty, {{ _('<span class="font-semibold">{count}</span> unsaved change')|tojson|forceescape }}, {{ _('<span class="font-semibold">{count}</span> unsaved changes')|tojson|forceescape }}, {}, true)"></span>
-      <span class="opacity-60">{% trans %}— everyone still sees the saved dashboard{% endtrans %}</span>
+      <span x-effect="$store.tiles.showDirty($el)"></span>
+      <span class="text-pk-text-muted">{% trans %}— everyone still sees the saved dashboard{% endtrans %}</span>
     </span>
     <span class="flex-1"></span>
-    <button type="button" class="btn btn-ghost btn-sm" style="display:none"
+    <button type="button" class="btn btn-ghost btn-sm" x-cloak
             x-show="$store.tiles.removed"
             @click="$store.tiles.undoRemove()">
-      <span x-html="fmtHtml({{ _('Undo: removed “{tiles}”')|tojson|forceescape }}, { tiles: $store.tiles.removedName() })"></span>
+      <span x-text="$store.tiles.undoLabel()"></span>
     </button>
     <button class="btn btn-outline btn-sm" @click="$store.tiles.discard()">{% trans %}Discard{% endtrans %}</button>
     <button class="btn btn-primary btn-sm" :disabled="$store.tiles.busy" @click="$store.tiles.save()">
@@ -270,7 +271,7 @@
      ref is registered, and the resulting error inside Alpine's effect leaves
      `x-show` dead across the whole page. @close covers Escape and backdrop
      clicks, which bypass the store entirely. #}
-  <dialog id="tile-editor-modal" class="modal" @close="$store.tiles.dialog = null">
+  <dialog id="tile-editor-modal" class="modal" @close="$store.tiles.tileDialogClosed()">
     <div class="modal-box max-w-3xl">
       <template x-if="$store.tiles.dialog">
         <div>
@@ -286,7 +287,7 @@
                        placeholder="LibreChat">
                 <span class="label-text-alt text-error mt-1"
                       x-show="$store.tiles.dialog.nameProblem"
-                      style="display:none"
+                      x-cloak
                       x-text="$store.tiles.dialog.nameProblem"></span>
               </div>
 
@@ -297,8 +298,8 @@
                        @input="$store.tiles.resolveDialog()"
                        placeholder="{{ _('https://app.example.com') }}">
                 <div class="flex flex-wrap items-center gap-1 mt-2"
-                     x-show="$store.tiles.linkKeys.length" style="display:none">
-                  <span class="text-xs opacity-50">{% trans %}Insert:{% endtrans %}</span>
+                     x-show="$store.tiles.linkKeys.length" x-cloak>
+                  <span class="text-xs text-pk-text-muted">{% trans %}Insert:{% endtrans %}</span>
                   <template x-for="key in $store.tiles.linkKeys" :key="key">
                     <button type="button" class="badge badge-sm badge-outline font-mono"
                             @click="$store.tiles.insertPlaceholder(key)"
@@ -307,7 +308,7 @@
                 </div>
                 <span class="label-text-alt text-error mt-1"
                       x-show="$store.tiles.dialog.problem"
-                      style="display:none"
+                      x-cloak
                       x-text="$store.tiles.dialog.problem"></span>
               </div>
 
@@ -320,18 +321,19 @@
 
               <div class="form-control mb-3">
                 <label class="label">
-                  <span class="label-text">{% trans %}Icon URL{% endtrans %}</span> <span class="label-text-alt opacity-60">{% trans %}optional{% endtrans %}</span>
+                  <span class="label-text">{% trans %}Icon URL{% endtrans %}</span> <span class="label-text-alt text-pk-text-muted">{% trans %}optional{% endtrans %}</span>
                 </label>
                 <input type="text" class="input input-bordered text-sm"
                        x-model="$store.tiles.dialog.tile.icon"
                        @input="$store.tiles.resolveDialog()"
-                       placeholder="{{ _('https://example.com/icon.svg') }}">
-                <span class="label-text-alt opacity-60 mt-1">
+                       placeholder="{{ _('/… or data:image/…') }}">
+                <span class="label-text-alt text-pk-text-muted mt-1">
                   {% trans %}Left empty, a default application shows its bundled icon and any other tile a lettered badge.{% endtrans %}
+                  {% trans %}An icon is a path on this site or a data:image/ value; images from other sites are not loaded.{% endtrans %}
                 </span>
                 <span class="label-text-alt text-error mt-1"
                       x-show="$store.tiles.dialog.iconProblem"
-                      style="display:none"
+                      x-cloak
                       x-text="$store.tiles.dialog.iconProblem"></span>
               </div>
 
@@ -340,12 +342,12 @@
                 <div class="join">
                   <button type="button" class="btn btn-sm join-item"
                           :class="$store.tiles.dialog.tile.visibility === 'all' ? 'btn-primary' : 'btn-outline'"
-                          @click="$store.tiles.dialog.tile.visibility = 'all'">
+                          @click="$store.tiles.setTileVisibility('all')">
                     {% trans %}Everyone{% endtrans %}
                   </button>
                   <button type="button" class="btn btn-sm join-item"
                           :class="$store.tiles.dialog.tile.visibility === 'admin' ? 'btn-primary' : 'btn-outline'"
-                          @click="$store.tiles.dialog.tile.visibility = 'admin'">
+                          @click="$store.tiles.setTileVisibility('admin')">
                     {% trans %}Administrators only{% endtrans %}
                   </button>
                 </div>
@@ -356,7 +358,7 @@
                values behind a placeholder live in the core .env next to every
                stack secret, so only the finished string is sent back. #}
             <div class="rounded-xl bg-base-200 p-4">
-              <p class="text-xs uppercase tracking-wide opacity-50 mb-3">{% trans %}Live preview{% endtrans %}</p>
+              <p class="text-xs uppercase tracking-wide text-pk-text-muted mb-3">{% trans %}Live preview{% endtrans %}</p>
 
               <div class="card bg-base-100 border border-base-300">
                 <div class="card-body p-4 gap-2">
@@ -367,22 +369,22 @@
                     </template>
                     <template x-if="!$store.tiles.iconFor($store.tiles.dialog.tile)">
                       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-content text-lg font-extrabold font-brand uppercase"
-                            x-text="($store.tiles.dialog.tile.name || '?').charAt(0)"></span>
+                            x-text="$store.tiles.initial($store.tiles.dialog.tile.name)"></span>
                     </template>
                     <p class="font-semibold leading-snug truncate"
                        x-text="$store.tiles.dialog.tile.name || {{ _('Untitled tile')|tojson|forceescape }}"></p>
                   </div>
-                  <p class="text-sm opacity-70 line-clamp-2 min-h-[2.5rem]"
+                  <p class="text-sm text-pk-text-muted line-clamp-2 min-h-[2.5rem]"
                      x-text="$store.tiles.dialog.tile.description"></p>
                 </div>
               </div>
 
-              <p class="text-xs opacity-50 mt-3">{% trans %}Opens{% endtrans %}</p>
+              <p class="text-xs text-pk-text-muted mt-3">{% trans %}Opens{% endtrans %}</p>
               <p class="text-xs font-mono break-all"
                  :class="$store.tiles.dialog.problem ? 'text-error' : ''"
                  x-text="$store.tiles.dialog.resolved || '—'"></p>
 
-              <p class="text-xs opacity-70 mt-3"
+              <p class="text-xs text-pk-text-muted mt-3"
                  x-text="$store.tiles.dialog.tile.visibility === 'admin'
                            ? {{ _('Visible to administrators only')|tojson|forceescape }}
                            : {{ _('Visible to everyone')|tojson|forceescape }}"></p>
@@ -390,7 +392,7 @@
           </div>
 
           <div class="modal-action">
-            <span class="text-xs opacity-50 mr-auto self-center">
+            <span class="text-xs text-pk-text-muted mr-auto self-center">
               {% trans %}Applied to the draft — the dashboard changes when you save.{% endtrans %}
             </span>
             <button type="button" class="btn btn-ghost" @click="$store.tiles.closeTile()">{% trans %}Cancel{% endtrans %}</button>
@@ -409,7 +411,7 @@
      closed by id for the reason given above. The preview in the second step is the real
      card: the server renders it from live data, the way the dashboard does. A type the
      installation cannot use is listed with its reason and cannot be chosen. #}
-  <dialog id="widget-modal" class="modal" @close="$store.tiles.widgetDialog = null">
+  <dialog id="widget-modal" class="modal" @close="$store.tiles.widgetDialogClosed()">
     <div class="modal-box max-w-3xl">
       <template x-if="$store.tiles.widgetDialog">
         <div>
@@ -417,7 +419,7 @@
           <template x-if="$store.tiles.widgetDialog.step === 'pick'">
             <div>
               <h3 class="text-lg font-bold mb-1">{% trans %}Add a widget{% endtrans %}</h3>
-              <p class="text-sm opacity-60 mb-4">
+              <p class="text-sm text-pk-text-muted mb-4">
                 {% trans %}A widget shows live state on the dashboard and links to the page that explains it.{% endtrans %}
               </p>
               <input type="text" class="input input-bordered w-full mb-4"
@@ -427,7 +429,7 @@
                 <template x-for="type in $store.tiles.widgetChoices()" :key="type.id">
                   <button type="button"
                           class="text-left rounded-xl border border-base-300 p-4 transition-colors"
-                          :class="type.available ? 'hover:border-primary' : 'opacity-60 cursor-not-allowed'"
+                          :class="type.available ? 'hover:border-primary' : 'text-pk-text-muted cursor-not-allowed'"
                           :aria-disabled="!type.available"
                           @click="$store.tiles.pickWidget(type)">
                     <span class="flex items-center gap-3">
@@ -438,16 +440,16 @@
                       </span>
                       <span class="font-semibold" x-text="type.name"></span>
                     </span>
-                    <span class="mt-2 block text-sm opacity-70"
+                    <span class="mt-2 block text-sm text-pk-text-muted"
                           x-text="type.available ? type.description : type.reason"></span>
-                    <span class="mt-2 badge badge-sm badge-ghost" x-show="!type.available" style="display:none">
+                    <span class="mt-2 badge badge-sm badge-ghost" x-show="!type.available" x-cloak>
                       {% trans %}Not available{% endtrans %}
                     </span>
                   </button>
                 </template>
               </div>
-              <p class="text-sm opacity-60 mt-2"
-                 x-show="$store.tiles.widgetChoices().length === 0" style="display:none">
+              <p class="text-sm text-pk-text-muted mt-2"
+                 x-show="$store.tiles.widgetChoices().length === 0" x-cloak>
                 {% trans %}No widget matches.{% endtrans %}
               </p>
               <div class="modal-action">
@@ -464,19 +466,19 @@
               <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_15rem] gap-6">
                 <div>
                   <div class="alert alert-warning mb-3 text-sm"
-                       x-show="!$store.tiles.widgetDialog.type" style="display:none">
+                       x-show="!$store.tiles.widgetDialog.type" x-cloak>
                     {% trans %}No widget with this id exists on this installation. Remove the tile instead.{% endtrans %}
                   </div>
 
                   <div class="form-control mb-3">
                     <label class="label">
-                      <span class="label-text">{% trans %}Title{% endtrans %}</span> <span class="label-text-alt opacity-60">{% trans %}optional{% endtrans %}</span>
+                      <span class="label-text">{% trans %}Title{% endtrans %}</span> <span class="label-text-alt text-pk-text-muted">{% trans %}optional{% endtrans %}</span>
                     </label>
                     <input type="text" class="input input-bordered"
                            x-model="$store.tiles.widgetDialog.tile.title"
                            @input="$store.tiles.previewWidget()"
                            :placeholder="$store.tiles.widgetDialog.type ? $store.tiles.widgetDialog.type.name : ''">
-                    <span class="label-text-alt opacity-60 mt-1">{% trans %}Left empty, the card is called after the widget.{% endtrans %}</span>
+                    <span class="label-text-alt text-pk-text-muted mt-1">{% trans %}Left empty, the card is called after the widget.{% endtrans %}</span>
                   </div>
 
                   <div class="form-control mb-3">
@@ -484,13 +486,13 @@
                     <div class="join">
                       <button type="button" class="btn btn-sm join-item"
                               :class="$store.tiles.widgetDialog.tile.size === 's' ? 'btn-primary' : 'btn-outline'"
-                              @click="$store.tiles.widgetDialog.tile.size = 's'">{% trans %}Small{% endtrans %}</button>
+                              @click="$store.tiles.setWidgetSize('s')">{% trans %}Small{% endtrans %}</button>
                       <button type="button" class="btn btn-sm join-item"
                               :class="$store.tiles.widgetDialog.tile.size === 'm' ? 'btn-primary' : 'btn-outline'"
-                              @click="$store.tiles.widgetDialog.tile.size = 'm'">{% trans %}Medium{% endtrans %}</button>
+                              @click="$store.tiles.setWidgetSize('m')">{% trans %}Medium{% endtrans %}</button>
                       <button type="button" class="btn btn-sm join-item"
                               :class="$store.tiles.widgetDialog.tile.size === 'l' ? 'btn-primary' : 'btn-outline'"
-                              @click="$store.tiles.widgetDialog.tile.size = 'l'">{% trans %}Full row{% endtrans %}</button>
+                              @click="$store.tiles.setWidgetSize('l')">{% trans %}Full row{% endtrans %}</button>
                     </div>
                   </div>
 
@@ -499,35 +501,35 @@
                     <div class="join">
                       <button type="button" class="btn btn-sm join-item"
                               :class="$store.tiles.widgetDialog.tile.visibility === 'all' ? 'btn-primary' : 'btn-outline'"
-                              @click="$store.tiles.widgetDialog.tile.visibility = 'all'">{% trans %}Everyone{% endtrans %}</button>
+                              @click="$store.tiles.setWidgetVisibility('all')">{% trans %}Everyone{% endtrans %}</button>
                       <button type="button" class="btn btn-sm join-item"
                               :class="$store.tiles.widgetDialog.tile.visibility === 'admin' ? 'btn-primary' : 'btn-outline'"
-                              @click="$store.tiles.widgetDialog.tile.visibility = 'admin'">{% trans %}Administrators only{% endtrans %}</button>
+                              @click="$store.tiles.setWidgetVisibility('admin')">{% trans %}Administrators only{% endtrans %}</button>
                     </div>
-                    <span class="label-text-alt opacity-60 mt-1"
-                          x-show="$store.tiles.widgetDialog.tile.visibility === 'all'" style="display:none">
+                    <span class="label-text-alt text-pk-text-muted mt-1"
+                          x-show="$store.tiles.widgetDialog.tile.visibility === 'all'" x-cloak>
                       {% trans %}Everyone who can sign in will see what this card shows.{% endtrans %}
                     </span>
                   </div>
                 </div>
 
                 <div class="rounded-xl bg-base-200 p-4">
-                  <p class="text-xs uppercase tracking-wide opacity-50 mb-3">{% trans %}Live preview{% endtrans %}</p>
+                  <p class="text-xs uppercase tracking-wide text-pk-text-muted mb-3">{% trans %}Live preview{% endtrans %}</p>
                   <div id="widget-preview" aria-live="polite">
-                    <span class="loading loading-dots loading-sm opacity-50"></span>
+                    <span class="loading loading-dots loading-sm text-pk-text-muted"></span>
                   </div>
-                  <p class="text-xs opacity-50 mt-3"
-                     x-show="$store.tiles.widgetDialog.type" style="display:none"
-                     x-text="fmt({{ _('Refreshes about every {seconds} s')|tojson|forceescape }}, { seconds: $store.tiles.widgetDialog.type ? $store.tiles.widgetDialog.type.refresh : '' })"></p>
+                  <p class="text-xs text-pk-text-muted mt-3"
+                     x-show="$store.tiles.widgetDialog.type" x-cloak
+                     x-text="$store.tiles.refreshLabel()"></p>
                 </div>
               </div>
 
               <div class="modal-action">
                 <span class="text-sm text-error mr-auto self-center"
-                      x-show="$store.tiles.widgetDialog.problem" style="display:none"
+                      x-show="$store.tiles.widgetDialog.problem" x-cloak
                       x-text="$store.tiles.widgetDialog.problem"></span>
                 <button type="button" class="btn btn-ghost"
-                        x-show="$store.tiles.widgetDialog.ti === null" style="display:none"
+                        x-show="$store.tiles.widgetDialog.ti === null" x-cloak
                         @click="$store.tiles.backToGallery()">{% trans %}Back{% endtrans %}</button>
                 <button type="button" class="btn btn-ghost" @click="$store.tiles.closeWidget()">{% trans %}Cancel{% endtrans %}</button>
                 <button type="button" class="btn btn-primary" @click="$store.tiles.applyWidget()"
@@ -546,12 +548,12 @@
      The escape hatch: bulk edits, and moving a dashboard between deployments.
      Writes through the same validation as the editor, so it cannot leave a
      document the gallery would refuse to render. #}
-  <dialog id="tiles-raw-modal" class="modal" @close="$store.tiles.raw = null">
+  <dialog id="tiles-raw-modal" class="modal" @close="$store.tiles.rawDialogClosed()">
     <div class="modal-box max-w-3xl">
       <template x-if="$store.tiles.raw">
         <div>
           <h3 class="text-lg font-bold mb-1">{% trans %}Edit tiles.yaml{% endtrans %}</h3>
-          <p class="text-sm opacity-60 mb-4">
+          <p class="text-sm text-pk-text-muted mb-4">
             {% trans %}Saving here replaces the file and reloads the editor. Unsaved changes in the editor are discarded.{% endtrans %}
           </p>
           <textarea class="textarea textarea-bordered w-full h-96 font-mono text-xs"
@@ -560,7 +562,7 @@
                     x-model="$store.tiles.raw.text"></textarea>
           <p class="text-sm text-error mt-2"
              x-show="$store.tiles.raw.problem"
-             style="display:none"
+             x-cloak
              x-text="$store.tiles.raw.problem"></p>
           <div class="modal-action">
             <button type="button" class="btn btn-ghost" @click="$store.tiles.closeRaw()">{% trans %}Cancel{% endtrans %}</button>

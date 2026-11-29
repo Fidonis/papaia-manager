@@ -51,7 +51,7 @@ from app.main import create_app  # noqa: E402
 from app.routers import api_addons  # noqa: E402
 from app.templating import templates  # noqa: E402
 
-_CSRF = "test-csrf-token"
+_CSRF = "test-csrf-token-value"
 
 
 class _FakeQueue:
@@ -369,28 +369,33 @@ def test_a_destructive_action_asks_in_a_dialog_that_names_it() -> None:
     assert "Run purge on n8n" in dialog
     assert "Remove the add-on&#39;s data" in dialog
     assert "This action cannot be undone." in dialog
-    # Only the dialog's own button runs it, and only it sends the confirmation.
-    assert "addonMaintenanceAction('n8n', 'purge', true," in dialog
-    assert html.count("addonMaintenanceAction('n8n', 'purge'") == 1
+    # Only the dialog's own button runs it (the component's confirmMaintain sends the
+    # confirmation); the button in the row only opens the dialog.
+    assert "confirmMaintain('confirmAction2', 'n8n', &#34;purge&#34;)" in dialog
+    assert html.count("&#34;purge&#34;)") == 1
+    assert "maintain('n8n', &#34;purge&#34;" not in html
     assert "$refs.confirmAction2.showModal()" in html
 
 
 def test_an_action_that_is_not_destructive_runs_on_click() -> None:
     html = _detail(_ACTIONS)
 
-    assert "addonMaintenanceAction('n8n', 'check', false," in html
+    assert "maintain('n8n', &#34;check&#34;, false)" in html
     assert 'x-ref="confirmAction1"' not in html
-    assert templates.env.loader is not None
-    source = templates.env.loader.get_source(templates.env, "base.html")[0]
-    assert "function addonMaintenanceAction(name, action, confirmed, onRefused)" in source
-    assert "confirmed: !!confirmed" in source
-    assert "I18N.maintenanceActionFailed" in source
+    core = Path(__file__).resolve().parents[1] / "src" / "app" / "static" / "js" / "core"
+    actions = (core / "actions.js").read_text(encoding="utf-8")
+    assert "function addonMaintenanceAction(name, action, confirmed, onRefused)" in actions
+    assert "confirmed: !!confirmed" in actions
+    assert "texts.maintenanceActionFailed" in actions
 
 
 def test_a_refused_request_is_shown_on_the_page() -> None:
     html = _detail(_ACTIONS)
-    assert 'x-text="refused"' in html
-    assert "detail => { refused = detail }" in html
+    section = html[html.index("Maintenance actions"):]
+    assert 'x-show="refused"' in section
+    assert 'x-text="refused"' in section
+    assert 'x-text="refusedTodo"' in section
+    assert 'x-text="refusedReference"' in section
 
 
 def _outcome(**overrides: Any) -> dict[str, Any]:
@@ -440,7 +445,9 @@ def test_a_running_action_disables_the_buttons_and_says_so() -> None:
     html = _detail(_ACTIONS, running)
 
     assert "The action \"purge\" is running." in html
-    assert "busy: true" in html
+    # The component picks the running action up, so its buttons stay locked.
+    assert 'x-init="resumeAction($el)"' in html
+    assert 'data-running-action="purge"' in html
     assert "<details" not in html
 
 
@@ -502,6 +509,27 @@ def test_a_distributed_installation_refuses_actions(
     assert queue.enqueued == []
 
 
+def test_the_page_runs_an_action_through_the_helper_that_reports_its_outcome() -> None:
+    html = templates.env.get_template("partials/addon_detail_content.html").render(
+        addon={
+            "name": "n8n",
+            "status": "running",
+            "actions": [{"name": "check", "description": "", "destructive": False}],
+        },
+        request=None,
+    )
+    assert "maintain('n8n', &#34;check&#34;, false)" in html
+    assert templates.env.loader is not None
+    base = templates.env.loader.get_source(templates.env, "base.html")[0]
+    assert '"maintenanceActionFailed": _(' in base
+    core = Path(__file__).resolve().parents[1] / "src" / "app" / "static" / "js" / "core"
+    actions = (core / "actions.js").read_text(encoding="utf-8")
+    assert "function addonMaintenanceAction(" in actions
+    assert "texts.maintenanceActionFailed" in actions
+    page = (core.parent / "pages" / "addons.js").read_text(encoding="utf-8")
+    assert "actions.addonMaintenanceAction(name, action, confirmed," in page
+
+
 @pytest.mark.parametrize(
     ("topology", "offered"),
     [(None, True), ({"mode": "single"}, True), ({"mode": "distributed"}, False)],
@@ -521,7 +549,7 @@ def test_the_add_on_page_offers_actions_only_outside_a_distributed_installation(
 
     assert response.status_code == 200
     assert ("Maintenance actions" in response.text) is offered
-    assert ("addonMaintenanceAction('n8n', 'check', false," in response.text) is offered
+    assert ("maintain('n8n', &#34;check&#34;, false)" in response.text) is offered
 
 
 @pytest.mark.parametrize(

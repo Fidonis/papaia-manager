@@ -15,6 +15,9 @@ WORKDIR /build
 # Copy only the dependency manifests first so this layer stays cached when
 # application code changes but dependencies do not.
 COPY src/pyproject.toml src/uv.lock ./
+# The platform kit has no package index yet: uv.lock binds the vendored wheel by path and
+# SHA-256 (src/kit.lock).
+COPY src/vendor ./vendor
 
 RUN uv sync --frozen --no-dev
 
@@ -22,24 +25,36 @@ RUN uv sync --frozen --no-dev
 FROM python:3.12-slim AS assets
 
 # Versions are pinned; update deliberately (not via Dependabot, since these
-# are vendored into the image rather than declared as package dependencies).
+# are vendored into the image rather than declared as package dependencies),
+# together with scripts/design/package.json, so the browser checks see the same
+# files. Each file is checked against its SHA-256 here: a file that changed under
+# its version fails the build. Alpine is its CSP build only: it needs no `eval`, which
+# the enforced content security policy refuses (T-UI-03).
 ARG HTMX_VERSION=2.0.4
-ARG ALPINE_VERSION=3.14.9
+ARG HTMX_SHA256=e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447
+ARG ALPINE_CSP_VERSION=3.17.5
+ARG ALPINE_CSP_SHA256=48c170c92032e527cbae71b8ce75cf1f96ca06fa869a6120ef0fe438d8e92c36
 ARG SORTABLE_VERSION=1.15.6
+ARG SORTABLE_SHA256=6d0a831fc19b4bae851797ad3393157e861afb7862459c11226359b27e2c4337
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
+
+COPY docker/verify-sha256.sh /usr/local/bin/verify-sha256
 
 RUN mkdir -p /static \
     && curl -fsSL \
         "https://unpkg.com/htmx.org@${HTMX_VERSION}/dist/htmx.min.js" \
         -o /static/htmx.min.js \
+    && verify-sha256 /static/htmx.min.js "${HTMX_SHA256}" \
     && curl -fsSL \
-        "https://unpkg.com/alpinejs@${ALPINE_VERSION}/dist/cdn.min.js" \
-        -o /static/alpine.min.js \
+        "https://unpkg.com/@alpinejs/csp@${ALPINE_CSP_VERSION}/dist/cdn.min.js" \
+        -o /static/alpine-csp.min.js \
+    && verify-sha256 /static/alpine-csp.min.js "${ALPINE_CSP_SHA256}" \
     && curl -fsSL \
         "https://unpkg.com/sortablejs@${SORTABLE_VERSION}/Sortable.min.js" \
-        -o /static/sortable.min.js
+        -o /static/sortable.min.js \
+    && verify-sha256 /static/sortable.min.js "${SORTABLE_SHA256}"
 
 # ---- css-builder: compile Tailwind + daisyUI (Node only in build, not runtime) ----
 FROM node:20-slim AS css-builder
@@ -49,26 +64,11 @@ WORKDIR /build
 # Pin versions so the CSS output is reproducible.
 RUN npm install --save-dev tailwindcss@3.4.17 daisyui@4.12.23 2>/dev/null
 
-# Vendored brand fonts (self-hosted, no runtime calls to Google Fonts).
-# Fontsource ships pinned, npm-versioned woff2 files + matching @font-face
-# CSS, so exact file bytes are reproducible across rebuilds — same intent
-# as the pinned htmx/alpine curl downloads in the `assets` stage above.
-# NOTE: versions below are pinned to a placeholder; confirm against the
-# actual published @fontsource/* versions before merging (`npm view
-# @fontsource/manrope version`, `npm view @fontsource/ibm-plex-sans version`).
-ARG FONTSOURCE_MANROPE_VERSION=5.1.1
-ARG FONTSOURCE_IBM_PLEX_SANS_VERSION=5.1.1
-RUN npm install --no-save \
-        @fontsource/manrope@${FONTSOURCE_MANROPE_VERSION} \
-        @fontsource/ibm-plex-sans@${FONTSOURCE_IBM_PLEX_SANS_VERSION} \
-    && mkdir -p /static/fonts/files \
-    && cp node_modules/@fontsource/manrope/files/manrope-latin-500-normal.woff2 \
-          node_modules/@fontsource/manrope/files/manrope-latin-700-normal.woff2 \
-          node_modules/@fontsource/manrope/files/manrope-latin-800-normal.woff2 \
-          node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2 \
-          node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2 \
-          node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2 \
-          /static/fonts/files/
+# The design tokens: papaia-kit's Tailwind preset carries the daisyUI themes with the
+# platform's values (docker/tailwind.config.js). Taken from the vendored kit wheel the
+# builder installed, so the manager keeps no copy. The fonts are the kit's as well and are
+# served from the wheel at run time (/_kit/<version>/fonts/).
+COPY --from=builder /opt/venv/lib/python3.12/site-packages/papaia_kit/_data/dist/tailwind/preset.cjs ./papaia-kit/preset.cjs
 
 # Tailwind config: scan all Jinja2 templates for class names.
 COPY docker/tailwind.config.js ./tailwind.config.js
@@ -89,11 +89,26 @@ RUN cat tailwind.brand.css tailwind.app.css > tailwind.input.css \
 # ---- runtime: minimal image with Docker CLI, git, and the venv ----
 FROM python:3.12-slim AS runtime
 
+# Version of the vendored platform kit in this image (src/kit.lock).
+LABEL de.fidonis.platform-kit="0.1.0"
+
+# Debian security fixes the base image does not carry yet: each package is upgraded to
+# exactly this version from the Debian archive (signatures checked by apt), and nothing
+# else is upgraded. docker/check-fixed-packages.sh asserts them in the built image.
+# Drop a pin once the base image ships the fixed version.
+# libzstd1: CVE-2026-124851 (fixed in Debian 13 security update 1.5.7+dfsg-1+deb13u1).
+ARG FIXED_LIBZSTD1=1.5.7+dfsg-1+deb13u1
+# zlib1g: CVE-2026-85091 (fixed in Debian 13 security update 1:1.3.dfsg+really1.3.1-1+deb13u1).
+ARG FIXED_ZLIB1G=1:1.3.dfsg+really1.3.1-1+deb13u1
+
 # Install Docker CE CLI + Compose plugin and runtime system deps. `openssl` is
 # for the core's `doctor`, which reads certificate expiry with the CLI; it is
 # listed rather than left to arrive with ca-certificates.
 # The Docker APT repo is the only source that provides docker-compose-plugin.
 RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+        "libzstd1=${FIXED_LIBZSTD1}" \
+        "zlib1g=${FIXED_ZLIB1G}" \
     && apt-get install -y --no-install-recommends \
         bash \
         git \
@@ -132,7 +147,6 @@ COPY --from=builder /opt/venv /opt/venv
 COPY src/app/ /app/app/
 COPY --from=assets /static/ /app/app/static/
 COPY --from=css-builder /static/app.css /app/app/static/app.css
-COPY --from=css-builder /static/fonts/ /app/app/static/fonts/
 
 # GIT_ASKPASS helper: echoes $GIT_TOKEN; used for private catalog authentication.
 # The token appears in no argv and no log — only in the subprocess environment.

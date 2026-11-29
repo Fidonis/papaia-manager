@@ -1,10 +1,47 @@
 """Application settings loaded from environment variables via pydantic-settings."""
 from __future__ import annotations
 
+import re
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+_DOMAIN = re.compile(rf"(?=.{{1,253}}$){_LABEL}(?:\.{_LABEL})*")
+INVENTORY_MODULES = ("studio", "flow", "data", "assist")
+_HOST_PORT = re.compile(r"\A[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?\Z")
+
+
+def parse_inventory_sources(value: str) -> dict[str, str]:
+    """`INVENTORY_SOURCES` as {module: base URL}; raises ValueError naming what is wrong.
+
+    Only the four modules with work objects, each once, each an https origin without user,
+    path, query or fragment: the path `/internal/inventory` is added by the caller.
+    """
+    found: dict[str, str] = {}
+    for part in (p.strip() for p in value.split(",")):
+        if not part:
+            continue
+        module, sep, url = part.partition("=")
+        module, url = module.strip(), url.strip()
+        if not sep or module not in INVENTORY_MODULES:
+            raise ValueError("INVENTORY_SOURCES: each entry is <studio|flow|data|assist>=<url>")
+        if module in found:
+            raise ValueError(f"INVENTORY_SOURCES: {module} is named twice")
+        parts = urlsplit(url)
+        if (
+            parts.scheme != "https"
+            or not _HOST_PORT.match(parts.netloc)
+            or parts.path not in ("", "/")
+            or parts.query
+            or parts.fragment
+            or parts.port == 0
+        ):
+            raise ValueError(f"INVENTORY_SOURCES: {module} needs an https origin, nothing more")
+        found[module] = f"https://{parts.netloc}"
+    return dict(sorted(found.items()))
 
 
 class Settings(BaseSettings):
@@ -27,6 +64,17 @@ class Settings(BaseSettings):
     # signed-in user, so this role is also the one that has to carry Keycloak's own
     # user-administration rights (`realm-management`: manage-users and friends).
     manager_identity_admin_role: str = "papaia-admin"
+    # Realm role of the auditors: the only role that sees the inventory of work objects
+    # ("Bestand", governance GV-21). It is not part of the admin role: like the user role it
+    # signs in and reaches the surfaces of every user (overview, account, personal settings,
+    # widgets, kit specimen), and on top of them the inventory; no administration page.
+    manager_auditor_role: str = "papaia-auditor"
+    # Realm role of the second person who confirms a request for information or erasure of a
+    # person without an account (page "Data subject requests"). papaia-audit accepts it and
+    # the platform's administration role (`MANAGER_IDENTITY_ADMIN_ROLE`); like the auditors'
+    # role it signs in and reaches the surfaces of every user, plus that page, and no
+    # administration page.
+    manager_confirm_role: str = "papaia-confirm"
     manager_host: str
     manager_oidc_client_id: str = "papaia-manager"
     manager_oidc_client_secret: str
@@ -76,8 +124,48 @@ class Settings(BaseSettings):
     # shipped language is the same as `en`.
     manager_default_locale: str = "en"
 
+    # Where this process reaches the platform's preference service `prefs` (core profile
+    # `me`, on the network the manager shares with it). It is asked only while the platform
+    # catalog lists Mein Bereich; it then is the one source of the language and the
+    # appearance (app/core/prefs.py). No credential: every call carries the signed-in
+    # person's own token, exchanged for the audience `papaia-prefs`.
+    prefs_url: str = Field(default="http://prefs:8080", min_length=1, max_length=2048)
+    # The domain the shared cookie `pk_ui` is set for after a change, so the other modules
+    # below it see the change on their next page (for example `papaia.example.org`). Empty:
+    # a cookie for the manager's own host only.
+    prefs_cookie_domain: str | None = Field(default=None, max_length=253)
+
     # TLS (optional — path to custom CA bundle)
     ssl_cert_file: str | None = None
+
+    # papaia.audit/1 rows (governance GV-01). Every write is recorded in a SQLite outbox
+    # (default `$PAPAIA_CONFIG_DIR/manager/audit/outbox.sqlite3`) and delivered to the core's
+    # `papaia-audit` over mutual TLS with a client certificate of the platform PKI. Without
+    # the three files the rows stay in the outbox until they are mounted. Only https.
+    audit_outbox_path: str | None = Field(default=None, max_length=4096)
+    audit_ingest_url: str = Field(
+        default="https://papaia-audit:8443/v1/ingest", min_length=1, max_length=2048
+    )
+    audit_tls_ca_file: str = Field(default="/run/papaia/audit-tls/ca.pem", max_length=4096)
+    audit_tls_cert_file: str = Field(
+        default="/run/papaia/audit-tls/client.pem", max_length=4096
+    )
+    audit_tls_key_file: str = Field(default="/run/papaia/audit-tls/client.key", max_length=4096)
+    # The read API of papaia-audit (same service and certificate as above): the page "Data
+    # subject requests" lists and decides the requests for information and erasure there, and
+    # the page "Permission report" has the report built there (`POST
+    # /v1/access-reports/build`), both with the signed-in person's token. Base URL without a
+    # path; only https.
+    audit_read_url: str = Field(
+        default="https://papaia-audit:8443", min_length=1, max_length=2048
+    )
+
+    # The inventory of work objects (governance GV-17): where this process reaches each
+    # module's `GET /internal/inventory`, as `module=https://host:port` pairs separated by
+    # commas (modules: studio, flow, data, assist). The call uses the client certificate of
+    # the platform PKI configured above for papaia-audit (mutual TLS). An installed module
+    # without an address is listed as not reachable, never left out.
+    inventory_sources: str = Field(default="", max_length=4096)
 
     # Logging
     log_level: str = "INFO"
@@ -86,6 +174,68 @@ class Settings(BaseSettings):
     @classmethod
     def _strip_trailing_slash(cls, v: str) -> str:
         return v.rstrip("/")
+
+    @field_validator("audit_ingest_url")
+    @classmethod
+    def _https_only(cls, v: str) -> str:
+        if not v.startswith("https://"):
+            raise ValueError("AUDIT_INGEST_URL must be an https URL")
+        return v
+
+    @field_validator("audit_read_url")
+    @classmethod
+    def _https_base(cls, v: str) -> str:
+        parts = urlsplit(v)
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or "@" in parts.netloc
+            or parts.path.strip("/")
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("AUDIT_READ_URL must be https://host[:port] without a path")
+        return v.rstrip("/")
+
+    @field_validator("prefs_url")
+    @classmethod
+    def _http_base(cls, v: str) -> str:
+        parts = urlsplit(v)
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.hostname
+            or "@" in parts.netloc
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("PREFS_URL must be http(s)://host[:port] without credentials")
+        return v.rstrip("/")
+
+    @field_validator("prefs_cookie_domain")
+    @classmethod
+    def _cookie_domain(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        if not _DOMAIN.fullmatch(v):
+            raise ValueError("PREFS_COOKIE_DOMAIN must be a lower-case host name")
+        return v
+
+    @field_validator("audit_outbox_path")
+    @classmethod
+    def _absolute_outbox(cls, v: str | None) -> str | None:
+        if v is not None and not v.startswith("/"):
+            raise ValueError("AUDIT_OUTBOX_PATH must be an absolute path")
+        return v
+
+    @field_validator("inventory_sources")
+    @classmethod
+    def _inventory_sources(cls, v: str) -> str:
+        parse_inventory_sources(v)
+        return v
+
+    @property
+    def inventory_source_map(self) -> dict[str, str]:
+        return parse_inventory_sources(self.inventory_sources)
 
     @property
     def oidc_redirect_uri(self) -> str:

@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from app.auth.csrf import get_csrf_token
 from app.auth.deps import AdminUser, AnyUser
 from app.auth.oidc import OIDCClaims
-from app.auth.roles import is_admin
+from app.auth.roles import is_admin, is_identity_admin
 from app.config import Settings, get_settings
 from app.core import (
     backups,
@@ -45,6 +45,7 @@ from app.core.ingest.errors import IngestError, InvalidRequest, NotFound
 from app.core.ingest.uploads import new_store as new_upload_store
 from app.core.inventory import LINK_PROFILE, SELF_PROFILE
 from app.core.jobs import Job, JobQueue
+from app.core.module_catalog import module_json, read_catalog
 from app.core.rag import documents_dir, with_rag_tiles
 from app.core.rag_collections import CollectionStore
 from app.core.resolve import resolve_catalog_addons, update_available
@@ -193,6 +194,28 @@ async def addons_page(
     user: AdminUser,
 ) -> HTMLResponse:
     return _templates.TemplateResponse(request, "addons.html", _ctx(request, user))
+
+
+@router.get("/modules", response_class=HTMLResponse)
+async def modules_page(
+    request: Request,
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> HTMLResponse:
+    """The module catalog; for an identity administrator also the delegations per module."""
+    view = read_catalog(settings.papaia_workspace_dir, settings.papaia_config_dir)
+    return _templates.TemplateResponse(
+        request,
+        "modules.html",
+        _ctx(
+            request,
+            user,
+            bom=view.bom,
+            catalog_error=view.catalog_error,
+            modules=[module_json(m) for m in view.modules],
+            show_delegations=settings.is_internal_keycloak and is_identity_admin(user, settings),
+        ),
+    )
 
 
 @router.get("/addons/{name}/upgrade", response_class=HTMLResponse)
@@ -609,6 +632,7 @@ async def partial_services(
             node_sections=modules_by_node(snapshot) if snapshot.nodes else [],
             link_profile=LINK_PROFILE,
             unreachable_nodes=snapshot.unreachable_nodes,
+            docker_problem=snapshot.docker_problem,
             total=len(snapshot.core) + len(snapshot.addons),
             cnt_running=counts[ServiceHealth.HEALTHY] + counts[ServiceHealth.COMPLETED],
             cnt_degraded=counts[ServiceHealth.UNHEALTHY] + counts[ServiceHealth.STARTING],
@@ -1617,7 +1641,7 @@ async def partial_upgrade_images(
     for the core and every installed add-on, which costs seconds. The page asks
     for it on load, and again after every removal.
     """
-    report = await images.gather_report(
+    report = await images.gather_report_within(
         settings.papaia_config_dir, settings.papaia_workspace_dir
     )
     resp = _templates.TemplateResponse(
@@ -1721,7 +1745,8 @@ async def legacy_partial_restore_status() -> RedirectResponse:
 async def _load_stack_snapshot(settings: Settings) -> StackSnapshot:
     """Core, add-ons and running projects in one reading.
 
-    Blocking (`docker ps` plus a YAML scan of the Compose files), so off-thread.
+    Blocking (the gate's container list plus a YAML scan of the Compose files), so
+    off-thread.
     Cheap to call more than once per request: `load_snapshot` caches for five
     seconds, which is what lets the add-on views share this reading instead of
     running a second query.

@@ -985,7 +985,17 @@ def test_the_row_menu_offers_clearing_chats_only_with_a_core_that_can(
 def test_the_page_has_the_clear_chats_dialog(chats: TestClient) -> None:
     text = chats.get("/users").text
     assert 'id="user-chats-modal"' in text
-    assert "confirmed: true" in text, "only the dialog's button sends the confirmation"
+    dialog = text[text.index('id="user-chats-modal"'):]
+    dialog = dialog[: dialog.index("</dialog>")]
+    assert 'x-data="clearChats()"' in dialog
+    assert '@click="submit()"' in dialog
+    # The page carries no script of its own; the dialog's component sends the confirmation,
+    # and only from its button (submit).
+    module = Path(__file__).resolve().parents[1] / "src/app/static/js/pages/users-dialogs.js"
+    source = module.read_text(encoding="utf-8")
+    submit = source[source.index("      async submit() {", source.index("function clearChats()")):]
+    assert '"/chat-history/clear"), { confirmed: true }' in submit[: submit.index("},")]
+    assert source.count("confirmed: true") == 1
 
 
 @pytest.mark.parametrize("body", [{}, {"confirmed": False}, None])
