@@ -672,7 +672,6 @@ _MAIL = SmtpSetup(
     security="starttls",
     user="mailer",
     sender="noreply@example.org",
-    sender_name="Our Mail",
     password="a-long-password-value",
 )
 
@@ -905,7 +904,10 @@ async def test_deleting_the_settings_opens_the_question_the_dialog_then_asks(
     )
     [question] = info["questions"]
     assert question["ask"] is True
-    assert question["default"].startswith("https://papaia.test:")
+    # Derived from the stack's address: behind the bundled proxy the name on its edge (papAIa
+    # core 1.10.0, where only the edge publishes ports), before that the port of LocalAI.
+    default = question["default"]
+    assert default == "https://localai.papaia.test" or default.startswith("https://papaia.test:")
     # The answer the dialog collects is accepted again.
     code, _, err = await _apply(
         deployment, ModuleSetup("localai", True, "cpu", public_url=question["default"])

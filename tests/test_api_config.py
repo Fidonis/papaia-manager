@@ -516,7 +516,6 @@ _MAIL_BODY = {
     "user": "mailer",
     "password": "a-long-password-value",
     "from_address": "noreply@example.org",
-    "from_name": "Our Mail",
 }
 
 

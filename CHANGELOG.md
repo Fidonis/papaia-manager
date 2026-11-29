@@ -21,6 +21,13 @@ based on merged pull requests; this file mirrors the published releases.
   start. The registry has no page of its own.
 
 ### Fixed
+- Mail page and the mail relay on the Modules page: papAIa core 1.10.0 sends every mail under
+  the name of the installation and refuses any other sender name, so saving the mail server
+  failed unless the field "Sender name" held exactly that name. The manager no longer passes
+  `--smtp-from-name`: both forms show the name of the installation read-only and say that it is
+  changed in Settings > Installation, and the Mail page says when the relay still has a former
+  name, which the next save replaces. `PUT /api/v1/mail` and the `mail` of
+  `POST /api/v1/config/modules/mail/enable` ignore a `from_name`.
 - Upgrade page: the list of outdated Docker images gets 20 seconds for all its Docker calls
   together, and the images are inspected four chunks at a time instead of one after another. A
   daemon that takes longer no longer keeps the page waiting (on a host with hundreds of images,

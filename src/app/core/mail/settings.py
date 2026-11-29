@@ -17,6 +17,10 @@ into the relay and written by the core, and nothing in the manager has a reason 
 it. A stored password belongs to the host, port and login it was stored with and is
 used for no others (`stored_secret_applies`), the same rule the stored keys of the
 vector database connections follow.
+
+The sender name is not a setting here. The core sends every mail under the name of the
+installation (papAIa core 1.10.0): `setup` stores that name as the relay's sender name on
+every run and refuses any other, so the pages show it (`sender_name`) and never pass one.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ from typing import Any
 
 from app.core.envfile import load_env_file
 from app.core.inventory import profiles_in
+from app.core.module_catalog import platform_catalog
 from app.i18n import gettext as _
 
 PROFILE = "smtp"
@@ -137,13 +142,6 @@ def validate_address(value: str) -> str:
     return address
 
 
-def validate_display_name(value: str) -> str:
-    name = _env_safe(_("The sender name"), value)
-    if not name or len(name) > 80:
-        raise MailError(_("The sender name must have 1-80 characters."))
-    return name
-
-
 def validate_password(value: str) -> str:
     """The upstream password as typed: any printable character, inner spaces included.
 
@@ -209,6 +207,7 @@ class MailSettings:
     security: str = "starttls"
     user: str = ""
     from_address: str = ""
+    # The name the relay sends under now, as `setup` last stored it (`sender_name`).
     from_name: str = DEFAULT_FROM_NAME
     has_password: bool = False
     revision: str = ""
@@ -243,6 +242,20 @@ def load_mail_settings(config_dir: str) -> MailSettings:
         has_password=has_password,
         revision=_revision(config_dir, profile_on=PROFILE in profiles_in(root)),
     )
+
+
+def sender_name(config_dir: str, current: MailSettings) -> str:
+    """The name every mail goes out under: the name of the installation as the platform
+    catalog names it, which `setup` stores as the relay's sender name on its next run.
+    Without a catalog (a core before 1.10.0, or a broken one) the name `setup` stored."""
+    try:
+        catalog = platform_catalog(config_dir)
+    except Exception:  # noqa: BLE001 - presentation must not fail on a broken catalog
+        catalog = None
+    name = (catalog.branding or {}).get("name") if catalog is not None else None
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+    return current.from_name
 
 
 def _revision(config_dir: str, *, profile_on: bool) -> str:
@@ -280,7 +293,6 @@ class MailInput:
     security: str
     user: str
     from_address: str
-    from_name: str
     password: str | None = field(default=None, repr=False)
 
     @property
@@ -301,7 +313,6 @@ def validate_input(
     security: str,
     user: str | None,
     from_address: str,
-    from_name: str | None,
     password: str | None,
     current: MailSettings,
 ) -> MailInput:
@@ -317,9 +328,6 @@ def validate_input(
     )
     clean_user = validate_user(user) if user and user.strip() else ""
     sender = validate_address(from_address)
-    name = validate_display_name(
-        from_name if from_name and from_name.strip() else DEFAULT_FROM_NAME
-    )
 
     new_password = validate_password(password) if password else None
     if clean_user:
@@ -350,7 +358,6 @@ def validate_input(
         security=mode,
         user=clean_user,
         from_address=sender,
-        from_name=name,
         password=new_password,
     )
 

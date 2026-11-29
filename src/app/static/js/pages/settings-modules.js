@@ -175,6 +175,7 @@ function fillMail(d) {
   offEl("om-user").value = d.user || "";
   offEl("om-password").value = "";
   offEl("om-from").value = d.from_address || "";
+  // Shown, not sent: the core sends every mail under the name of the installation.
   offEl("om-from-name").value = d.from_name || "";
   syncOnMail();
 }
@@ -399,10 +400,7 @@ async function enableModule(name) {
     const url = p.querySelector("[data-option]");
     if (url) body.public_url = url.value.trim();
     if (name === "mail") {
-      body.mail = Object.assign(mailForm(), {
-        from_address: offEl("om-from").value.trim(),
-        from_name: offEl("om-from-name").value.trim(),
-      });
+      body.mail = Object.assign(mailForm(), { from_address: offEl("om-from").value.trim() });
     }
   }
   const go = open ? panel(name).querySelector("[data-panel-go]") : null;

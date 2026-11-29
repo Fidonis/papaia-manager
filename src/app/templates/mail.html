@@ -113,13 +113,18 @@
                    value="{{ mail.from_address }}" aria-describedby="mail-from-hint">
           </div>
           <div class="form-control w-full">
+            {# Not a setting: the core sends every mail under the name of the installation. #}
             <label for="mail-from-name" class="label-text mb-1 text-sm font-medium">{% trans %}Sender name{% endtrans %}</label>
-            <input id="mail-from-name" type="text" class="input input-bordered w-full"
-                   autocomplete="off" value="{{ mail.from_name }}">
+            <input id="mail-from-name" type="text" readonly class="input input-bordered w-full"
+                   value="{{ sender_name }}" aria-describedby="mail-from-name-hint">
           </div>
         </div>
         <p id="mail-from-hint" class="-mt-2 text-xs text-pk-text-muted">
           {% trans %}Your provider may only accept addresses it knows: a verified identity, a mailbox or an alias. The relay sends only from the domain of this address.{% endtrans %}
+        </p>
+        <p id="mail-from-name-hint" class="-mt-2 text-xs text-pk-text-muted">
+          {% trans %}Every mail goes out under the name of the installation. It is changed in Settings › Installation.{% endtrans %}
+          {% if mail.configured and mail.from_name != sender_name %}{% trans name=mail.from_name %}The relay still has the former name “{{ name }}”; saving these settings passes the new one on to it.{% endtrans %}{% endif %}
         </p>
 
         <div id="mail-probe-result" class="hidden rounded-lg border px-4 py-2 text-sm"

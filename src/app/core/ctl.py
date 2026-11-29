@@ -658,6 +658,10 @@ class SmtpSetup:
     sticky. `enable=None` stores the values and leaves the relay as it is (on or off): the
     settings can be prepared before the relay is switched on. `password` is the one field
     that travels in the environment; `None` keeps the stored one.
+
+    There is no sender name: the core sends every mail under the name of the installation
+    and stores that name itself on every `setup` run; it refuses an `--smtp-from-name` that
+    is not the same (papAIa core 1.10.0).
     """
 
     enable: bool | None
@@ -667,7 +671,6 @@ class SmtpSetup:
     user: str | None = None
     no_auth: bool = False
     sender: str | None = None
-    sender_name: str | None = None
     password: str | None = field(default=None, repr=False)
 
 
@@ -692,7 +695,6 @@ def smtp_setup_flags(spec: SmtpSetup) -> list[str]:
         spec.security,
         spec.user,
         spec.sender,
-        spec.sender_name,
         spec.password,
     )
     if spec.enable is False:
@@ -721,8 +723,6 @@ def smtp_setup_flags(spec: SmtpSetup) -> list[str]:
     elif spec.user:
         flags.append(f"--smtp-user={_plain('login', spec.user)}")
     flags.append(f"--smtp-from={_plain('sender address', spec.sender)}")
-    if spec.sender_name is not None:
-        flags.append(f"--smtp-from-name={_plain('sender name', spec.sender_name)}")
     return flags
 
 

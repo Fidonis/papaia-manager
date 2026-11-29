@@ -44,6 +44,7 @@ from app.config import get_settings  # noqa: E402
 from app.core import runner  # noqa: E402
 from app.core.audit import audit_path  # noqa: E402
 from app.core.jobs import JobQueue  # noqa: E402
+from app.core.mail import settings as mail_settings  # noqa: E402
 from app.core.mail import status as mail_status  # noqa: E402
 from app.core.mail.probe import ProbeResult, SendResult  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -194,7 +195,6 @@ def _put_body(client: TestClient, **changes: Any) -> dict[str, Any]:
         "security": "starttls",
         "user": "mailer",
         "from_address": "noreply@example.org",
-        "from_name": "Our Mail",
     }
     body.update(changes)
     return body
@@ -699,6 +699,31 @@ def test_the_page_has_the_form_and_the_test_mail_but_no_switch_off(client: TestC
     assert "disableMail" not in text
     assert 'value="smtp.example.org"' in text
     assert 'value="noreply@example.org"' in text
+
+
+def _sender_field(text: str) -> str:
+    return text.split('id="mail-from-name"')[1].split(">")[0]
+
+
+def test_the_sender_name_is_shown_but_cannot_be_typed(client: TestClient) -> None:
+    # The core sends every mail under the name of the installation; without a catalog the
+    # page shows the name the core stored.
+    text = _admin(client).get("/mail/server").text
+    field = _sender_field(text)
+    assert "readonly" in field and 'value="Our Mail"' in field
+    assert "the name of the installation. It is changed in Settings › Installation." in text
+    assert "former name" not in text
+
+
+def test_the_sender_name_follows_the_name_of_the_installation(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    catalog = SimpleNamespace(branding={"name": "ACME"})
+    monkeypatch.setattr(mail_settings, "platform_catalog", lambda _: catalog)
+    text = _admin(client).get("/mail/server").text
+    assert 'value="ACME"' in _sender_field(text)
+    # The relay still has the name `setup` stored last; the next save passes the new one on.
+    assert "former name “Our Mail”" in text
 
 
 def test_the_page_never_contains_the_stored_password(client: TestClient) -> None:
