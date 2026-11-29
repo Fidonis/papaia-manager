@@ -12,6 +12,14 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+### Added
+- Modules page: **My area** (profile `me`, on by default) and the **connection registry**
+  (profile `connect`, off by default) are switched here, with `setup --enable-me` and
+  `--enable-connect` of papAIa core 1.10.0, and their data and settings can be deleted on switching
+  off. The row of My area links to the address the platform catalog names for it while it is on;
+  switching the registry recreates My area, which reads the registry's client certificate at
+  start. The registry has no page of its own.
+
 ### Fixed
 - Upgrade page: the list of outdated Docker images gets 20 seconds for all its Docker calls
   together, and the images are inspected four chunks at a time instead of one after another. A

@@ -5,10 +5,12 @@ acts on and what `papaia-ctl setup --enable-...` edits (`deployment.yaml` only m
 so the state is read from there and a change is asked of `setup`
 (`app.core.ctl.run_module_setup`, `run_smtp_setup`). The manager does not write the file.
 
-Six modules are switched here, and this tab is the only place that switches them: LocalAI,
-web search, the RAG system, voice, the mail relay and the knowledge map (the AI map page). The
-RAG and Mail pages hold their settings and work with the module off as well. The manager runs
-this page and can't switch itself off.
+Eight modules are switched here, and this tab is the only place that switches them: LocalAI,
+web search, the RAG system, voice, the mail relay, the knowledge map (the AI map page), My area
+(on by default) and the connection registry (off by default). The RAG and Mail pages hold their
+settings and work with the module off as well. My area is served outside this panel: its row
+links to the address the platform catalog names for it. The connection registry has no page.
+The manager runs this page and can't switch itself off.
 
 Switching a module off can also delete what it leaves behind. The core knows what that is
 (`module-info`): the named volumes the module owns and the settings it keeps. Three results
@@ -51,6 +53,7 @@ from app.core.ctl import (
 from app.core.envfile import load_env_file
 from app.core.inventory import core_inventory, profiles_in
 from app.core.mail.settings import load_mail_settings, settings_json
+from app.core.module_catalog import platform_catalog
 from app.core.state import load_deployment_yaml
 from app.i18n import N_, gettext
 
@@ -112,6 +115,9 @@ class ModuleDef:
     # Whether the link only works while the module is on (the RAG pages are not served
     # without the RAG system).
     link_needs_module: bool = False
+    # A module served outside this panel: the link is the public address of this surface of
+    # the platform catalog, offered only while the module is on.
+    link_surface: str = ""
     note: str = ""
     # Other profiles whose containers read this module's rendered configuration: the active
     # ones are recreated after the module is switched on or off.
@@ -222,6 +228,33 @@ MODULES: tuple[ModuleDef, ...] = (
         recreate=("librechat",),
         needs_core_modules=True,
         operator_files=True,
+    ),
+    ModuleDef(
+        name="me",
+        profile="me",
+        title=N_("My area"),
+        description=N_(
+            "Every person's own settings, data and delegations in one place, with the "
+            "preference service that every module follows. On by default."
+        ),
+        switchable=True,
+        link_surface="me",
+        link_label=N_("Open My area"),
+        needs_core_modules=True,
+    ),
+    ModuleDef(
+        name="connect",
+        profile="connect",
+        title=N_("Connection registry"),
+        description=N_(
+            "The one store of saved credentials: modules use them for a person without anyone "
+            "seeing them. Off by default; it has no page of its own."
+        ),
+        switchable=True,
+        # My area shows the person's accounts only while both are on, and me-web reads the
+        # registry's client certificate once at start.
+        recreate=("me",),
+        needs_core_modules=True,
     ),
     ModuleDef(
         name="manager",
@@ -358,7 +391,7 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
                 "switchable": module.switchable and (supported or enabled),
                 "supported": supported,
                 "problem": problem,
-                "link": module.link if (enabled or not module.link_needs_module) else "",
+                "link": _link(module, config_dir, enabled=enabled),
                 "link_label": gettext(module.link_label) if module.link_label else "",
                 "note": gettext(module.note) if module.note else "",
                 "services": services,
@@ -385,6 +418,18 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
             }
         )
     return rows
+
+
+def _link(module: ModuleDef, config_dir: str, *, enabled: bool) -> str:
+    """The link of a row: a page of this panel, or the catalog's address of a module served
+    outside it (empty while that module is off or the catalog does not name it)."""
+    if module.link_surface:
+        if not enabled:
+            return ""
+        catalog = platform_catalog(config_dir)
+        surface = catalog.surface(module.link_surface) if catalog is not None else None
+        return surface.public_url if surface is not None else ""
+    return module.link if (enabled or not module.link_needs_module) else ""
 
 
 def operator_file_labels() -> dict[str, dict[str, str]]:

@@ -209,6 +209,8 @@ def test_the_flags_the_manager_passes_are_options_the_core_knows() -> None:
         "--enable-rag",
         "--enable-voice",
         "--enable-knowledge-map",
+        "--enable-me",
+        "--enable-connect",
         "--enable-smtp",
         "--localai-variant",
         "--voice-variant",
@@ -224,6 +226,8 @@ def test_the_flags_the_manager_passes_are_options_the_core_knows() -> None:
         ModuleSetup("rag", True),
         ModuleSetup("voice", True, "nvidia"),
         ModuleSetup("knowledge-map", True),
+        ModuleSetup("me", True),
+        ModuleSetup("connect", False),
     )
     for spec in specs:
         for item in ctl.module_setup_flags(spec):
