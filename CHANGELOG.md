@@ -30,6 +30,8 @@ based on merged pull requests; this file mirrors the published releases.
   browser never ran one there to its end, so a check box ticked inside the closed section
   "Processing" of the job editor left an animation behind that never finished; the kit's
   design check, which waits for every animation of a page, hung on `/ingest/new`.
+- Upgrade page (#231): the buttons of the image report wrap on narrow screens; the page was
+  380 px wide at a viewport of 320 px.
 
 ### Security
 - Runtime image: `libzstd1` is upgraded to 1.5.7+dfsg-1+deb13u1 (CVE-2026-124851, HIGH) and
@@ -103,6 +105,17 @@ only through the core's `papaia-docker-gate`.
 - Manager data migrations (`app.core.migrations`): a value an older release kept where 1.8.0
   no longer reads it is moved once when the manager starts, recorded in
   `manager/migrations.json`. 1.8.0 has one, `1.8.0-branding`; see the upgrade notes below.
+- Native LocalAI on an Apple Silicon Mac (#208): with `LOCALAI_RUNTIME=native` in the root
+  `.env`, the LocalAI row of the Modules page is read-only and names `papaia-ctl setup` on the
+  Mac, the Services page lists the process as "LocalAI (native)" without a container, a job no
+  longer waits for a LocalAI container, and the host page shows the check of the native runtime
+  in a section of its own.
+- Clearing a user's chat history (#225): the row menu of the Users page has "Clear chats…". A
+  dry run shows what would be removed (conversations, messages, files, shared links, tool call
+  records); the confirmed deletion runs as a job through the core's
+  `papaia-ctl librechat clear-history` (papAIa core 1.9.0 or newer) and is audited as
+  `user.chat-history.clear`. The address comes from Keycloak, never from the request; an older
+  core shows the entry disabled.
 
 ### Changed
 - **Docker access:** the manager mounts no Docker socket. It reaches Docker only through the
@@ -126,6 +139,19 @@ only through the core's `papaia-docker-gate`.
 - With a platform catalog, the frame shows the catalog's brand; the sidebar brand of Settings >
   Manager applies only while the core publishes no catalog.
 - The manager warns at start when the core is older than 1.10.0.
+
+### Fixed
+- Overlay tab (#220): an operator's own LocalAI model file (a top-level `*.yaml` below
+  `ai/localai/models`, which the core renders since 1.9.0) is listed as used, not as ignored; the
+  known issue of 1.7.0 is gone.
+- Add-on maintenance actions (#223): a destructive action asks for confirmation in a dialog that
+  names the action and the add-on; the section shows the last run of an action with its exit
+  status and the end of its output, open after a failure.
+- Modules (#229): switching LocalAI recreates LiteLLM, which reads LocalAI's models from its
+  rendered configuration since core 1.9.0. A recreate touches only profiles that are switched on.
+- Tests only (#221): the `required_by` field of the add-on list and the gallery, the re-check of
+  the uninstall job and the hidden maintenance actions on a distributed installation are pinned
+  by tests.
 
 ### Removed
 - The Docker socket mount and the `DOCKER_GID` setting (see *Changed*).
