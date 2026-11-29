@@ -12,49 +12,7 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
-### Added
-- Modules page: **My area** (profile `me`, on by default) and the **connection registry**
-  (profile `connect`, off by default) are switched here, with `setup --enable-me` and
-  `--enable-connect` of papAIa core 1.10.0, and their data and settings can be deleted on switching
-  off. The row of My area links to the address the platform catalog names for it while it is on;
-  switching the registry recreates My area, which reads the registry's client certificate at
-  start. The registry has no page of its own.
-
-### Fixed
-- Mail page and the mail relay on the Modules page: papAIa core 1.10.0 sends every mail under
-  the name of the installation and refuses any other sender name, so saving the mail server
-  failed unless the field "Sender name" held exactly that name. The manager no longer passes
-  `--smtp-from-name`: both forms show the name of the installation read-only and say that it is
-  changed in Settings > Installation, and the Mail page says when the relay still has a former
-  name, which the next save replaces. `PUT /api/v1/mail` and the `mail` of
-  `POST /api/v1/config/modules/mail/enable` ignore a `from_name`.
-- Upgrade page: the list of outdated Docker images gets 20 seconds for all its Docker calls
-  together, and the images are inspected four chunks at a time instead of one after another. A
-  daemon that takes longer no longer keeps the page waiting (on a host with hundreds of images,
-  for minutes): its calls are ended and the page says that Docker did not answer within 20 s,
-  without offering a removal. `GET /api/v1/upgrade/images` answers the same way. The removal
-  itself keeps its per-call limits.
-- Ingest job editor: the collections of a connection and the check of a job while it is typed
-  get 20 seconds each, name resolution and every call to Qdrant or the ingester included. A
-  slow or silent Qdrant no longer keeps the editor waiting: it says that Qdrant did not answer
-  within 20 s, and shows the reason of an unavailable collection list under the collection. A
-  silent ingester leaves the manager's own checks of the job and a note that its verdict is
-  missing. `GET /api/v1/rag/ingest/collections` and `POST /api/v1/rag/ingest/jobs/validate`
-  (new field `reason`) answer the same way.
-- Closed sections (`<details>`) start no animation or transition while they are closed. The
-  browser never ran one there to its end, so a check box ticked inside the closed section
-  "Processing" of the job editor left an animation behind that never finished; the kit's
-  design check, which waits for every animation of a page, hung on `/ingest/new`.
-- Upgrade page (#231): the buttons of the image report wrap on narrow screens; the page was
-  380 px wide at a viewport of 320 px.
-
-### Security
-- Runtime image: `libzstd1` is upgraded to 1.5.7+dfsg-1+deb13u1 (CVE-2026-124851, HIGH) and
-  `zlib1g` is pinned to 1:1.3.dfsg+really1.3.1-1+deb13u1 (CVE-2026-85091, HIGH), the fixed Debian 13
-  versions; no other package is upgraded. The release workflow checks both platforms of the
-  pushed digest for these versions before it signs the image (`docker/check-fixed-packages.sh`).
-
-## [1.8.0] - 2026-11-23
+## [1.8.0] - 2026-11-29
 
 Manager 1.8.0 is the manager of papAIa core 1.10.0: the core's release pins it, and a core
 upgrade brings it along. It joins the platform's shared frame, keeps the installation's brand
@@ -131,6 +89,12 @@ only through the core's `papaia-docker-gate`.
   `papaia-ctl librechat clear-history` (papAIa core 1.9.0 or newer) and is audited as
   `user.chat-history.clear`. The address comes from Keycloak, never from the request; an older
   core shows the entry disabled.
+- Modules page (#234): **My area** (profile `me`, on by default) and the **connection registry**
+  (profile `connect`, off by default) are switched here, with `setup --enable-me` and
+  `--enable-connect` of papAIa core 1.10.0, and their data and settings can be deleted on switching
+  off. The row of My area links to the address the platform catalog names for it while it is on;
+  switching the registry recreates My area, which reads the registry's client certificate at
+  start. The registry has no page of its own.
 
 ### Changed
 - **Docker access:** the manager mounts no Docker socket. It reaches Docker only through the
@@ -154,6 +118,13 @@ only through the core's `papaia-docker-gate`.
 - With a platform catalog, the frame shows the catalog's brand; the sidebar brand of Settings >
   Manager applies only while the core publishes no catalog.
 - The manager warns at start when the core is older than 1.10.0.
+- Mail page and the mail relay on the Modules page (#235): the sender name is no longer a
+  setting. papAIa core 1.10.0 sends every mail under the name of the installation and refuses
+  any other sender name, so the manager no longer passes `--smtp-from-name`: both forms show the
+  name of the installation read-only and say that it is changed in Settings > Installation, and
+  the Mail page says when the relay still has a former name, which the next save replaces.
+  `PUT /api/v1/mail` and the `mail` of `POST /api/v1/config/modules/mail/enable` ignore a
+  `from_name`.
 
 ### Fixed
 - Overlay tab (#220): an operator's own LocalAI model file (a top-level `*.yaml` below
@@ -167,9 +138,34 @@ only through the core's `papaia-docker-gate`.
 - Tests only (#221): the `required_by` field of the add-on list and the gallery, the re-check of
   the uninstall job and the hidden maintenance actions on a distributed installation are pinned
   by tests.
+- Upgrade page: the list of outdated Docker images gets 20 seconds for all its Docker calls
+  together, and the images are inspected four chunks at a time instead of one after another. A
+  daemon that takes longer no longer keeps the page waiting (on a host with hundreds of images,
+  for minutes): its calls are ended and the page says that Docker did not answer within 20 s,
+  without offering a removal. `GET /api/v1/upgrade/images` answers the same way. The removal
+  itself keeps its per-call limits.
+- Ingest job editor: the collections of a connection and the check of a job while it is typed
+  get 20 seconds each, name resolution and every call to Qdrant or the ingester included. A
+  slow or silent Qdrant no longer keeps the editor waiting: it says that Qdrant did not answer
+  within 20 s, and shows the reason of an unavailable collection list under the collection. A
+  silent ingester leaves the manager's own checks of the job and a note that its verdict is
+  missing. `GET /api/v1/rag/ingest/collections` and `POST /api/v1/rag/ingest/jobs/validate`
+  (new field `reason`) answer the same way.
+- Closed sections (`<details>`) start no animation or transition while they are closed. The
+  browser never ran one there to its end, so a check box ticked inside the closed section
+  "Processing" of the job editor left an animation behind that never finished; the kit's
+  design check, which waits for every animation of a page, hung on `/ingest/new`.
+- Upgrade page (#231): the buttons of the image report wrap on narrow screens; the page was
+  380 px wide at a viewport of 320 px.
 
 ### Removed
 - The Docker socket mount and the `DOCKER_GID` setting (see *Changed*).
+
+### Security
+- Runtime image: `libzstd1` is upgraded to 1.5.7+dfsg-1+deb13u1 (CVE-2026-124851, HIGH) and
+  `zlib1g` is pinned to 1:1.3.dfsg+really1.3.1-1+deb13u1 (CVE-2026-85091, HIGH), the fixed Debian 13
+  versions; no other package is upgraded. The release workflow checks both platforms of the
+  pushed digest for these versions before it signs the image (`docker/check-fixed-packages.sh`).
 
 ### Notes
 - **Requirements:** 1.8.0 needs papAIa core 1.10.0. Older cores have no `papaia-docker-gate`

@@ -303,19 +303,22 @@ upgrade steps are in the [changelog](CHANGELOG.md).
 **Modules and overlay.** Settings has four tabs: **Manager** (the cards above),
 **Installation**, **Modules** and **Overlay**. **Modules** is the one place that switches the
 optional parts of the stack on and off: LocalAI, web search, the RAG system, voice
-(local speech-to-text and text-to-speech, papAIa 1.9.0 and newer), the mail relay and
+(local speech-to-text and text-to-speech, papAIa 1.9.0 and newer), the mail relay,
 the AI map (the core's knowledge map, papAIa 1.9.0 and newer; switching it on also
 generates its secrets on an installation set up before the module existed, and shows
-the AI map page).
+the AI map page), My area (Mein Bereich, papAIa 1.10.0 and newer, on by default; while it
+is on, its row links to the address the platform catalog names for it) and the connection
+registry (papAIa 1.10.0 and newer, off by default, no page of its own).
 Switching a module on stores the choice with the core's own `setup`
 (`--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
-`--enable-knowledge-map`, `--enable-smtp`, and for LocalAI and voice the accelerator variant, which is chosen on
+`--enable-knowledge-map`, `--enable-smtp`, `--enable-me`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
 the page because GPU detection cannot see the host from inside the container; voice
 offers CPU, NVIDIA with a driver for CUDA 12.8 or newer, and AMD ROCm) and starts the
 module's profile. Switching on or off also recreates the services that read the change:
 LiteLLM for LocalAI, whose models it lists (papAIa 1.9.0 and newer), LibreChat for the RAG
-system and the AI map, whose tools its configuration lists, and both for voice, as they route
-speech to its engines and offer it in the speech panel. The chat is unavailable for a short
+system and the AI map, whose tools its configuration lists, both for voice, as they route
+speech to its engines and offer it in the speech panel, and My area for the connection
+registry, whose client certificate My area reads once at start. The chat is unavailable for a short
 while during that; a service that is switched off is left alone. Voice downloads several
 GB of models on its first start, which takes longer than a switch waits: the switch
 finishes while they load, and the Services page shows when voice is ready. The
@@ -1610,7 +1613,7 @@ POST   /api/v1/mail/probe                    # {host?, port?, security?, user?, 
 POST   /api/v1/mail/test-message             # {to} hand one message to the relay
 
 GET    /api/v1/config/modules                # the optional modules, their state, the LocalAI and voice variants (variants, voice_variants), the revision
-GET    /api/v1/config/modules/{name}/info    # localai | web-search | rag | voice | mail | knowledge-map: the volumes and settings a switch-off
+GET    /api/v1/config/modules/{name}/info    # localai | web-search | rag | voice | mail | knowledge-map | me | connect: the volumes and settings a switch-off
                                              #   could delete, the knowledge map's operator files and whether each exists, and the open setup questions (public URL)
                                              #   a switch-on asks
 POST   /api/v1/config/modules/{name}/enable  # {revision, variant?, public_url?, mail?} 202 with a job. variant: localai | voice; public_url: rag | localai; mail: the mail
