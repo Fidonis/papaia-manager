@@ -25,12 +25,12 @@ ROOT = SRC.parent
 
 # The release record of the final kit 0.1.0.
 RELEASE = "0.1.0"
-RELEASE_COMMIT = "849e344064472d94a5c934170f58162ef296c94c"
-RELEASE_EPOCH = 1795592298
+RELEASE_COMMIT = "b0d9d819b7eef89ad3efd3c9916d604c776663dc"
+RELEASE_EPOCH = 1795884962
 RELEASE_WHEEL = "papaia_kit-0.1.0-py3-none-any.whl"
-RELEASE_WHEEL_SHA256 = "7ecccf90d47cce795a5b07712f9f4806839dcd0211aba71bf2f16eb6e7b1211e"
+RELEASE_WHEEL_SHA256 = "e95ed57af96e1514b4cc3e5f773aa5b0ffb00478c741c2237833a1b55689a7e2"
 RELEASE_NPM = "papaia-kit-0.1.0.tgz"
-RELEASE_NPM_SHA256 = "775af0d2b0d3332a67dbd91595a508401ba475177502f03d54403758735e23e6"
+RELEASE_NPM_SHA256 = "a2e2f11b3b85412f4b6dd84804e742d6e3676d6364c04439622da3b1011847ad"
 
 # The superseded build of 0.1.0: the start of its commit, its epoch and the start of its
 # wheel and npm digests. Built from parts so this file names none of them itself.
