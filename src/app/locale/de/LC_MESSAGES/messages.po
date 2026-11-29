@@ -11492,3 +11492,15 @@ msgstr "Die Chats von <b>{username}</b> wurden gelöscht."
 
 msgid "Clear chats…"
 msgstr "Chats löschen…"
+
+msgid "Every person's own settings, data and delegations in one place, with the preference service that every module follows. On by default."
+msgstr "Die eigenen Einstellungen, Daten und Vertretungen jeder Person an einem Ort, mit dem Präferenzdienst, nach dem sich die ganze Plattform richtet. Standardmäßig an."
+
+msgid "Open My area"
+msgstr "Mein Bereich öffnen"
+
+msgid "Connection registry"
+msgstr "Verbindungsregister"
+
+msgid "The one store of saved credentials: modules use them for a person without anyone seeing them. Off by default; it has no page of its own."
+msgstr "Der eine Speicher für gespeicherte Zugangsdaten: Die Plattform nutzt sie für eine Person, ohne dass jemand sie einsehen kann. Standardmäßig aus; er hat keine eigene Seite."

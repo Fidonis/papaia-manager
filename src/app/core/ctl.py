@@ -196,6 +196,8 @@ MODULE_SETUP_FLAGS: dict[str, str] = {
     "rag": "--enable-rag",
     "voice": "--enable-voice",
     "knowledge-map": "--enable-knowledge-map",
+    "me": "--enable-me",
+    "connect": "--enable-connect",
 }
 
 # The module whose `setup` asks for a public URL when it is switched on, and the option that
@@ -209,7 +211,7 @@ MAX_URL_LENGTH = 253
 
 # The modules `module-info` and `module-purge` know, by the core's names.
 PURGE_MODULES: frozenset[str] = frozenset(
-    {"localai", "web-search", "rag", "mail", "voice", "knowledge-map"}
+    {"localai", "web-search", "rag", "mail", "voice", "knowledge-map", "me", "connect"}
 )
 
 # The modules whose operator files (what the administrator wrote by hand for them) the core

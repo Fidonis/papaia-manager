@@ -129,6 +129,8 @@ def test_the_state_comes_from_compose_profiles(tmp_path: Path) -> None:
         "voice": False,
         "mail": True,
         "knowledge-map": False,
+        "me": False,
+        "connect": False,
         "manager": False,
     }
 
@@ -144,9 +146,9 @@ def test_the_knowledge_map_is_a_plain_switch() -> None:
         module_setup_flags(ModuleSetup("knowledge-map", True, "cpu"))
 
 
-def test_the_six_optional_modules_are_switchable_and_the_manager_is_not() -> None:
+def test_the_eight_optional_modules_are_switchable_and_the_manager_is_not() -> None:
     assert set(modules.SWITCHABLE) == {
-        "localai", "web-search", "rag", "voice", "mail", "knowledge-map"
+        "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "me", "connect"
     }
     assert set(modules.SWITCHABLE) == set(ctl.PURGE_MODULES)
     rows = modules.state("/nonexistent", "/nonexistent")
@@ -333,6 +335,58 @@ def test_the_rag_link_is_offered_only_while_the_rag_system_is_on(tmp_path: Path)
     _env(config, "COMPOSE_PROFILES=nginx,rag\n")
     rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
     assert rows["rag"]["link"] == "/connections"
+
+
+@pytest.mark.parametrize(("name", "flag"), [("me", "--enable-me"), ("connect", "--enable-connect")])
+def test_my_area_and_the_connection_registry_are_plain_switches(name: str, flag: str) -> None:
+    assert module_setup_flags(ModuleSetup(name, True)) == [f"{flag}=true"]
+    assert module_setup_flags(ModuleSetup(name, False)) == [f"{flag}=false"]
+    with pytest.raises(ValueError, match="no image variant"):
+        module_setup_flags(ModuleSetup(name, True, "cpu"))
+
+
+def test_switching_the_registry_recreates_my_area_and_both_need_the_module_operations() -> None:
+    assert modules.SWITCHABLE["connect"].recreate == ("me",)
+    assert modules.SWITCHABLE["me"].recreate == ()
+    for name in ("me", "connect"):
+        assert modules.SWITCHABLE[name].needs_core_modules is True
+        assert modules.SWITCHABLE[name].link == ""
+    assert modules.SWITCHABLE["connect"].link_surface == ""
+
+
+class _Surface:
+    public_url = "https://papaia.example.test/me/"
+
+
+class _Catalog:
+    def __init__(self, surfaces: dict[str, _Surface]) -> None:
+        self._surfaces = surfaces
+
+    def surface(self, surface_id: str) -> _Surface | None:
+        return self._surfaces.get(surface_id)
+
+
+def test_my_area_links_to_the_catalogs_address_only_while_it_is_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = tmp_path / "config"
+    _core(tmp_path / "w", profiles=("me", "connect"))
+    with_me = _Catalog({"me": _Surface()})
+    monkeypatch.setattr(modules, "platform_catalog", lambda config_dir: with_me)
+    _env(config, "COMPOSE_PROFILES=nginx\n")
+    rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+    assert rows["me"]["link"] == ""
+    assert rows["me"]["switchable"] is True
+    _env(config, "COMPOSE_PROFILES=nginx,me,connect\n")
+    rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+    assert rows["me"]["link"] == "https://papaia.example.test/me/"
+    assert rows["connect"]["link"] == ""
+    monkeypatch.setattr(modules, "platform_catalog", lambda config_dir: _Catalog({}))
+    rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+    assert rows["me"]["link"] == ""
+    monkeypatch.setattr(modules, "platform_catalog", lambda config_dir: None)
+    rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+    assert rows["me"]["link"] == ""
 
 
 def test_the_ai_map_link_is_offered_only_while_the_map_is_on(tmp_path: Path) -> None:
