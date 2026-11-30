@@ -77,7 +77,7 @@ from app.core.inventory import (
     module_display_name,
 )
 from app.core.localai_runtime import NativeCheck
-from app.core.state import deployment_addons_by_name, load_deployment_yaml
+from app.core.state import addon_project, deployment_addons_by_name, load_deployment_yaml
 from app.i18n import N_, gettext, ngettext
 
 logger = logging.getLogger(__name__)
@@ -663,10 +663,11 @@ def declared_restart_policies(
 def addon_projects(config_dir: str, workspace_dir: str) -> dict[str, list[ExpectedService]]:
     """Compose project name to declared services, for every active add-on.
 
-    The project name is the add-on directory's basename, because that is what
+    The project name is `state.addon_project`: the one the add-on's entry records,
+    or the directory's basename for an entry an earlier core wrote. That is what
     `lib/sh/addon.sh` pins with `docker compose -p` -- and what
-    `state.compute_status` already matches against. Deriving it the same way in
-    both places is what keeps `/addons` and `/services` from disagreeing.
+    `state.compute_status` matches against. Deriving it the same way in both
+    places is what keeps `/addons` and `/services` from disagreeing.
 
     `path` is absolute for everything papaia-ctl writes; a relative one is
     resolved against the workspace, the root the manifest is relative to.
@@ -682,7 +683,7 @@ def addon_projects(config_dir: str, workspace_dir: str) -> dict[str, list[Expect
         path = Path(raw_path)
         if not path.is_absolute():
             path = Path(workspace_dir) / path
-        projects[path.name] = addon_inventory(str(path), fallback_module=name)
+        projects[addon_project(entry, name)] = addon_inventory(str(path), fallback_module=name)
     return projects
 
 

@@ -5,6 +5,7 @@ which is also the state CI runs in.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -511,6 +512,90 @@ def test_a_papaia_ctl_run_drops_the_cached_reading(
     services.invalidate_snapshot()
     services.load_snapshot(str(deployment), str(deployment))
     assert len(calls) == 2
+
+
+def _module_bundle(workspace: Path, module: str) -> Path:
+    """A suite module's bundle: every module ships it as `deploy/papaia-addon`."""
+    bundle = workspace / module / "deploy" / "papaia-addon"
+    bundle.mkdir(parents=True)
+    (bundle / "docker-compose.yml").write_text(
+        f"services:\n  {module}:\n    labels:\n      de.fidonis.module: {module}\n",
+        encoding="utf-8",
+    )
+    return bundle
+
+
+def _deployment_yaml(config: Path, *entries: dict[str, object]) -> None:
+    (config / ".env").write_text("COMPOSE_PROJECT_NAME=papaia\n", encoding="utf-8")
+    (config / "deployment.yaml").write_text(
+        json.dumps({"addons": [{"active": True, **e} for e in entries]}), encoding="utf-8"
+    )
+
+
+def test_module_bundles_of_one_directory_name_run_under_the_projects_they_record(
+    tmp_path: Path,
+) -> None:
+    _deployment_yaml(
+        tmp_path,
+        {"name": "papaia-flow", "path": str(_module_bundle(tmp_path, "papaia-flow")),
+         "project": "papaia-flow"},
+        {"name": "papaia-studio", "path": str(_module_bundle(tmp_path, "papaia-studio")),
+         "project": "papaia-studio"},
+    )
+    output = "\n".join(
+        (
+            _line("flow", "running", "Up 1 day", project="papaia-flow", service="papaia-flow",
+                  module="papaia-flow"),
+            _line("studio", "exited", "Exited (1) 1 hour ago", project="papaia-studio",
+                  service="papaia-studio", module="papaia-studio"),
+        )
+    )
+    snapshot = build_snapshot(str(tmp_path), str(tmp_path), output)
+
+    by_addon = {m.addon: m for m in snapshot.addons}
+    assert set(by_addon) == {"papaia-flow", "papaia-studio"}
+    assert by_addon["papaia-flow"].health is ServiceHealth.HEALTHY
+    assert by_addon["papaia-studio"].health is ServiceHealth.STOPPED
+    assert snapshot.running_projects == {"papaia-flow"}
+
+
+def test_a_module_an_earlier_core_installed_is_found_under_its_directory_name(
+    tmp_path: Path,
+) -> None:
+    # No project recorded: the core keeps running it under the name of its directory.
+    _deployment_yaml(
+        tmp_path,
+        {"name": "papaia-flow", "path": str(_module_bundle(tmp_path, "papaia-flow"))},
+    )
+    output = _line("flow", "running", "Up 1 day", project="papaia-addon",
+                   service="papaia-flow", module="papaia-flow")
+    snapshot = build_snapshot(str(tmp_path), str(tmp_path), output)
+
+    assert [(m.addon, m.health) for m in snapshot.addons] == [
+        ("papaia-addon", ServiceHealth.HEALTHY)
+    ]
+
+
+def test_every_active_add_on_is_expected_under_its_own_project(tmp_path: Path) -> None:
+    paperless = tmp_path / "addons" / "_managed" / "fidonis" / "0123456789ab" / "paperless"
+    paperless.mkdir(parents=True)
+    (paperless / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    _deployment_yaml(
+        tmp_path,
+        {"name": "papaia-flow", "path": str(_module_bundle(tmp_path, "papaia-flow")),
+         "project": "papaia-flow"},
+        # Installed by an earlier core: no project recorded.
+        {"name": "papaia-studio", "path": str(_module_bundle(tmp_path, "papaia-studio"))},
+        # A catalog add-on, as before.
+        {"name": "paperless", "path": str(paperless)},
+        {"name": "n8n", "path": str(tmp_path / "n8n"), "project": "n8n", "active": False},
+    )
+
+    projects = services.addon_projects(str(tmp_path), str(tmp_path))
+
+    assert sorted(projects) == ["papaia-addon", "papaia-flow", "paperless"]
+    assert [i.service for i in projects["papaia-flow"]] == ["papaia-flow"]
+    assert [i.service for i in projects["papaia-addon"]] == ["papaia-studio"]
 
 
 def test_an_unreadable_workspace_leaves_the_live_view_intact(tmp_path: Path) -> None:

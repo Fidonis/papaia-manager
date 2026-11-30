@@ -238,9 +238,9 @@ def managed_snapshot_path(
     With a `revision` (twelve hex digits of the catalog commit, or `local-<timestamp>`) it is
     `_managed/<catalog>/<revision>/<add-on>`: a directory that is written once and never
     again, so the version an add-on ran before is still there to go back to. The add-on's own
-    name stays the last component because Compose names the project after it. Without one it
-    is the single directory the layout before upgrades used, which an install made then is
-    still registered at."""
+    name stays the last component because a core before 1.10.0 names the Compose project after
+    it (`state.addon_project`). Without one it is the single directory the layout before
+    upgrades used, which an install made then is still registered at."""
     base = Path(workspace_dir) / "addons" / "_managed" / catalog_name
     return base / revision / addon_name if revision else base / addon_name
 

@@ -194,9 +194,11 @@ class ScopeGroup:
 def _volume_key(target: str, project: str) -> str:
     """The compose volume key behind a decorated volume name.
 
-    The project is the artifact's own, not the core's: an add-on's volumes are
-    prefixed with its directory basename, so using the core project would leave
-    `paperless-dir_paperless-data` intact and read back as a label.
+    The project is the one the backup recorded for the artifact, not the core's:
+    an add-on's volumes are prefixed with the add-on's Compose project
+    (`state.addon_project`: its name from core 1.10.0 on, the directory basename
+    for an add-on an earlier core installed), so using the core project would
+    leave `paperless-dir_paperless-data` intact and read back as a label.
     """
     prefix = f"{project}_"
     return target[len(prefix):] if project and target.startswith(prefix) else target
