@@ -728,9 +728,11 @@ knowing it is gone; the page shows why there is no reading.
 
 Add-ons appear in their own section below the core stack. They run in a separate
 Compose project each, but use the same labels, so they group into modules exactly
-like core services do. The gate shows only the projects it names (the installation's
-own); an add-on project with no container in its answer reads as *not visible through
-papaia-docker-gate*, not as missing. Bear in mind that few add-ons define healthchecks, so a
+like core services do. An add-on's project is the one its entry in `deployment.yaml`
+records (`project`, written by papAIa core 1.10.0 and newer: the add-on's name), or the
+name of its directory for an add-on an earlier core installed. The gate shows only the
+projects it names (the installation's own); an add-on project with no container in its
+answer reads as *not visible through papaia-docker-gate*, not as missing. Bear in mind that few add-ons define healthchecks, so a
 green add-on module says only that its containers are running.
 
 **Service groups.** The page is also where the stack is started and stopped. The
@@ -874,6 +876,8 @@ disk, and an uninstall removes them all.
 the catalog scan, `deployment.yaml`, and live Docker container labels:
 `available`, `installed`, `running`, `inactive`, `unmanaged` (an
 operator-managed checkout outside the manager's own snapshot directory).
+An add-on is `running` while a container of its Compose project runs (see
+*Services*).
 If the same add-on name exists in more than one enabled catalog, each
 distinct version is surfaced as its own entry rather than one silently
 hiding the other.

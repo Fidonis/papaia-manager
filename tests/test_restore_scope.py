@@ -30,8 +30,9 @@ def _artifact(
         "archive": archive,
         "target": target,
         "owner": owner,
-        # An add-on's compose project is its directory basename, not the core's
-        # -- which is why the fixture has to be able to say so.
+        # An add-on's compose project is its own, not the core's (its name from
+        # core 1.10.0 on, its directory basename for an add-on an earlier core
+        # installed) -- which is why the fixture has to be able to say so.
         "project": project,
         "module": module,
         "services": [],
@@ -223,12 +224,35 @@ def test_an_add_on_gets_a_generic_summary_rather_than_none() -> None:
 
 
 def test_an_add_on_volume_label_strips_the_add_ons_own_project_prefix() -> None:
-    """An add-on's volumes are prefixed with its directory basename, not the
-    core project. Stripping the wrong one leaves `paperless-dir_paperless-data`
-    to be read back as a label."""
+    """An add-on's volumes are prefixed with its own project (here the directory
+    basename an earlier core ran it under), not the core project. Stripping the
+    wrong one leaves `paperless-dir_paperless-data` to be read back as a label."""
     group = _by_selector(_full_manifest())["addon:paperless"]
     labels = [i.label for i in group.items]
     assert labels == ["Paperless data"]
+
+
+def test_module_add_ons_group_under_their_names_with_the_projects_the_backup_recorded() -> None:
+    """The suite modules all ship `deploy/papaia-addon`. Core 1.10.0 runs each under its own
+    name, an add-on an earlier core installed keeps the directory's name: the backup records
+    the project per volume, and the label strips that one."""
+    manifest = _manifest(
+        _artifact(
+            "volume", "volumes/papaia-flow_flow-data.tar.gz", "papaia-flow_flow-data",
+            owner="addon:papaia-flow", module="papaia-flow", project="papaia-flow",
+        ),
+        _artifact(
+            "volume", "volumes/papaia-addon_studio-data.tar.gz", "papaia-addon_studio-data",
+            owner="addon:papaia-studio", module="papaia-studio", project="papaia-addon",
+        ),
+    )
+    groups = _by_selector(manifest)
+
+    assert [i.label for i in groups["addon:papaia-flow"].items] == ["Flow data"]
+    assert [i.label for i in groups["addon:papaia-studio"].items] == ["Studio data"]
+    assert restore_scope.selected_addons(
+        list(groups.values()), ["volume:papaia-flow_flow-data", "addon:papaia-studio"]
+    ) == ["papaia-flow", "papaia-studio"]
 
 
 def test_the_reverse_proxy_gap_is_stated_rather_than_left_blank() -> None:

@@ -1,14 +1,12 @@
-"""Release 1.8.0: one version everywhere it is written, a changelog entry and upgrade notes
-for an installation that comes from manager 1.6.0 (papAIa core 1.8.0) or 1.7.0.
+"""Release 1.8.0: a changelog entry and upgrade notes for an installation that comes from
+manager 1.6.0 (papAIa core 1.8.0) or 1.7.0.
 
-The tag itself is not part of the tree; these tests pin what the tag has to agree with: the
-package version (which the image label and the release take), the lock file and the German
-catalogue's header.
+The version written in the package, the lock file and the German catalogue is the current
+release's, which `test_release_1_8_1.py` pins.
 """
 from __future__ import annotations
 
 import re
-import tomllib
 from pathlib import Path
 
 from app.core import papaia_lib
@@ -37,23 +35,6 @@ def _section(entry: str, heading: str) -> str:
     following = re.search(r"^### ", entry[start.end():], re.M)
     end = start.end() + following.start() if following else len(entry)
     return entry[start.end():end]
-
-
-def test_the_package_is_version_1_8_0() -> None:
-    project = tomllib.loads((ROOT / "src" / "pyproject.toml").read_text(encoding="utf-8"))
-    assert project["project"]["version"] == VERSION
-
-
-def test_the_lock_file_names_the_same_version() -> None:
-    lock = (ROOT / "src" / "uv.lock").read_text(encoding="utf-8")
-    entry = re.search(r'\[\[package\]\]\nname = "papaia-manager"\nversion = "([^"]+)"', lock)
-    assert entry is not None
-    assert entry.group(1) == VERSION
-
-
-def test_the_german_catalogue_names_the_same_version() -> None:
-    po = (ROOT / "src" / "app" / "locale" / "de" / "LC_MESSAGES" / "messages.po")
-    assert f'"Project-Id-Version: papaia-manager {VERSION}\\n"' in po.read_text(encoding="utf-8")
 
 
 def test_the_changelog_has_a_dated_1_8_0_entry_above_1_7_0() -> None:

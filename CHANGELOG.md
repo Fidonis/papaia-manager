@@ -12,6 +12,42 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.8.1] - 2026-11-30
+
+Manager 1.8.1 is the manager of papAIa core 1.10.0. It finds an add-on's containers under the
+Compose project the core runs the add-on under, and its image takes the fixed releases of two
+Python dependencies.
+
+### Fixed
+- Add-ons in a Compose project of their own (#241). papAIa core 1.10.0 runs every add-on it
+  installs in a Compose project named after the add-on and records it as `project` in the
+  add-on's entry of `deployment.yaml` (Fidonis/papaia#464). Before, the project was the name of
+  the add-on's directory, and the suite modules Flow, Assistant, Data and Studio, which all ship
+  their bundle as `deploy/papaia-addon`, shared the project `papaia-addon`: 1.8.0 would show
+  them as not running. The manager now takes the project from the entry, and the name of the
+  directory only for an entry without one, which an earlier core wrote and which keeps running
+  under that name. The add-on's status, its section on the Services page and the image report
+  use it; the restore scope reads the project the backup records for each volume. Catalog
+  add-ons are unchanged: their directory carries their name.
+
+### Security
+- `cryptography` 50.0.2 (was 49.0.0; CVE-2026-69247, HIGH, fixed in 50.0.0: PKCS#7 decryption
+  could act as a Bleichenbacher oracle) and `pyasn1` 0.6.5 (was 0.6.4; CVE-2026-119194 to
+  CVE-2026-119197, HIGH: denial of service in schemaless decoding). No other dependency moves.
+- Known finding, not reachable: the Docker Compose plugin in the image is the newest release,
+  5.8.1, and its `golang.org/x/net` 0.60.0 is reported with CVE-2026-78661 (HIGH, fixed in
+  0.62.0). The vulnerable package `golang.org/x/net/html` is not in the plugin's binary, which
+  links only other packages of the module. No Compose release requires 0.62.0 yet; the plugin
+  comes unpinned from Docker's APT repository, so the first image built after such a release
+  takes it in.
+
+### Notes
+- **Requirements:** like 1.8.0, 1.8.1 needs papAIa core 1.10.0, whose release pins it. With a
+  core that records no project the manager uses the directory name, as before.
+- **Upgrading:** the upgrade notes of 1.8.0 apply as they are;
+  `papaia-ctl upgrade --version=1.10.0` brings 1.8.1. From 1.8.0 nothing in the manager's own
+  data (`$PAPAIA_CONFIG_DIR/manager/`) changes, and no migration runs.
+
 ## [1.8.0] - 2026-11-29
 
 Manager 1.8.0 is the manager of papAIa core 1.10.0: the core's release pins it, and a core
