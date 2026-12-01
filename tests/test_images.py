@@ -365,6 +365,43 @@ async def test_an_inactive_addon_keeps_its_images(
     assert env_files[1].endswith(str(Path("addons") / "n8n" / ".env"))
 
 
+async def test_an_addon_is_resolved_under_its_own_compose_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The suite modules all ship `deploy/papaia-addon`. Core 1.10.0 records each one's project
+    # (its name); an entry an earlier core wrote keeps the directory name, which `addon.sh`
+    # still runs it under.
+    config, workspace = _workspace(tmp_path)
+    entries: list[dict[str, object]] = []
+    for name, project in (("papaia-flow", "papaia-flow"), ("papaia-studio", None)):
+        path = Path(workspace) / name / "deploy" / "papaia-addon"
+        path.mkdir(parents=True)
+        (path / "docker-compose.yml").write_text("services: {}\n")
+        entry: dict[str, object] = {"name": name, "path": str(path), "active": True}
+        if project:
+            entry["project"] = project
+        entries.append(entry)
+    (Path(config) / "deployment.yaml").write_text(yaml.safe_dump({"addons": entries}))
+    fake = _FakeDocker(
+        {
+            "core": "postgres:18.3\n",
+            "papaia-flow": "ghcr.io/fidonis/papaia-flow:1.0.0\n",
+            "papaia-addon": "ghcr.io/fidonis/papaia-studio:1.0.0\n",
+        }
+    )
+    monkeypatch.setattr(images, "_run", fake)
+
+    declared, errors = await images.declared_images(config, workspace)
+
+    assert errors == []
+    assert declared["papaia-flow"] == frozenset({"ghcr.io/fidonis/papaia-flow:1.0.0"})
+    assert declared["papaia-studio"] == frozenset({"ghcr.io/fidonis/papaia-studio:1.0.0"})
+    assert sorted(c[c.index("-p") + 1] for c in fake.calls if "-p" in c) == [
+        "papaia-addon",
+        "papaia-flow",
+    ]
+
+
 async def test_one_failing_source_is_reported_and_the_others_still_resolve(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -68,7 +68,7 @@ from typing import Any
 import yaml
 
 from app.core import localai_runtime
-from app.core.state import deployment_addons_by_name, load_deployment_yaml
+from app.core.state import addon_project, deployment_addons_by_name, load_deployment_yaml
 from app.i18n import gettext
 
 logger = logging.getLogger(__name__)
@@ -495,15 +495,16 @@ def _core_command(config_dir: str, workspace_dir: str) -> list[str]:
     return args
 
 
-def _addon_command(path: Path, workspace_dir: str) -> list[str]:
+def _addon_command(path: Path, project: str, workspace_dir: str) -> list[str]:
     """The same for one add-on, as `_addon_compose` in the core's `addon.sh` runs it.
 
-    The project name is pinned to the directory name for the reason given there:
-    the root `.env` carries the core's `COMPOSE_PROJECT_NAME`, and an add-on's
-    own env file has to be able to override what it declares.
+    The project name is pinned to the add-on's own project (`state.addon_project`)
+    for the reason given there: the root `.env` carries the core's
+    `COMPOSE_PROJECT_NAME`, and an add-on's own env file has to be able to override
+    what it declares. A service that only builds names its image after the project.
     """
     root_env = Path(workspace_dir) / "papaia" / "src" / ".env"
-    args = ["docker", "compose", "-p", path.name, "-f", str(path / "docker-compose.yml")]
+    args = ["docker", "compose", "-p", project, "-f", str(path / "docker-compose.yml")]
     if root_env.is_file():
         args += ["--env-file", str(root_env)]
     if (path / ".env").is_file():
@@ -511,20 +512,23 @@ def _addon_command(path: Path, workspace_dir: str) -> list[str]:
     return [*args, "config", "--images"]
 
 
-def _addon_paths(config_dir: str, workspace_dir: str) -> dict[str, Path]:
-    """Every installed add-on's directory -- active or not.
+def _addon_paths(config_dir: str, workspace_dir: str) -> dict[str, tuple[Path, str]]:
+    """Every installed add-on's directory and Compose project -- active or not.
 
     An inactive add-on keeps its images: `addon start` would otherwise pull them
     again, and this module must never be the reason it has to.
     """
     deployment = load_deployment_yaml(config_dir)
-    paths: dict[str, Path] = {}
+    paths: dict[str, tuple[Path, str]] = {}
     for name, entry in deployment_addons_by_name(deployment).items():
         raw = str(entry.get("path", ""))
         if not raw:
             continue
         path = Path(raw)
-        paths[name] = path if path.is_absolute() else Path(workspace_dir) / path
+        paths[name] = (
+            path if path.is_absolute() else Path(workspace_dir) / path,
+            addon_project(entry, name),
+        )
     return paths
 
 
@@ -543,13 +547,13 @@ async def declared_images(
         addons = _addon_paths(config_dir, workspace_dir)
     except (OSError, yaml.YAMLError) as exc:
         return {}, [gettext("deployment.yaml could not be read: %(exc)s") % {"exc": exc}]
-    for name, path in sorted(addons.items()):
+    for name, (path, project) in sorted(addons.items()):
         if not (path / "docker-compose.yml").is_file():
             errors.append(gettext(
                 "add-on %(name)s: %(path)s/docker-compose.yml does not exist"
             ) % {"name": name, "path": path})
             continue
-        commands[name] = _addon_command(path, workspace_dir)
+        commands[name] = _addon_command(path, project, workspace_dir)
 
     gate = asyncio.Semaphore(_COMPOSE_PARALLELISM)
 

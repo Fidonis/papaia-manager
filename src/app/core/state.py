@@ -1,6 +1,8 @@
 """Merged addon status: catalog × deployment.yaml × live Docker containers."""
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -9,6 +11,12 @@ from typing import Any
 import yaml
 
 from app.core.snapshots import InstalledAddon
+
+# The Compose project of an add-on, recorded in its deployment entry by `papaia-ctl addon
+# install` from papAIa core 1.10.0 on (lib/deployment.py, PROJECT_KEY).
+PROJECT_KEY = "project"
+# Docker Compose's rule for a project name, the one the core checks a recorded value against.
+_PROJECT_RE = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,62}\Z")
 
 
 class AddonStatus(StrEnum):
@@ -46,7 +54,8 @@ def compute_status(
     ``running_projects`` used to come from a second, independent ``docker ps``
     in this module. It now arrives as ``services.StackSnapshot.running_projects``
     -- one reading of the host, shared with the services page, which is what
-    keeps the two surfaces from disagreeing about whether an addon is up.
+    keeps the two surfaces from disagreeing about whether an addon is up. An
+    add-on is running when its Compose project (`addon_project`) is among them.
     """
     if deployment_entry is None:
         return AddonStatus.AVAILABLE
@@ -60,8 +69,7 @@ def compute_status(
     if installed and not deploy_path.startswith(managed_prefix):
         return AddonStatus.UNMANAGED
 
-    compose_project = Path(deploy_path).name if deploy_path else name
-    if compose_project in running_projects:
+    if addon_project(deployment_entry, name) in running_projects:
         return AddonStatus.RUNNING
 
     return AddonStatus.INSTALLED
@@ -88,3 +96,22 @@ def deployment_addons_by_name(deployment: dict[str, Any]) -> dict[str, dict[str,
         for entry in (deployment.get("addons") or [])
         if entry.get("name")
     }
+
+
+def addon_project(entry: Mapping[str, Any], name: str = "") -> str:
+    """The Compose project of an installed add-on: its containers, networks and volumes carry
+    this name. The rule is the core's (lib/deployment.py, `addon_project`).
+
+    papaia-ctl `addon install` of core 1.10.0 and newer records it in the entry (`project`):
+    the add-on's own name. An entry without it was installed by an earlier core, which used the
+    name of the add-on's directory; that name stays its project, so its containers and volumes
+    are found where they are. The suite modules all ship their bundle as `deploy/papaia-addon`,
+    which is why the directory name no longer serves a new add-on. A recorded value that is no
+    project name counts as none, as in the core. An entry without a path has the add-on's
+    name, which is also what the core answers for an add-on it has no usable entry for.
+    """
+    recorded = entry.get(PROJECT_KEY)
+    if isinstance(recorded, str) and _PROJECT_RE.match(recorded):
+        return recorded
+    raw = str(entry.get("path") or "")
+    return Path(raw).name if raw else name
