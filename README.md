@@ -309,8 +309,9 @@ on without it), LocalAI, web search, the RAG system, voice
 the AI map (the core's knowledge map, papAIa 1.9.0 and newer; switching it on also
 generates its secrets on an installation set up before the module existed, and shows
 the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
-page of its own). My area (Mein Bereich) is a mandatory component of papAIa 1.11.0: its row
-has no switch and links to the address the platform catalog names for it. With a core older
+page of its own). My area (Mein Bereich) and the workplace (papaia-work) are mandatory
+components of papAIa 1.11.0: their rows have no switch and link to the address the platform
+catalog names for each. With a core older
 than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
 (`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,

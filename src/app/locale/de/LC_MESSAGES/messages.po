@@ -11515,6 +11515,15 @@ msgstr "Pflichtbestandteil: immer an, und nichts davon wird hier gelöscht."
 msgid "Open My area"
 msgstr "Mein Bereich öffnen"
 
+msgid "Workplace"
+msgstr "Arbeitsplatz"
+
+msgid "Conversations with the models, analyses, mail and the functions of the installed modules in one place."
+msgstr "Gespräche mit den Modellen, Auswertungen, Post und die Funktionen der installierten Module an einem Ort."
+
+msgid "Open the workplace"
+msgstr "Arbeitsplatz öffnen"
+
 msgid "Connection registry"
 msgstr "Verbindungsregister"
 
