@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {#
-  The audit entries of one module (`/audit?module=<id>`) for auditors, as papaia-audit
+  The audit entries of one module (`/audit/modules/<id>`) for auditors, as papaia-audit
   answers them for the auditor's own token: pseudonymous, newest first, one page at a
   time. Built from the kit's patterns (pk/components.html); nothing inline.
 #}
@@ -35,7 +35,7 @@
   <td><code>{{ row.event or "–" }}</code></td>
   <td>{% if row.operation %}<code>{{ row.operation }}</code>{% else %}–{% endif %}{% if row.catalog_id %}<br><span class="text-pk-text-muted">{{ row.catalog_id }}</span>{% endif %}</td>
   <td>{{ row.effect or "–" }}</td>
-  <td>{{ kit.badge(row.result, tone="success" if row.result == "allowed" else "error") if row.result else "–" }}{% if row.error_code %}<br><code>{{ row.error_code }}</code>{% endif %}</td>
+  <td>{% if row.result %}{{ kit.badge(row.result, tone=row.result_tone) }}{% else %}–{% endif %}{% if row.error_code %}<br><code>{{ row.error_code }}</code>{% endif %}</td>
   <td>{% if row.sub %}<code>{{ row.sub }}</code>{% elif row.identity_kind == "service" %}{{ _("service") }}{% else %}–{% endif %}</td>
   <td>{% if row.azp %}<code>{{ row.azp }}</code>{% else %}–{% endif %}</td>
   <td>{% if row.correlation_id %}<code>{{ row.correlation_id }}</code>{% else %}–{% endif %}</td>
@@ -45,10 +45,10 @@
 {% endif %}
 {% call kit.cluster() %}
 {% if next_page_token %}
-{{ kit.button(_("Older entries"), href="/audit?module=" ~ module ~ "&page_token=" ~ next_page_token, id="audit-module-older") }}
+{{ kit.button(_("Older entries"), href=page_path ~ "?page_token=" ~ next_page_token, id="audit-module-older") }}
 {% endif %}
 {% if not first_page %}
-{{ kit.button(_("Newest entries"), href="/audit?module=" ~ module, id="audit-module-newest") }}
+{{ kit.button(_("Newest entries"), href=page_path, id="audit-module-newest") }}
 {% endif %}
 {% if is_admin %}
 {{ kit.button(_("Audit log of the manager"), href="/audit", id="audit-module-manager-log") }}

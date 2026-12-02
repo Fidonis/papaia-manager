@@ -1,9 +1,10 @@
-"""The audit rows of one module, read from papaia-audit for auditors (`/audit?module=<id>`).
+"""The audit rows of one module, read from papaia-audit for auditors (`/audit/modules/<id>`).
 
-A module links its line "Audit log (in Manager)" here (kit admin map, entry `audit_log`,
-`filter: module`). The rows are the `papaia.audit/1` events papaia-audit holds for the
-module's audit source -- not the manager's own log, which records only what the manager
-did. The manager only shows what papaia-audit answers to the signed-in auditor:
+A module links its line "Audit log (in Manager)" to `/audit?module=<id>` (kit admin map,
+entry `audit_log`, `filter: module`), which leads to that page. The rows are the
+`papaia.audit/1` events papaia-audit holds for the module's audit source -- not the
+manager's own log, which records only what the manager did. The manager only shows what
+papaia-audit answers to the signed-in auditor:
 
 * The person's session token is exchanged for exactly the audience `papaia-audit` with the
   manager's client (as for the permission report, `app.core.access_report`). The exchanged
@@ -213,9 +214,11 @@ def mtls_get(*, ca_file: str, cert_file: str, key_file: str) -> Get:
 
 
 def row_view(row: Mapping[str, Any]) -> dict[str, Any]:
-    """A row for the page: the time without its milliseconds and zone, the rest as given."""
+    """A row for the page: the time without its milliseconds and zone, the tone of its
+    result's badge (`allowed` is a success, any other result an error), the rest as given."""
     shown = dict(row)
     moment = row.get("time")
     if isinstance(moment, str) and len(moment) >= 19:  # noqa: PLR2004
         shown["time"] = moment[:10] + " " + moment[11:19]
+    shown["result_tone"] = "success" if row.get("result") == "allowed" else "error"
     return shown

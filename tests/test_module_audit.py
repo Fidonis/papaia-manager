@@ -1,11 +1,12 @@
-"""The audit entries of one module for auditors (`/audit?module=<id>`, WORK-P30) and the
+"""The audit entries of one module for auditors (`/audit/modules/<id>`) and the link to the
 workplace's page "Enable integrations" on the add-on page.
 
 A module links its line "Audit log (in Manager)" to `/audit?module=<id>` (kit admin map,
-entry `audit_log`, `filter: module`). The page shows what papaia-audit answers to the
-auditor's own token for the module's audit source, pseudonymous; the manager's own log
-stays the page without `module`, for administrators. The stand-ins are the realm's token
-endpoint (tests/fake_audit.py) and papaia-audit's `GET /v1/events`.
+entry `audit_log`, `filter: module`), which leads to the module's page. The page shows what
+papaia-audit answers to the auditor's own token for the module's audit source,
+pseudonymous; the manager's own log stays the page without `module`, for administrators.
+The stand-ins are the realm's token endpoint and papaia-audit's `GET /v1/events`
+(tests/fake_audit.py).
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import os
 import sys
 import tempfile
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -55,75 +56,9 @@ from app.main import create_app  # noqa: E402
 from app.routers import ui, ui_module_audit  # noqa: E402
 
 _CSRF = "test-csrf-token-value"
-_PAGE = "/audit?module=work"
-_NEXT = "1796200000000.papaia-work.41"
-
-
-def _event(seq: int, **extra: Any) -> dict[str, Any]:
-    body: dict[str, Any] = {
-        "format": "papaia.audit/1",
-        "time": f"2026-12-02T21:{seq % 60:02d}:05.123Z",
-        "source_seq": seq,
-        "correlation_id": f"00000000-0000-4000-8000-{seq:012d}",
-        "writer": "papaia-work",
-        "role": "server",
-        "sub": "P-1A2B3C4D",
-        "identity_kind": "person",
-        "azp": "papaia-work",
-        "catalog_id": "work.chat",
-        "operation": "conversation.send",
-        "effect": "send",
-        "result": "allowed",
-        "event": "operation",
-        "client_ip": None,
-        "source": "papaia-work",
-        "seq": seq,
-        "prev_hash": "sha256:" + "0" * 64,
-        "hash": "sha256:" + "1" * 64,
-    }
-    body.update(extra)
-    return body
-
-
-class FakeEvents:
-    """papaia-audit's `GET /v1/events`: answers from `events`, records every call."""
-
-    def __init__(self) -> None:
-        self.calls: list[dict[str, Any]] = []
-        self.mode = "ok"  # ok | refuse | down | foreign | unavailable | plain
-        self.events = [_event(43), _event(42)]
-        self.next_page_token: str | None = _NEXT
-
-    def get(self, url: str, headers: Mapping[str, str]) -> tuple[int, str, bytes]:
-        self.calls.append({"url": url, "headers": dict(headers)})
-        if urlsplit(url).path != "/v1/events":
-            return 404, "application/problem+json", b"{}"
-        if self.mode == "down":
-            raise OSError("connection refused")
-        if self.mode == "refuse":
-            problem = {
-                "class": "forbidden_or_not_found", "code": "AUDIT-READ-403",
-                "message": "Das Audit-Log lesen nur Personen mit der Rolle Audit-Prüfung.",
-                "hint": "Bitten Sie die Verwaltung um die Rolle.",
-            }  # fmt: skip
-            return 403, "application/problem+json", json.dumps(problem).encode()
-        if self.mode == "unavailable":
-            problem = {
-                "class": "upstream_unavailable", "code": "AUDIT-READ-503",
-                "message": "Die Ablage ist nicht erreichbar.", "hint": "Später erneut.",
-            }  # fmt: skip
-            return 503, "application/problem+json", json.dumps(problem).encode()
-        events = self.events
-        if self.mode == "foreign":
-            events = [*events, _event(7, source="papaia-flow")]
-        doc = {
-            "format": "papaia.audit/1",
-            "events": events,
-            "next_page_token": self.next_page_token,
-            "pseudonymous": True,
-        }
-        media = "text/plain" if self.mode == "plain" else "application/json; charset=utf-8"
-        return 200, media, json.dumps(doc).encode()
+_PAGE = "/audit/modules/work"
+_NEXT = fake_audit.NEXT_PAGE
+_event = fake_audit.audit_event
 
 
 class World:
@@ -131,7 +66,7 @@ class World:
 
     def __init__(self) -> None:
         self.issuer = fake_audit.FakeIssuer()
-        self.audit = FakeEvents()
+        self.audit = fake_audit.FakeEvents()
         self.subject_calls = 0
         self.no_session = False
         settings = get_settings()
@@ -261,11 +196,12 @@ def test_the_auditor_sees_the_modules_entries_pseudonymous(
     assert [r[0] for r in rows] == ["2026-12-02 21:43:05", "2026-12-02 21:42:05"]
     assert rows[0][1:6] == ["operation", "conversation.send work.chat", "send", "allowed",
                             "P-1A2B3C4D"]  # fmt: skip
+    assert rows[1][4] == "denied WORK-403"
     assert "papaia-work" in response.text
     soup = BeautifulSoup(response.text, "html.parser")
     older = soup.select_one("#audit-module-older")
     assert older is not None
-    assert older["href"] == f"/audit?module=work&page_token={_NEXT}"
+    assert older["href"] == f"/audit/modules/work?page_token={_NEXT}"
     assert soup.select_one("#audit-module-newest") is None
     assert soup.select_one("#audit-module-manager-log") is None
 
@@ -281,7 +217,7 @@ def test_an_auditor_who_administers_gets_back_to_the_managers_log(
 
 def test_the_next_page_passes_the_token_on(client: TestClient, world: World) -> None:
     world.audit.next_page_token = None
-    response = _as(client, "papaia-auditor").get(f"{_PAGE}&page_token={_NEXT}")
+    response = _as(client, "papaia-auditor").get(f"{_PAGE}?page_token={_NEXT}")
     assert response.status_code == 200
     (call,) = world.audit.calls
     assert parse_qs(urlsplit(call["url"]).query)["page_token"] == [_NEXT]
@@ -297,21 +233,44 @@ def test_no_entries_say_so(client: TestClient, world: World) -> None:
     assert "holds no entries of this module" in response.text
 
 
+def test_the_kits_link_leads_to_the_modules_page(client: TestClient, world: World) -> None:
+    """`/audit?module=<id>` is the address the kit's admin map builds for a module's line."""
+    for roles in (("papaia-auditor",), ("user",)):
+        response = _as(client, *roles).get("/audit?module=work")
+        assert response.status_code == 303
+        assert response.headers["location"] == _PAGE
+    assert not world.asked()
+
+
 @pytest.mark.parametrize(
     "query",
     ["module=nope", "module=", "module=work&module=flow", "module=work&user=dora",
-     "module=work&page_token=../x", "module=work&page_token=1.papaia-work"],
+     "module=work&page_token=" + _NEXT],
 )  # fmt: skip
-def test_an_unknown_module_or_parameter_is_refused_before_anything_is_asked(
+def test_an_unknown_module_or_parameter_of_the_link_is_refused(
     client: TestClient, world: World, query: str
 ) -> None:
     assert _as(client, "papaia-auditor").get(f"/audit?{query}").status_code == 400
     assert not world.asked()
 
 
+@pytest.mark.parametrize(
+    ("path", "code"),
+    [("/audit/modules/nope", 404), ("/audit/modules/papaia-work", 404),
+     (f"{_PAGE}?page_token=../x", 400), (f"{_PAGE}?page_token=1.papaia-work", 400),
+     (f"{_PAGE}?page_token={_NEXT}&page_token={_NEXT}", 400), (f"{_PAGE}?module=work", 400),
+     (f"{_PAGE}?user=dora", 400)],
+)  # fmt: skip
+def test_an_unknown_module_or_parameter_of_the_page_is_refused_before_anything_is_asked(
+    client: TestClient, world: World, path: str, code: int
+) -> None:
+    assert _as(client, "papaia-auditor").get(path).status_code == code
+    assert not world.asked()
+
+
 def test_each_module_reads_its_own_source(client: TestClient, world: World) -> None:
     world.audit.events = [_event(1, source="papaia-assist")]
-    response = _as(client, "papaia-auditor").get("/audit?module=assistant")
+    response = _as(client, "papaia-auditor").get("/audit/modules/assistant")
     assert response.status_code == 200
     (call,) = world.audit.calls
     assert parse_qs(urlsplit(call["url"]).query)["source"] == ["papaia-assist"]
@@ -462,7 +421,9 @@ def test_the_addon_page_shows_the_link(
     assert link is not None
     assert link["href"] == "https://work.example.org/admin/integrations"
     assert link.get_text(strip=True) == "Enable integrations"
-    assert "the workplace 1 server for integrations" in soup.select_one("#addon-workplace").get_text(" ")
+    card = soup.select_one("#addon-workplace")
+    assert card is not None
+    assert "the workplace 1 server for integrations" in card.get_text(" ")
 
     response = _as(client, "admin").get("/partials/addons/papaia-flow")
     assert response.status_code == 200

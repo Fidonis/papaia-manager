@@ -11589,3 +11589,6 @@ msgid "This add-on offers the workplace %(count)s server for integrations:"
 msgid_plural "This add-on offers the workplace %(count)s servers for integrations:"
 msgstr[0] "Dieses Add-on bietet dem Arbeitsplatz %(count)s Server für Anbindungen an:"
 msgstr[1] "Dieses Add-on bietet dem Arbeitsplatz %(count)s Server für Anbindungen an:"
+
+msgid "no such module"
+msgstr "Kein solches Modul"

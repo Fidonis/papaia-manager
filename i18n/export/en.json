@@ -2568,6 +2568,7 @@
 {"key": "text.be7e2f20129365c2", "text": "Images", "kind": "text"},
 {"key": "text.be8317b29f93c9b1", "text": "The ingester refused the API token. Check QI_API_TOKEN in ai/rag/.env; the ingester reads it at start, so it needs a restart after a change.", "kind": "text"},
 {"key": "text.be850438dd0b57f0", "text": "Every job is checked against the new defaults before anything is written.", "kind": "text"},
+{"key": "text.be9d0f3080ca225a", "text": "no such module", "kind": "text"},
 {"key": "text.bea8bd3f2fd4493c", "text": "The mail server needs a login", "kind": "text"},
 {"key": "text.bebcb0d206f06324", "text": "%(count)s of %(total)s containers stopped", "kind": "text"},
 {"key": "text.beff2b1733d33849", "text": "Difference between {when} and the file now", "kind": "text"},

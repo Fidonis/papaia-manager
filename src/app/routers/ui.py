@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.auth.csrf import get_csrf_token
 from app.auth.deps import AdminUser, AnyUser, get_current_user, require_admin
@@ -20,7 +20,6 @@ from app.core import (
     docker_usage,
     host_health,
     images,
-    module_audit,
     nodes,
     restore_scope,
     runner,
@@ -100,7 +99,6 @@ from app.routers.rag_deps import (
     RagAdmin,
     get_store,
 )
-from app.routers.ui_access_report import SubjectToken
 from app.routers.users_deps import RolesServiceDep, UsersAdmin, UsersServiceDep, translated
 from app.templating import templates as _templates
 
@@ -468,13 +466,7 @@ async def audit_page(
     request: Request,
     user: Annotated[OIDCClaims, Depends(get_current_user)],
     settings: Annotated[Settings, Depends(get_settings)],
-    module_service: Annotated[
-        module_audit.ModuleAuditService, Depends(ui_module_audit.get_module_audit_service)
-    ],
-    subject_token: Annotated[
-        SubjectToken, Depends(ui_module_audit.get_module_audit_subject)
-    ],
-) -> HTMLResponse:
+) -> Response:
     """Who did what, newest first.
 
     Filters live in the query string rather than in page-local state, so a
@@ -483,14 +475,12 @@ async def audit_page(
     -- the shell renders the filter bar and lets that request bring the rows.
 
     With `module` (the link of a module's line "Audit log (in Manager)", kit admin
-    map) the page is that module's entries in papaia-audit, for auditors
-    (`app.routers.ui_module_audit`); without it, the manager's own log, for
-    administrators.
+    map) the answer leads to that module's entries in papaia-audit, a page for
+    auditors (`app.routers.ui_module_audit`); without it, the page is the
+    manager's own log, for administrators.
     """
     if "module" in request.query_params:
-        return await ui_module_audit.render(
-            request, user, settings, module_service, subject_token
-        )
+        return ui_module_audit.redirect(request)
     require_admin(user, settings)
     params = request.query_params
     return _templates.TemplateResponse(

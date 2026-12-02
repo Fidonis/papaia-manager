@@ -41,7 +41,9 @@ PERSONS: dict[str, tuple[str, ...]] = {
 }
 CSRF = "design-check-csrf-token-0001"
 # Values for the placeholders of ui/pages.yaml. The pages behind them render the state of
-# an id the manager does not know, which is a page of the module as well.
+# an id the manager does not know, which is a page of the module as well; `module` is a
+# module id the manager knows (the audit entries of the workplace, from the stand-in
+# papaia-audit), since an unknown one has no page.
 # A value that is markup and script at once (tests/csp_hostile_browser.mjs): every page has to
 # show it as text. Short enough for the name of a notification recipient (60 characters).
 HOSTILE = '<img src=x onerror="alert(1)"><script>alert(2)</script>'
@@ -50,6 +52,7 @@ HOSTILE = '<img src=x onerror="alert(1)"><script>alert(2)</script>'
 OFFSITE_ICON = "https://icons.example.test/app.svg"
 SAMPLES = {
     "job_id": "0b5c4a1e-job",
+    "module": "work",
     "name": "papaia-sample",
     "run_id": "0b5c4a1e-run",
 }
@@ -257,12 +260,14 @@ def _audit_send(method: str, url: str, headers: Any) -> tuple[int, bytes]:
 def stand_ins(app: FastAPI) -> FakeKeycloak:
     """Answer the Users and Roles pages from the simulated Keycloak, with synthetic accounts,
     the page "Data subject requests" from the simulated papaia-audit and the permission report
-    from a stand-in papaia-audit (tests/fake_audit.py)."""
+    and a module's audit entries from a stand-in papaia-audit (tests/fake_audit.py)."""
     from papaia_kit.exchange import ClientSecret, ExchangeClient
 
     from app.core import person_requests
     from app.core.access_report import ReportService
+    from app.core.module_audit import ModuleAuditService
     from app.routers.ui_access_report import get_report_service, get_subject_token
+    from app.routers.ui_module_audit import get_module_audit_service, get_module_audit_subject
     from app.routers.ui_person_requests import person_token
     from app.routers.users_deps import get_keycloak_transport, get_user_token
 
@@ -299,4 +304,17 @@ def stand_ins(app: FastAPI) -> FakeKeycloak:
 
     app.dependency_overrides[get_report_service] = lambda: report
     app.dependency_overrides[get_subject_token] = lambda: subject
+
+    entries = ModuleAuditService(
+        exchange=ExchangeClient(
+            token_endpoint="https://kc.test/realms/papaia/protocol/openid-connect/token",
+            client_id=fake_audit.CLIENT_ID,
+            auth=ClientSecret("design-check-client"),
+            transport=fake_audit.FakeIssuer(),
+        ),
+        get=fake_audit.FakeEvents().get,
+        base_url="https://papaia-audit:8443",
+    )
+    app.dependency_overrides[get_module_audit_service] = lambda: entries
+    app.dependency_overrides[get_module_audit_subject] = lambda: subject
     return keycloak

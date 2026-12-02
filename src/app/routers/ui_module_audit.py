@@ -1,10 +1,14 @@
-"""The audit rows of one module for auditors: `/audit?module=<id>` (kit admin map, `audit_log`).
+"""The audit rows of one module for auditors: `/audit/modules/<id>` (kit admin map, `audit_log`).
 
-`app.routers.ui.audit_page` hands a request with `module` to `render` here; without it the
-page stays the manager's own log for administrators. This view needs the realm role
-`papaia-auditor` (`MANAGER_AUDITOR_ROLE`), the role the kit's admin map names for the task
-"audit log", checked before anything else: without it the answer is 403 with no token
-exchange and no call to papaia-audit, and the refusal is recorded in the manager's log.
+A module's line "Audit log (in Manager)" links `/audit?module=<id>` (the kit's address with
+`filter: module`); `app.routers.ui.audit_page` answers it with `redirect` to the page here,
+and without `module` that page stays the manager's own log for administrators. The page
+has a path of its own because the page list (ui/pages.yaml) names paths, never queries.
+
+The page needs the realm role `papaia-auditor` (`MANAGER_AUDITOR_ROLE`), the role the kit's
+admin map names for the task "audit log", checked before anything else: without it the
+answer is 403 with no token exchange and no call to papaia-audit, and the refusal is
+recorded in the manager's log.
 
 With the role, papaia-audit answers for the auditor's own exchanged token
 (`app.core.module_audit`); the page shows that answer and keeps no copy.
@@ -16,12 +20,13 @@ import functools
 import threading
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
 from papaia_kit.correlation import new_correlation_id
 from papaia_kit.exchange import ClientSecret, ExchangeClient
 
 from app.auth.csrf import get_csrf_token
+from app.auth.deps import get_current_user
 from app.auth.oidc import OIDCClaims
 from app.auth.roles import is_admin, is_auditor
 from app.auth.user_token import UserTokenUnavailable, user_access_token
@@ -29,14 +34,18 @@ from app.config import Settings, get_settings
 from app.core import access_report, kit_audit, module_audit
 from app.core.audit import write_audit_entry
 from app.core.module_catalog import localized, platform_catalog
+from app.i18n import N_
 from app.i18n import gettext as _
 from app.i18n import runtime as i18n_runtime
 from app.routers.ui_access_report import SubjectToken
 from app.shell import frame_language
 from app.templating import templates as _templates
 
+router = APIRouter()
+
 _ACTION = "audit.module_view"
 _EXCHANGE_TIMEOUT = 10.0
+_NO_SUCH_MODULE = N_("no such module")
 
 _service: module_audit.ModuleAuditService | None = None
 _service_lock = threading.Lock()
@@ -76,29 +85,37 @@ def get_module_audit_subject() -> SubjectToken:
     return user_access_token
 
 
-def _query(request: Request) -> tuple[str, str | None]:
-    """`module` (a known module id) and an optional `page_token`, each at most once."""
-    values: dict[str, str] = {}
-    for name, value in request.query_params.multi_items():
-        if name not in ("module", "page_token") or name in values:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=_("invalid parameter: %(name)s") % {"name": name[:32]},
-            )
-        values[name] = value
-    module = values.get("module", "")
+def _bad(name: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=_("invalid parameter: %(name)s") % {"name": name[:32]},
+    )
+
+
+def _only(request: Request, allowed: str) -> str | None:
+    """The one value of the query parameter `allowed`; any other or a repeated one is 400."""
+    value: str | None = None
+    for name, given in request.query_params.multi_items():
+        if name != allowed or value is not None:
+            raise _bad(name)
+        value = given
+    return value
+
+
+def page_path(module: str) -> str:
+    """The address of a module's page."""
+    return f"/audit/modules/{module}"
+
+
+def redirect(request: Request) -> RedirectResponse:
+    """`/audit?module=<id>`, the kit's link of a module's line, to that module's page.
+
+    Only a known module id and nothing else; the page itself checks the role.
+    """
+    module = _only(request, "module") or ""
     if module_audit.source_of(module) is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=_("invalid parameter: %(name)s") % {"name": "module"},
-        )
-    token = values.get("page_token")
-    if token is not None and not module_audit.PAGE_TOKEN.match(token):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=_("invalid parameter: %(name)s") % {"name": "page_token"},
-        )
-    return module, token
+        raise _bad("module")
+    return RedirectResponse(page_path(module), status_code=status.HTTP_303_SEE_OTHER)
 
 
 def _module_title(settings: Settings, module: str) -> str:
@@ -131,29 +148,34 @@ def _failure_text(failure: access_report.Unavailable) -> str:
     return texts[failure.reason]
 
 
-async def render(
+@router.get("/audit/modules/{module}", response_class=HTMLResponse)
+async def module_page(
+    module: str,
     request: Request,
-    user: OIDCClaims,
-    settings: Settings,
-    service: module_audit.ModuleAuditService,
-    subject_token: SubjectToken,
+    user: Annotated[OIDCClaims, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    service: Annotated[module_audit.ModuleAuditService, Depends(get_module_audit_service)],
+    subject_token: Annotated[SubjectToken, Depends(get_module_audit_subject)],
 ) -> HTMLResponse:
-    """The page of the module named in the query; 403 without the auditors' role."""
+    """One page of the module's entries (`?page_token=`); 403 without the auditors' role."""
     if not is_auditor(user, settings):
         write_audit_entry(
             settings.papaia_config_dir,
             user=user.preferred_username or user.sub,
             action=_ACTION,
-            target=request.query_params.get("module", "")[:64],
+            target=module[:64],
             result="denied",
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=_("the %(role)s role is required") % {"role": settings.manager_auditor_role},
         )
-    module, page_token = _query(request)
     source = module_audit.source_of(module)
-    assert source is not None  # noqa: S101 - checked by _query
+    if source is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_(_NO_SUCH_MODULE))
+    page_token = _only(request, "page_token")
+    if page_token is not None and not module_audit.PAGE_TOKEN.match(page_token):
+        raise _bad("page_token")
     cid = kit_audit.current_binding().correlation_id or new_correlation_id()
     try:
         token = await subject_token(request)
@@ -185,6 +207,7 @@ async def render(
         "pk_lang": frame_language(i18n_runtime.locale_state().locale),
         "is_admin": is_admin(user, settings),
         "module": module,
+        "page_path": page_path(module),
         "module_title": _module_title(settings, module),
         "source": source,
         "rows": [module_audit.row_view(r) for r in page.rows] if page is not None else [],

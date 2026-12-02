@@ -2568,6 +2568,7 @@
 {"key": "text.be7e2f20129365c2", "text": "Images", "kind": "text"},
 {"key": "text.be8317b29f93c9b1", "text": "Der Ingester hat das API-Token abgelehnt. Prüfen Sie QI_API_TOKEN in ai/rag/.env; der Ingester liest es beim Start, braucht also nach einer Änderung einen Neustart.", "kind": "text"},
 {"key": "text.be850438dd0b57f0", "text": "Jeder Job wird gegen die neuen Vorgaben geprüft, bevor etwas geschrieben wird.", "kind": "text"},
+{"key": "text.be9d0f3080ca225a", "text": "Kein solches Modul", "kind": "text"},
 {"key": "text.bea8bd3f2fd4493c", "text": "Der Mailserver verlangt eine Anmeldung", "kind": "text"},
 {"key": "text.bebcb0d206f06324", "text": "%(count)s von %(total)s Containern gestoppt", "kind": "text"},
 {"key": "text.beff2b1733d33849", "text": "Unterschied zwischen {when} und der Datei jetzt", "kind": "text"},
