@@ -1323,3 +1323,56 @@ def test_the_native_localai_row_is_read_only_and_asks_nothing(
     assert sum("disabled" not in t for t in toggles) == 4
     assert 'id="panel-voice"' in html
     assert 'id="voice-variant"' in html
+
+
+# -- the chat (core 1.11.0) ----------------------------------------------------------------
+
+
+def _core_lists_the_chat(workspace: Path) -> None:
+    (workspace / "papaia" / "tools" / "lib" / "modules.py").write_text(
+        'MODULES = {\n    "librechat": ModuleSpec(name="librechat"),\n}\n', encoding="utf-8"
+    )
+
+
+def test_the_chat_has_a_switch_only_with_a_core_that_switches_it(
+    client: TestClient, workspace: Path
+) -> None:
+    def toggle(html: str) -> str:
+        row = html.split('data-module-row="librechat"')[1].split("data-module-row=")[0]
+        return row.split("<input", 1)[1].split(">", 1)[0]
+
+    html = _admin(client).get("/settings/modules").text
+    assert "disabled" in toggle(html)
+    assert "too old to switch it from here" in html.split('data-module-row="librechat"')[1]
+    _core_lists_the_chat(workspace)
+    html = _admin(client).get("/settings/modules").text
+    assert "disabled" not in toggle(html)
+    # My area is shown without a switch, as the manager is.
+    me = html.split('data-module-row="me"')[1].split("data-module-row=")[0]
+    assert "disabled" in me.split("<input", 1)[1].split(">", 1)[0]
+    assert "LibreChat and LiteLLM are part of every installation" not in html
+
+
+def test_the_web_search_is_refused_without_the_chat_before_a_job(
+    client: TestClient, queue: JobQueue, config_dir: Path, workspace: Path
+) -> None:
+    _core_lists_the_chat(workspace)
+    (config_dir / ".env").write_text("COMPOSE_PROFILES=nginx\n", encoding="utf-8")
+    response = _admin(client).post(
+        f"{_BASE}/modules/web-search/enable",
+        json={"revision": _modules_revision(client)},
+        headers=_CSRF_HEADER,
+    )
+    assert response.status_code == 422
+    assert "switch that on first" in response.json()["detail"]
+    assert queue.list_jobs() == []
+
+
+def test_my_area_cannot_be_switched_off(client: TestClient, queue: JobQueue) -> None:
+    response = _admin(client).post(
+        f"{_BASE}/modules/me/disable",
+        json={"revision": _modules_revision(client)},
+        headers=_CSRF_HEADER,
+    )
+    assert response.status_code in (404, 422)
+    assert queue.list_jobs() == []

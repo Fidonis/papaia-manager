@@ -18,7 +18,9 @@ the stack, streams a log and leaves an audit entry.
   the settings, and for the knowledge map, on a separate choice, the operator files (this
   manager then drops its history of them). Before that deletion LocalAI recreates LiteLLM
   again, voice LiteLLM and LibreChat, the RAG system and the knowledge map LibreChat; the mail
-  relay's mail server is taken out of the realm.
+  relay's mail server and the chat's sign-in addresses and relay are taken out of the realm.
+  The chat takes the web search with it: both are stopped before `setup` drops both
+  profiles.
 * **Overlay apply, discard and roll back** share one sequence: check that the file is still
   the one the page showed, copy the old bytes into the history, write (or remove) the file,
   then recreate the containers that read the rendered target (`stop --clean-up` and `start`
@@ -456,7 +458,6 @@ def disable_callback(
     volumes and the settings too. `operator_files` also deletes the files an administrator
     wrote for the module, whatever the scope, and this manager's history of them."""
     definition = modules.SWITCHABLE[module]
-    flag = f"--profiles={definition.profile}"
     delete_data = scope in (modules.SCOPE_DATA, modules.SCOPE_ALL)
     delete_config = scope == modules.SCOPE_ALL
     params: dict[str, Any] = {"module": module, "scope": scope}
@@ -468,8 +469,15 @@ def disable_callback(
         # Stopped while the profile is still active: once `setup` has removed it, Compose no
         # longer knows what to stop. `--volumes` takes the anonymous volumes of the containers
         # with them, which only the `down` that removes the containers can do.
-        if definition.profile in modules.active(config_dir):
-            flags = ["--clean-up", *(["--volumes"] if delete_data else []), flag]
+        # The profiles `setup` takes out with this one (the chat's web search) go the same way.
+        on = modules.active(config_dir)
+        if definition.profile in on:
+            profiles = [definition.profile, *(p for p in definition.takes_along if p in on)]
+            flags = [
+                "--clean-up",
+                *(["--volumes"] if delete_data else []),
+                f"--profiles={','.join(profiles)}",
+            ]
             await _verb(ctx, "stop", *flags, workspace_dir=workspace_dir, config_dir=config_dir)
         await _setup(
             ctx,
@@ -477,8 +485,10 @@ def disable_callback(
             workspace_dir=workspace_dir,
             config_dir=config_dir,
         )
-        if module == "mail":
-            await _sync_realm(ctx, workspace_dir=workspace_dir, config_dir=config_dir)
+        if definition.sync_realm:
+            await _sync_realm(
+                ctx, definition, workspace_dir=workspace_dir, config_dir=config_dir
+            )
         try:
             await _recreate(
                 ctx,
@@ -524,14 +534,17 @@ def disable_callback(
     return _callback
 
 
-async def _sync_realm(ctx: JobContext, *, workspace_dir: str, config_dir: str) -> None:
-    """Bring the realm's mail server in line with the relay that was just switched off.
+async def _sync_realm(
+    ctx: JobContext, definition: modules.ModuleDef, *, workspace_dir: str, config_dir: str
+) -> None:
+    """Bring the realm in line with the module that was just switched off: the mail relay's
+    mail server, the chat's sign-in addresses and relay.
 
     In a distributed installation `keycloak-role-sync` runs on Keycloak's node with the bundle
-    that node already has, which still names the relay, so the realm would keep it. A `start`
+    that node already has, which still names the module, so the realm would keep it. A `start`
     of Keycloak's profile on its node hands the node its new bundle first and runs the sync
     after it; Keycloak itself keeps running. The start only warns when the sync fails, so its
-    output is read for that, and the job fails rather than report the relay as gone."""
+    output is read for that, and the job fails rather than report the module as gone."""
     node = nodes.profile_node(config_dir, nodes.KEYCLOAK_PROFILE)
     if not node or nodes.KEYCLOAK_PROFILE not in active_profiles(config_dir):
         await _verb(
@@ -553,8 +566,8 @@ async def _sync_realm(ctx: JobContext, *, workspace_dir: str, config_dir: str) -
         ) % {"verb": "start", "value": exc}) from exc
     if problem is not None:
         raise StepFailedError(_(
-            "The relay is off, but the realm still names it: %(value)s"
-        ) % {"value": problem})
+            "%(title)s is off, but the realm still names it: %(value)s"
+        ) % {"title": _(definition.title), "value": problem})
 
 
 async def _purge(

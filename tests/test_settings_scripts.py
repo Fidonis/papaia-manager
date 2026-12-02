@@ -205,7 +205,7 @@ def test_the_modules_tab_hands_its_values_over_in_an_island(client: TestClient) 
     assert page["revision"] == listed["revision"]
     assert [r["name"] for r in page["rows"]] == [m["name"] for m in listed["modules"]]
     assert page["defaultPorts"] == {"starttls": 587, "tls": 465, "none": 25}
-    assert set(page["offNotes"]) == {"rag", "mail", "knowledge-map"}
+    assert set(page["offNotes"]) == {"librechat", "rag", "mail", "knowledge-map"}
     for key in ("offTitle", "confirmDeletion", "switchingOn", "switchingOff", "done", "failed"):
         assert key in page["texts"], key
     # Every switchable toggle is bound by the module; the locked ones stay disabled.

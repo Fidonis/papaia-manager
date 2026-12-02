@@ -83,9 +83,10 @@ def test_voice_on_refuses_a_variant_it_does_not_offer(variant: str | None) -> No
         module_setup_flags(ModuleSetup("voice", True, variant))
 
 
-@pytest.mark.parametrize("name", ["manager", "mail", "keycloak", "../x", ""])
+@pytest.mark.parametrize("name", ["manager", "mail", "me", "keycloak", "../x", ""])
 def test_no_other_module_can_be_switched_with_a_module_setup(name: str) -> None:
-    # The mail relay is switched with `SmtpSetup`, which also carries its server settings.
+    # The mail relay is switched with `SmtpSetup`, which also carries its server settings. My
+    # area is a mandatory component of the core: `setup` refuses to switch it off.
     with pytest.raises(ValueError, match="cannot be switched"):
         module_setup_flags(ModuleSetup(name, True))
 
@@ -123,6 +124,7 @@ def test_the_state_comes_from_compose_profiles(tmp_path: Path) -> None:
     _env(tmp_path, "COMPOSE_PROFILES=nginx,librechat,librechat-websearch,smtp\n")
     on = {row["name"]: row["enabled"] for row in modules.state(str(tmp_path), str(tmp_path / "w"))}
     assert on == {
+        "librechat": True,
         "localai": False,
         "web-search": True,
         "rag": False,
@@ -146,15 +148,19 @@ def test_the_knowledge_map_is_a_plain_switch() -> None:
         module_setup_flags(ModuleSetup("knowledge-map", True, "cpu"))
 
 
-def test_the_eight_optional_modules_are_switchable_and_the_manager_is_not() -> None:
+def test_the_eight_optional_modules_are_switchable_and_my_area_and_the_manager_are_not() -> None:
     assert set(modules.SWITCHABLE) == {
-        "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "me", "connect"
+        "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "connect"
     }
     assert set(modules.SWITCHABLE) == set(ctl.PURGE_MODULES)
     rows = modules.state("/nonexistent", "/nonexistent")
     by_name = {r["name"]: r for r in rows}
-    assert by_name["manager"]["switchable"] is False
-    assert by_name["manager"]["note"]
+    for name in ("me", "manager"):
+        assert by_name[name]["switchable"] is False, name
+        assert by_name[name]["note"], name
+    assert by_name["me"]["mandatory"] is True
+    assert by_name["manager"]["mandatory"] is False
+    assert "me" not in ctl.MODULE_SETUP_FLAGS
 
 
 def test_the_variant_defaults_to_cpu_and_is_read_back(tmp_path: Path) -> None:
@@ -245,9 +251,15 @@ def test_enabling_anything_else_takes_no_variant() -> None:
 # -- a core that ships (or lacks) the module operations -----------------------------------
 
 
-def _core(workspace: Path, *, operations: bool = True, profiles: tuple[str, ...] = ()) -> None:
+def _core(
+    workspace: Path,
+    *,
+    operations: bool = True,
+    profiles: tuple[str, ...] = (),
+    listed: tuple[str, ...] = (),
+) -> None:
     """A workspace whose `papaia/` has Compose fragments for `profiles` (one service each) and,
-    with `operations`, the core's `tools/lib/modules.py`."""
+    with `operations`, the core's `tools/lib/modules.py`, whose module table names `listed`."""
     src = workspace / "papaia" / "src"
     src.mkdir(parents=True)
     (src / "docker-compose.yml").write_text(
@@ -262,7 +274,12 @@ def _core(workspace: Path, *, operations: bool = True, profiles: tuple[str, ...]
     if operations:
         lib = workspace / "papaia" / "tools" / "lib"
         lib.mkdir(parents=True)
-        (lib / "modules.py").write_text("", encoding="utf-8")
+        (lib / "modules.py").write_text(
+            "MODULES = {\n"
+            + "".join(f'    "{name}": ModuleSpec(name="{name}"),\n' for name in listed)
+            + "}\n",
+            encoding="utf-8",
+        )
 
 
 def test_the_core_manages_modules_when_it_ships_the_module_operations(tmp_path: Path) -> None:
@@ -337,21 +354,23 @@ def test_the_rag_link_is_offered_only_while_the_rag_system_is_on(tmp_path: Path)
     assert rows["rag"]["link"] == "/connections"
 
 
-@pytest.mark.parametrize(("name", "flag"), [("me", "--enable-me"), ("connect", "--enable-connect")])
-def test_my_area_and_the_connection_registry_are_plain_switches(name: str, flag: str) -> None:
+@pytest.mark.parametrize(
+    ("name", "flag"), [("librechat", "--enable-librechat"), ("connect", "--enable-connect")]
+)
+def test_the_chat_and_the_connection_registry_are_plain_switches(name: str, flag: str) -> None:
     assert module_setup_flags(ModuleSetup(name, True)) == [f"{flag}=true"]
     assert module_setup_flags(ModuleSetup(name, False)) == [f"{flag}=false"]
     with pytest.raises(ValueError, match="no image variant"):
         module_setup_flags(ModuleSetup(name, True, "cpu"))
 
 
-def test_switching_the_registry_recreates_my_area_and_both_need_the_module_operations() -> None:
+def test_switching_the_registry_recreates_my_area_and_needs_the_module_operations() -> None:
     assert modules.SWITCHABLE["connect"].recreate == ("me",)
-    assert modules.SWITCHABLE["me"].recreate == ()
-    for name in ("me", "connect"):
-        assert modules.SWITCHABLE[name].needs_core_modules is True
-        assert modules.SWITCHABLE[name].link == ""
+    assert modules.SWITCHABLE["connect"].needs_core_modules is True
+    assert modules.SWITCHABLE["connect"].link == ""
     assert modules.SWITCHABLE["connect"].link_surface == ""
+    [me] = [m for m in modules.MODULES if m.name == "me"]
+    assert (me.switchable, me.mandatory, me.link_surface) == (False, True, "me")
 
 
 class _Surface:
@@ -376,7 +395,7 @@ def test_my_area_links_to_the_catalogs_address_only_while_it_is_on(
     _env(config, "COMPOSE_PROFILES=nginx\n")
     rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
     assert rows["me"]["link"] == ""
-    assert rows["me"]["switchable"] is True
+    assert rows["me"]["switchable"] is False
     _env(config, "COMPOSE_PROFILES=nginx,me,connect\n")
     rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
     assert rows["me"]["link"] == "https://papaia.example.test/me/"
@@ -760,3 +779,65 @@ async def test_the_open_questions_come_with_the_info(
     info = await modules.module_info("rag", workspace_dir=str(tmp_path / "w"), config_dir="/c")
     assert info["questions"][0]["ask"] is True
     assert info["questions"][0]["default"] == "https://h:6333"
+
+
+# -- the chat (core 1.11.0) ------------------------------------------------------------------
+
+
+def test_the_chat_is_switched_only_by_a_core_that_lists_it_among_its_modules(
+    tmp_path: Path,
+) -> None:
+    # Before 1.11.0 the chat was part of every installation: its profile was there, but
+    # `setup` had no switch for it.
+    config = tmp_path / "config"
+    _env(config, "COMPOSE_PROFILES=nginx,librechat\n")
+    _core(tmp_path / "old", profiles=("librechat",))
+    _core(tmp_path / "new", profiles=("librechat",), listed=("librechat", "me"))
+    assert modules.core_lists_module(str(tmp_path / "old"), "librechat") is False
+    assert modules.core_lists_module(str(tmp_path / "new"), "librechat") is True
+    assert modules.core_lists_module(str(tmp_path / "nonexistent"), "librechat") is False
+    old = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "old"))}
+    new = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "new"))}
+    assert old["librechat"]["supported"] is False
+    assert "too old" in str(old["librechat"]["problem"])
+    assert new["librechat"]["supported"] is True
+    assert new["librechat"]["switchable"] is True
+    _env(config, "COMPOSE_PROFILES=nginx\n")
+    with pytest.raises(modules.ModuleError, match="1.11.0"):
+        modules.check_enable("librechat", str(config), str(tmp_path / "old"))
+    modules.check_enable("librechat", str(config), str(tmp_path / "new"))
+
+
+def test_the_web_search_needs_the_chat(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    _core(tmp_path / "w", profiles=("librechat", "librechat-websearch"), listed=("librechat",))
+    _env(config, "COMPOSE_PROFILES=nginx\n")
+    with pytest.raises(modules.ModuleError, match="needs Chat \\(LibreChat\\)"):
+        modules.check_enable("web-search", str(config), str(tmp_path / "w"))
+    _env(config, "COMPOSE_PROFILES=nginx,librechat\n")
+    modules.check_enable("web-search", str(config), str(tmp_path / "w"))
+
+
+def test_switching_the_chat_off_takes_the_web_search_and_syncs_the_realm() -> None:
+    chat = modules.SWITCHABLE["librechat"]
+    assert chat.takes_along == ("librechat-websearch",)
+    assert chat.sync_realm is True
+    assert modules.SWITCHABLE["mail"].sync_realm is True
+    assert {name for name, m in modules.SWITCHABLE.items() if m.sync_realm} == {
+        "librechat", "mail"
+    }
+
+
+def test_the_chat_is_not_switched_off_through_a_core_without_its_switch(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    _env(config, "COMPOSE_PROFILES=nginx,librechat\n")
+    _core(tmp_path / "old", profiles=("librechat",))
+    _core(tmp_path / "new", profiles=("librechat",), listed=("librechat",))
+    old = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "old"))}
+    assert old["librechat"]["switchable"] is False  # on, but the core can't switch it
+    with pytest.raises(modules.ModuleError, match="1.11.0"):
+        modules.validate_scope("librechat", "keep", None, str(tmp_path / "old"),
+                               config_dir=str(config))
+    assert modules.validate_scope(
+        "librechat", "keep", None, str(tmp_path / "new"), config_dir=str(config)
+    ) == "keep"

@@ -204,12 +204,12 @@ def test_the_profiles_of_the_overlay_targets_and_the_modules_exist_in_the_compos
 def test_the_flags_the_manager_passes_are_options_the_core_knows() -> None:
     text = (Path(_SRC) / "tools" / "lib" / "cli.py").read_text(encoding="utf-8")
     for flag in (
+        "--enable-librechat",
         "--enable-local-ai",
         "--enable-web-search",
         "--enable-rag",
         "--enable-voice",
         "--enable-knowledge-map",
-        "--enable-me",
         "--enable-connect",
         "--enable-smtp",
         "--localai-variant",
@@ -221,12 +221,12 @@ def test_the_flags_the_manager_passes_are_options_the_core_knows() -> None:
     ):
         assert f'"{flag}"' in text, flag
     specs = (
+        ModuleSetup("librechat", False),
         ModuleSetup("localai", True, "cpu"),
         ModuleSetup("web-search", False),
         ModuleSetup("rag", True),
         ModuleSetup("voice", True, "nvidia"),
         ModuleSetup("knowledge-map", True),
-        ModuleSetup("me", True),
         ModuleSetup("connect", False),
     )
     for spec in specs:
@@ -242,9 +242,28 @@ def test_the_flags_the_manager_passes_are_options_the_core_knows() -> None:
 def test_the_modules_the_manager_can_delete_are_the_modules_the_core_knows(
     core: dict[str, ModuleType],
 ) -> None:
-    assert set(core["modules"].MODULES) == set(ctl.PURGE_MODULES)
+    known = core["modules"].MODULES
+    assert {name for name, m in known.items() if not m.mandatory} == set(ctl.PURGE_MODULES)
     for name, definition in modules.SWITCHABLE.items():
-        assert core["modules"].MODULES[name].profile == definition.profile, name
+        assert known[name].profile == definition.profile, name
+    # The mandatory components are the rows without a switch, and the chat is a module the
+    # core lists (the row's own check for an older core).
+    assert {name for name, m in known.items() if m.mandatory} == {
+        m.name for m in modules.MODULES if m.mandatory
+    }
+    assert {m.name for m in modules.MODULES if m.needs_core_entry} <= set(known)
+
+
+def test_what_the_core_takes_out_with_the_chat_is_what_the_manager_stops_with_it(
+    core: dict[str, ModuleType],
+) -> None:
+    """`setup --enable-librechat=false` drops the web search too; the switch-off stops both
+    first, and the web search is refused without the chat as the core refuses it."""
+    resolve = core["resolve"]
+    chat = modules.SWITCHABLE["librechat"]
+    assert chat.profile == resolve.CHAT_PROFILE
+    assert set(chat.takes_along) == {resolve._WEB_SEARCH_PROFILE}  # noqa: SLF001
+    assert modules.SWITCHABLE["web-search"].needs_profile == resolve.CHAT_PROFILE
 
 
 def test_every_module_whose_data_can_be_deleted_may_be_stopped_with_its_volumes() -> None:
