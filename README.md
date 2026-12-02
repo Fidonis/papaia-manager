@@ -302,16 +302,19 @@ upgrade steps are in the [changelog](CHANGELOG.md).
 
 **Modules and overlay.** Settings has four tabs: **Manager** (the cards above),
 **Installation**, **Modules** and **Overlay**. **Modules** is the one place that switches the
-optional parts of the stack on and off: LocalAI, web search, the RAG system, voice
+optional parts of the stack on and off: the chat (LibreChat, papAIa 1.11.0 and newer, on by
+default; switching it off takes the web search with it, and the web search can't be switched
+on without it), LocalAI, web search, the RAG system, voice
 (local speech-to-text and text-to-speech, papAIa 1.9.0 and newer), the mail relay,
 the AI map (the core's knowledge map, papAIa 1.9.0 and newer; switching it on also
 generates its secrets on an installation set up before the module existed, and shows
-the AI map page), My area (Mein Bereich, papAIa 1.10.0 and newer, on by default; while it
-is on, its row links to the address the platform catalog names for it) and the connection
-registry (papAIa 1.10.0 and newer, off by default, no page of its own).
+the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
+page of its own). My area (Mein Bereich) is a mandatory component of papAIa 1.11.0: its row
+has no switch and links to the address the platform catalog names for it. With a core older
+than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
-(`--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
-`--enable-knowledge-map`, `--enable-smtp`, `--enable-me`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
+(`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
+`--enable-knowledge-map`, `--enable-smtp`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
 the page because GPU detection cannot see the host from inside the container; voice
 offers CPU, NVIDIA with a driver for CUDA 12.8 or newer, and AMD ROCm) and starts the
 module's profile. Switching on or off also recreates the services that read the change:
@@ -330,7 +333,10 @@ core derives from the stack's address, and for the mail relay the mail server (h
 connection, port, login, password, sender address), which **Test mail server** tries before the
 relay is switched on without sending a mail or saving anything. A module whose settings exist switches on
 without a dialog. The mail server can also be saved on the Mail page with the relay off.
-The manager itself cannot be switched off.
+Switching the mail relay or the chat off ends with a realm sync: the realm drops the relay as
+its mail server, and the chat's sign-in addresses and relay. While the chat is off, **Clear
+chats** on the Users page is disabled with the reason. The manager itself cannot be switched
+off.
 
 Switching a module off removes its containers and asks what happens to what it
 leaves behind: **keep the data and the settings** (switching it on again brings

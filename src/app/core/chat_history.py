@@ -111,6 +111,21 @@ def core_requirement_message() -> str:
     }
 
 
+def chat_switched_off(workspace_dir: str, config_dir: str) -> bool:
+    """Whether the chat is switched off, so its history can't be cleared: a core that switches
+    it (1.11.0, its module table lists `librechat`) without the profile `librechat`. Before
+    1.11.0 the chat was part of every installation."""
+    from app.core.config import modules  # imports the core's job helpers, not needed above
+
+    return modules.core_lists_module(workspace_dir, "librechat") and (
+        "librechat" not in modules.active(config_dir)
+    )
+
+
+def chat_off_message() -> str:
+    return _("The chat is switched off (Settings › Modules).")
+
+
 def _clean(text: str) -> list[str]:
     return [_ANSI.sub("", line).rstrip() for line in text.splitlines()]
 

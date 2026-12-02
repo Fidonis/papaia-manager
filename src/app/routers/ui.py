@@ -802,6 +802,17 @@ async def partial_users(
     """
     with translated():
         view = await service.snapshot(search=search, first=first, limit=limit)
+        # "Clear chats" needs `librechat clear-history` in the core (1.9.0) and a running chat
+        # (it can be switched off since core 1.11.0); otherwise the entry is disabled with the
+        # reason, and nothing else changes.
+        chat_off = chat_history.chat_switched_off(
+            settings.papaia_workspace_dir, settings.papaia_config_dir
+        )
+        requirement = (
+            chat_history.chat_off_message()
+            if chat_off
+            else chat_history.core_requirement_message()
+        )
     resp = _templates.TemplateResponse(
         request,
         "partials/user_list.html",
@@ -809,12 +820,10 @@ async def partial_users(
             request,
             user,
             view=view,
-            # "Clear chats" needs `librechat clear-history` in the core (1.9.0); an older
-            # one gets the entry disabled with the reason, and nothing else changes.
-            chat_history_supported=chat_history.core_supports_clear_history(
+            chat_history_supported=not chat_off and chat_history.core_supports_clear_history(
                 settings.papaia_workspace_dir
             ),
-            chat_history_requirement=chat_history.core_requirement_message(),
+            chat_history_requirement=requirement,
         ),
     )
     resp.headers["Cache-Control"] = "no-store"

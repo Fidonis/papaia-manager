@@ -1375,6 +1375,18 @@ msgstr "NVIDIA-GPU (Treiber mit CUDA 12.8 oder neuer)"
 msgid "Runs language models on this host behind an OpenAI-compatible API. Sign-in goes through Keycloak."
 msgstr "Führt Sprachmodelle auf diesem Host hinter einer OpenAI-kompatiblen API aus. Die Anmeldung läuft über Keycloak."
 
+msgid "Chat (LibreChat)"
+msgstr "Chat (LibreChat)"
+
+msgid "The chat is switched off (Settings › Modules)."
+msgstr "Der Chat ist ausgeschaltet (Einstellungen › Module)."
+
+msgid "Conversations with the models of the gateway and the functions of the modules, with the chat's stores and its relay. On by default; the web search goes off with it."
+msgstr "Gespräche mit den Modellen des Gateways und den Funktionen der Module, mit den Speichern des Chats und seinem Relay. Standardmäßig an; die Websuche geht mit ihm aus."
+
+msgid "The web search goes off with it, and nobody can sign in to the chat until it is switched on again. The realm is synced."
+msgstr "Die Websuche geht mit aus, und niemand kann sich am Chat anmelden, bis er wieder eingeschaltet ist. Der Realm wird abgeglichen."
+
 msgid "Web Search"
 msgstr "Websuche"
 
@@ -1434,6 +1446,13 @@ msgstr "Die öffentliche URL ist ungültig: %(exc)s."
 
 msgid "This papAIa core is too old to switch it from here (it needs 1.6.0)."
 msgstr "Dieser papAIa-Core ist zu alt, um ihn von hier aus umzuschalten (benötigt wird 1.6.0)."
+
+msgid "This papAIa core is too old to switch it from here (it needs 1.11.0)."
+msgstr "Dieser papAIa-Core ist zu alt, um ihn von hier aus umzuschalten (benötigt wird 1.11.0)."
+
+#, python-format
+msgid "%(title)s needs %(other)s: switch that on first."
+msgstr "%(title)s braucht %(other)s: Schalten Sie das zuerst ein."
 
 #, python-format
 msgid "This papAIa core has no %(title)s (the %(profile)s profile)."
@@ -5673,8 +5692,8 @@ msgstr "Das Relay leitet jede Mail an diesen Server weiter. Tragen Sie ihn so ei
 msgid "Enable %(title)s"
 msgstr "%(title)s einschalten"
 
-msgid "Keycloak, Nginx Proxy Manager, oauth2-proxy, LibreChat and LiteLLM are part of every installation and can't be switched off."
-msgstr "Keycloak, Nginx Proxy Manager, oauth2-proxy, LibreChat und LiteLLM gehören zu jeder Installation und können nicht ausgeschaltet werden."
+msgid "Keycloak, Nginx Proxy Manager, oauth2-proxy and LiteLLM are part of every installation and can't be switched off."
+msgstr "Keycloak, Nginx Proxy Manager, oauth2-proxy und LiteLLM gehören zu jeder Installation und können nicht ausgeschaltet werden."
 
 msgid "What happens to its data and settings?"
 msgstr "Was geschieht mit seinen Daten und Einstellungen?"
@@ -9646,8 +9665,8 @@ msgid "action name %(action)r is not valid"
 msgstr "Aktionsname %(action)r ist ungültig"
 
 #, python-format
-msgid "The relay is off, but the realm still names it: %(value)s"
-msgstr "Das Relay ist aus, aber der Realm nennt es noch: %(value)s"
+msgid "%(title)s is off, but the realm still names it: %(value)s"
+msgstr "%(title)s ist aus, aber der Realm nennt es noch: %(value)s"
 
 msgid "Required by"
 msgstr "Benötigt von"
@@ -11487,8 +11506,11 @@ msgstr "Die Chats von <b>{username}</b> wurden gelöscht."
 msgid "Clear chats…"
 msgstr "Chats löschen…"
 
-msgid "Every person's own settings, data and delegations in one place, with the preference service that every module follows. On by default."
-msgstr "Die eigenen Einstellungen, Daten und Vertretungen jeder Person an einem Ort, mit dem Präferenzdienst, nach dem sich die ganze Plattform richtet. Standardmäßig an."
+msgid "Every person's own settings, data and delegations in one place, with the preference service that every module follows."
+msgstr "Die eigenen Einstellungen, Daten und Vertretungen jeder Person an einem Ort, mit dem Präferenzdienst, nach dem sich die ganze Plattform richtet."
+
+msgid "A mandatory component: always on, and nothing of it is deleted from here."
+msgstr "Pflichtbestandteil: immer an, und nichts davon wird hier gelöscht."
 
 msgid "Open My area"
 msgstr "Mein Bereich öffnen"
