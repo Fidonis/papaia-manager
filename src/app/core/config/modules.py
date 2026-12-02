@@ -160,7 +160,7 @@ MODULES: tuple[ModuleDef, ...] = (
         profile="librechat",
         title=N_("Chat (LibreChat)"),
         description=N_(
-            "Conversations with the models of the gateway and the tools of the modules, with "
+            "Conversations with the models of the gateway and the functions of the modules, with "
             "the chat's stores and its relay. On by default; the web search goes off with it."
         ),
         switchable=True,

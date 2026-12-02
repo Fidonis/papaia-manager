@@ -1381,8 +1381,8 @@ msgstr "Chat (LibreChat)"
 msgid "The chat is switched off (Settings › Modules)."
 msgstr "Der Chat ist ausgeschaltet (Einstellungen › Module)."
 
-msgid "Conversations with the models of the gateway and the tools of the modules, with the chat's stores and its relay. On by default; the web search goes off with it."
-msgstr "Gespräche mit den Modellen des Gateways und den Werkzeugen der Module, mit den Speichern des Chats und seinem Relay. Standardmäßig an; die Websuche geht mit ihm aus."
+msgid "Conversations with the models of the gateway and the functions of the modules, with the chat's stores and its relay. On by default; the web search goes off with it."
+msgstr "Gespräche mit den Modellen des Gateways und den Funktionen der Module, mit den Speichern des Chats und seinem Relay. Standardmäßig an; die Websuche geht mit ihm aus."
 
 msgid "The web search goes off with it, and nobody can sign in to the chat until it is switched on again. The realm is synced."
 msgstr "Die Websuche geht mit aus, und niemand kann sich am Chat anmelden, bis er wieder eingeschaltet ist. Der Realm wird abgeglichen."
