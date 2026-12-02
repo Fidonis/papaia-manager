@@ -265,6 +265,38 @@ def _module(name: str, version: str, catalog: Catalog | None) -> Module:
     )
 
 
+# The workplace's surface in the catalog: its `admin_url` is the page "Enable integrations",
+# where the MCP servers of the modules are approved.
+WORKPLACE_SURFACE = "work"
+
+
+@dataclass(frozen=True)
+class WorkplaceIntegrations:
+    """The MCP servers an add-on offers and where the workplace approves them."""
+
+    url: str
+    servers: tuple[str, ...]
+
+
+def workplace_integrations(config_dir: str, provider: str) -> WorkplaceIntegrations | None:
+    """The add-on's MCP servers and the workplace's page "Enable integrations", or None while
+    the add-on offers none or the catalog names no such page. The address is the catalog's
+    `admin_url` of the workplace; a server's own page there is not linked, since its id is
+    the workplace's own. The servers' names are in the language of the request."""
+    catalog = platform_catalog(config_dir)
+    if catalog is None:
+        return None
+    servers = tuple(
+        localized(_text(e.data.get("title"))) or e.id
+        for e in sorted(catalog.entries.values(), key=lambda e: e.id)
+        if e.provider == provider and e.kind == "mcp"
+    )
+    if not servers:
+        return None
+    url = target_url(catalog, WORKPLACE_SURFACE, ADMIN_TARGET)
+    return WorkplaceIntegrations(url, servers) if url is not None else None
+
+
 def read_catalog(workspace_dir: str, config_dir: str, *, refresh: bool = False) -> ModuleCatalog:
     bom, modules = read_bom(workspace_dir)
     reader = _reader(config_dir)

@@ -1068,6 +1068,26 @@ filters drive `GET /api/v1/audit/export` (CSV or JSONL). `POST /api/v1/audit/pru
 permanently removes entries older than an operator-chosen cutoff date behind a
 dry-run preview; the prune itself is recorded as its own audit entry.
 
+**Audit log of a module.** `/audit?module=<id>` is where a module's line "Audit-Log (in
+Manager)" leads (kit admin map, entry `audit_log`, `filter: module`). It is not a filter of
+the manager's own log, which holds only what the manager did: the page shows the
+`papaia.audit/1` rows the core's papaia-audit holds for the module's audit source
+(`work` → `papaia-work`, `studio`, `flow`, `data`, `assistant` → `papaia-assist`), newest
+first, 50 per page. Only `MANAGER_AUDITOR_ROLE` sees it; without the role the answer is
+`403` before anything is asked, and the refusal is one entry `audit.module_view` with result
+`denied`. As for the permission report, the manager exchanges the signed-in person's token
+for the audience `papaia-audit` and calls `GET /v1/events?source=<source>` at
+`AUDIT_READ_URL` over mutual TLS; without a person query papaia-audit answers
+pseudonymously (`P-XXXXXXXX`, no client address). An answer that is not one page of the
+requested source is not shown at all. An unknown module or parameter answers `400`.
+
+**The workplace's integrations.** An add-on whose catalog entries include MCP servers
+(`kind: mcp`) shows on its page the card "Workplace" with the link "Enable integrations"
+(German "Anbindungen freischalten"): the `admin_url` of the platform catalog's surface
+`work`, resolved against its `public_url`. There persons with `work-admin` approve each
+server and its functions. Without that surface, or without an `admin_url`, the card is left
+out; a server's own page in the workplace is not linked, since its id is the workplace's own.
+
 ## Content security policy
 
 Every HTML response carries this policy, **enforced**:
@@ -1418,6 +1438,7 @@ GET    /api/v1/inventory                  # papaia.inventory/1, ?flag=&module=&d
 GET    /api/v1/inventory/export?format=csv|json   # same filters; inventory_exported row; auditor
 GET    /access-report?by=person|system&due=1     # permission report page (papaia-audit); auditor
 GET    /access-report/download?by=person|system&format=csv|json   # answer of papaia-audit, unchanged; auditor
+GET    /audit?module=<id>&page_token=      # a module's rows in papaia-audit, pseudonymous; auditor
 
 GET    /api/v1/catalogs
 POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?}
