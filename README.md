@@ -877,7 +877,11 @@ directory of its own, `addons/_managed/<catalog>/<revision>/<add-on>`, which
 is written once and never changed; the revision is the first twelve digits of
 the commit (`local-<timestamp>` for a local catalog). Of one add-on the
 directory it runs from, the one a rollback goes back to and one more stay on
-disk, and an uninstall removes them all.
+disk, and an uninstall removes them all. The add-on's volumes stay, and on papAIa
+1.11.0 and newer so do its configuration files (`addons/<name>/` in the config
+directory, with its generated passwords), so installing it again uses both; older
+cores delete the configuration files with the add-on. The uninstall dialog names
+what the running core keeps.
 
 **Status model.** Each add-on resolves to one of five states, merged from
 the catalog scan, `deployment.yaml`, and live Docker container labels:

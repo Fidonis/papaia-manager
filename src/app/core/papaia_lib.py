@@ -38,6 +38,26 @@ def bootstrap(workspace_dir: str) -> None:
     _check_core_version(workspace_dir)
 
 
+def _parse_version(raw: str) -> tuple[int, int, int] | None:
+    try:
+        parts = tuple(int(x) for x in raw.lstrip("v").split(".")[:3])
+        while len(parts) < 3:
+            parts = (*parts, 0)
+        return (parts[0], parts[1], parts[2])
+    except (ValueError, IndexError):
+        return None
+
+
+def core_version(workspace_dir: str) -> tuple[int, int, int] | None:
+    """The version of the papaia core in the workspace (`papaia/VERSION`), or None when the
+    file is missing or unreadable."""
+    try:
+        raw = (Path(workspace_dir) / "papaia" / "VERSION").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    return _parse_version(raw.strip())
+
+
 def _check_core_version(workspace_dir: str) -> None:
     version_file = Path(workspace_dir) / "papaia" / "VERSION"
     if not version_file.exists():
@@ -45,12 +65,8 @@ def _check_core_version(workspace_dir: str) -> None:
         return
 
     raw = version_file.read_text(encoding="utf-8").strip()
-    try:
-        parts = tuple(int(x) for x in raw.lstrip("v").split(".")[:3])
-        while len(parts) < 3:
-            parts = (*parts, 0)
-        ver: tuple[int, int, int] = (parts[0], parts[1], parts[2])
-    except (ValueError, IndexError):
+    ver = _parse_version(raw)
+    if ver is None:
         logger.warning("cannot parse papaia core version %r; skipping check", raw)
         return
 
