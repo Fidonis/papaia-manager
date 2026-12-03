@@ -6409,8 +6409,8 @@ msgstr "Konfigurationsdateien auf dem Host"
 msgid "Uninstall %(name)s"
 msgstr "%(name)s deinstallieren"
 
-msgid "Removes the add-on completely, including its configuration package. The add-on must then be reinstalled."
-msgstr "Entfernt das Add-on vollständig, einschließlich seines Konfigurationspakets. Das Add-on muss danach neu installiert werden."
+msgid "Removes the add-on and the snapshot of its version. Its configuration files and data are kept, and installing it again uses them."
+msgstr "Entfernt das Add-on und den Snapshot seiner Version. Seine Konfigurationsdateien und Daten bleiben erhalten; eine erneute Installation verwendet sie wieder."
 
 msgid "Configuration package (snapshot) is deleted"
 msgstr "Das Konfigurationspaket (Snapshot) wird gelöscht"
@@ -11592,3 +11592,9 @@ msgstr[1] "Dieses Add-on bietet dem Arbeitsplatz %(count)s Server für Anbindung
 
 msgid "no such module"
 msgstr "Kein solches Modul"
+
+msgid "Removes the add-on, the snapshot of its version and its configuration files. Its data is kept; installing it again creates new configuration files."
+msgstr "Entfernt das Add-on, den Snapshot seiner Version und seine Konfigurationsdateien. Seine Daten bleiben erhalten; eine erneute Installation legt neue Konfigurationsdateien an."
+
+msgid "Configuration files on the host are deleted"
+msgstr "Die Konfigurationsdateien auf dem Host werden gelöscht"
