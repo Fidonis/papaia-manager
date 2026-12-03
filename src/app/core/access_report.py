@@ -214,7 +214,7 @@ def check_csv(raw: bytes, by: str) -> None:
         raise ValueError("other header")
 
 
-def _problem(raw: bytes) -> tuple[str, str, str | None] | None:
+def problem_of(raw: bytes) -> tuple[str, str, str | None] | None:
     """Message, hint and code of the platform's error envelope, or None."""
     if len(raw) > MAX_PROBLEM_BYTES:
         return None
@@ -290,7 +290,7 @@ class ReportService:
         status: int, content_type: str, raw: bytes, by: str, fmt: str, correlation_id: str
     ) -> Report:
         if status == 403:  # noqa: PLR2004 - the refusal of papaia-audit
-            problem = _problem(raw)
+            problem = problem_of(raw)
             if problem is None:
                 raise Unavailable("answer")
             raise Refused(*problem)
@@ -300,7 +300,7 @@ class ReportService:
                 status,
                 correlation_id,
             )
-            problem = _problem(raw)
+            problem = problem_of(raw)
             message, hint = (problem[0], problem[1]) if problem else (None, None)
             raise Unavailable("status", message=message, hint=hint)
         if _media(content_type) != MEDIA_TYPES[fmt] or len(raw) > MAX_ANSWER_BYTES:

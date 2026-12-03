@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{#
+  The audit entries of one module (`/audit/modules/<id>`) for auditors, as papaia-audit
+  answers them for the auditor's own token: pseudonymous, newest first, one page at a
+  time. Built from the kit's patterns (pk/components.html); nothing inline.
+#}
+{% import "pk/components.html" as kit with context %}
+
+{% block page_title %}{% trans name=module_title %}Audit log of {{ name }}{% endtrans %}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("What the module recorded in the audit log service, newest first; persons appear as pseudonyms")) }}{% endblock %}
+
+{% block content %}
+{% call kit.stack() %}
+{% if refusal %}
+<div id="audit-module-refused">
+{{ kit.alert(refusal.message ~ " " ~ refusal.hint, tone="error") }}
+</div>
+{% elif failure %}
+<div id="audit-module-failed">
+{{ kit.alert(failure_text, tone="error") }}
+{% if failure.message %}<p>{{ _("The audit log service says") }}: {{ failure.message }} {{ failure.hint }}</p>{% endif %}
+<p>{% trans %}Reference{% endtrans %}: <code>{{ correlation_id }}</code></p>
+</div>
+{% elif not rows %}
+<div id="audit-module-empty">{{ kit.empty(_("The audit log service holds no entries of this module.") if first_page else _("No further entries.")) }}</div>
+{% else %}
+{% call kit.table(_("Entries of the module in the audit log"), columns=[
+  {"label": _("Time (UTC)")}, {"label": _("Event")}, {"label": _("Operation")},
+  {"label": _("Effect")}, {"label": _("Result")}, {"label": _("Person")},
+  {"label": _("Client")}, {"label": _("Reference")},
+]) %}
+{% for row in rows %}
+<tr>
+  <td class="whitespace-nowrap">{{ row.time or "–" }}</td>
+  <td><code>{{ row.event or "–" }}</code></td>
+  <td>{% if row.operation %}<code>{{ row.operation }}</code>{% else %}–{% endif %}{% if row.catalog_id %}<br><span class="text-pk-text-muted">{{ row.catalog_id }}</span>{% endif %}</td>
+  <td>{{ row.effect or "–" }}</td>
+  <td>{% if row.result %}{{ kit.badge(row.result, tone=row.result_tone) }}{% else %}–{% endif %}{% if row.error_code %}<br><code>{{ row.error_code }}</code>{% endif %}</td>
+  <td>{% if row.sub %}<code>{{ row.sub }}</code>{% elif row.identity_kind == "service" %}{{ _("service") }}{% else %}–{% endif %}</td>
+  <td>{% if row.azp %}<code>{{ row.azp }}</code>{% else %}–{% endif %}</td>
+  <td>{% if row.correlation_id %}<code>{{ row.correlation_id }}</code>{% else %}–{% endif %}</td>
+</tr>
+{% endfor %}
+{% endcall %}
+{% endif %}
+{% call kit.cluster() %}
+{% if next_page_token %}
+{{ kit.button(_("Older entries"), href=page_path ~ "?page_token=" ~ next_page_token, id="audit-module-older") }}
+{% endif %}
+{% if not first_page %}
+{{ kit.button(_("Newest entries"), href=page_path, id="audit-module-newest") }}
+{% endif %}
+{% if is_admin %}
+{{ kit.button(_("Audit log of the manager"), href="/audit", id="audit-module-manager-log") }}
+{% endif %}
+{% endcall %}
+<p class="text-pk-text-muted">{{ _("Source in the audit log service: %(source)s. A search for one person needs a person query that a second person has confirmed.", source=source) }}</p>
+{% endcall %}
+{% endblock %}

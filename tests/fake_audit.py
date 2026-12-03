@@ -1,9 +1,11 @@
 """Stand-ins for the permission report (OPS-19): the token endpoint of the realm for the
-exchange to `papaia-audit`, and papaia-audit's `POST /v1/access-reports/build`.
+exchange to `papaia-audit`, and papaia-audit's `POST /v1/access-reports/build`; for the
+audit entries of a module, papaia-audit's `GET /v1/events` (`FakeEvents`).
 
 Synthetic persons and systems only; tokens are unsigned test values that the kit's exchange
 client reads the claims of (it never verifies a signature, papaia-audit does). Used by
-tests/test_access_report.py and the stand-in world of the page tests (tests/design_world.py).
+tests/test_access_report.py, tests/test_module_audit.py and the stand-in world of the page
+tests (tests/design_world.py).
 """
 
 from __future__ import annotations
@@ -253,3 +255,76 @@ class FakeAudit:
 
     def answer(self, by: str, fmt: str) -> bytes:
         return render(self.docs[by], fmt)
+
+
+# -- papaia-audit's GET /v1/events ---------------------------------------------------------
+
+NEXT_PAGE = "1796200000000.papaia-work.41"
+
+
+def audit_event(seq: int, **extra: Any) -> dict[str, Any]:
+    """A synthetic `papaia.audit/1` row of papaia-work, pseudonymous, as papaia-audit keeps it."""
+    body: dict[str, Any] = {
+        "format": "papaia.audit/1",
+        "time": f"2026-12-02T21:{seq % 60:02d}:05.123Z",
+        "source_seq": seq,
+        "correlation_id": f"00000000-0000-4000-8000-{seq:012d}",
+        "writer": "papaia-work",
+        "role": "server",
+        "sub": "P-1A2B3C4D",
+        "identity_kind": "person",
+        "azp": "papaia-work",
+        "catalog_id": "work.chat",
+        "operation": "conversation.send",
+        "effect": "send",
+        "result": "allowed",
+        "event": "operation",
+        "client_ip": None,
+        "source": "papaia-work",
+        "seq": seq,
+        "prev_hash": "sha256:" + "0" * 64,
+        "hash": "sha256:" + "1" * 64,
+    }
+    body.update(extra)
+    return body
+
+
+class FakeEvents:
+    """papaia-audit's `GET /v1/events`: answers from `events`, records every call."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.mode = "ok"  # ok | refuse | down | foreign | unavailable | plain
+        self.events = [audit_event(43), audit_event(42, result="denied", error_code="WORK-403")]
+        self.next_page_token: str | None = NEXT_PAGE
+
+    def get(self, url: str, headers: Mapping[str, str]) -> tuple[int, str, bytes]:
+        self.calls.append({"url": url, "headers": dict(headers)})
+        if urlsplit(url).path != "/v1/events":
+            return 404, "application/problem+json", b"{}"
+        if self.mode == "down":
+            raise OSError("connection refused")
+        if self.mode == "refuse":
+            problem = {
+                "class": "forbidden_or_not_found", "code": "AUDIT-READ-403",
+                "message": "Das Audit-Log lesen nur Personen mit der Rolle Audit-Prüfung.",
+                "hint": "Bitten Sie die Verwaltung um die Rolle.",
+            }  # fmt: skip
+            return 403, "application/problem+json", json.dumps(problem).encode()
+        if self.mode == "unavailable":
+            problem = {
+                "class": "upstream_unavailable", "code": "AUDIT-READ-503",
+                "message": "Die Ablage ist nicht erreichbar.", "hint": "Später erneut.",
+            }  # fmt: skip
+            return 503, "application/problem+json", json.dumps(problem).encode()
+        events = self.events
+        if self.mode == "foreign":
+            events = [*events, audit_event(7, source="papaia-flow")]
+        doc = {
+            "format": "papaia.audit/1",
+            "events": events,
+            "next_page_token": self.next_page_token,
+            "pseudonymous": True,
+        }
+        media = "text/plain" if self.mode == "plain" else "application/json; charset=utf-8"
+        return 200, media, json.dumps(doc).encode()

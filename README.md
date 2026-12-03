@@ -309,8 +309,9 @@ on without it), LocalAI, web search, the RAG system, voice
 the AI map (the core's knowledge map, papAIa 1.9.0 and newer; switching it on also
 generates its secrets on an installation set up before the module existed, and shows
 the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
-page of its own). My area (Mein Bereich) is a mandatory component of papAIa 1.11.0: its row
-has no switch and links to the address the platform catalog names for it. With a core older
+page of its own). My area (Mein Bereich) and the workplace (papaia-work) are mandatory
+components of papAIa 1.11.0: their rows have no switch and link to the address the platform
+catalog names for each. With a core older
 than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
 (`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
@@ -1067,6 +1068,28 @@ filters drive `GET /api/v1/audit/export` (CSV or JSONL). `POST /api/v1/audit/pru
 permanently removes entries older than an operator-chosen cutoff date behind a
 dry-run preview; the prune itself is recorded as its own audit entry.
 
+**Audit log of a module.** `/audit?module=<id>` is where a module's line "Audit-Log (in
+Manager)" leads (kit admin map, entry `audit_log`, `filter: module`); the manager answers it
+with `303` to the module's page `/audit/modules/<id>`. It is not a filter of the manager's
+own log, which holds only what the manager did: the page shows the
+`papaia.audit/1` rows the core's papaia-audit holds for the module's audit source
+(`work` → `papaia-work`, `studio`, `flow`, `data`, `assistant` → `papaia-assist`), newest
+first, 50 per page. Only `MANAGER_AUDITOR_ROLE` sees it; without the role the answer is
+`403` before anything is asked, and the refusal is one entry `audit.module_view` with result
+`denied`. As for the permission report, the manager exchanges the signed-in person's token
+for the audience `papaia-audit` and calls `GET /v1/events?source=<source>` at
+`AUDIT_READ_URL` over mutual TLS; without a person query papaia-audit answers
+pseudonymously (`P-XXXXXXXX`, no client address). An answer that is not one page of the
+requested source is not shown at all. An unknown module answers `404`, an unknown or
+repeated parameter `400`.
+
+**The workplace's integrations.** An add-on whose catalog entries include MCP servers
+(`kind: mcp`) shows on its page the card "Workplace" with the link "Enable integrations"
+(German "Anbindungen freischalten"): the `admin_url` of the platform catalog's surface
+`work`, resolved against its `public_url`. There persons with `work-admin` approve each
+server and its functions. Without that surface, or without an `admin_url`, the card is left
+out; a server's own page in the workplace is not linked, since its id is the workplace's own.
+
 ## Content security policy
 
 Every HTML response carries this policy, **enforced**:
@@ -1417,6 +1440,8 @@ GET    /api/v1/inventory                  # papaia.inventory/1, ?flag=&module=&d
 GET    /api/v1/inventory/export?format=csv|json   # same filters; inventory_exported row; auditor
 GET    /access-report?by=person|system&due=1     # permission report page (papaia-audit); auditor
 GET    /access-report/download?by=person|system&format=csv|json   # answer of papaia-audit, unchanged; auditor
+GET    /audit?module=<id>                 # 303 to /audit/modules/<id> (kit admin map link)
+GET    /audit/modules/<id>?page_token=    # a module's rows in papaia-audit, pseudonymous; auditor
 
 GET    /api/v1/catalogs
 POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?}

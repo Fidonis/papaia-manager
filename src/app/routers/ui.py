@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.auth.csrf import get_csrf_token
-from app.auth.deps import AdminUser, AnyUser
+from app.auth.deps import AdminUser, AnyUser, get_current_user, require_admin
 from app.auth.oidc import OIDCClaims
 from app.auth.roles import is_admin, is_identity_admin
 from app.config import Settings, get_settings
@@ -45,7 +45,7 @@ from app.core.ingest.errors import IngestError, InvalidRequest, NotFound
 from app.core.ingest.uploads import new_store as new_upload_store
 from app.core.inventory import LINK_PROFILE, SELF_PROFILE
 from app.core.jobs import Job, JobQueue
-from app.core.module_catalog import module_json, read_catalog
+from app.core.module_catalog import module_json, read_catalog, workplace_integrations
 from app.core.rag import documents_dir, with_rag_tiles
 from app.core.rag_collections import CollectionStore
 from app.core.resolve import resolve_catalog_addons, update_available
@@ -90,6 +90,7 @@ from app.core.users_service import MAX_PAGE_SIZE, PAGE_SIZE
 from app.core.vectordb.service import DEFAULT_NAME as DEFAULT_CONNECTION
 from app.core.widgets import registry as widget_registry
 from app.i18n import gettext as _
+from app.routers import ui_module_audit
 from app.routers.api_connections import state_payload
 from app.routers.rag_deps import (
     ConnectionServiceDep,
@@ -461,14 +462,26 @@ async def job_log_page(
 
 
 @router.get("/audit", response_class=HTMLResponse)
-async def audit_page(request: Request, user: AdminUser) -> HTMLResponse:
+async def audit_page(
+    request: Request,
+    user: Annotated[OIDCClaims, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
     """Who did what, newest first.
 
     Filters live in the query string rather than in page-local state, so a
     filtered view is a link an operator can bookmark or hand to someone else.
     The query string is also what seeds the first `/partials/audit` fetch below
     -- the shell renders the filter bar and lets that request bring the rows.
+
+    With `module` (the link of a module's line "Audit log (in Manager)", kit admin
+    map) the answer leads to that module's entries in papaia-audit, a page for
+    auditors (`app.routers.ui_module_audit`); without it, the page is the
+    manager's own log, for administrators.
     """
+    if "module" in request.query_params:
+        return ui_module_audit.redirect(request)
+    require_admin(user, settings)
     params = request.query_params
     return _templates.TemplateResponse(
         request,
@@ -1091,8 +1104,11 @@ async def partial_addon_detail(
     catalog: str | None = None,
 ) -> HTMLResponse:
     addon = await _get_addon(name, settings, catalog=catalog)
+    workplace = workplace_integrations(settings.papaia_config_dir, name)
     resp = _templates.TemplateResponse(
-        request, "partials/addon_detail_content.html", _ctx(request, user, addon=addon)
+        request,
+        "partials/addon_detail_content.html",
+        _ctx(request, user, addon=addon, workplace=workplace),
     )
     resp.headers["Cache-Control"] = "no-store"
     return resp

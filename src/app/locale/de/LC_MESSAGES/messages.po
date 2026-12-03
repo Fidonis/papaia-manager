@@ -11515,6 +11515,15 @@ msgstr "Pflichtbestandteil: immer an, und nichts davon wird hier gelöscht."
 msgid "Open My area"
 msgstr "Mein Bereich öffnen"
 
+msgid "Workplace"
+msgstr "Arbeitsplatz"
+
+msgid "Conversations with the models, analyses, mail and the functions of the installed modules in one place."
+msgstr "Gespräche mit den Modellen, Auswertungen, Post und die Funktionen der installierten Module an einem Ort."
+
+msgid "Open the workplace"
+msgstr "Arbeitsplatz öffnen"
+
 msgid "Connection registry"
 msgstr "Verbindungsregister"
 
@@ -11527,3 +11536,59 @@ msgstr "Jede Mail wird unter dem Namen der Installation versendet. Sie ändern i
 #, python-format
 msgid "The relay still has the former name “%(name)s”; saving these settings passes the new one on to it."
 msgstr "Das Relay hat noch den bisherigen Namen „%(name)s“; wenn Sie diese Einstellungen speichern, erhält es den neuen."
+
+msgid "The audit log service could not read the module's entries."
+msgstr "Der Audit-Log-Dienst konnte die Einträge des Moduls nicht lesen."
+
+msgid "The audit log service answered with something that is not a page of the requested module's entries. Nothing of it is shown."
+msgstr "Der Audit-Log-Dienst hat etwas geantwortet, das keine Seite mit Einträgen des angefragten Moduls ist. Davon wird nichts angezeigt."
+
+msgid "Audit log of %(name)s"
+msgstr "Audit-Log von %(name)s"
+
+msgid "What the module recorded in the audit log service, newest first; persons appear as pseudonyms"
+msgstr "Was das Modul im Audit-Log-Dienst verzeichnet hat, neueste zuerst; Personen erscheinen als Pseudonyme"
+
+msgid "The audit log service holds no entries of this module."
+msgstr "Der Audit-Log-Dienst führt keine Einträge dieses Moduls."
+
+msgid "No further entries."
+msgstr "Keine weiteren Einträge."
+
+msgid "Entries of the module in the audit log"
+msgstr "Einträge des Moduls im Audit-Log"
+
+msgid "Operation"
+msgstr "Vorgang"
+
+msgid "Client"
+msgstr "Client"
+
+msgid "service"
+msgstr "Dienst"
+
+msgid "Older entries"
+msgstr "Ältere Einträge"
+
+msgid "Newest entries"
+msgstr "Neueste Einträge"
+
+msgid "Audit log of the manager"
+msgstr "Audit-Log des Managers"
+
+msgid "Source in the audit log service: %(source)s. A search for one person needs a person query that a second person has confirmed."
+msgstr "Quelle im Audit-Log-Dienst: %(source)s. Eine Suche nach einer Person braucht eine Personenabfrage, die eine zweite Person bestätigt hat."
+
+msgid "The administration of the workplace approves each server and its functions there."
+msgstr "Die Verwaltung des Arbeitsplatzes gibt dort jeden Server und seine Funktionen frei."
+
+msgid "Enable integrations"
+msgstr "Anbindungen freischalten"
+
+msgid "This add-on offers the workplace %(count)s server for integrations:"
+msgid_plural "This add-on offers the workplace %(count)s servers for integrations:"
+msgstr[0] "Dieses Add-on bietet dem Arbeitsplatz %(count)s Server für Anbindungen an:"
+msgstr[1] "Dieses Add-on bietet dem Arbeitsplatz %(count)s Server für Anbindungen an:"
+
+msgid "no such module"
+msgstr "Kein solches Modul"

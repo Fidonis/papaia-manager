@@ -173,6 +173,22 @@
 <p class="mb-6 text-pk-text-muted">{{ addon.description }}</p>
 {% endif %}
 
+<!-- Workplace: the add-on's MCP servers are approved there, not here. The
+     address is the workplace's admin_url from the platform catalog. -->
+{% if workplace %}
+<div id="addon-workplace" class="card bg-base-100 border border-base-300 mb-6">
+  <div class="card-body">
+    <h3 class="card-title text-base mb-2">{% trans %}Workplace{% endtrans %}</h3>
+    <p class="text-sm">{% trans count=workplace.servers | length %}This add-on offers the workplace {{ count }} server for integrations:{% pluralize %}This add-on offers the workplace {{ count }} servers for integrations:{% endtrans %}
+      {% for server in workplace.servers %}<span class="font-semibold">{{ server }}</span>{% if not loop.last %}, {% endif %}{% endfor %}.
+      {{ _("The administration of the workplace approves each server and its functions there.") }}</p>
+    <div class="card-actions mt-2">
+      <a id="addon-workplace-integrations" href="{{ workplace.url }}" class="btn btn-outline btn-sm">{% trans %}Enable integrations{% endtrans %}</a>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <!-- Versions: where a rollback would go, and what the add-on ran before -->
 {% if addon.installed_version and (addon.previous or addon.history or addon.update_available) %}
 <div class="card bg-base-100 border border-base-300 mb-6"

@@ -9,9 +9,9 @@ Eight modules are switched here, and this tab is the only place that switches th
 (LibreChat, on by default), LocalAI, web search, the RAG system, voice, the mail relay, the
 knowledge map (the AI map page) and the connection registry (off by default). The RAG and Mail
 pages hold their settings and work with the module off as well. The connection registry has no
-page. Two rows have no switch: My area, a mandatory component of the core (1.11.0), which is
-served outside this panel (its row links to the address the platform catalog names for it), and
-the manager, which runs this page and can't switch itself off.
+page. Three rows have no switch: My area and the workplace, mandatory components of the core
+(1.11.0), which are served outside this panel (each row links to the address the platform
+catalog names for it), and the manager, which runs this page and can't switch itself off.
 
 The web search runs in the chat: the core refuses it without the chat, and switching the chat
 off takes the web search with it (`takes_along`). The chat's sign-in addresses and its relay
@@ -277,6 +277,19 @@ MODULES: tuple[ModuleDef, ...] = (
         ),
         link_surface="me",
         link_label=N_("Open My area"),
+        note=N_("A mandatory component: always on, and nothing of it is deleted from here."),
+        mandatory=True,
+    ),
+    ModuleDef(
+        name="work",
+        profile="work",
+        title=N_("Workplace"),
+        description=N_(
+            "Conversations with the models, analyses, mail and the functions of the installed "
+            "modules in one place."
+        ),
+        link_surface="work",
+        link_label=N_("Open the workplace"),
         note=N_("A mandatory component: always on, and nothing of it is deleted from here."),
         mandatory=True,
     ),

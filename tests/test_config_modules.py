@@ -132,6 +132,7 @@ def test_the_state_comes_from_compose_profiles(tmp_path: Path) -> None:
         "mail": True,
         "knowledge-map": False,
         "me": False,
+        "work": False,
         "connect": False,
         "manager": False,
     }
@@ -148,19 +149,21 @@ def test_the_knowledge_map_is_a_plain_switch() -> None:
         module_setup_flags(ModuleSetup("knowledge-map", True, "cpu"))
 
 
-def test_the_eight_optional_modules_are_switchable_and_my_area_and_the_manager_are_not() -> None:
+def test_the_eight_optional_modules_are_switchable_and_the_mandatory_ones_are_not() -> None:
     assert set(modules.SWITCHABLE) == {
         "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "connect"
     }
     assert set(modules.SWITCHABLE) == set(ctl.PURGE_MODULES)
     rows = modules.state("/nonexistent", "/nonexistent")
     by_name = {r["name"]: r for r in rows}
-    for name in ("me", "manager"):
+    for name in ("me", "work", "manager"):
         assert by_name[name]["switchable"] is False, name
         assert by_name[name]["note"], name
     assert by_name["me"]["mandatory"] is True
+    assert by_name["work"]["mandatory"] is True
     assert by_name["manager"]["mandatory"] is False
     assert "me" not in ctl.MODULE_SETUP_FLAGS
+    assert "work" not in ctl.MODULE_SETUP_FLAGS
 
 
 def test_the_variant_defaults_to_cpu_and_is_read_back(tmp_path: Path) -> None:
@@ -405,6 +408,26 @@ def test_my_area_links_to_the_catalogs_address_only_while_it_is_on(
     assert rows["me"]["link"] == ""
     monkeypatch.setattr(modules, "platform_catalog", lambda config_dir: None)
     rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+    assert rows["me"]["link"] == ""
+
+
+def test_the_workplace_links_to_the_catalogs_address_only_while_it_is_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = tmp_path / "config"
+    _core(tmp_path / "w", profiles=("me", "work"))
+    workplace = _Surface()
+    workplace.public_url = "https://work.papaia.example.test/"
+    with_work = _Catalog({"work": workplace})
+    monkeypatch.setattr(modules, "platform_catalog", lambda config_dir: with_work)
+    [work] = [m for m in modules.MODULES if m.name == "work"]
+    assert (work.switchable, work.mandatory, work.link_surface) == (False, True, "work")
+    _env(config, "COMPOSE_PROFILES=nginx,me\n")
+    rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+    assert rows["work"]["link"] == ""
+    _env(config, "COMPOSE_PROFILES=nginx,me,work\n")
+    rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+    assert rows["work"]["link"] == "https://work.papaia.example.test/"
     assert rows["me"]["link"] == ""
 
 
