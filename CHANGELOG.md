@@ -12,6 +12,60 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.9.0] - 2026-12-04
+
+Manager 1.9.0 is the manager of papAIa core 1.11.0. It follows the core's modules: the chat can
+be switched off, My area and the workplace are mandatory components, a module's audit entries
+open from the module, and the uninstall dialog says what the core keeps.
+
+### Added
+- The workplace on the Modules tab (#245). papAIa core 1.11.0 adds the workplace
+  (`papaia-work`, profile `work`) as a mandatory component. Its row has no switch, links to the
+  address the platform catalog names for it, and its data and settings are not offered for
+  deletion.
+- A module's audit entries (#245). The kit's admin map links a module's audit log
+  (entry `audit_log`, `filter: module`) to `/audit?module=<id>`, which answers `303` to the
+  module's page `/audit/modules/<id>`. The page shows the `papaia.audit/1` rows the core's
+  papaia-audit holds for the module's audit source (`work`, `studio`, `flow`, `data`,
+  `assistant`), newest first and 50 per page.
+  - Only `MANAGER_AUDITOR_ROLE` (default `papaia-auditor`) sees the page. Without the role the
+    answer is `403` before anything is asked, and the refusal is one `audit.module_view` entry
+    in the manager's log.
+  - As for the permission report, the manager exchanges the signed-in person's token for the
+    audience `papaia-audit` and asks papaia-audit over mutual TLS. An answer that is not one
+    page of the requested source is not shown.
+  - Without `module`, `/audit` stays the manager's own log for administrators.
+- A card "Workplace" on the page of an add-on whose catalog entries include MCP servers (#245).
+  It names those servers and links "Enable integrations" to the workplace's `admin_url`, where
+  the workplace's administration approves each server and its functions. The card appears only
+  while the catalog has the workplace's entry with that address.
+
+### Changed
+- The chat is a module with a switch (#244). papAIa core 1.11.0 makes the chat (profile
+  `librechat`: LibreChat, its stores and the chat relay) an optional module, on by default, and
+  the Modules tab switches it with `setup --enable-librechat`. Switching it off stops the web
+  search with it before `setup` drops both profiles, and ends with a realm sync. The web search
+  is refused while the chat is off, and "Clear chats" on the Users page is disabled with the
+  reason. A core whose module table does not list the chat shows its row without a switch.
+- My area is a mandatory component (#244). Its row has no switch, `--enable-me` is no longer
+  passed, and its data and settings are not offered for deletion: `PURGE_MODULES` follows the
+  core's modules that are not mandatory.
+
+### Fixed
+- The uninstall dialog says what the running core keeps (#246). From papAIa core 1.11.0 on,
+  `addon uninstall` keeps an add-on's configuration files (`addons/<name>/` in the config
+  directory) with its volumes (Fidonis/papaia#523), and the dialog lists them as kept. With an
+  older core, or when `papaia/VERSION` cannot be read, the dialog says the configuration files
+  are deleted and a new install creates new ones. The manager still sends no `--purge-data`.
+
+### Notes
+- **Requirements:** 1.9.0 needs papAIa core 1.11.0, whose release pins it. With core 1.10.x it
+  still starts, as 1.8.1 did: the chat's row has no switch there, and the uninstall dialog names
+  the configuration files as deleted.
+- **Upgrading:** `papaia-ctl upgrade --version=1.11.0` brings 1.9.0. From 1.8.1 nothing in the
+  manager's own data (`$PAPAIA_CONFIG_DIR/manager/`) changes, and no migration runs. No setting
+  and no dependency changes.
+
 ## [1.8.1] - 2026-11-30
 
 Manager 1.8.1 is the manager of papAIa core 1.10.0. It finds an add-on's containers under the
