@@ -42,7 +42,7 @@
             {% else %}
             <span class="badge badge-sm badge-ghost ml-1">{% trans %}Off{% endtrans %}</span>
             {% endif %}
-            {% if row.name == "manager" %}<span class="ml-1 text-xs text-pk-text-muted" aria-hidden="true">{% trans %}locked{% endtrans %}</span>{% endif %}
+            {% if row.name == "manager" or row.mandatory %}<span class="ml-1 text-xs text-pk-text-muted" aria-hidden="true">{% trans %}locked{% endtrans %}</span>{% endif %}
           </p>
           <p class="text-xs text-pk-text-muted">{{ row.description }}</p>
           {% if row.services %}
@@ -184,7 +184,7 @@
   </section>
 
   <p class="text-xs text-pk-text-muted">
-    {% trans %}Keycloak, Nginx Proxy Manager, oauth2-proxy, LibreChat and LiteLLM are part of every installation and can't be switched off.{% endtrans %}
+    {% trans %}Keycloak, Nginx Proxy Manager, oauth2-proxy and LiteLLM are part of every installation and can't be switched off.{% endtrans %}
   </p>
 </div>
 
@@ -237,6 +237,7 @@
   "rows": module_rows,
   "defaultPorts": default_ports,
   "offNotes": {
+    "librechat": _('The web search goes off with it, and nobody can sign in to the chat until it is switched on again. The realm is synced.'),
     "rag": _('LibreChat is recreated without the RAG tools. The documents folder is never deleted.'),
     "mail": _('Keycloak loses the mail server it was given, so password mails and “email a link” stop working. The server settings can stay for later.'),
     "knowledge-map": _('LibreChat is recreated without the tools of the map, and the AI map page is hidden while the module is off.'),

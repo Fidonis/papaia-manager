@@ -3,7 +3,7 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: papaia-manager 1.8.1\n"
+"Project-Id-Version: papaia-manager 1.9.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-21 00:00+0000\n"
 "PO-Revision-Date: 2026-10-21 00:00+0000\n"
@@ -1375,6 +1375,18 @@ msgstr "NVIDIA-GPU (Treiber mit CUDA 12.8 oder neuer)"
 msgid "Runs language models on this host behind an OpenAI-compatible API. Sign-in goes through Keycloak."
 msgstr "Führt Sprachmodelle auf diesem Host hinter einer OpenAI-kompatiblen API aus. Die Anmeldung läuft über Keycloak."
 
+msgid "Chat (LibreChat)"
+msgstr "Chat (LibreChat)"
+
+msgid "The chat is switched off (Settings › Modules)."
+msgstr "Der Chat ist ausgeschaltet (Einstellungen › Module)."
+
+msgid "Conversations with the models of the gateway and the functions of the modules, with the chat's stores and its relay. On by default; the web search goes off with it."
+msgstr "Gespräche mit den Modellen des Gateways und den Funktionen der Module, mit den Speichern des Chats und seinem Relay. Standardmäßig an; die Websuche geht mit ihm aus."
+
+msgid "The web search goes off with it, and nobody can sign in to the chat until it is switched on again. The realm is synced."
+msgstr "Die Websuche geht mit aus, und niemand kann sich am Chat anmelden, bis er wieder eingeschaltet ist. Der Realm wird abgeglichen."
+
 msgid "Web Search"
 msgstr "Websuche"
 
@@ -1434,6 +1446,13 @@ msgstr "Die öffentliche URL ist ungültig: %(exc)s."
 
 msgid "This papAIa core is too old to switch it from here (it needs 1.6.0)."
 msgstr "Dieser papAIa-Core ist zu alt, um ihn von hier aus umzuschalten (benötigt wird 1.6.0)."
+
+msgid "This papAIa core is too old to switch it from here (it needs 1.11.0)."
+msgstr "Dieser papAIa-Core ist zu alt, um ihn von hier aus umzuschalten (benötigt wird 1.11.0)."
+
+#, python-format
+msgid "%(title)s needs %(other)s: switch that on first."
+msgstr "%(title)s braucht %(other)s: Schalten Sie das zuerst ein."
 
 #, python-format
 msgid "This papAIa core has no %(title)s (the %(profile)s profile)."
@@ -5673,8 +5692,8 @@ msgstr "Das Relay leitet jede Mail an diesen Server weiter. Tragen Sie ihn so ei
 msgid "Enable %(title)s"
 msgstr "%(title)s einschalten"
 
-msgid "Keycloak, Nginx Proxy Manager, oauth2-proxy, LibreChat and LiteLLM are part of every installation and can't be switched off."
-msgstr "Keycloak, Nginx Proxy Manager, oauth2-proxy, LibreChat und LiteLLM gehören zu jeder Installation und können nicht ausgeschaltet werden."
+msgid "Keycloak, Nginx Proxy Manager, oauth2-proxy and LiteLLM are part of every installation and can't be switched off."
+msgstr "Keycloak, Nginx Proxy Manager, oauth2-proxy und LiteLLM gehören zu jeder Installation und können nicht ausgeschaltet werden."
 
 msgid "What happens to its data and settings?"
 msgstr "Was geschieht mit seinen Daten und Einstellungen?"
@@ -6390,8 +6409,8 @@ msgstr "Konfigurationsdateien auf dem Host"
 msgid "Uninstall %(name)s"
 msgstr "%(name)s deinstallieren"
 
-msgid "Removes the add-on completely, including its configuration package. The add-on must then be reinstalled."
-msgstr "Entfernt das Add-on vollständig, einschließlich seines Konfigurationspakets. Das Add-on muss danach neu installiert werden."
+msgid "Removes the add-on and the snapshot of its version. Its configuration files and data are kept, and installing it again uses them."
+msgstr "Entfernt das Add-on und den Snapshot seiner Version. Seine Konfigurationsdateien und Daten bleiben erhalten; eine erneute Installation verwendet sie wieder."
 
 msgid "Configuration package (snapshot) is deleted"
 msgstr "Das Konfigurationspaket (Snapshot) wird gelöscht"
@@ -9646,8 +9665,8 @@ msgid "action name %(action)r is not valid"
 msgstr "Aktionsname %(action)r ist ungültig"
 
 #, python-format
-msgid "The relay is off, but the realm still names it: %(value)s"
-msgstr "Das Relay ist aus, aber der Realm nennt es noch: %(value)s"
+msgid "%(title)s is off, but the realm still names it: %(value)s"
+msgstr "%(title)s ist aus, aber der Realm nennt es noch: %(value)s"
 
 msgid "Required by"
 msgstr "Benötigt von"
@@ -11487,11 +11506,23 @@ msgstr "Die Chats von <b>{username}</b> wurden gelöscht."
 msgid "Clear chats…"
 msgstr "Chats löschen…"
 
-msgid "Every person's own settings, data and delegations in one place, with the preference service that every module follows. On by default."
-msgstr "Die eigenen Einstellungen, Daten und Vertretungen jeder Person an einem Ort, mit dem Präferenzdienst, nach dem sich die ganze Plattform richtet. Standardmäßig an."
+msgid "Every person's own settings, data and delegations in one place, with the preference service that every module follows."
+msgstr "Die eigenen Einstellungen, Daten und Vertretungen jeder Person an einem Ort, mit dem Präferenzdienst, nach dem sich die ganze Plattform richtet."
+
+msgid "A mandatory component: always on, and nothing of it is deleted from here."
+msgstr "Pflichtbestandteil: immer an, und nichts davon wird hier gelöscht."
 
 msgid "Open My area"
 msgstr "Mein Bereich öffnen"
+
+msgid "Workplace"
+msgstr "Arbeitsplatz"
+
+msgid "Conversations with the models, analyses, mail and the functions of the installed modules in one place."
+msgstr "Gespräche mit den Modellen, Auswertungen, Post und die Funktionen der installierten Module an einem Ort."
+
+msgid "Open the workplace"
+msgstr "Arbeitsplatz öffnen"
 
 msgid "Connection registry"
 msgstr "Verbindungsregister"
@@ -11505,3 +11536,65 @@ msgstr "Jede Mail wird unter dem Namen der Installation versendet. Sie ändern i
 #, python-format
 msgid "The relay still has the former name “%(name)s”; saving these settings passes the new one on to it."
 msgstr "Das Relay hat noch den bisherigen Namen „%(name)s“; wenn Sie diese Einstellungen speichern, erhält es den neuen."
+
+msgid "The audit log service could not read the module's entries."
+msgstr "Der Audit-Log-Dienst konnte die Einträge des Moduls nicht lesen."
+
+msgid "The audit log service answered with something that is not a page of the requested module's entries. Nothing of it is shown."
+msgstr "Der Audit-Log-Dienst hat etwas geantwortet, das keine Seite mit Einträgen des angefragten Moduls ist. Davon wird nichts angezeigt."
+
+msgid "Audit log of %(name)s"
+msgstr "Audit-Log von %(name)s"
+
+msgid "What the module recorded in the audit log service, newest first; persons appear as pseudonyms"
+msgstr "Was das Modul im Audit-Log-Dienst verzeichnet hat, neueste zuerst; Personen erscheinen als Pseudonyme"
+
+msgid "The audit log service holds no entries of this module."
+msgstr "Der Audit-Log-Dienst führt keine Einträge dieses Moduls."
+
+msgid "No further entries."
+msgstr "Keine weiteren Einträge."
+
+msgid "Entries of the module in the audit log"
+msgstr "Einträge des Moduls im Audit-Log"
+
+msgid "Operation"
+msgstr "Vorgang"
+
+msgid "Client"
+msgstr "Client"
+
+msgid "service"
+msgstr "Dienst"
+
+msgid "Older entries"
+msgstr "Ältere Einträge"
+
+msgid "Newest entries"
+msgstr "Neueste Einträge"
+
+msgid "Audit log of the manager"
+msgstr "Audit-Log des Managers"
+
+msgid "Source in the audit log service: %(source)s. A search for one person needs a person query that a second person has confirmed."
+msgstr "Quelle im Audit-Log-Dienst: %(source)s. Eine Suche nach einer Person braucht eine Personenabfrage, die eine zweite Person bestätigt hat."
+
+msgid "The administration of the workplace approves each server and its functions there."
+msgstr "Die Verwaltung des Arbeitsplatzes gibt dort jeden Server und seine Funktionen frei."
+
+msgid "Enable integrations"
+msgstr "Anbindungen freischalten"
+
+msgid "This add-on offers the workplace %(count)s server for integrations:"
+msgid_plural "This add-on offers the workplace %(count)s servers for integrations:"
+msgstr[0] "Dieses Add-on bietet dem Arbeitsplatz %(count)s Server für Anbindungen an:"
+msgstr[1] "Dieses Add-on bietet dem Arbeitsplatz %(count)s Server für Anbindungen an:"
+
+msgid "no such module"
+msgstr "Kein solches Modul"
+
+msgid "Removes the add-on, the snapshot of its version and its configuration files. Its data is kept; installing it again creates new configuration files."
+msgstr "Entfernt das Add-on, den Snapshot seiner Version und seine Konfigurationsdateien. Seine Daten bleiben erhalten; eine erneute Installation legt neue Konfigurationsdateien an."
+
+msgid "Configuration files on the host are deleted"
+msgstr "Die Konfigurationsdateien auf dem Host werden gelöscht"

@@ -5,12 +5,19 @@ acts on and what `papaia-ctl setup --enable-...` edits (`deployment.yaml` only m
 so the state is read from there and a change is asked of `setup`
 (`app.core.ctl.run_module_setup`, `run_smtp_setup`). The manager does not write the file.
 
-Eight modules are switched here, and this tab is the only place that switches them: LocalAI,
-web search, the RAG system, voice, the mail relay, the knowledge map (the AI map page), My area
-(on by default) and the connection registry (off by default). The RAG and Mail pages hold their
-settings and work with the module off as well. My area is served outside this panel: its row
-links to the address the platform catalog names for it. The connection registry has no page.
-The manager runs this page and can't switch itself off.
+Eight modules are switched here, and this tab is the only place that switches them: the chat
+(LibreChat, on by default), LocalAI, web search, the RAG system, voice, the mail relay, the
+knowledge map (the AI map page) and the connection registry (off by default). The RAG and Mail
+pages hold their settings and work with the module off as well. The connection registry has no
+page. Three rows have no switch: My area and the workplace, mandatory components of the core
+(1.11.0), which are served outside this panel (each row links to the address the platform
+catalog names for it), and the manager, which runs this page and can't switch itself off.
+
+The web search runs in the chat: the core refuses it without the chat, and switching the chat
+off takes the web search with it (`takes_along`). The chat's sign-in addresses and its relay
+are in the realm while it is on, so switching it off ends with a realm sync, as the mail relay's
+does (`sync_realm`). Before 1.11.0 the chat was part of every installation; a core that does not
+list it among its modules (`core_lists_module`) gets the row without a switch.
 
 Switching a module off can also delete what it leaves behind. The core knows what that is
 (`module-info`): the named volumes the module owns and the settings it keeps. Three results
@@ -133,9 +140,37 @@ class ModuleDef:
     # The switch-off dialog offers to delete the files an administrator wrote for the module
     # (`OPERATOR_FILE_MODULES`), as a separate choice next to the scope.
     operator_files: bool = False
+    # Switched by the core only from a release on whose module table lists it: before, the
+    # profile was always on, so its presence in the Compose files says nothing.
+    needs_core_entry: bool = False
+    # Profiles the core's `setup` takes out together with this one: stopped with it, while
+    # Compose still knows them.
+    takes_along: tuple[str, ...] = ()
+    # The profile of another module this one needs on (the core refuses it otherwise).
+    needs_profile: str = ""
+    # The realm names the module while it is on: switching it off ends with a realm sync.
+    sync_realm: bool = False
+    # A mandatory component of the core: always on, shown without a switch.
+    mandatory: bool = False
 
 
 MODULES: tuple[ModuleDef, ...] = (
+    ModuleDef(
+        name="librechat",
+        profile="librechat",
+        title=N_("Chat (LibreChat)"),
+        description=N_(
+            "Conversations with the models of the gateway and the functions of the modules, with "
+            "the chat's stores and its relay. On by default; the web search goes off with it."
+        ),
+        switchable=True,
+        needs_core_modules=True,
+        needs_core_entry=True,
+        takes_along=("librechat-websearch",),
+        # The client `librechat` keeps its sign-in addresses only while the chat is on, and
+        # the relay's policy and mappers go with it (core 1.11.0).
+        sync_realm=True,
+    ),
     ModuleDef(
         name="localai",
         profile="localai",
@@ -158,6 +193,7 @@ MODULES: tuple[ModuleDef, ...] = (
         title=N_("Web Search"),
         description=N_("Lets LibreChat search the web and read pages."),
         switchable=True,
+        needs_profile="librechat",
     ),
     ModuleDef(
         name="rag",
@@ -208,6 +244,8 @@ MODULES: tuple[ModuleDef, ...] = (
         link="/mail/server",
         link_label=N_("Mail server settings"),
         needs_core_modules=True,
+        # The relay is the realm's mail server while it is on.
+        sync_realm=True,
     ),
     ModuleDef(
         name="knowledge-map",
@@ -235,12 +273,25 @@ MODULES: tuple[ModuleDef, ...] = (
         title=N_("My area"),
         description=N_(
             "Every person's own settings, data and delegations in one place, with the "
-            "preference service that every module follows. On by default."
+            "preference service that every module follows."
         ),
-        switchable=True,
         link_surface="me",
         link_label=N_("Open My area"),
-        needs_core_modules=True,
+        note=N_("A mandatory component: always on, and nothing of it is deleted from here."),
+        mandatory=True,
+    ),
+    ModuleDef(
+        name="work",
+        profile="work",
+        title=N_("Workplace"),
+        description=N_(
+            "Conversations with the models, analyses, mail and the functions of the installed "
+            "modules in one place."
+        ),
+        link_surface="work",
+        link_label=N_("Open the workplace"),
+        note=N_("A mandatory component: always on, and nothing of it is deleted from here."),
+        mandatory=True,
     ),
     ModuleDef(
         name="connect",
@@ -326,6 +377,21 @@ def core_manages_modules(workspace_dir: str) -> bool:
     return Path(workspace_dir).joinpath("papaia", *_CORE_MODULES_FILE).is_file()
 
 
+def core_lists_module(workspace_dir: str, name: str) -> bool:
+    """Whether the core's module table names `name` (`"<name>": ModuleSpec(`): the modules it
+    switches with `setup` and deletes with `module-purge`."""
+    path = Path(workspace_dir).joinpath("papaia", *_CORE_MODULES_FILE)
+    try:
+        return f'"{name}": ModuleSpec(' in path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+def _core_switches(module: ModuleDef, workspace_dir: str) -> bool:
+    """Whether the core can switch `module` at all (see `ModuleDef.needs_core_entry`)."""
+    return not module.needs_core_entry or core_lists_module(workspace_dir, module.name)
+
+
 def conflicting_addons(config_dir: str) -> list[str]:
     """The active add-ons that would clash with the RAG system, by name."""
     try:
@@ -378,7 +444,11 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
         # A profile the core's Compose files don't have (a core older than the module): the
         # switch could only fail. The manager's own profile is always there.
         shipped = services > 0 or not module.switchable
-        supported = shipped and (manages or not module.needs_core_modules)
+        supported = (
+            shipped
+            and (manages or not module.needs_core_modules)
+            and _core_switches(module, workspace_dir)
+        )
         problem = (
             gettext("This papAIa core is too old to switch it from here.")
             if module.switchable and not supported
@@ -391,12 +461,16 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
                 "title": gettext(module.title),
                 "description": gettext(module.description),
                 "enabled": enabled,
-                "switchable": module.switchable and (supported or enabled),
+                # A module that is on can always be switched off, unless the core has no
+                # switch for it at all (the chat before 1.11.0).
+                "switchable": module.switchable
+                and (supported or (enabled and _core_switches(module, workspace_dir))),
                 "supported": supported,
                 "problem": problem,
                 "link": _link(module, config_dir, enabled=enabled),
                 "link_label": gettext(module.link_label) if module.link_label else "",
                 "note": gettext(module.note) if module.note else "",
+                "mandatory": module.mandatory,
                 "services": services,
                 "modules": modules,
                 # The node the module's services are placed on; empty on a single host.
@@ -577,11 +651,20 @@ def check_enable(
         raise ModuleError(gettext(
             "This papAIa core is too old to switch it from here (it needs 1.6.0)."
         ))
+    if not _core_switches(module, workspace_dir):
+        raise ModuleError(gettext(
+            "This papAIa core is too old to switch it from here (it needs 1.11.0)."
+        ))
     services, _ = service_count(workspace_dir, module.profile)
     if services == 0:
         raise ModuleError(gettext(
             "This papAIa core has no %(title)s (the %(profile)s profile)."
         ) % {"title": gettext(module.title), "profile": module.profile})
+    if module.needs_profile and module.needs_profile not in active(config_dir):
+        other = next(m for m in MODULES if m.profile == module.needs_profile)
+        raise ModuleError(gettext(
+            "%(title)s needs %(other)s: switch that on first."
+        ) % {"title": gettext(module.title), "other": gettext(other.title)})
     if name == "rag":
         clash = conflicting_addons(config_dir)
         if clash:
@@ -614,8 +697,14 @@ def validate_scope(
     """The deletion scope of a switch-off request, or raises ModuleError.
 
     Anything that deletes needs the module's name typed back, a core that can do it, and a
-    single host. A native LocalAI is not switched off from here at all."""
+    single host. A native LocalAI is not switched off from here at all, nor a module the core
+    has no switch for (the chat before 1.11.0)."""
     refuse_native(name, stored_runtime(config_dir))
+    module = SWITCHABLE.get(name)
+    if module is not None and not _core_switches(module, workspace_dir):
+        raise ModuleError(gettext(
+            "This papAIa core is too old to switch it from here (it needs 1.11.0)."
+        ))
     if scope not in SCOPES:
         raise ModuleError(gettext("Choose what to do with the data and the settings."))
     if scope == SCOPE_KEEP:

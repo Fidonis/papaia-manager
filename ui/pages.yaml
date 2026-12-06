@@ -232,6 +232,12 @@ pages:
     needs_neighbours: true
     person: anna
   - module: manager
+    path: "/audit/modules/{module}"
+    title_key: manager.audit_module
+    kinds: [tabelle, zustand]
+    needs_neighbours: true
+    person: emil
+  - module: manager
     path: /inventory
     title_key: manager.inventory
     nav_group: manager.review

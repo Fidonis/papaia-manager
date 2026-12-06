@@ -100,6 +100,14 @@ LABEL de.fidonis.platform-kit="0.1.0"
 ARG FIXED_LIBZSTD1=1.5.7+dfsg-1+deb13u1
 # zlib1g: CVE-2026-85091 (fixed in Debian 13 security update 1:1.3.dfsg+really1.3.1-1+deb13u1).
 ARG FIXED_ZLIB1G=1:1.3.dfsg+really1.3.1-1+deb13u1
+# OpenSSL: libssl3t64, openssl and openssl-provider-legacy are fixed in Debian 13 security
+# update 3.5.10-1~deb13u1 (DSA-6682-1).
+# libssl3t64: CVE-2026-107494 and CVE-2026-124709.
+ARG FIXED_LIBSSL3T64=3.5.10-1~deb13u1
+# openssl: CVE-2026-107494 and CVE-2026-124709.
+ARG FIXED_OPENSSL=3.5.10-1~deb13u1
+# openssl-provider-legacy: CVE-2026-107494 and CVE-2026-124709.
+ARG FIXED_OPENSSL_PROVIDER_LEGACY=3.5.10-1~deb13u1
 
 # Install Docker CE CLI + Compose plugin and runtime system deps. `openssl` is
 # for the core's `doctor`, which reads certificate expiry with the CLI; it is
@@ -109,6 +117,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
         "libzstd1=${FIXED_LIBZSTD1}" \
         "zlib1g=${FIXED_ZLIB1G}" \
+        "libssl3t64=${FIXED_LIBSSL3T64}" \
+        "openssl=${FIXED_OPENSSL}" \
+        "openssl-provider-legacy=${FIXED_OPENSSL_PROVIDER_LEGACY}" \
     && apt-get install -y --no-install-recommends \
         bash \
         git \

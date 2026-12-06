@@ -30,6 +30,7 @@ from app.core.ingest import display
 from app.core.knowledge_map import active as knowledge_map_active
 from app.core.module_catalog import platform_catalog
 from app.core.nodes import is_distributed, lock_reason
+from app.core.papaia_lib import core_version
 from app.core.rag import rag_active
 from app.core.settings_store import EffectiveBranding, effective_branding
 from app.core.widgets import registry as widget_registry
@@ -173,6 +174,28 @@ def nodes_enabled(context: dict[str, object]) -> bool:
 
 
 templates.env.globals["nodes_enabled"] = nodes_enabled
+
+# From core 1.11.0 on, `addon uninstall` keeps an add-on's configuration files for a later
+# install (Fidonis/papaia#523); older cores delete them with the add-on.
+UNINSTALL_KEEPS_SETTINGS = (1, 11, 0)
+
+
+@pass_context
+def uninstall_keeps_settings(context: dict[str, object]) -> bool:
+    """Whether the core keeps an add-on's configuration files on uninstall, for the uninstall
+    dialog. A core whose version cannot be read counts as one that deletes them: the dialog
+    never promises settings that may be gone.
+
+    A global for the same reason as `rag_enabled`; the lookup is one small file read."""
+    request = context.get("request")
+    resolver = get_settings
+    if isinstance(request, Request):
+        resolver = request.app.dependency_overrides.get(get_settings, get_settings)
+    version = core_version(resolver().papaia_workspace_dir)
+    return version is not None and version >= UNINSTALL_KEEPS_SETTINGS
+
+
+templates.env.globals["uninstall_keeps_settings"] = uninstall_keeps_settings
 
 
 @pass_context

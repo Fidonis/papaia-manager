@@ -189,14 +189,15 @@ ALLOWED_NODE_COMMANDS: frozenset[str] = frozenset(
 
 # The optional modules the Modules tab may switch, and the `setup` option for each. A
 # module is named by the profile the core adds to `COMPOSE_PROFILES`. The mail relay is
-# switched with `SmtpSetup`: its option also carries the server settings.
+# switched with `SmtpSetup`: its option also carries the server settings. My area is a
+# mandatory component of the core (1.11.0): it has no switch, and `setup` refuses one.
 MODULE_SETUP_FLAGS: dict[str, str] = {
+    "librechat": "--enable-librechat",
     "localai": "--enable-local-ai",
     "web-search": "--enable-web-search",
     "rag": "--enable-rag",
     "voice": "--enable-voice",
     "knowledge-map": "--enable-knowledge-map",
-    "me": "--enable-me",
     "connect": "--enable-connect",
 }
 
@@ -209,9 +210,10 @@ MODULE_URL_FLAGS: dict[str, str] = {
 
 MAX_URL_LENGTH = 253
 
-# The modules `module-info` and `module-purge` know, by the core's names.
+# The modules `module-info` and `module-purge` know, by the core's names, without the
+# mandatory components (My area), whose data and settings the core never deletes.
 PURGE_MODULES: frozenset[str] = frozenset(
-    {"localai", "web-search", "rag", "mail", "voice", "knowledge-map", "me", "connect"}
+    {"librechat", "localai", "web-search", "rag", "mail", "voice", "knowledge-map", "connect"}
 )
 
 # The modules whose operator files (what the administrator wrote by hand for them) the core

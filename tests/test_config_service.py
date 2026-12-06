@@ -1156,3 +1156,28 @@ def test_the_core_sentence_is_picked_out_of_setups_output() -> None:
     assert svc.last_problem(["a", "", "ERROR: boom", "tail"]) == "boom"
     assert svc.last_problem(["a", "tail"]) == "tail"
     assert svc.last_problem([]) == "the step failed"
+
+
+def test_switching_the_chat_off_stops_the_web_search_with_it_and_syncs_the_realm(
+    tmp_path: Path, run: _Run
+) -> None:
+    config = _config(tmp_path, "nginx,librechat,librechat-websearch")
+    _go(_off(config, "librechat", "data"), _context(tmp_path))
+    assert run.steps == [
+        ("stop", ["--clean-up", "--volumes", "--profiles=librechat,librechat-websearch"]),
+        ("setup", ModuleSetup("librechat", False)),
+        ("keycloak-role-sync", []),
+        ("purge", ("librechat", True, False)),
+    ]
+
+
+def test_switching_the_chat_off_without_the_web_search_stops_the_chat_alone(
+    tmp_path: Path, run: _Run
+) -> None:
+    config = _config(tmp_path, "nginx,librechat")
+    _go(_off(config, "librechat"), _context(tmp_path))
+    assert run.steps == [
+        ("stop", ["--clean-up", "--profiles=librechat"]),
+        ("setup", ModuleSetup("librechat", False)),
+        ("keycloak-role-sync", []),
+    ]

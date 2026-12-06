@@ -302,16 +302,20 @@ upgrade steps are in the [changelog](CHANGELOG.md).
 
 **Modules and overlay.** Settings has four tabs: **Manager** (the cards above),
 **Installation**, **Modules** and **Overlay**. **Modules** is the one place that switches the
-optional parts of the stack on and off: LocalAI, web search, the RAG system, voice
+optional parts of the stack on and off: the chat (LibreChat, papAIa 1.11.0 and newer, on by
+default; switching it off takes the web search with it, and the web search can't be switched
+on without it), LocalAI, web search, the RAG system, voice
 (local speech-to-text and text-to-speech, papAIa 1.9.0 and newer), the mail relay,
 the AI map (the core's knowledge map, papAIa 1.9.0 and newer; switching it on also
 generates its secrets on an installation set up before the module existed, and shows
-the AI map page), My area (Mein Bereich, papAIa 1.10.0 and newer, on by default; while it
-is on, its row links to the address the platform catalog names for it) and the connection
-registry (papAIa 1.10.0 and newer, off by default, no page of its own).
+the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
+page of its own). My area (Mein Bereich) and the workplace (papaia-work) are mandatory
+components of papAIa 1.11.0: their rows have no switch and link to the address the platform
+catalog names for each. With a core older
+than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
-(`--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
-`--enable-knowledge-map`, `--enable-smtp`, `--enable-me`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
+(`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
+`--enable-knowledge-map`, `--enable-smtp`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
 the page because GPU detection cannot see the host from inside the container; voice
 offers CPU, NVIDIA with a driver for CUDA 12.8 or newer, and AMD ROCm) and starts the
 module's profile. Switching on or off also recreates the services that read the change:
@@ -330,7 +334,10 @@ core derives from the stack's address, and for the mail relay the mail server (h
 connection, port, login, password, sender address), which **Test mail server** tries before the
 relay is switched on without sending a mail or saving anything. A module whose settings exist switches on
 without a dialog. The mail server can also be saved on the Mail page with the relay off.
-The manager itself cannot be switched off.
+Switching the mail relay or the chat off ends with a realm sync: the realm drops the relay as
+its mail server, and the chat's sign-in addresses and relay. While the chat is off, **Clear
+chats** on the Users page is disabled with the reason. The manager itself cannot be switched
+off.
 
 Switching a module off removes its containers and asks what happens to what it
 leaves behind: **keep the data and the settings** (switching it on again brings
@@ -870,7 +877,11 @@ directory of its own, `addons/_managed/<catalog>/<revision>/<add-on>`, which
 is written once and never changed; the revision is the first twelve digits of
 the commit (`local-<timestamp>` for a local catalog). Of one add-on the
 directory it runs from, the one a rollback goes back to and one more stay on
-disk, and an uninstall removes them all.
+disk, and an uninstall removes them all. The add-on's volumes stay, and on papAIa
+1.11.0 and newer so do its configuration files (`addons/<name>/` in the config
+directory, with its generated passwords), so installing it again uses both; older
+cores delete the configuration files with the add-on. The uninstall dialog names
+what the running core keeps.
 
 **Status model.** Each add-on resolves to one of five states, merged from
 the catalog scan, `deployment.yaml`, and live Docker container labels:
@@ -1060,6 +1071,28 @@ first and paginated, with the filter facets drawn from the log itself. The same
 filters drive `GET /api/v1/audit/export` (CSV or JSONL). `POST /api/v1/audit/prune`
 permanently removes entries older than an operator-chosen cutoff date behind a
 dry-run preview; the prune itself is recorded as its own audit entry.
+
+**Audit log of a module.** `/audit?module=<id>` is where a module's line "Audit-Log (in
+Manager)" leads (kit admin map, entry `audit_log`, `filter: module`); the manager answers it
+with `303` to the module's page `/audit/modules/<id>`. It is not a filter of the manager's
+own log, which holds only what the manager did: the page shows the
+`papaia.audit/1` rows the core's papaia-audit holds for the module's audit source
+(`work` → `papaia-work`, `studio`, `flow`, `data`, `assistant` → `papaia-assist`), newest
+first, 50 per page. Only `MANAGER_AUDITOR_ROLE` sees it; without the role the answer is
+`403` before anything is asked, and the refusal is one entry `audit.module_view` with result
+`denied`. As for the permission report, the manager exchanges the signed-in person's token
+for the audience `papaia-audit` and calls `GET /v1/events?source=<source>` at
+`AUDIT_READ_URL` over mutual TLS; without a person query papaia-audit answers
+pseudonymously (`P-XXXXXXXX`, no client address). An answer that is not one page of the
+requested source is not shown at all. An unknown module answers `404`, an unknown or
+repeated parameter `400`.
+
+**The workplace's integrations.** An add-on whose catalog entries include MCP servers
+(`kind: mcp`) shows on its page the card "Workplace" with the link "Enable integrations"
+(German "Anbindungen freischalten"): the `admin_url` of the platform catalog's surface
+`work`, resolved against its `public_url`. There persons with `work-admin` approve each
+server and its functions. Without that surface, or without an `admin_url`, the card is left
+out; a server's own page in the workplace is not linked, since its id is the workplace's own.
 
 ## Content security policy
 
@@ -1411,6 +1444,8 @@ GET    /api/v1/inventory                  # papaia.inventory/1, ?flag=&module=&d
 GET    /api/v1/inventory/export?format=csv|json   # same filters; inventory_exported row; auditor
 GET    /access-report?by=person|system&due=1     # permission report page (papaia-audit); auditor
 GET    /access-report/download?by=person|system&format=csv|json   # answer of papaia-audit, unchanged; auditor
+GET    /audit?module=<id>                 # 303 to /audit/modules/<id> (kit admin map link)
+GET    /audit/modules/<id>?page_token=    # a module's rows in papaia-audit, pseudonymous; auditor
 
 GET    /api/v1/catalogs
 POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?}
