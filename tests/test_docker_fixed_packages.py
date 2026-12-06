@@ -160,6 +160,10 @@ def _installed(tmp_path: Path, **packages: str) -> None:
         (tmp_path / f"pkg-{name}").write_text(line, encoding="utf-8")
 
 
+# Every pinned package, installed in exactly its fixed version.
+FIXED_INSTALLED = {name: f"installed {version}" for name, (version, _cve) in FIXED.items()}
+
+
 def _check(
     tmp_path: Path, *argv: str, dockerfile: Path = DOCKERFILE, name: str | None = None
 ) -> subprocess.CompletedProcess[str]:
@@ -185,35 +189,25 @@ def _docker_args(tmp_path: Path) -> list[str]:
 
 @needs_sh
 def test_an_image_with_the_fixed_versions_passes(tmp_path: Path) -> None:
-    _installed(
-        tmp_path,
-        libzstd1="installed 1.5.7+dfsg-1+deb13u1",
-        zlib1g="installed 1:1.3.dfsg+really1.3.1-1+deb13u1",
-    )
+    _installed(tmp_path, **FIXED_INSTALLED)
     done = _check(tmp_path)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "libzstd1 1.5.7+dfsg-1+deb13u1" in done.stdout
-    assert "zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1" in done.stdout
+    for name, (version, _cve) in FIXED.items():
+        assert f"{name} {version} (fixed in {version}): ok" in done.stdout
 
 
 @needs_sh
 def test_a_newer_version_passes(tmp_path: Path) -> None:
-    _installed(
-        tmp_path,
-        libzstd1="installed 1.5.7+dfsg-1+deb13u2",
-        zlib1g="installed 1:1.3.dfsg+really1.3.1-1+deb13u1",
-    )
+    _installed(tmp_path, **FIXED_INSTALLED)
+    _installed(tmp_path, libzstd1="installed 1.5.7+dfsg-1+deb13u2")
     (tmp_path / "newer").write_text("1.5.7+dfsg-1+deb13u2\n", encoding="utf-8")
     assert _check(tmp_path).returncode == 0
 
 
 @needs_sh
 def test_an_image_with_the_old_version_fails_and_names_it(tmp_path: Path) -> None:
-    _installed(
-        tmp_path,
-        libzstd1="installed 1.5.7+dfsg-1",
-        zlib1g="installed 1:1.3.dfsg+really1.3.1-1+deb13u1",
-    )
+    _installed(tmp_path, **FIXED_INSTALLED)
+    _installed(tmp_path, libzstd1="installed 1.5.7+dfsg-1")
     done = _check(tmp_path)
     assert done.returncode == 1
     assert "libzstd1 1.5.7+dfsg-1 is older than the fixed 1.5.7+dfsg-1+deb13u1" in done.stdout
@@ -222,7 +216,7 @@ def test_an_image_with_the_old_version_fails_and_names_it(tmp_path: Path) -> Non
 @needs_sh
 @pytest.mark.parametrize("line", [None, "config-files 1:1.3.dfsg+really1.3.1-1+deb13u1"])
 def test_a_package_that_is_not_installed_fails(tmp_path: Path, line: str | None) -> None:
-    _installed(tmp_path, libzstd1="installed 1.5.7+dfsg-1+deb13u1")
+    _installed(tmp_path, **{k: v for k, v in FIXED_INSTALLED.items() if k != "zlib1g"})
     if line is not None:
         _installed(tmp_path, zlib1g=line)
     done = _check(tmp_path)
@@ -234,11 +228,7 @@ def test_a_package_that_is_not_installed_fails(tmp_path: Path, line: str | None)
 def test_the_image_runs_without_network_read_only_on_the_given_platform(
     tmp_path: Path,
 ) -> None:
-    _installed(
-        tmp_path,
-        libzstd1="installed 1.5.7+dfsg-1+deb13u1",
-        zlib1g="installed 1:1.3.dfsg+really1.3.1-1+deb13u1",
-    )
+    _installed(tmp_path, **FIXED_INSTALLED)
     done = _check(
         tmp_path, str(DOCKERFILE), "registry.example/manager@sha256:" + "a" * 64, "linux/amd64"
     )
@@ -251,19 +241,18 @@ def test_the_image_runs_without_network_read_only_on_the_given_platform(
     assert "--read-only" in args
     assert args[args.index("--entrypoint") + 1] == "sh"
     assert "registry.example/manager@sha256:" + "a" * 64 in args
-    assert args[-2:] == [
+    assert args[-5:] == [
         "libzstd1=1.5.7+dfsg-1+deb13u1",
         "zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1",
+        "libssl3t64=3.5.10-1~deb13u1",
+        "openssl=3.5.10-1~deb13u1",
+        "openssl-provider-legacy=3.5.10-1~deb13u1",
     ]
 
 
 @needs_sh
 def test_the_container_takes_the_given_name(tmp_path: Path) -> None:
-    _installed(
-        tmp_path,
-        libzstd1="installed 1.5.7+dfsg-1+deb13u1",
-        zlib1g="installed 1:1.3.dfsg+really1.3.1-1+deb13u1",
-    )
+    _installed(tmp_path, **FIXED_INSTALLED)
     assert _check(tmp_path, name="fixed-packages-check").returncode == 0
     args = _docker_args(tmp_path)
     assert args[args.index("--name") + 1] == "fixed-packages-check"
