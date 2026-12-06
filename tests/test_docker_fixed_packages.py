@@ -30,6 +30,9 @@ SH = shutil.which("sh")
 FIXED = {
     "libzstd1": ("1.5.7+dfsg-1+deb13u1", "CVE-2026-124851"),
     "zlib1g": ("1:1.3.dfsg+really1.3.1-1+deb13u1", "CVE-2026-85091"),
+    "libssl3t64": ("3.5.10-1~deb13u1", "CVE-2026-107494"),
+    "openssl": ("3.5.10-1~deb13u1", "CVE-2026-107494"),
+    "openssl-provider-legacy": ("3.5.10-1~deb13u1", "CVE-2026-107494"),
 }
 
 
@@ -72,7 +75,13 @@ def test_only_the_pinned_packages_are_upgraded() -> None:
     step = upgrades[0]
     assert step.index("apt-get update") < step.index("--only-upgrade")
     command = step.split("--only-upgrade", 1)[1].split("&&", 1)[0].split()
-    assert command == ['"libzstd1=${FIXED_LIBZSTD1}"', '"zlib1g=${FIXED_ZLIB1G}"']
+    assert command == [
+        '"libzstd1=${FIXED_LIBZSTD1}"',
+        '"zlib1g=${FIXED_ZLIB1G}"',
+        '"libssl3t64=${FIXED_LIBSSL3T64}"',
+        '"openssl=${FIXED_OPENSSL}"',
+        '"openssl-provider-legacy=${FIXED_OPENSSL_PROVIDER_LEGACY}"',
+    ]
     # The upgrade sits in the step that installs the runtime packages, so one apt-get
     # update serves both and the lists are removed at its end.
     assert "docker-ce-cli" in step

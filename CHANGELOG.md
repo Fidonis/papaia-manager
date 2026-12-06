@@ -12,11 +12,12 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
-## [1.9.0] - 2026-12-04
+## [1.9.0] - 2026-12-06
 
 Manager 1.9.0 is the manager of papAIa core 1.11.0. It follows the core's modules: the chat can
 be switched off, My area and the workplace are mandatory components, a module's audit entries
-open from the module, and the uninstall dialog says what the core keeps.
+open from the module, and the uninstall dialog says what the core keeps. Its image takes the
+OpenSSL fix of Debian 13.
 
 ### Added
 - The workplace on the Modules tab (#245). papAIa core 1.11.0 adds the workplace
@@ -57,6 +58,12 @@ open from the module, and the uninstall dialog says what the core keeps.
   directory) with its volumes (Fidonis/papaia#523), and the dialog lists them as kept. With an
   older core, or when `papaia/VERSION` cannot be read, the dialog says the configuration files
   are deleted and a new install creates new ones. The manager still sends no `--purge-data`.
+
+### Security
+- OpenSSL in the image: `libssl3t64`, `openssl` and `openssl-provider-legacy` 3.5.10-1~deb13u1
+  from the Debian 13 security updates (CVE-2026-107494 and CVE-2026-124709, DSA-6682-1).
+  They are pinned like `libzstd1` and `zlib1g`, and the image workflow checks them on both
+  platforms before it signs the image.
 
 ### Notes
 - **Requirements:** 1.9.0 needs papAIa core 1.11.0, whose release pins it. With core 1.10.x it
