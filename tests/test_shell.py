@@ -295,6 +295,25 @@ def test_the_switcher_lists_the_visible_modules_of_the_catalog(
     assert re.search(r'href="https://manager.example.test/" aria-current="page"', switcher)
 
 
+def test_every_symbol_of_the_switcher_is_in_the_served_sprite(
+    client: TestClient, config_dir: Path
+) -> None:
+    """The workplace's entry links the symbol `work`, which the kit's sprite carries since
+    0.2.0: a symbol the sprite lacks leaves an empty space in front of the module's name."""
+    _install_catalog(config_dir)
+    session = _as(client, "papaia-admin", "user", "admin", "work-user")
+    switcher = _between(session.get("/").text, '<details class="pk-switcher"', "</details>")
+    assert 'href="https://work.example.test/"' in switcher
+    uses = re.findall(r'<use href="([^"#]+)#([^"]+)"', switcher)
+    assert ("/_kit/" + KIT + "/icons/sprite.svg", "pk-icon-work") in uses
+    sprites = {url for url, _ in uses}
+    assert len(sprites) == 1
+    sprite = session.get(sprites.pop())
+    assert sprite.status_code == 200
+    symbols = set(re.findall(r'<symbol id="([^"]+)"', sprite.text))
+    assert {symbol for _, symbol in uses} <= symbols
+
+
 def test_a_person_without_the_admin_role_does_not_see_the_manager_entry(
     client: TestClient, config_dir: Path
 ) -> None:
