@@ -54,15 +54,20 @@ _MODULES = {"papaia-studio": "0.2.0", "papaia-data": "0.1.0", "papaia-flow": "0.
 
 
 def _repo(name: str, role: str, version: str) -> dict[str, Any]:
-    return {
+    repo: dict[str, Any] = {
         "name": name,
         "role": role,
         "version": version,
         "tag": f"v{version}",
         "commit": "0" * 40,
         "containers": 1,
-        "images": [],
     }
+    # Since core 1.10.1 every repo that vendors the kit names its kit release, as the core
+    # writes it (`compat/suite-1.11.1.yaml`); the core and the kit repo carry none.
+    if role in ("manager", "module", "addon"):
+        repo["kit"] = {"version": "0.1.0", "renders_ui": True}
+    repo["images"] = []
+    return repo
 
 
 def _bom(modules: dict[str, str] = _MODULES) -> dict[str, Any]:
@@ -253,6 +258,29 @@ def test_without_a_pinned_key_versions_show_as_not_verified(dirs: tuple[Path, Pa
     assert len(view.modules) == 4
 
 
+def test_the_kit_of_each_repo_is_part_of_the_bill_of_materials(dirs: tuple[Path, Path]) -> None:
+    workspace, config = dirs
+    bom = _bom()
+    assert all("kit" in r for r in bom["repos"] if r["role"] in ("manager", "module"))
+    write_bom(workspace, bom)
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert view.bom.error is None
+    assert view.bom.verified is True
+    assert {m.name: m.version for m in view.modules} == _MODULES
+
+
+def test_a_bill_of_materials_without_kit_entries_is_still_read(dirs: tuple[Path, Path]) -> None:
+    # Suite 1.10.0 and older name no kit release.
+    workspace, config = dirs
+    bom = _bom()
+    for repo in bom["repos"]:
+        repo.pop("kit", None)
+    write_bom(workspace, bom)
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert view.bom.error is None
+    assert len(view.modules) == 4
+
+
 def test_without_a_bill_of_materials_there_is_no_module(dirs: tuple[Path, Path]) -> None:
     workspace, config = dirs
     view = module_catalog.read_catalog(str(workspace), str(config))
@@ -268,6 +296,7 @@ def test_without_a_bill_of_materials_there_is_no_module(dirs: tuple[Path, Path])
         lambda b: b.update(extra=True),
         lambda b: b["repos"].append({"name": "Bad Name", "role": "module", "version": "1"}),
         lambda b: b["repos"][2].update(version="1.0; rm"),
+        lambda b: b["repos"][2].update(unknown=True),
         lambda b: b.update(repos="papaia-flow"),
     ],
 )
