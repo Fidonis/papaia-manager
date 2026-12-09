@@ -62,9 +62,12 @@ _BOM_REQUIRED = frozenset(
     {"schema", "suite", "scope", "created", "contract_generation", "signing_key", "repos",
      "totals"}
 )
+# The repo fields of the core's schema (`tools/schemas/suite-bom.schema.json`, `$defs/repo`).
+# The schema allows no other field, so neither does this reader; a field the core adds has to
+# be added here too. `kit` (core 1.10.1 and newer) is the kit release a repo vendors.
 _REPO_FIELDS = frozenset(
     {"name", "role", "version", "tag", "commit", "containers", "addon_api", "min_core",
-     "schema_version", "snapshot_sha256", "images"}
+     "schema_version", "snapshot_sha256", "kit", "images"}
 )
 
 # Names of the modules when the catalog has no entry of theirs to take the title from.
