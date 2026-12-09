@@ -384,6 +384,8 @@ def test_the_api_lists_the_modules_for_an_administrator(
         "url": "https://flow.example.org/",
         "admin_url": "https://flow.example.org/admin",
         "state_text": None,
+        "core_profile": False,
+        "installable": False,
     }
 
 
@@ -407,3 +409,241 @@ def test_the_page_renders_the_catalog_in_german(
     assert "verfügbar" in text
     assert "nicht erreichbar" in text
     assert "0.2.0" in text
+
+
+# -- a module the core runs as a profile of its own ----------------------------------------
+
+
+_WITH_ME = {"papaia-me": "0.2.0", **_MODULES}
+
+
+def _core_env(config: Path, profiles: str, **extra: str) -> None:
+    lines = [f"COMPOSE_PROFILES={profiles}", *(f"{k}={v}" for k, v in extra.items())]
+    (config / ".env").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_my_area_is_installed_while_the_core_profile_me_is_on(dirs: tuple[Path, Path]) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_ME))
+    _core_env(config, "keycloak,me,work", ME_PUBLIC_URL="https://me.example.org")
+    me = _by_name(module_catalog.read_catalog(str(workspace), str(config)))["papaia-me"]
+    assert me.state == "installed"
+    assert me.core_profile is True
+    assert me.installable is False
+    assert me.title == {"de": "Mein Bereich", "en": "My area"}
+    assert me.version == "0.2.0"
+    # The core pins the image from this list, so the list's version is what runs.
+    assert me.installed_version == "0.2.0"
+    assert me.url == "https://me.example.org"
+    assert module_catalog.state_sentence(me) is None
+
+
+def test_my_area_has_no_link_without_a_usable_address(dirs: tuple[Path, Path]) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_ME))
+    unusable = ("", "javascript:alert(1)", "https://user:secret@me.example.org", "me.example.org")
+    for address in unusable:
+        _core_env(config, "me", ME_PUBLIC_URL=address)
+        me = _by_name(module_catalog.read_catalog(str(workspace), str(config)))["papaia-me"]
+        assert me.state == "installed"
+        assert me.url is None, address
+
+
+def test_my_area_is_available_while_the_profile_is_off_but_not_installable_as_an_add_on(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_ME))
+    _core_env(config, "keycloak,work")
+    me = _by_name(module_catalog.read_catalog(str(workspace), str(config)))["papaia-me"]
+    assert me.state == "available"
+    assert me.core_profile is False
+    assert me.installable is False
+
+
+def test_a_module_of_the_suite_is_installable_from_a_verified_list(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_ME))
+    write_catalog(config, {"papaia-data": "running"})
+    found = _by_name(module_catalog.read_catalog(str(workspace), str(config)))
+    assert {n: m.installable for n, m in found.items()} == {
+        "papaia-me": False,
+        "papaia-studio": True,
+        "papaia-data": False,
+        "papaia-flow": True,
+        "papaia-assist": True,
+    }
+
+
+def test_nothing_is_installable_from_a_list_that_is_not_verified(dirs: tuple[Path, Path]) -> None:
+    workspace, config = dirs
+    write_bom(workspace, pin_key=False)
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert view.bom.verified is False
+    assert not any(m.installable for m in view.modules)
+
+
+def test_a_module_without_a_pinned_source_is_listed_but_not_installable(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    bom = _bom()
+    for repo in bom["repos"]:
+        if repo["name"] == "papaia-flow":
+            repo["commit"] = "abc"
+            del repo["tag"]
+    write_bom(workspace, bom)
+    found = _by_name(module_catalog.read_catalog(str(workspace), str(config)))
+    assert found["papaia-flow"].state == "available"
+    assert found["papaia-flow"].installable is False
+    assert found["papaia-data"].installable is True
+
+
+# -- staging a module from the page ----------------------------------------------------------
+
+
+@pytest.fixture
+def staged(
+    monkeypatch: pytest.MonkeyPatch, dirs: tuple[Path, Path]
+) -> list[module_catalog.BomModule]:
+    """Stands in for the clone: records what was asked and publishes a bare add-on directory."""
+    from app.routers import api_modules  # noqa: PLC0415
+
+    asked: list[module_catalog.BomModule] = []
+
+    async def fake(
+        *, workspace_dir: str, module: module_catalog.BomModule, url_template: str
+    ) -> Path:
+        asked.append(module)
+        dest = Path(workspace_dir) / "addons" / "_suite" / module.name
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "papaia-app.yaml").write_text(f"name: {module.name}\n", encoding="utf-8")
+        return dest
+
+    monkeypatch.setattr(api_modules, "stage_module", fake)
+    return asked
+
+
+def _post(client: TestClient, name: str, *, csrf: str | None = _CSRF) -> Any:
+    headers = {"Accept-Language": "en"}
+    if csrf is not None:
+        headers["X-CSRF-Token"] = csrf
+    return client.post(f"/api/v1/modules/{name}/stage", headers=headers)
+
+
+def test_staging_takes_the_module_at_the_pinned_source_and_names_where_to_go_on(
+    client: TestClient, dirs: tuple[Path, Path], staged: list[module_catalog.BomModule]
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace)
+    response = _post(_as(client, "admin"), "papaia-flow")
+    assert response.status_code == 200
+    assert response.json() == {
+        "catalog": "suite",
+        "url": "/addons/papaia-flow?catalog=suite&install=1",
+    }
+    assert [(m.name, m.tag, m.commit) for m in staged] == [("papaia-flow", "v0.1.0", "0" * 40)]
+    registry = yaml.safe_load((config / "manager" / "catalogs.yaml").read_text(encoding="utf-8"))
+    suite = next(c for c in registry["catalogs"] if c["name"] == "suite")
+    assert suite["type"] == "local"
+    assert suite["path"] == str(workspace / "addons" / "_suite")
+    assert suite["enabled"] is True
+    assert "module.stage" in (config / "manager" / "audit.log").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("name", "profiles", "status", "fragment"),
+    [
+        ("papaia-nothing", "keycloak", 404, "not part of the suite"),
+        ("papaia-me", "keycloak,me", 409, "part of the core"),
+        ("papaia-data", "keycloak", 409, "already installed"),
+    ],
+)
+def test_staging_refuses_what_cannot_be_installed_from_here(
+    client: TestClient,
+    dirs: tuple[Path, Path],
+    staged: list[module_catalog.BomModule],
+    name: str,
+    profiles: str,
+    status: int,
+    fragment: str,
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_ME))
+    write_catalog(config, {"papaia-data": "running"})
+    _core_env(config, profiles)
+    response = _post(_as(client, "admin"), name)
+    assert response.status_code == status
+    assert fragment in response.json()["detail"]
+    assert staged == []
+
+
+def test_staging_refuses_a_list_that_is_not_verified(
+    client: TestClient, dirs: tuple[Path, Path], staged: list[module_catalog.BomModule]
+) -> None:
+    write_bom(dirs[0], pin_key=False)
+    response = _post(_as(client, "admin"), "papaia-flow")
+    assert response.status_code == 409
+    assert "not verified" in response.json()["detail"]
+    assert staged == []
+
+
+def test_staging_needs_an_administrator_and_the_csrf_token(
+    client: TestClient, dirs: tuple[Path, Path], staged: list[module_catalog.BomModule]
+) -> None:
+    write_bom(dirs[0])
+    assert _post(_as(client, "user"), "papaia-flow").status_code == 403
+    assert _post(_as(client, "admin"), "papaia-flow", csrf=None).status_code == 403
+    assert _post(_as(client, "admin"), "papaia-flow", csrf="wrong").status_code == 403
+    assert staged == []
+
+
+def test_staging_says_when_the_repository_cannot_be_read(
+    client: TestClient, dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core import module_source  # noqa: PLC0415
+    from app.routers import api_modules  # noqa: PLC0415
+
+    write_bom(dirs[0])
+
+    async def unreachable(**_kw: Any) -> Path:
+        raise module_source.ModuleFetchError("nobody home")
+
+    monkeypatch.setattr(api_modules, "stage_module", unreachable)
+    response = _post(_as(client, "admin"), "papaia-flow")
+    assert response.status_code == 502
+    assert response.json()["detail"] == "nobody home"
+
+
+def test_the_page_offers_install_only_for_a_module_that_can_be_installed(
+    client: TestClient, dirs: tuple[Path, Path]
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_ME))
+    write_catalog(config, {"papaia-data": "running"})
+    _core_env(config, "keycloak,me", ME_PUBLIC_URL="https://me.example.org")
+    text = _as(client, "admin").get("/modules", headers={"Accept-Language": "en"}).text
+    for name in ("papaia-studio", "papaia-flow", "papaia-assist"):
+        assert f'data-install="{name}"' in text
+    for name in ("papaia-me", "papaia-data"):
+        assert f'data-install="{name}"' not in text
+    assert "Part of the core: always on" in text
+    assert 'href="https://me.example.org"' in text
+    # The button needs the page's script.
+    assert "/static/js/pages/modules.js" in text
+    german = _as(client, "admin").get("/modules", headers={"Accept-Language": "de"}).text
+    assert "Teil des Cores: immer an" in german
+    assert "Mein Bereich" in german
+
+
+def test_the_page_names_the_command_when_the_list_is_not_verified(
+    client: TestClient, dirs: tuple[Path, Path]
+) -> None:
+    write_bom(dirs[0], pin_key=False)
+    text = _as(client, "admin").get("/modules", headers={"Accept-Language": "en"}).text
+    assert "data-install=" not in text
+    assert "papaia-ctl addon install papaia-flow --path=PATH" in text
+    # Nothing on the page needs the script: it is not loaded.
+    assert "/static/js/pages/modules.js" not in text

@@ -200,3 +200,21 @@ test("a refused maintenance action goes to the section; a session end is reporte
   assert.equal(await without.actions.addonMaintenanceAction("wiki", "check"), false);
   assert.equal(without.reported.length, 1);
 });
+
+test("stageModule posts to the module's address with the token and returns where to go on", async () => {
+  const { actions, sent } = setup(() => reply(200, { catalog: "suite", url: "/addons/papaia-flow?catalog=suite&install=1" }));
+  assert.deepEqual(await actions.stageModule("papaia-flow"), {
+    catalog: "suite",
+    url: "/addons/papaia-flow?catalog=suite&install=1",
+  });
+  assert.equal(sent[0].url, "/api/v1/modules/papaia-flow/stage");
+  assert.equal(sent[0].options.method, "POST");
+  assert.equal(sent[0].options.headers["X-CSRF-Token"], "csrf-of-the-session");
+});
+
+test("a refused stageModule is reported once and gives nothing back", async () => {
+  const { actions, reported } = setup(() => reply(409, { detail: "This module is already installed." }, "id-1"));
+  assert.equal(await actions.stageModule("papaia-flow"), null);
+  assert.equal(reported.length, 1);
+  assert.equal(reported[0].status, 409);
+});
