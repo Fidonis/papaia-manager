@@ -129,8 +129,7 @@ of notifications stay in English.
 suite (Studio, Data, Flow, Assistant) with the version of the suite bill of materials of the
 core checkout (`compat/suite-<VERSION>.yaml`, repos with role `module`) and their state here:
 *available* (not installed; the row says "<module> is not set up in this installation." and
-names `papaia-ctl addon install <name>`, nothing has to be copied out of a module repository),
-*running* with **Open** (the module's address) and, when its catalog entry names an
+offers **Install**, see below), *running* with **Open** (the module's address) and, when its catalog entry names an
 administration overview (`ui[].admin_url`), **Manage**, *not reachable* (installed but
 stopped: a locked entry "<module> is currently not reachable.") or *installed*. Both
 sentences are the platform kit's fixed texts, the same in every module. The addresses and the
@@ -138,7 +137,23 @@ state come from the platform catalog `$PAPAIA_CONFIG_DIR/platform/services.json`
 the platform kit's reader: a broken file keeps the last valid state and the page says so.
 When the core pins a release key (`compat/release-key.pub`) the bill of materials must carry
 a valid signature (`suite-<VERSION>.yaml.sig`) or it is not used; without a pinned key the
-versions are marked as not verified. The page only reads.
+versions are marked as not verified. **My area** (`papaia-me`) is part of the core, not an
+add-on: it is *installed* while the core profile `me` is on (`COMPOSE_PROFILES` in the core
+`.env`), its **Open** link is the core's `ME_PUBLIC_URL`, and it has nothing to install.
+
+**Install.** For an *available* module the row has an **Install** button (administrators only)
+when the bill of materials is verified and names the module's tag and commit; otherwise the
+row keeps the hint `papaia-ctl addon install <name> --path=PATH`. **Install** takes the module's
+repository at the tag the bill of materials pins (a shallow clone of
+`https://github.com/Fidonis/<name>.git`, over https only), refuses it when the tag no longer
+points at the pinned commit or when `deploy/papaia-addon/papaia-app.yaml` names another module
+or version, copies the add-on directory into the local add-on catalog `suite` (registered on
+first use, under `$PAPAIA_WORKSPACE_DIR/addons/_suite`), and opens the add-on's page with its
+install dialog. From there it is an ordinary add-on install: the dialog's form, the job and the
+audit trail are those of the Add-Ons page. The staging itself is audited (`module.stage`, with
+tag and commit). `MODULE_SOURCE_URL` (a template with `{name}`, https only) points the clone at
+a mirror of the module repositories where GitHub is not reachable. The pairings that need a
+second person to confirm are not done here; they stay a command of the core.
 
 **Administration places.** The platform kit's map of administration places
 (`contract/admin-map.yaml`) assigns each administration task to one place. The manager's

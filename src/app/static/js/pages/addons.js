@@ -72,7 +72,7 @@ export function catalogRefresh(deps) {
   };
 }
 
-export function addonControls({ actions, htmx, describe }) {
+export function addonControls({ actions, htmx, describe, win }) {
   // The views a macro may name (its `fn` argument) and the action that redraws each.
   const VERB_ACTIONS = {
     detail: actions.addonAction,
@@ -113,6 +113,20 @@ export function addonControls({ actions, htmx, describe }) {
     confirmRun(ref, fn, name, verb) {
       this.$refs[ref].close();
       return this.run(fn, name, verb);
+    },
+
+    // Opens the install dialog when the page was reached from the Modules page (`?install=1`),
+    // once: the parameter is dropped, so a redraw of the panel does not ask again.
+    openRequestedInstall() {
+      const params = new URLSearchParams(win.location.search);
+      if (params.get("install") !== "1") return;
+      this.$nextTick(() => {
+        if (!this.$refs.installModal) return;
+        params.delete("install");
+        const rest = params.toString();
+        win.history.replaceState(null, "", win.location.pathname + (rest ? "?" + rest : ""));
+        this.$refs.installModal.showModal();
+      });
     },
 
     // The install form (`form`): the fields worth sending and whether to start afterwards.
@@ -223,6 +237,6 @@ if (globalThis.document) {
     window.Alpine.data("catalogRefresh", () =>
       catalogRefresh({ actions, fetchImpl: (...args) => window.fetch(...args), htmx }));
     window.Alpine.data("addonControls", () =>
-      addonControls({ actions, htmx, describe: (failure) => describeFailure(failure, core.errors) }));
+      addonControls({ actions, htmx, describe: (failure) => describeFailure(failure, core.errors), win: window }));
   });
 }

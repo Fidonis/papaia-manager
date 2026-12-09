@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { delegationOverview } from "../../src/app/static/js/pages/modules.js";
+import { delegationOverview, localTarget, moduleInstall } from "../../src/app/static/js/pages/modules.js";
 
 const TEXTS = {
   confirm: "End every delegation of {person} at {module}?",
@@ -62,4 +62,45 @@ test("a declined question sends nothing, a refusal is told escaped", async () =>
   await refused.overview.revoke({ module: "chat", title: "Chat" }, { user_id: "u1", username: "ann" });
   await settle();
   assert.deepEqual(refused.shown, [["error", "The request was refused: &lt;no&gt;"]]);
+});
+
+// -- the Install button of a module that is not set up ------------------------------------------
+
+function installSetup(answer) {
+  const asked = [];
+  const went = [];
+  const button = moduleInstall({
+    actions: { stageModule: (name) => { asked.push(name); return Promise.resolve(answer); } },
+    win: { location: { assign: (url) => went.push(url) } },
+  });
+  return { button, asked, went };
+}
+
+test("install takes the module's files, then goes on to the page the server names", async () => {
+  const { button, asked, went } = installSetup({ catalog: "suite", url: "/addons/papaia-flow?catalog=suite&install=1" });
+  const done = button.install("papaia-flow");
+  assert.equal(button.busy, true);
+  await done;
+  assert.deepEqual(asked, ["papaia-flow"]);
+  assert.deepEqual(went, ["/addons/papaia-flow?catalog=suite&install=1"]);
+  // The page is being left: the button stays locked.
+  assert.equal(button.busy, true);
+});
+
+test("a refused install stays on the page and unlocks the button", async () => {
+  const { button, went } = installSetup(null);
+  await button.install("papaia-flow");
+  assert.deepEqual(went, []);
+  assert.equal(button.busy, false);
+});
+
+test("only an address of this site is followed", async () => {
+  assert.equal(localTarget("/addons/x?catalog=suite"), "/addons/x?catalog=suite");
+  for (const url of ["//evil.example/x", "https://evil.example/x", "javascript:alert(1)", "", null, 5]) {
+    assert.equal(localTarget(url), null, String(url));
+  }
+  const { button, went } = installSetup({ url: "//evil.example/x" });
+  await button.install("papaia-flow");
+  assert.deepEqual(went, []);
+  assert.equal(button.busy, false);
 });

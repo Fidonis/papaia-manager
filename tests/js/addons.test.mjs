@@ -19,7 +19,7 @@ function dialog() {
   return { opened: 0, closed: 0, showModal() { this.opened += 1; }, close() { this.closed += 1; } };
 }
 
-function setup({ ok = true, confirmAnswer = true } = {}) {
+function setup({ ok = true, confirmAnswer = true, win = null } = {}) {
   const calls = [];
   const swaps = [];
   const polls = [];
@@ -45,6 +45,7 @@ function setup({ ok = true, confirmAnswer = true } = {}) {
   const component = addonControls({
     actions,
     htmx,
+    win,
     confirm: (text) => {
       asked.push(text);
       return confirmAnswer;
@@ -131,6 +132,41 @@ test("install sends the catalog, the fields and the start choice", async () => {
     ["galleryAction", "wiki", "install", { catalog: "main", env: { URL: "https://wiki" }, start: false }],
   ]);
   assert.equal(component.activeVerb, "install");
+});
+
+function pageAt(search) {
+  const replaced = [];
+  return {
+    location: { search, pathname: "/addons/papaia-flow" },
+    history: { replaceState: (...args) => replaced.push(args) },
+    replaced,
+  };
+}
+
+test("the install dialog opens once when the page comes from the Modules page", () => {
+  const win = pageAt("?catalog=suite&install=1");
+  const { component } = setup({ win });
+  component.$nextTick = (fn) => fn();
+  component.openRequestedInstall();
+  assert.equal(component.$refs.installModal.opened, 1);
+  // The parameter is dropped, the others stay, so a redraw does not ask again.
+  assert.deepEqual(win.replaced, [[null, "", "/addons/papaia-flow?catalog=suite"]]);
+});
+
+test("the install dialog stays shut without the parameter or without a dialog", () => {
+  for (const search of ["?catalog=suite", "?install=0", ""]) {
+    const plain = setup({ win: pageAt(search) });
+    plain.component.$nextTick = (fn) => fn();
+    plain.component.openRequestedInstall();
+    assert.equal(plain.component.$refs.installModal.opened, 0, search);
+  }
+  // An add-on that is installed already has no install dialog: nothing to open.
+  const win = pageAt("?install=1");
+  const installed = setup({ win });
+  installed.component.$nextTick = (fn) => fn();
+  delete installed.component.$refs.installModal;
+  installed.component.openRequestedInstall();
+  assert.deepEqual(win.replaced, []);
 });
 
 test("a destructive maintenance action runs only from its dialog, confirmed", async () => {

@@ -166,7 +166,11 @@ def test_a_module_that_is_not_set_up_says_so(
     assert "Flow ist in dieser Installation nicht eingerichtet." in row
     assert "Öffnen" not in row
     assert "Verwalten" not in row
-    assert "papaia-ctl addon install papaia-flow" in row
+    # The signed list names the module's tag and commit: the row offers the install itself,
+    # not the command (which the page names only where it cannot install).
+    assert 'data-install="papaia-flow"' in row
+    assert "Installieren" in row
+    assert "papaia-ctl addon install" not in row
 
 
 def test_the_modules_page_is_titled_modules(

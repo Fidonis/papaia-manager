@@ -99,6 +99,42 @@ msgstr "Zum Aktualisieren und Zurücksetzen von Add-ons wird papAIa-Core %(versi
 msgid "The new version of %(name)s could not be taken from the catalog: %(detail)s"
 msgstr "Die neue Version von %(name)s konnte nicht aus dem Katalog übernommen werden: %(detail)s"
 
+msgid "The module could not be taken from its repository: %(detail)s"
+msgstr "Das Modul konnte nicht aus seinem Repository übernommen werden: %(detail)s"
+
+msgid "The repository did not answer in time."
+msgstr "Das Repository hat nicht rechtzeitig geantwortet."
+
+msgid "The tag %(tag)s of %(name)s no longer points to the commit of the bill of materials. Nothing was taken."
+msgstr "Das Tag %(tag)s von %(name)s zeigt nicht mehr auf den Commit der Stückliste. Es wurde nichts übernommen."
+
+msgid "The bill of materials names no source for %(name)s."
+msgstr "Die Stückliste nennt keine Quelle für %(name)s."
+
+msgid "The add-on directory of %(name)s does not name this module in version %(version)s."
+msgstr "Das Add-on-Verzeichnis von %(name)s nennt dieses Modul nicht in der Version %(version)s."
+
+msgid "The module could not be written: %(detail)s"
+msgstr "Das Modul konnte nicht geschrieben werden: %(detail)s"
+
+msgid "The address the modules are taken from must use https and hold {name} exactly once."
+msgstr "Die Adresse, aus der die Module übernommen werden, muss https verwenden und {name} genau einmal enthalten."
+
+msgid "A catalog called %(name)s exists and is not the one of the suite modules. Rename it first."
+msgstr "Ein Katalog namens %(name)s existiert und ist nicht der Katalog der Suite-Module. Benennen Sie ihn zuerst um."
+
+msgid "This module is not part of the suite."
+msgstr "Dieses Modul gehört nicht zur Suite."
+
+msgid "This module is part of the core and is not installed here."
+msgstr "Dieses Modul gehört zum Core und wird hier nicht installiert."
+
+msgid "This module is already installed."
+msgstr "Dieses Modul ist bereits installiert."
+
+msgid "The bill of materials is not verified or names no source for this module, so it cannot be installed from here."
+msgstr "Die Stückliste ist nicht geprüft oder nennt keine Quelle für dieses Modul, deshalb lässt es sich hier nicht installieren."
+
 msgid "The version that was reviewed is gone. Review the upgrade again."
 msgstr "Die geprüfte Version ist nicht mehr vorhanden. Prüfen Sie das Upgrade erneut."
 
@@ -10857,6 +10893,9 @@ msgstr "Wie viele Vollmachten jede Person einem Modul erteilt hat. Inhalte, Zwec
 
 msgid "This module is not installed."
 msgstr "Dieses Modul ist nicht installiert."
+
+msgid "Part of the core: always on, set up with the core."
+msgstr "Teil des Cores: immer an, wird mit dem Core eingerichtet."
 
 msgid "Only the first delegations are counted."
 msgstr "Gezählt werden nur die ersten Vollmachten."
