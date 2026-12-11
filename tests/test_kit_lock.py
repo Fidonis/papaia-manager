@@ -1,8 +1,8 @@
 """The vendored papaia-kit wheel is the one kit.lock, pyproject.toml and uv.lock name.
 
-The manager vendors the kit release 0.3.0, the kit's release for the side panel (PLT-37; the
+The manager vendors the kit release 0.3.1, the kit's release for the side panel (PLT-37; the
 first public release was 0.1.0). Its release record (the kit's reproducible release build of
-the commit below, `make release TAG=v0.3.0` with SOURCE_DATE_EPOCH set to the commit time)
+the commit below, `make release TAG=v0.3.1` with SOURCE_DATE_EPOCH set to the commit time)
 gives the commit, the epoch and the digests this file pins; every vendored file must hash to
 them. An earlier build of 0.1.0 from an older kit commit was superseded by the final one;
 only commit and digests tell the two apart, so no file may name the earlier build.
@@ -23,14 +23,14 @@ from typing import Any
 SRC = Path(__file__).resolve().parent.parent / "src"
 ROOT = SRC.parent
 
-# The release record of the kit 0.3.0 (the files of its GitHub release, SHA256SUMS).
-RELEASE = "0.3.0"
-RELEASE_COMMIT = "804e692a6138d541ca5da7611fe4bab85766189a"
-RELEASE_EPOCH = 1796970952
-RELEASE_WHEEL = "papaia_kit-0.3.0-py3-none-any.whl"
-RELEASE_WHEEL_SHA256 = "72f50233e936946e7be1bf0d02699c36c61f59b590f2bb7706e3136d9a41104b"
-RELEASE_NPM = "papaia-kit-0.3.0.tgz"
-RELEASE_NPM_SHA256 = "7f3f0b09cd26eb6d859fb424f66b30dfbeb1207934e39c7cbec79218fcf648d3"
+# The release record of the kit 0.3.1 (the files of its GitHub release, SHA256SUMS).
+RELEASE = "0.3.1"
+RELEASE_COMMIT = "b2fbce57f766bf0b65737d66efe33b65fc0d5741"
+RELEASE_EPOCH = 1796974643
+RELEASE_WHEEL = "papaia_kit-0.3.1-py3-none-any.whl"
+RELEASE_WHEEL_SHA256 = "cc0828b8eb051c145101d11d0213b649677dd354e636e848313366ef5ef86c6c"
+RELEASE_NPM = "papaia-kit-0.3.1.tgz"
+RELEASE_NPM_SHA256 = "b6a8620efe6676be6d2a8f8a1a763626a09f874dac805152ca4faaecddd53e36"
 
 # The superseded build of 0.1.0: the start of its commit, its epoch and the start of its
 # wheel and npm digests. Built from parts so this file names none of them itself.
@@ -91,8 +91,8 @@ def test_image_installs_the_vendored_wheel_and_carries_the_kit_label() -> None:
     assert f'LABEL de.fidonis.platform-kit="{lock["version"]}"' in dockerfile
 
 
-def test_kit_lock_is_the_kit_0_3_0_release_record() -> None:
-    """Version, commit, epoch and digests are those of the kit 0.3.0 release record."""
+def test_kit_lock_is_the_kit_0_3_1_release_record() -> None:
+    """Version, commit, epoch and digests are those of the kit 0.3.1 release record."""
     lock = _toml("kit.lock")
     assert lock["version"] == RELEASE
     assert lock["commit"] == RELEASE_COMMIT
@@ -118,7 +118,7 @@ def test_kit_lock_is_the_kit_0_3_0_release_record() -> None:
     assert hashlib.sha256(tarball.read_bytes()).hexdigest() == RELEASE_NPM_SHA256
 
 
-def test_the_vendored_kit_is_0_3_0_and_the_only_one() -> None:
+def test_the_vendored_kit_is_0_3_1_and_the_only_one() -> None:
     """PLT-37, PLT-83: one kit version in the repository, equal to the installed one."""
     from importlib.metadata import distribution
 
