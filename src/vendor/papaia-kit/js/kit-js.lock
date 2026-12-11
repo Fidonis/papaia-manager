@@ -1,16 +1,16 @@
 # The kit's browser tools (pk-conform) for the design check, scripts/design-tools.sh.
 #
 # The kit has no npm registry yet. The tarball is the npm package of the kit's reproducible
-# release build of the commit of kit.lock (`make release TAG=v0.1.0` in the kit,
+# release build of the commit of kit.lock (`make release TAG=v0.3.0` in the kit,
 # release/kit_release.py: js/ with the kit's LICENSE and THIRD_PARTY_LICENSES.md, as
 # `npm pack` lays it out), copied unchanged; it is not part of the server image
 # (.dockerignore). scripts/design-tools.sh checks the sha256 below before it unpacks the
 # package. Check by hand with:
-#   shasum -a 256 vendor/papaia-kit/js/papaia-kit-0.1.0.tgz
+#   shasum -a 256 vendor/papaia-kit/js/papaia-kit-0.3.0.tgz
 
-version = "0.1.0"
-commit = "b0d9d819b7eef89ad3efd3c9916d604c776663dc"
+version = "0.3.0"
+commit = "804e692a6138d541ca5da7611fe4bab85766189a"
 
 [[files]]
-path = "vendor/papaia-kit/js/papaia-kit-0.1.0.tgz"
-sha256 = "a2e2f11b3b85412f4b6dd84804e742d6e3676d6364c04439622da3b1011847ad"
+path = "vendor/papaia-kit/js/papaia-kit-0.3.0.tgz"
+sha256 = "7f3f0b09cd26eb6d859fb424f66b30dfbeb1207934e39c7cbec79218fcf648d3"

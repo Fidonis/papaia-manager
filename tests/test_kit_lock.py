@@ -1,11 +1,11 @@
 """The vendored papaia-kit wheel is the one kit.lock, pyproject.toml and uv.lock name.
 
-The manager vendors the final kit 0.1.0, the kit's first public release (PLT-37). Its release
-record (the kit's reproducible release build of the commit below, `make release TAG=v0.1.0`
-with SOURCE_DATE_EPOCH set to the commit time) gives the commit, the epoch and the digests
-this file pins; every vendored file must hash to them. An earlier build of the same version
-number from an older kit commit was superseded by this one; only commit and digests tell
-the two apart, so no file may name the earlier build.
+The manager vendors the kit release 0.3.0, the kit's release for the side panel (PLT-37; the
+first public release was 0.1.0). Its release record (the kit's reproducible release build of
+the commit below, `make release TAG=v0.3.0` with SOURCE_DATE_EPOCH set to the commit time)
+gives the commit, the epoch and the digests this file pins; every vendored file must hash to
+them. An earlier build of 0.1.0 from an older kit commit was superseded by the final one;
+only commit and digests tell the two apart, so no file may name the earlier build.
 """
 from __future__ import annotations
 
@@ -23,14 +23,14 @@ from typing import Any
 SRC = Path(__file__).resolve().parent.parent / "src"
 ROOT = SRC.parent
 
-# The release record of the final kit 0.1.0.
-RELEASE = "0.1.0"
-RELEASE_COMMIT = "b0d9d819b7eef89ad3efd3c9916d604c776663dc"
-RELEASE_EPOCH = 1795884962
-RELEASE_WHEEL = "papaia_kit-0.1.0-py3-none-any.whl"
-RELEASE_WHEEL_SHA256 = "e95ed57af96e1514b4cc3e5f773aa5b0ffb00478c741c2237833a1b55689a7e2"
-RELEASE_NPM = "papaia-kit-0.1.0.tgz"
-RELEASE_NPM_SHA256 = "a2e2f11b3b85412f4b6dd84804e742d6e3676d6364c04439622da3b1011847ad"
+# The release record of the kit 0.3.0 (the files of its GitHub release, SHA256SUMS).
+RELEASE = "0.3.0"
+RELEASE_COMMIT = "804e692a6138d541ca5da7611fe4bab85766189a"
+RELEASE_EPOCH = 1796970952
+RELEASE_WHEEL = "papaia_kit-0.3.0-py3-none-any.whl"
+RELEASE_WHEEL_SHA256 = "72f50233e936946e7be1bf0d02699c36c61f59b590f2bb7706e3136d9a41104b"
+RELEASE_NPM = "papaia-kit-0.3.0.tgz"
+RELEASE_NPM_SHA256 = "7f3f0b09cd26eb6d859fb424f66b30dfbeb1207934e39c7cbec79218fcf648d3"
 
 # The superseded build of 0.1.0: the start of its commit, its epoch and the start of its
 # wheel and npm digests. Built from parts so this file names none of them itself.
@@ -91,8 +91,8 @@ def test_image_installs_the_vendored_wheel_and_carries_the_kit_label() -> None:
     assert f'LABEL de.fidonis.platform-kit="{lock["version"]}"' in dockerfile
 
 
-def test_kit_lock_is_the_final_kit_0_1_0_release_record() -> None:
-    """Version, commit, epoch and digests are those of the final kit 0.1.0 release record."""
+def test_kit_lock_is_the_kit_0_3_0_release_record() -> None:
+    """Version, commit, epoch and digests are those of the kit 0.3.0 release record."""
     lock = _toml("kit.lock")
     assert lock["version"] == RELEASE
     assert lock["commit"] == RELEASE_COMMIT
@@ -118,7 +118,7 @@ def test_kit_lock_is_the_final_kit_0_1_0_release_record() -> None:
     assert hashlib.sha256(tarball.read_bytes()).hexdigest() == RELEASE_NPM_SHA256
 
 
-def test_the_vendored_kit_is_0_1_0_and_the_only_one() -> None:
+def test_the_vendored_kit_is_0_3_0_and_the_only_one() -> None:
     """PLT-37, PLT-83: one kit version in the repository, equal to the installed one."""
     from importlib.metadata import distribution
 
@@ -175,7 +175,8 @@ def test_the_image_does_not_carry_the_kit_js_package() -> None:
 
 
 # A kit version that is not the release: the numbers of the kit's internal milestones and
-# their series names. Built from parts so this file names none of them itself.
+# their series names. Built from parts so this file names none of them itself. The vendored
+# release shares the shape of those numbers, so a match equal to RELEASE does not count.
 _DOT = re.escape(".")
 _INTERNAL = re.compile(
     rf"(?<![\w.])0{_DOT}(?:1{_DOT}(?:[1-9]\d*|x)|2{_DOT}(?:\d+|x))(?![\w.]*\d)"
@@ -188,7 +189,8 @@ def _kit_version_mentions(text: str) -> list[int]:
     return [
         number
         for number, line in enumerate(text.splitlines(), start=1)
-        if _KIT_LINE.search(line) and _INTERNAL.search(line)
+        if _KIT_LINE.search(line)
+        and any(match != RELEASE for match in _INTERNAL.findall(line))
     ]
 
 
@@ -200,12 +202,15 @@ def test_the_pattern_finds_internal_kit_versions_only() -> None:
     assert _kit_version_mentions(f"the kit {series} line") == [1]
     assert _kit_version_mentions(f'LABEL de.fidonis.platform-kit="{internal}"') == [1]
     assert _kit_version_mentions(f"papaia-kit {RELEASE} is vendored") == []
+    assert _kit_version_mentions(f"/_kit/{RELEASE}/css/papaia-kit.css") == []
+    assert _kit_version_mentions(f"papaia-kit {RELEASE}, not {internal}") == [1]
+    assert _kit_version_mentions("the first public kit release 0.1.0") == []
     assert _kit_version_mentions("kit on host 10.0.2.10 and core 1.10.0") == []
     assert _kit_version_mentions(f"studio {internal} without the word") == []
 
 
 def test_no_file_names_an_internal_kit_version() -> None:
-    """Only the release 0.1.0 is named; CHANGELOG.md keeps its history lines."""
+    """Only public releases are named; CHANGELOG.md keeps its history lines."""
     files = subprocess.run(
         ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
     ).stdout.decode("utf-8").split("\0")
