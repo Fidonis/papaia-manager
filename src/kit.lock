@@ -1,18 +1,18 @@
-# Vendored papaia-kit release used by the manager: the kit release v0.2.0, the kit's release
-# for the workplace (MIT; the kit ships no NOTICE). The image installs the wheel from vendor/
+# Vendored papaia-kit release used by the manager: the kit release v0.3.0, the kit's release
+# for the side panel (MIT; the kit ships no NOTICE). The image installs the wheel from vendor/
 # only; tests/test_kit_lock.py checks that pyproject.toml, uv.lock and this file name the same
 # version and that the wheel matches the SHA-256 below. The wheel is the kit's reproducible
-# release build of the commit below (`make release TAG=v0.2.0` in the kit,
+# release build of the commit below (`make release TAG=v0.3.0` in the kit,
 # release/kit_release.py, SOURCE_DATE_EPOCH = commit time), copied unchanged from the files of
 # its GitHub release. Check by hand with:
-#   shasum -a 256 vendor/papaia-kit/0.2.0/papaia_kit-0.2.0-py3-none-any.whl
-# or, in a kit checkout, `make release-verify TAG=v0.2.0 REGISTRY=<release>`.
+#   shasum -a 256 vendor/papaia-kit/0.3.0/papaia_kit-0.3.0-py3-none-any.whl
+# or, in a kit checkout, `make release-verify TAG=v0.3.0 REGISTRY=<release>`.
 
-version = "0.2.0"
-commit = "99bf55e9e26c980d6761af03b6ad1d4f91d9931d"
-source_date_epoch = 1796480304
+version = "0.3.0"
+commit = "804e692a6138d541ca5da7611fe4bab85766189a"
+source_date_epoch = 1796970952
 
 [[files]]
-name = "papaia_kit-0.2.0-py3-none-any.whl"
-path = "vendor/papaia-kit/0.2.0/papaia_kit-0.2.0-py3-none-any.whl"
-sha256 = "0c84ad9eadac4ca28047cac21774c18a47c9642eee5e9ad47fa5f1dc2547bb7d"
+name = "papaia_kit-0.3.0-py3-none-any.whl"
+path = "vendor/papaia-kit/0.3.0/papaia_kit-0.3.0-py3-none-any.whl"
+sha256 = "72f50233e936946e7be1bf0d02699c36c61f59b590f2bb7706e3136d9a41104b"
