@@ -936,10 +936,13 @@ async def test_a_deployment_without_a_release_version_cannot_say(tmp_path: Path)
 
 def _foreign_owner(monkeypatch: pytest.MonkeyPatch) -> None:
     """git's own switch for "this repository belongs to someone else": the refusal a
-    container meets when it runs as another UID than the checkout's owner."""
+    container meets when it runs as another UID than the checkout's owner. An empty
+    safe.directory clears what the host's own git configuration trusts (the CI runner
+    images name '*' in /etc/gitconfig); entries after it count again."""
     monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
-    for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "")
 
 
 async def test_a_workspace_without_a_checkout_is_not_one(tmp_path: Path) -> None:
@@ -979,9 +982,9 @@ async def test_a_checkout_of_another_owner_named_safe_is_upgradable(
     # What the image's entrypoint sets up for the mounted workspace.
     _, _, workspace = _checkout(tmp_path, "1.1.0")
     _foreign_owner(monkeypatch)
-    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
-    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
-    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(workspace / "papaia"))
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "2")
+    monkeypatch.setenv("GIT_CONFIG_KEY_1", "safe.directory")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_1", str(workspace / "papaia"))
     state = await upgrade.checkout_state(str(workspace))
     assert state.upgradable
     assert state.tag == "v1.1.0"

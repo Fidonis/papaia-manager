@@ -108,8 +108,15 @@ def test_git_uses_a_checkout_of_another_owner_below_the_workspace(tmp_path: Path
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     # git's own switch for "this repository belongs to someone else": the container runs
-    # as the UID setup was run with, the checkout belongs to whoever cloned it.
-    foreign = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
+    # as the UID setup was run with, the checkout belongs to whoever cloned it. An empty
+    # safe.directory clears what the host's own git configuration trusts (the CI runner
+    # images name '*' in /etc/gitconfig); the entrypoint's entry comes after it.
+    foreign = {
+        "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "safe.directory",
+        "GIT_CONFIG_VALUE_0": "",
+    }
     command = [str(GIT), "-C", str(repo), "rev-parse", "--git-dir"]
 
     refused = subprocess.run(
