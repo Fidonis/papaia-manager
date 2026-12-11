@@ -14,6 +14,11 @@ Two sources, both read-only:
   console is. A module of the suite without an entry is "available": it is installed from the
   catalog with `papaia-ctl addon install`, without copying anything out of a module repository.
 
+A module the core ships as a profile of its own is no add-on and has no entry in that catalog
+(`papaia-me` is the core profile `me`, mandatory since core 1.11.0, and by design not in the
+platform catalog). Its state is the profile: on in `COMPOSE_PROFILES` of the core's `.env` means
+installed, with the address `ME_PUBLIC_URL` as its "Open" link; nothing is offered to install.
+
 Each installed module that runs offers "Open" (its address) and, when its catalog entry names
 an administration overview (`ui[].admin_url`), "Manage" (PLT-77: the administration of a module
 is reached from the manager in at most two clicks). Both addresses come from the catalog
@@ -35,6 +40,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import yaml
 from cryptography.exceptions import InvalidSignature
@@ -44,6 +50,8 @@ from papaia_kit.catalog import ADMIN_TARGET, Catalog, Entry, ServicesReader
 from papaia_kit.ui.address import target_url
 from papaia_kit.ui.messages import text as fixed_text
 
+from app.core.envfile import load_env_file
+from app.core.inventory import profiles_in
 from app.i18n import current_locale
 
 MAX_BOM_BYTES = 1024 * 1024
@@ -62,13 +70,26 @@ _BOM_REQUIRED = frozenset(
     {"schema", "suite", "scope", "created", "contract_generation", "signing_key", "repos",
      "totals"}
 )
+# The repo fields of the core's schema (`tools/schemas/suite-bom.schema.json`, `$defs/repo`).
+# The schema allows no other field, so neither does this reader; a field the core adds has to
+# be added here too. `kit` (core 1.10.1 and newer) is the kit release a repo vendors.
 _REPO_FIELDS = frozenset(
     {"name", "role", "version", "tag", "commit", "containers", "addon_api", "min_core",
-     "schema_version", "snapshot_sha256", "images"}
+     "schema_version", "snapshot_sha256", "kit", "images"}
 )
+
+# Modules of the suite that the core runs as a profile of its own instead of as an add-on:
+# module name -> (core profile, key of its public address in the core's `.env`).
+CORE_PROFILE_MODULES: Mapping[str, tuple[str, str]] = {
+    "papaia-me": ("me", "ME_PUBLIC_URL"),
+}
+
+_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]{1,64})?")
+_COMMIT = re.compile(r"[0-9a-f]{40}")
 
 # Names of the modules when the catalog has no entry of theirs to take the title from.
 _TITLES: Mapping[str, Mapping[str, str]] = {
+    "papaia-me": {"de": "Mein Bereich", "en": "My area"},
     "papaia-studio": {"de": "Studio", "en": "Studio"},
     "papaia-data": {"de": "Data", "en": "Data"},
     "papaia-flow": {"de": "Flow", "en": "Flow"},
@@ -87,6 +108,17 @@ class BomStatus:
 
 
 @dataclass(frozen=True)
+class BomModule:
+    """A repo of role `module` of the bill of materials. `tag` and `commit` say which source
+    the signed list pins; a repo that names none cannot be installed from here."""
+
+    name: str
+    version: str
+    tag: str | None = None
+    commit: str | None = None
+
+
+@dataclass(frozen=True)
 class Module:
     name: str
     title: Mapping[str, str]
@@ -96,6 +128,12 @@ class Module:
     state: State
     url: str | None
     admin_url: str | None = None
+    # The core runs the module as a profile of its own (`CORE_PROFILE_MODULES`): it is no
+    # add-on, so it is neither installed nor removed from here.
+    core_profile: bool = False
+    # The module can be taken from its repository at the pinned tag and installed as an
+    # add-on: it is available, the list is verified and names a tag and a commit.
+    installable: bool = False
 
 
 @dataclass(frozen=True)
@@ -142,8 +180,10 @@ def _verify(raw: bytes, signature_file: bytes | None, key_file: bytes) -> None:
         raise _RefusedError("signature") from exc
 
 
-def _modules_of(raw: bytes, suite: str) -> tuple[tuple[str, str], ...]:
-    """(name, version) of every repo with role `module`, after a structural check."""
+def _modules_of(raw: bytes, suite: str) -> tuple[BomModule, ...]:
+    """Every repo with role `module`, after a structural check. A `tag` or `commit` that is no
+    tag or no full commit id is left out rather than refused: the module is listed, but the
+    list pins no source for it."""
     try:
         document = yaml.safe_load(raw.decode("utf-8"))
     except (UnicodeDecodeError, yaml.YAMLError) as exc:
@@ -157,7 +197,7 @@ def _modules_of(raw: bytes, suite: str) -> tuple[tuple[str, str], ...]:
         or not 1 <= len(document["repos"]) <= _MAX_REPOS
     ):
         raise _RefusedError("invalid")
-    modules: dict[str, str] = {}
+    modules: dict[str, BomModule] = {}
     for repo in document["repos"]:
         if not isinstance(repo, dict) or not {"name", "role", "version"} <= repo.keys():
             raise _RefusedError("invalid")
@@ -172,11 +212,17 @@ def _modules_of(raw: bytes, suite: str) -> tuple[tuple[str, str], ...]:
         if role == "module":
             if name in modules:
                 raise _RefusedError("invalid")
-            modules[name] = version
-    return tuple(modules.items())
+            tag, commit = repo.get("tag"), repo.get("commit")
+            modules[name] = BomModule(
+                name,
+                version,
+                tag if isinstance(tag, str) and _TAG.fullmatch(tag) else None,
+                commit if isinstance(commit, str) and _COMMIT.fullmatch(commit) else None,
+            )
+    return tuple(modules.values())
 
 
-def read_bom(workspace_dir: str) -> tuple[BomStatus, tuple[tuple[str, str], ...]]:
+def read_bom(workspace_dir: str) -> tuple[BomStatus, tuple[BomModule, ...]]:
     compat = Path(workspace_dir) / "papaia" / "compat"
     try:
         version_file = _read_file(Path(workspace_dir) / "papaia" / "VERSION", 64)
@@ -230,7 +276,55 @@ def _text(value: Any) -> Mapping[str, str]:
     return {}
 
 
-def _module(name: str, version: str, catalog: Catalog | None) -> Module:
+def _public_address(value: str | None) -> str | None:
+    """`value` when it is an http(s) address with a host and no credentials, else None."""
+    if not value:
+        return None
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not host or parts.username or parts.password:
+        return None
+    return value
+
+
+def _core_module(
+    module: BomModule, env: Mapping[str, str], profiles: set[str]
+) -> Module | None:
+    """The module as the core runs it, when it is one of the core's own profiles and the profile
+    is on: installed, with its address as the link. None for every other module, and for a
+    core that does not run the profile (the module is then offered like any other)."""
+    profile = CORE_PROFILE_MODULES.get(module.name)
+    if profile is None or profile[0] not in profiles:
+        return None
+    return Module(
+        name=module.name,
+        title=_TITLES.get(module.name, {"de": module.name, "en": module.name}),
+        description={},
+        version=module.version,
+        # The core pins the module's image by digest from this very list, so what runs is
+        # the version the list names.
+        installed_version=module.version,
+        state="installed",
+        url=_public_address(env.get(profile[1])),
+        core_profile=True,
+    )
+
+
+def _module(
+    bom_module: BomModule,
+    catalog: Catalog | None,
+    *,
+    env: Mapping[str, str] | None = None,
+    profiles: set[str] | None = None,
+    source_pinned: bool = False,
+) -> Module:
+    core = _core_module(bom_module, env or {}, profiles or set())
+    if core is not None:
+        return core
+    name, version = bom_module.name, bom_module.version
     entries: list[Entry] = []
     if catalog is not None:
         entries = sorted(
@@ -253,6 +347,15 @@ def _module(name: str, version: str, catalog: Catalog | None) -> Module:
             if surfaces:
                 admin_url = target_url(catalog, surfaces[0].id, ADMIN_TARGET)
     title = _text(shown.data.get("title")) if shown is not None else {}
+    # A module the core runs as a profile of its own, with that profile off, has no add-on
+    # to install: its source is the core's compose file, not a module repository.
+    installable = (
+        source_pinned
+        and state == "available"
+        and bom_module.tag is not None
+        and bom_module.commit is not None
+        and bom_module.name not in CORE_PROFILE_MODULES
+    )
     return Module(
         name=name,
         title=title or _TITLES.get(name, {"de": name, "en": name}),
@@ -262,6 +365,7 @@ def _module(name: str, version: str, catalog: Catalog | None) -> Module:
         state=state,
         url=url,
         admin_url=admin_url,
+        installable=installable,
     )
 
 
@@ -301,9 +405,17 @@ def read_catalog(workspace_dir: str, config_dir: str, *, refresh: bool = False) 
     bom, modules = read_bom(workspace_dir)
     reader = _reader(config_dir)
     catalog = reader.refresh() if refresh else reader.get()
+    env = load_env_file(Path(config_dir) / ".env")
+    profiles = profiles_in(env)
+    # Only a list that verifies against the pinned release key says which source is meant:
+    # without the key anyone could have written the tag and the commit.
+    pinned = bom.error is None and bom.verified
     return ModuleCatalog(
         bom=bom,
-        modules=tuple(_module(name, version, catalog) for name, version in modules),
+        modules=tuple(
+            _module(m, catalog, env=env, profiles=profiles, source_pinned=pinned)
+            for m in modules
+        ),
         catalog_error=reader.status.error,
     )
 
@@ -338,4 +450,6 @@ def module_json(module: Module) -> dict[str, Any]:
         "url": module.url,
         "admin_url": module.admin_url,
         "state_text": state_sentence(module),
+        "core_profile": module.core_profile,
+        "installable": module.installable,
     }

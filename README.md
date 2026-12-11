@@ -129,8 +129,7 @@ of notifications stay in English.
 suite (Studio, Data, Flow, Assistant) with the version of the suite bill of materials of the
 core checkout (`compat/suite-<VERSION>.yaml`, repos with role `module`) and their state here:
 *available* (not installed; the row says "<module> is not set up in this installation." and
-names `papaia-ctl addon install <name>`, nothing has to be copied out of a module repository),
-*running* with **Open** (the module's address) and, when its catalog entry names an
+offers **Install**, see below), *running* with **Open** (the module's address) and, when its catalog entry names an
 administration overview (`ui[].admin_url`), **Manage**, *not reachable* (installed but
 stopped: a locked entry "<module> is currently not reachable.") or *installed*. Both
 sentences are the platform kit's fixed texts, the same in every module. The addresses and the
@@ -138,7 +137,23 @@ state come from the platform catalog `$PAPAIA_CONFIG_DIR/platform/services.json`
 the platform kit's reader: a broken file keeps the last valid state and the page says so.
 When the core pins a release key (`compat/release-key.pub`) the bill of materials must carry
 a valid signature (`suite-<VERSION>.yaml.sig`) or it is not used; without a pinned key the
-versions are marked as not verified. The page only reads.
+versions are marked as not verified. **My area** (`papaia-me`) is part of the core, not an
+add-on: it is *installed* while the core profile `me` is on (`COMPOSE_PROFILES` in the core
+`.env`), its **Open** link is the core's `ME_PUBLIC_URL`, and it has nothing to install.
+
+**Install.** For an *available* module the row has an **Install** button (administrators only)
+when the bill of materials is verified and names the module's tag and commit; otherwise the
+row keeps the hint `papaia-ctl addon install <name> --path=PATH`. **Install** takes the module's
+repository at the tag the bill of materials pins (a shallow clone of
+`https://github.com/Fidonis/<name>.git`, over https only), refuses it when the tag no longer
+points at the pinned commit or when `deploy/papaia-addon/papaia-app.yaml` names another module
+or version, copies the add-on directory into the local add-on catalog `suite` (registered on
+first use, under `$PAPAIA_WORKSPACE_DIR/addons/_suite`), and opens the add-on's page with its
+install dialog. From there it is an ordinary add-on install: the dialog's form, the job and the
+audit trail are those of the Add-Ons page. The staging itself is audited (`module.stage`, with
+tag and commit). `MODULE_SOURCE_URL` (a template with `{name}`, https only) points the clone at
+a mirror of the module repositories where GitHub is not reachable. The pairings that need a
+second person to confirm are not done here; they stay a command of the core.
 
 **Administration places.** The platform kit's map of administration places
 (`contract/admin-map.yaml`) assigns each administration task to one place. The manager's
@@ -451,6 +466,8 @@ administrators:
 ```
 
 **Users.** A third tier sits above the admin role: `MANAGER_IDENTITY_ADMIN_ROLE` (default `papaia-admin`, which already includes the admin role) opens **Users**, where accounts of the bundled Keycloak are managed without the Admin Console. The list shows each account's status and roles, with search and paging. From it an administrator creates an account (with the roles to start from, the dashboard role ticked, and a first password: a temporary one shown once, or a mailed link), enables or disables it (disabling also ends its sessions), changes its roles, resets its password, views and ends its sessions, and clears its LibreChat chats (with papAIa core 1.9.0 or newer): "Clear chats…" first shows what would be removed (conversations, messages, files, shared links), deletes only after that is confirmed, and keeps the account, its agents and its prompts. The **Roles** tab manages the roles themselves: it lists every realm role with what it contains, creates a role, changes its description and the roles it contains, and deletes it after showing which accounts hold it. The roles the stack ships (and the three the manager is configured with) are shown but not changed or deleted, because services refer to them by name; a role cannot be renamed, and cannot contain itself, directly or through another role. A temporary password makes Keycloak ask for a new one at the first sign-in. The mailed link needs a mail server on the realm and is offered only when there is one. Nobody can disable their own account, take the identity role from themselves or end all of their own sessions here, so the page cannot lock its last administrator out. There is no service account behind it: the manager calls Keycloak's Admin API with the access token of the signed-in account, obtained from the session's refresh token and kept in memory only, so Keycloak applies that account's own rights. The identity role therefore has to carry `manage-users`, `view-users`, `query-users`, `view-realm` and `manage-realm` of the realm's `realm-management` client (the last is what Keycloak asks for to create, change or delete a role); where it does not (yet), the page says so. A session ended in Keycloak stops working in the manager when its token is next renewed, within a few minutes. Every change is audited and no password is ever written to the log. The page does not exist where the accounts live in an external identity provider (`AUTH_PROVIDER=external_oidc`).
+
+**Administration console.** Behind the bundled proxy the edge answers Keycloak's own admin console (`/admin` on the Keycloak host) with 403. The **Administration console** tab of the Users page opens it for a short window when something can only be done there (realm settings, flows, identity providers), with papAIa core 1.12.0 or newer (core ADR 0038). The tab shows whether the console is open, until when, by whom and why, and links the console of the master realm and of the papaia realm. **Open the console** takes a length (up to the maximum the operator set with `KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES` in the root `.env`) and a reason in one line, and needs a fresh sign-in ("Confirm your sign-in", valid for five minutes) on top of the identity role and the CSRF token; opening again replaces the window. **Close now** ends it at once and needs no fresh sign-in. The manager runs the core's `keycloak-console` with the length, the reason and the signed-in account (its user name, or its subject where the name has other characters) and nothing else: the command is in no allowlist of `app/core/ctl.py` and reachable only through `run_idp_console`. The core checks the maximum, the security profile and the person again, writes the end time into the proxy host, which refuses the console again by itself when the window ends (also while the manager is stopped), and writes its own `papaia.audit/1` row; the manager writes one audit entry per request, a refused one too (`idp_console.open`, `idp_console.close`). Where the core allows no window (maximum 0, the security profile `kritis`, another identity provider or proxy, a distributed installation) the tab says why and offers no form. Signing in to the console is still Keycloak's.
 
 **Mail.** Administrators open **Mail** (System), which has two tabs: **Notifications** (the page the menu entry opens) and **Mail Server**.
 

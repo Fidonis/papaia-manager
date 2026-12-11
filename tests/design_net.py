@@ -43,6 +43,8 @@ SERVICES: dict[str, tuple[str, str]] = {
     "AUDIT_READ_URL": ("https", ""),
     "OIDC_ISSUER_KC_TOKEN": ("https", "/realms/papaia/protocol/openid-connect/token"),
     "OIDC_ISSUER_KC_CERTS": ("https", "/certs"),
+    # A template, not a base URL: the module's name replaces `{name}` where a module is fetched.
+    "MODULE_SOURCE_URL": ("https", "/{name}.git"),
 }
 # Answered in the process by the fake ingester of design_ingest.py (an httpx transport that
 # tells its fakes apart by these names): no lookup and no connection, so they keep their names.

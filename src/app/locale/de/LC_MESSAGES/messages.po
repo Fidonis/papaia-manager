@@ -99,6 +99,42 @@ msgstr "Zum Aktualisieren und Zurücksetzen von Add-ons wird papAIa-Core %(versi
 msgid "The new version of %(name)s could not be taken from the catalog: %(detail)s"
 msgstr "Die neue Version von %(name)s konnte nicht aus dem Katalog übernommen werden: %(detail)s"
 
+msgid "The module could not be taken from its repository: %(detail)s"
+msgstr "Das Modul konnte nicht aus seinem Repository übernommen werden: %(detail)s"
+
+msgid "The repository did not answer in time."
+msgstr "Das Repository hat nicht rechtzeitig geantwortet."
+
+msgid "The tag %(tag)s of %(name)s no longer points to the commit of the bill of materials. Nothing was taken."
+msgstr "Das Tag %(tag)s von %(name)s zeigt nicht mehr auf den Commit der Stückliste. Es wurde nichts übernommen."
+
+msgid "The bill of materials names no source for %(name)s."
+msgstr "Die Stückliste nennt keine Quelle für %(name)s."
+
+msgid "The add-on directory of %(name)s does not name this module in version %(version)s."
+msgstr "Das Add-on-Verzeichnis von %(name)s nennt dieses Modul nicht in der Version %(version)s."
+
+msgid "The module could not be written: %(detail)s"
+msgstr "Das Modul konnte nicht geschrieben werden: %(detail)s"
+
+msgid "The address the modules are taken from must use https and hold {name} exactly once."
+msgstr "Die Adresse, aus der die Module übernommen werden, muss https verwenden und {name} genau einmal enthalten."
+
+msgid "A catalog called %(name)s exists and is not the one of the suite modules. Rename it first."
+msgstr "Ein Katalog namens %(name)s existiert und ist nicht der Katalog der Suite-Module. Benennen Sie ihn zuerst um."
+
+msgid "This module is not part of the suite."
+msgstr "Dieses Modul gehört nicht zur Suite."
+
+msgid "This module is part of the core and is not installed here."
+msgstr "Dieses Modul gehört zum Core und wird hier nicht installiert."
+
+msgid "This module is already installed."
+msgstr "Dieses Modul ist bereits installiert."
+
+msgid "The bill of materials is not verified or names no source for this module, so it cannot be installed from here."
+msgstr "Die Stückliste ist nicht geprüft oder nennt keine Quelle für dieses Modul, deshalb lässt es sich hier nicht installieren."
+
 msgid "The version that was reviewed is gone. Review the upgrade again."
 msgstr "Die geprüfte Version ist nicht mehr vorhanden. Prüfen Sie das Upgrade erneut."
 
@@ -10858,6 +10894,9 @@ msgstr "Wie viele Vollmachten jede Person einem Modul erteilt hat. Inhalte, Zwec
 msgid "This module is not installed."
 msgstr "Dieses Modul ist nicht installiert."
 
+msgid "Part of the core: always on, set up with the core."
+msgstr "Teil des Cores: immer an, wird mit dem Core eingerichtet."
+
 msgid "Only the first delegations are counted."
 msgstr "Gezählt werden nur die ersten Vollmachten."
 
@@ -11598,3 +11637,120 @@ msgstr "Entfernt das Add-on, den Snapshot seiner Version und seine Konfiguration
 
 msgid "Configuration files on the host are deleted"
 msgstr "Die Konfigurationsdateien auf dem Host werden gelöscht"
+
+msgid "Say why the console is opened."
+msgstr "Geben Sie an, warum die Konsole geöffnet wird."
+
+msgid "The reason is one line of at most %(max)s characters."
+msgstr "Der Grund ist eine Zeile mit höchstens %(max)s Zeichen."
+
+msgid "action %(action)r is not in the allowed set %(value)s"
+msgstr "Die Aktion %(action)r gehört nicht zu den erlaubten Aktionen %(value)s"
+
+msgid "A window lasts 1 to %(max)s minutes."
+msgstr "Ein Zeitfenster dauert 1 bis %(max)s Minuten."
+
+msgid "Only opening a window takes minutes and a reason."
+msgstr "Nur das Öffnen eines Zeitfensters nimmt Minuten und einen Grund an."
+
+msgid "The account that asks cannot be named to the core."
+msgstr "Das anfragende Konto kann dem Core nicht genannt werden."
+
+msgid "Showing the window takes no account."
+msgstr "Das Anzeigen des Zeitfensters nimmt kein Konto an."
+
+msgid "Console of the master realm"
+msgstr "Konsole des Realms master"
+
+msgid "Console of the realm %(realm)s"
+msgstr "Konsole des Realms %(realm)s"
+
+msgid "%(minutes)s minutes"
+msgstr "%(minutes)s Minuten"
+
+msgid "Opening the console needs a sign-in of at most five minutes ago. Confirm your sign-in and open it again."
+msgstr "Zum Öffnen der Konsole ist eine Anmeldung nötig, die höchstens fünf Minuten zurückliegt. Bestätigen Sie Ihre Anmeldung und öffnen Sie die Konsole erneut."
+
+msgid "The core refused to open the console: %(reason)s"
+msgstr "Der Core hat das Öffnen der Konsole abgelehnt: %(reason)s"
+
+msgid "The console could not be opened: %(reason)s"
+msgstr "Die Konsole konnte nicht geöffnet werden: %(reason)s"
+
+msgid "The administration console is open. It closes by itself at the end of the window."
+msgstr "Die Verwaltungskonsole ist geöffnet. Sie schließt sich am Ende des Zeitfensters von selbst."
+
+msgid "The console could not be closed: %(reason)s"
+msgstr "Die Konsole konnte nicht geschlossen werden: %(reason)s"
+
+msgid "The administration console is closed."
+msgstr "Die Verwaltungskonsole ist geschlossen."
+
+msgid "Administration console"
+msgstr "Verwaltungskonsole"
+
+msgid "Open Keycloak's administration console at the edge for a short time; it closes by itself at the end"
+msgstr "Die Verwaltungskonsole von Keycloak kurzzeitig am Edge öffnen; sie schließt sich am Ende von selbst"
+
+msgid "Opening the administration console from here needs papAIa core %(version)s or newer."
+msgstr "Zum Öffnen der Verwaltungskonsole von hier aus wird papAIa-Core %(version)s oder neuer benötigt."
+
+msgid "The core cannot say whether the administration console is open: %(reason)s"
+msgstr "Der Core kann nicht sagen, ob die Verwaltungskonsole geöffnet ist: %(reason)s"
+
+msgid "The administration console is open"
+msgstr "Die Verwaltungskonsole ist geöffnet"
+
+msgid "Until %(until)s. Everyone who reaches the edge sees the console's sign-in until then."
+msgstr "Bis %(until)s. Bis dahin sieht jede Person, die den Edge erreicht, die Anmeldung der Konsole."
+
+msgid "Open until"
+msgstr "Geöffnet bis"
+
+msgid "Opened"
+msgstr "Geöffnet am"
+
+msgid "By"
+msgstr "Von"
+
+msgid "Reason"
+msgstr "Grund"
+
+msgid "Close now"
+msgstr "Jetzt schließen"
+
+msgid "The administration console is closed; the edge refuses it."
+msgstr "Die Verwaltungskonsole ist geschlossen; der Edge weist sie ab."
+
+msgid "No window on this installation"
+msgstr "Kein Zeitfenster in dieser Installation"
+
+msgid "The core opens no window here: %(reason)s"
+msgstr "Der Core öffnet hier kein Zeitfenster: %(reason)s"
+
+msgid "The operator sets the longest window in the settings of the installation (1 to 120 minutes); the core's documentation names the setting. The security profile kritis, another identity provider or proxy and a distributed installation allow none."
+msgstr "Der Betrieb legt das längste Zeitfenster in den Einstellungen der Installation fest (1 bis 120 Minuten); die Dokumentation des Core nennt die Einstellung. Das Sicherheitsprofil kritis, ein anderer Identity Provider oder Proxy und eine verteilte Installation erlauben keines."
+
+msgid "Open the administration console"
+msgstr "Verwaltungskonsole öffnen"
+
+msgid "Open a new window"
+msgstr "Neues Zeitfenster öffnen"
+
+msgid "Accounts and roles are managed on the Users and Roles tabs. Open the console for what only it offers: realm settings, flows, identity providers. Signing in to it is still Keycloak's."
+msgstr "Konten und Rollen verwalten Sie in den Reitern „Benutzer“ und „Rollen“. Öffnen Sie die Konsole für das, was nur sie bietet: Realm-Einstellungen, Flows, Identity Provider. Die Anmeldung an der Konsole bleibt Sache von Keycloak."
+
+msgid "Opening the console needs a fresh sign-in. Confirm your sign-in first; it stays valid for five minutes."
+msgstr "Zum Öffnen der Konsole ist eine neue Anmeldung nötig. Bestätigen Sie zuerst Ihre Anmeldung; sie gilt fünf Minuten."
+
+msgid "Length"
+msgstr "Dauer"
+
+msgid "Why the console is opened, in one line. It is recorded with your account."
+msgstr "Warum die Konsole geöffnet wird, in einer Zeile. Der Grund wird mit Ihrem Konto protokolliert."
+
+msgid "Open the console"
+msgstr "Konsole öffnen"
+
+msgid "Replace the window"
+msgstr "Zeitfenster ersetzen"
