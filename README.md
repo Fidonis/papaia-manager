@@ -94,9 +94,11 @@ dark; the system setting until one is chosen). The button names the appearance i
 **Dark mode** while the page is light, **Light mode** while it is dark, also while the system
 setting is followed. Neither is kept in the browser's storage.
 
-- *On a platform with Mein Bereich* (the platform catalog lists `me`), both come from the
-  platform's preference service `prefs`, the one place every module reads them from. The manager
-  reads them when the account signs in (`GET /api/v1/preferences/me` at `PREFS_URL`, default
+- *On a platform with Mein Bereich* (the core's `.env` names the profile `me` in
+  `COMPOSE_PROFILES`, as every core from 1.11.0 does, or the platform catalog lists `me`), both
+  come from the platform's preference service `prefs`, the one place every module reads them
+  from. The manager reads them when the account signs in (`GET /api/v1/preferences/me` at
+  `PREFS_URL`, default
   `http://prefs:8080`) and keeps them in the session. A change made in another module (Studio,
   Flow, Mein Bereich) shows on the manager's next page without signing in again: that module sets
   the session cookie `pk_ui` (`<appearance>.<language>.<etag>`), and when its etag differs from the

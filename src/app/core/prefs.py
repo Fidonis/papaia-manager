@@ -1,8 +1,10 @@
 """Language and appearance from the platform's preference service `prefs` (T-UI-02, PLT-28).
 
-While the platform catalog lists Mein Bereich (core profile `me`, which runs `prefs`), `prefs` is
-the one source of the interface language and the appearance of every module (interface spec
-3.3, architecture D-02). The manager then
+While the core runs Mein Bereich (core profile `me`, which runs `prefs`), `prefs` is the one
+source of the interface language and the appearance of every module (interface spec 3.3,
+architecture D-02). The core names the profile in `COMPOSE_PROFILES` of its `.env`; Mein Bereich
+is by design not in the core's platform catalog (see `app.core.module_catalog`), so a catalog
+that lists it as a surface counts as well, but is not needed. The manager then
 
 - reads the values at sign-in (`GET /api/v1/preferences/me`) and keeps them in the session
   (`pk_prefs`, kit `papaia_kit.ui.prefs`);
@@ -56,6 +58,7 @@ from starlette.requests import Request
 
 from app.auth.user_token import UserTokenUnavailable, user_access_token
 from app.core import kit_audit
+from app.core.inventory import active_profiles
 from app.core.module_catalog import platform_catalog
 from app.i18n.negotiate import PLATFORM_LANGUAGE_KEY as LANGUAGE_KEY
 
@@ -167,7 +170,10 @@ def _clients(settings: Settings) -> Wiring:
 
 
 def active(settings: Settings) -> bool:
-    """Whether `prefs` is the source: the platform catalog lists Mein Bereich (profile `me`)."""
+    """Whether `prefs` is the source: the core runs Mein Bereich (profile `me`), or the platform
+    catalog lists it as a surface."""
+    if "me" in active_profiles(settings.papaia_config_dir):
+        return True
     catalog = platform_catalog(settings.papaia_config_dir)
     return catalog is not None and catalog.surface("me") is not None
 

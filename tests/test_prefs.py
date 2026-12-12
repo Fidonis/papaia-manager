@@ -1,6 +1,7 @@
 """Appearance and language from the platform's preference service `prefs` (T-UI-02, PLT-28).
 
-With Mein Bereich in the platform catalog, `prefs` is the one source of the language and
+With Mein Bereich (the core's profile `me`, or a platform catalog that lists it; the reference
+catalogs of the kit do), `prefs` is the one source of the language and
 the appearance (interface spec 3.3, architecture D-02): the manager reads the values at sign-in
 with the person's token (exchanged for the audience `papaia-prefs`), keeps them in the
 session, reloads them before a page renders when the shared cookie `pk_ui` names a new etag,
@@ -718,3 +719,45 @@ def test_without_mein_bereich_the_manager_keeps_its_own_choices(
     assert _html(browser.get("/").text) == '<html lang="de" data-theme="dark">'
     assert store.requests == []
     assert user_prefs.stored_locale(str(config_dir), SUB) == "de"
+
+
+# -- Mein Bereich as the core runs it ------------------------------------------------------
+
+
+def _install_core_catalog(config_dir: Path, *profiles: str) -> None:
+    """The platform catalog as the core writes it, without an entry for Mein Bereich (the
+    profile `me` is by design not in it), and the core's `.env` with `profiles`."""
+    _install_catalog(config_dir)
+    path = config_dir / "platform" / "services.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["services"] = [s for s in doc["services"] if s["id"] != "me"]
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    (config_dir / ".env").write_text(
+        "COMPOSE_PROFILES=" + ",".join(profiles) + "\n", encoding="utf-8"
+    )
+
+
+def test_the_core_profile_me_makes_prefs_the_source_without_a_catalog_entry(
+    config_dir: Path, tmp_path: Path, wired: None, store: Prefs
+) -> None:
+    """The core's catalog has no surface `me`: the profile in its `.env` is what counts."""
+    _install_core_catalog(config_dir, "work", "me")
+    store.record().update(locale="en", appearance="dark")
+    browser = _as(_app(config_dir, tmp_path))
+    page = browser.get("/", headers={"accept-language": "de-DE,de;q=0.9"})
+    assert _html(page.text) == '<html lang="en" data-theme="dark">'
+    assert store.gets == 1
+    response = browser.post("/_kit/appearance", data={"appearance": "light", "pk_csrf": _CSRF})
+    assert response.status_code == 303
+    assert store.puts == [{"appearance": "light"}]
+
+
+def test_without_the_core_profile_me_the_manager_keeps_its_own_choices(
+    config_dir: Path, tmp_path: Path, wired: None, store: Prefs
+) -> None:
+    """A core without the profile `me` (and a catalog without the surface) has no `prefs`."""
+    _install_core_catalog(config_dir, "work")
+    browser = _as(_app(config_dir, tmp_path))
+    browser.post("/_kit/appearance", data={"appearance": "dark", "pk_csrf": _CSRF})
+    assert _html(browser.get("/").text).endswith('data-theme="dark">')
+    assert store.requests == []
