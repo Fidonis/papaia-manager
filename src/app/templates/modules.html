@@ -5,7 +5,9 @@
 {% block page_subtitle %}<p class="mt-0.5 text-sm text-pk-text-muted">{% trans %}The modules of this suite, in the version of its bill of materials{% endtrans %}</p>{% endblock %}
 
 {% block page_modules %}
-{% if show_delegations %}
+{# The script serves the delegation overview and the Install button; a page that has neither
+   loads nothing. #}
+{% if show_delegations or modules | selectattr("installable") | list %}
 <script type="module" src="{{ asset_url('js/pages/modules.js') }}"></script>
 {% endif %}
 {% endblock %}
@@ -82,10 +84,26 @@
             <p class="mt-1 text-xs"><span class="pk-link" aria-disabled="true">{{ m.state_text }}</span></p>
             {% elif m.state == "installed" %}
             <span class="badge badge-ghost badge-sm whitespace-nowrap">{% trans %}installed{% endtrans %}</span>
+            {% if m.core_profile %}
+            <p class="mt-1 text-xs text-pk-text-muted">{% trans %}Part of the core: always on, set up with the core.{% endtrans %}</p>
+            {% endif %}
             {% else %}
             <span class="badge badge-outline badge-sm whitespace-nowrap">{% trans %}available{% endtrans %}</span>
             <p class="mt-1 text-xs">{{ m.state_text }}</p>
-            <code class="text-xs text-pk-text-muted">papaia-ctl addon install {{ m.name }}</code>
+            {% if m.installable %}
+            {# The module's files are taken from its repository at the tag and the commit of the
+               signed bill of materials; the add-ons page then asks for its settings and installs
+               it. #}
+            <div x-data="moduleInstall" class="mt-1">
+              <button type="button" class="btn btn-primary btn-xs" :disabled="busy"
+                      data-install="{{ m.name }}" @click="install($el.dataset.install)">
+                <span x-cloak x-show="busy" class="loading loading-dots loading-xs"></span>
+                <span x-show="!busy">{% trans %}Install{% endtrans %}</span>
+              </button>
+            </div>
+            {% else %}
+            <code class="text-xs text-pk-text-muted">papaia-ctl addon install {{ m.name }} --path=PATH</code>
+            {% endif %}
             {% endif %}
           </td>
         </tr>

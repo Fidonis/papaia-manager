@@ -85,6 +85,10 @@ export function createActions({
   const refreshCatalogs = () => swap("/partials/catalogs", "#catalog-list");
   const catalogUrl = (name) => "/api/v1/catalogs/" + encodeURIComponent(name);
 
+  // POST /api/v1/modules/{name}/stage: the module's files, taken from its repository, are in
+  // the catalog `suite` afterwards. The answer says where to go on; null after a refusal.
+  const stageModule = (name) => post("POST", "/api/v1/modules/" + encodeURIComponent(name) + "/stage");
+
   const addonPost = (name, verb, body) => post("POST", "/api/v1/addons/" + name + "/" + verb, body || {});
 
   // Reloads the detail panel after the job finishes.
@@ -239,6 +243,7 @@ export function createActions({
     authGuard,
     send,
     addonPost,
+    stageModule,
     pollJob: poll,
     addonAction,
     addonMaintenanceAction,

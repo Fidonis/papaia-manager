@@ -411,6 +411,23 @@ def test_my_area_links_to_the_catalogs_address_only_while_it_is_on(
     assert rows["me"]["link"] == ""
 
 
+def test_my_area_links_to_the_cores_address_when_the_catalog_does_not_list_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real core keeps Mein Bereich out of the catalog and names its address in its `.env`."""
+    config = tmp_path / "config"
+    _core(tmp_path / "w", profiles=("me", "connect"))
+    address = "ME_PUBLIC_URL=https://me.papaia.example.test/\n"
+    for catalog in (_Catalog({}), None):
+        monkeypatch.setattr(modules, "platform_catalog", lambda config_dir, c=catalog: c)
+        _env(config, "COMPOSE_PROFILES=nginx,me\n" + address)
+        rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+        assert rows["me"]["link"] == "https://me.papaia.example.test/"
+        _env(config, "COMPOSE_PROFILES=nginx\n" + address)
+        rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+        assert rows["me"]["link"] == ""
+
+
 def test_the_workplace_links_to_the_catalogs_address_only_while_it_is_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

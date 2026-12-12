@@ -90,7 +90,7 @@ RUN cat tailwind.brand.css tailwind.app.css > tailwind.input.css \
 FROM python:3.12-slim AS runtime
 
 # Version of the vendored platform kit in this image (src/kit.lock).
-LABEL de.fidonis.platform-kit="0.1.0"
+LABEL de.fidonis.platform-kit="0.3.1"
 
 # Debian security fixes the base image does not carry yet: each package is upgraded to
 # exactly this version from the Debian archive (signatures checked by apt), and nothing
@@ -108,6 +108,12 @@ ARG FIXED_LIBSSL3T64=3.5.10-1~deb13u1
 ARG FIXED_OPENSSL=3.5.10-1~deb13u1
 # openssl-provider-legacy: CVE-2026-107494 and CVE-2026-124709.
 ARG FIXED_OPENSSL_PROVIDER_LEGACY=3.5.10-1~deb13u1
+# glibc: libc6 and libc-bin are fixed in Debian 13 security update 2.41-12+deb13u6
+# (DSA-6693-1).
+# libc6: CVE-2026-136270 (fixed in Debian 13 security update 2.41-12+deb13u6).
+ARG FIXED_LIBC6=2.41-12+deb13u6
+# libc-bin: CVE-2026-136270 (fixed in Debian 13 security update 2.41-12+deb13u6).
+ARG FIXED_LIBC_BIN=2.41-12+deb13u6
 
 # Install Docker CE CLI + Compose plugin and runtime system deps. `openssl` is
 # for the core's `doctor`, which reads certificate expiry with the CLI; it is
@@ -120,6 +126,8 @@ RUN apt-get update \
         "libssl3t64=${FIXED_LIBSSL3T64}" \
         "openssl=${FIXED_OPENSSL}" \
         "openssl-provider-legacy=${FIXED_OPENSSL_PROVIDER_LEGACY}" \
+        "libc6=${FIXED_LIBC6}" \
+        "libc-bin=${FIXED_LIBC_BIN}" \
     && apt-get install -y --no-install-recommends \
         bash \
         git \

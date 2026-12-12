@@ -198,6 +198,12 @@ pages:
     needs_neighbours: true
     person: anna
   - module: manager
+    path: /users/console
+    title_key: manager.idp_console
+    kinds: [formular, zustand]
+    needs_neighbours: true
+    person: anna
+  - module: manager
     path: /mail
     title_key: manager.mail
     nav_group: manager.system

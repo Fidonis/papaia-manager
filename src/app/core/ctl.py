@@ -178,6 +178,20 @@ INSTALLATION_UNSET_KEYS: frozenset[str] = frozenset(
 # The bounds of a delegation lifetime in days, in every profile; the profile narrows them.
 LIFETIME_DAYS = (1, 365)
 
+# `keycloak-console` opens or closes the window in which the edge serves Keycloak's admin
+# console, or shows it (core ADR 0038). It is in no allowlist: `--action=open` makes the
+# proxy forward /admin until the window ends, so it is reachable only through
+# `run_idp_console`, which takes the action, a whole number of minutes, a reason and the
+# signed-in account and nothing else. The core checks the installation's maximum, the
+# security profile and the person again, corrects the proxy host and writes its own
+# `papaia.audit/1` row.
+IDP_CONSOLE_COMMAND = "keycloak-console"
+IDP_CONSOLE_ACTIONS: frozenset[str] = frozenset({"open", "close", "status"})
+# The core's upper bound; the installation's maximum is checked by the core.
+IDP_CONSOLE_MAX_MINUTES = 120
+IDP_CONSOLE_REASON_MAX = 200
+_IDP_PERSON_RE = re.compile(r"^[A-Za-z0-9._@:+-]{1,128}$")
+
 # The commands that change the set of nodes: reachable only through `run_node_command`,
 # from the routes that demand a fresh sign-in. `node-register` and `node-unregister` edit the
 # topology and the node's keys, `node-pin` trusts a host key the administrator confirmed,
@@ -984,6 +998,67 @@ async def run_catalog_render(
     3 the installation has no catalog yet."""
     return await _run_py(
         command="catalog-render", workspace_dir=workspace_dir, config_dir=config_dir, limit=limit
+    )
+
+
+def idp_console_reason(value: str) -> str:
+    """The reason of a window as the core takes it: one line of at most
+    IDP_CONSOLE_REASON_MAX characters, without control characters. ValueError otherwise."""
+    text = " ".join(value.split())
+    if not text:
+        raise ValueError(_("Say why the console is opened."))
+    if len(text) > IDP_CONSOLE_REASON_MAX or any(ord(c) < 32 or ord(c) == 127 for c in text):
+        raise ValueError(
+            _("The reason is one line of at most %(max)s characters.")
+            % {"max": IDP_CONSOLE_REASON_MAX}
+        )
+    return text
+
+
+async def run_idp_console(
+    *,
+    action: str,
+    workspace_dir: str,
+    config_dir: str,
+    minutes: int | None = None,
+    reason: str | None = None,
+    requested_by: str | None = None,
+    limit: float | None = SETUP_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
+    """`keycloak-console --action=open|close|status`: open the window for `minutes` with a
+    reason, close it, or print it as JSON. Exit 0 done; 2 refused by the core (with the reason
+    on stderr, audited by the core); 1 the proxy could not be corrected. The caller has
+    checked the role, the CSRF token and, for `open`, the fresh sign-in."""
+    if action not in IDP_CONSOLE_ACTIONS:
+        raise ValueError(
+            _("action %(action)r is not in the allowed set %(value)s")
+            % {"action": action, "value": sorted(IDP_CONSOLE_ACTIONS)}
+        )
+    flags = [f"--action={action}"]
+    if action == "open":
+        if (
+            isinstance(minutes, bool)
+            or not isinstance(minutes, int)
+            or not 1 <= minutes <= IDP_CONSOLE_MAX_MINUTES
+        ):
+            raise ValueError(
+                _("A window lasts 1 to %(max)s minutes.") % {"max": IDP_CONSOLE_MAX_MINUTES}
+            )
+        flags += [f"--minutes={minutes}", f"--reason={idp_console_reason(reason or '')}"]
+    elif minutes is not None or reason is not None:
+        raise ValueError(_("Only opening a window takes minutes and a reason."))
+    if action != "status":
+        if requested_by is None or not _IDP_PERSON_RE.fullmatch(requested_by):
+            raise ValueError(_("The account that asks cannot be named to the core."))
+        flags.append(f"--requested-by={requested_by}")
+    elif requested_by is not None:
+        raise ValueError(_("Showing the window takes no account."))
+    return await _run_py(
+        command=IDP_CONSOLE_COMMAND,
+        workspace_dir=workspace_dir,
+        config_dir=config_dir,
+        extra_flags=flags,
+        limit=limit,
     )
 
 

@@ -262,6 +262,12 @@ async def checkout_state(workspace_dir: str) -> CheckoutState:
     try:
         await _git(repo, "rev-parse", "--git-dir")
     except UpgradeError as exc:
+        # A .git that git will not use is a fault, not a missing checkout: another
+        # owner ("detected dubious ownership"), a damaged repository, no git at all.
+        # The page shows git's own reason rather than asking for a fresh clone.
+        if (repo / ".git").exists():
+            logger.warning("git cannot use the checkout: %s", exc)
+            return CheckoutState(is_git=True, error=str(exc))
         # Not a checkout is a state, not a fault: it is what an installation
         # unpacked from a tarball looks like, and the page says so.
         logger.info("workspace is not a git checkout: %s", exc)
@@ -1137,6 +1143,8 @@ async def run_check(
                     "%(repo)s is not a git checkout, so it cannot be moved to a release tag"
                 ) % {"repo": repo}
             )
+        if state.error:
+            raise UpgradeError(state.error)
 
         fetch_error = await fetch_tags(workspace_dir)
         hint = ""

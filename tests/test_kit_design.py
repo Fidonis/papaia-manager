@@ -1,4 +1,4 @@
-"""Kit 0.1.0 in the manager: version stamp, specimen, brand label, kit files and design gate.
+"""Kit 0.3.1 in the manager: version stamp, specimen, brand label, kit files and design gate.
 
 PLT-83 (A5: meta `papaia-kit` on every page; the design check of the kit), PLT-24-A2 (no own
 value for a kit variable, stamp equal to the bill of materials), PLT-25 (brand, Ä-30),
@@ -63,7 +63,7 @@ from app.core.settings_store import (  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.templating import templates  # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.3.1"
 STYLESHEET = f"/_kit/{VERSION}/css/papaia-kit.css"
 PAGES_FILE = REPO / "ui" / "pages.yaml"
 KNOWN_FILE = REPO / "ui" / "design-known.yaml"
@@ -116,7 +116,7 @@ def client(world: tuple[Path, Path]) -> Iterator[TestClient]:
 # -- version, folder and lock --------------------------------------------------------------
 
 
-def test_the_manager_runs_kit_0_2_2() -> None:
+def test_the_manager_runs_kit_0_3_1() -> None:
     assert papaia_kit.__version__ == VERSION
 
 
@@ -147,7 +147,8 @@ def test_the_page_list_names_every_full_page_template() -> None:
         "embedding.html", "ingest_jobs.html", "ingest_job_edit.html", "ingest_job.html",
         "ingest_runs.html", "ingest_run.html", "ingest_secrets.html", "ingest_orphans.html",
         "ingest_catalog.html", "knowledge_map.html", "backup.html", "upgrade.html",
-        "users.html", "roles.html", "notifications.html", "mail.html", "nodes.html",
+        "users.html", "roles.html", "idp_console.html", "notifications.html", "mail.html",
+        "nodes.html",
         "node_detail.html", "audit.html", "settings.html", "settings_installation.html",
         "settings_modules.html", "settings_overlay.html", "help.html", "me.html",
         "kit_specimen.html", "inventory.html", "person_requests.html",

@@ -119,6 +119,14 @@ async function runScheme(browser, args, scheme, withWidget, report) {
     const path = new URL(request.url()).pathname;
     if (/^\/partials\/widgets\/[^/]+$/.test(path) && !path.includes("/preview/")) widgetLoads.push(path);
   });
+  // Request events reach this process on their own schedule, not in step with what a locator
+  // sees in the page, so a count is waited for (in real time: the page clock is fake) rather
+  // than read at once. On a timeout the count stays short and the check reports it.
+  const widgetLoadsReach = async (count) => {
+    for (const end = Date.now() + 10_000; widgetLoads.length < count && Date.now() < end;) {
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  };
   const violations = async () => page.evaluate(() => window.__papaiaCsp.splice(0));
   const scriptReports = (list) => list.filter((v) => !v.directive.startsWith("style-src"));
   const styleReports = (list) => list.filter((v) => v.directive.startsWith("style-src")).length;
@@ -251,9 +259,12 @@ async function runScheme(browser, args, scheme, withWidget, report) {
   check("the save is confirmed in the status region", toast.includes("Overview saved."), toast);
 
   if (widget) {
-    // The card loads, then refreshes on its own interval (`every Ns` of its slot).
+    // The card loads, then refreshes on its own interval (`every Ns` of its slot). The slot
+    // starts with a placeholder card (`aria-busy`) that its `load` trigger replaces, so the
+    // baseline is read only once that first load has landed and has been counted.
     const slot = page.locator("#tile-gallery [id^='widget-']").first();
-    await slot.locator(".card").first().waitFor();
+    await slot.locator(".card:not([aria-busy])").first().waitFor();
+    await widgetLoadsReach(1);
     const trigger = await slot.getAttribute("hx-trigger");
     const seconds = Number((/every (\d+)s/.exec(trigger) || [])[1]);
     const before = widgetLoads.length;

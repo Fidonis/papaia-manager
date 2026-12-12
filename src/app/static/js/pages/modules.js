@@ -1,5 +1,11 @@
-// Modules (modules.html), T-UI-03: the overview of the delegations people granted to the
-// modules, as the Alpine component `delegationOverview`. Only counts are loaded, never
+// Modules (modules.html), T-UI-03. Two Alpine components:
+//
+//   moduleInstall       the "Install" button of a module that is not set up. It asks the
+//                       server to take the module's files from its repository at the source the
+//                       signed bill of materials pins, then goes on to the add-ons page, which
+//                       asks for the module's settings and installs it.
+//   delegationOverview  the overview of the delegations people granted to the modules. Only
+//                       counts are loaded, never
 // contents, purposes or tokens; "Revoke" ends every delegation of one person at one module
 // after a question. The sentences come from the data island `delegation-texts`. Everything
 // the component talks to comes in as an argument; the bottom of this file wires up the page.
@@ -7,6 +13,26 @@ import { csrfToken } from "../core/csrf.js";
 import { fmt, fmtHtml } from "../core/format.js";
 import { readIsland } from "../core/islands.js";
 import { pageCore } from "../core/page.js";
+
+// Where the server sends the page on: an address of this site, nothing else.
+export function localTarget(url) {
+  return typeof url === "string" && url.startsWith("/") && !url.startsWith("//") ? url : null;
+}
+
+export function moduleInstall({ actions, win }) {
+  return {
+    busy: false,
+    install(name) {
+      this.busy = true;
+      return actions.stageModule(name).then((data) => {
+        const target = data ? localTarget(data.url) : null;
+        // The page is left on success: the button stays locked until it is.
+        if (target) win.location.assign(target);
+        else this.busy = false;
+      });
+    },
+  };
+}
 
 export function delegationOverview({ texts, coreTexts, actions, fetchImpl, show, confirm, doc }) {
   const T = texts;
@@ -46,6 +72,7 @@ export function delegationOverview({ texts, coreTexts, actions, fetchImpl, show,
 if (globalThis.document) {
   document.addEventListener("alpine:init", () => {
     const { actions, texts, toaster } = pageCore();
+    window.Alpine.data("moduleInstall", () => moduleInstall({ actions, win: window }));
     window.Alpine.data("delegationOverview", () =>
       delegationOverview({
         texts: readIsland("delegation-texts"),

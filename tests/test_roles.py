@@ -38,7 +38,7 @@ class _StubOIDCClient:
         self._error = error
         self.calls = 0
 
-    async def refresh(self, *, refresh_token: str) -> TokenSet:
+    async def refresh(self, *, refresh_token: str, previous: object = None) -> TokenSet:
         self.calls += 1
         await asyncio.sleep(0)
         if self._error is not None:

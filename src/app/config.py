@@ -124,6 +124,14 @@ class Settings(BaseSettings):
     # shipped language is the same as `en`.
     manager_default_locale: str = "en"
 
+    # Where the Modules page takes a module's add-on files from: the repository address of a
+    # module, `{name}` standing for its name. The tag and the commit come from the suite's
+    # signed bill of materials, never from here. Only https; an installation that cannot reach
+    # GitHub points this at its own mirror of the module repositories.
+    module_source_url: str = Field(
+        default="https://github.com/Fidonis/{name}.git", min_length=10, max_length=2048
+    )
+
     # Where this process reaches the platform's preference service `prefs` (core profile
     # `me`, on the network the manager shares with it). It is asked only while the platform
     # catalog lists Mein Bereich; it then is the one source of the language and the

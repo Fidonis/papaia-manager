@@ -24,7 +24,11 @@ So the manager starts papaia-ctl in a *separate* container and steps out of the
 way. That container is built from the manager's own container spec: same image,
 same binds, same user, same supplementary groups. Cloning the spec rather than
 re-deriving it means path parity and Docker socket access hold by construction,
-and the compose fragment stays the single place those mounts are declared.
+and the compose fragment stays the single place those mounts are declared. Of the
+manager's environment the runner gets PAPAIA_WORKSPACE_DIR alone, so the image's
+entrypoint trusts the same checkout for git there as it does here. A papaia-ctl
+of a core that does not trust it on its own would otherwise stop at its first git
+call when the checkout belongs to another user than the container's.
 
 The three runner flavours are told apart by a label and a name prefix, bundled
 in `RunnerKind`, so a stack restart in flight can never be mistaken for a
@@ -295,6 +299,7 @@ def _base_run_args(
     name: str,
     kind: RunnerKind,
     target: str,
+    workspace_dir: str,
     extra_labels: tuple[str, ...] = (),
 ) -> list[str]:
     """The `docker run` flags every runner shares, up to but not including the image."""
@@ -323,6 +328,8 @@ def _base_run_args(
         args += ["--group-add", group]
     for host in spec.extra_hosts or []:
         args += ["--add-host", host]
+    # Read by the image's entrypoint, which trusts the checkout below it for git.
+    args += ["--env", f"PAPAIA_WORKSPACE_DIR={workspace_dir}"]
     args.append(spec.image)
     return args
 
@@ -352,6 +359,7 @@ def build_run_args(
         name=runner_name(restore_point, RESTORE_KIND),
         kind=RESTORE_KIND,
         target=restore_point,
+        workspace_dir=workspace_dir,
     )
     # `-y` is mandatory: papaia-ctl refuses to restore without confirmation and
     # there is no TTY here to confirm on. The operator's confirmation happened in
@@ -420,6 +428,7 @@ def build_stack_run_args(
         name=runner_name(action, STACK_KIND),
         kind=STACK_KIND,
         target=action,
+        workspace_dir=workspace_dir,
     )
     return args + _stack_command(
         action, str(papaia_ctl_path(workspace_dir)), config_dir, clean_up
@@ -474,6 +483,7 @@ def build_upgrade_run_args(
         name=runner_name(target_version, UPGRADE_KIND),
         kind=UPGRADE_KIND,
         target=target_version,
+        workspace_dir=workspace_dir,
         extra_labels=(f"{PRUNE_LABEL_KEY}=true",) if prune_images else (),
     )
     ctl = [

@@ -109,7 +109,7 @@ COMPONENTS = {
     "addons.js": {"catalogRefresh", "addonControls"},
     "catalogs.js": {"catalogRow"},
     "services.js": {"stackControls", "serviceGroups", "serviceAddon", "stackRunner"},
-    "modules.js": {"delegationOverview"},
+    "modules.js": {"delegationOverview", "moduleInstall"},
     "nodes.js": set(),
 }
 NODE_NAME = design_world.SAMPLES["name"]

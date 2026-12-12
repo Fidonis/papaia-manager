@@ -295,6 +295,25 @@ def test_the_switcher_lists_the_visible_modules_of_the_catalog(
     assert re.search(r'href="https://manager.example.test/" aria-current="page"', switcher)
 
 
+def test_every_symbol_of_the_switcher_is_in_the_served_sprite(
+    client: TestClient, config_dir: Path
+) -> None:
+    """The workplace's entry links the symbol `work`, which the kit's sprite carries since
+    0.2.0: a symbol the sprite lacks leaves an empty space in front of the module's name."""
+    _install_catalog(config_dir)
+    session = _as(client, "papaia-admin", "user", "admin", "work-user")
+    switcher = _between(session.get("/").text, '<details class="pk-switcher"', "</details>")
+    assert 'href="https://work.example.test/"' in switcher
+    uses = re.findall(r'<use href="([^"#]+)#([^"]+)"', switcher)
+    assert ("/_kit/" + KIT + "/icons/sprite.svg", "pk-icon-work") in uses
+    sprites = {url for url, _ in uses}
+    assert len(sprites) == 1
+    sprite = session.get(sprites.pop())
+    assert sprite.status_code == 200
+    symbols = set(re.findall(r'<symbol id="([^"]+)"', sprite.text))
+    assert {symbol for _, symbol in uses} <= symbols
+
+
 def test_a_person_without_the_admin_role_does_not_see_the_manager_entry(
     client: TestClient, config_dir: Path
 ) -> None:
@@ -582,6 +601,40 @@ def test_my_area_without_a_catalog_is_the_account_page(client: TestClient) -> No
     body = _as(client, "user").get("/me").text
     assert "<h1>My area</h1>" in body
     assert "anna" in body
+
+
+def test_my_area_leads_to_mein_bereich_of_the_catalog(
+    client: TestClient, config_dir: Path
+) -> None:
+    _install_catalog(config_dir)
+    response = _as(client, "user").get("/me", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "https://me.example.test/"
+
+
+def test_my_area_leads_to_the_cores_address_while_the_core_runs_mein_bereich(
+    client: TestClient, config_dir: Path
+) -> None:
+    """A real core keeps Mein Bereich out of the catalog and names its address in its `.env`."""
+    (config_dir / ".env").write_text(
+        "COMPOSE_PROFILES=keycloak,me\nME_PUBLIC_URL=https://me.core.example.test/\n",
+        encoding="utf-8",
+    )
+    response = _as(client, "user").get("/me", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "https://me.core.example.test/"
+
+
+def test_my_area_stays_the_account_page_while_the_core_does_not_run_mein_bereich(
+    client: TestClient, config_dir: Path
+) -> None:
+    (config_dir / ".env").write_text(
+        "COMPOSE_PROFILES=keycloak\nME_PUBLIC_URL=https://me.core.example.test/\n",
+        encoding="utf-8",
+    )
+    response = _as(client, "user").get("/me", follow_redirects=False)
+    assert response.status_code == 200
+    assert "<h1>My area</h1>" in response.text
 
 
 def test_help_needs_a_session(client: TestClient) -> None:

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{#
+  The tab "Administration console" of the Users page (core ADR 0038), built from the kit's patterns
+  (pk/components.html): alerts, a description list, forms. Nothing inline. The routes check
+  the role, the CSRF token and, for opening, the fresh sign-in; the buttons here are
+  presentation only. The window is what the core records; this page keeps nothing.
+#}
+{% import "pk/components.html" as kit with context %}
+{% from "partials/_users_tabs.html" import tabs %}
+
+{% block page_title %}{% trans %}Administration console{% endtrans %}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("Open Keycloak's administration console at the edge for a short time; it closes by itself at the end")) }}{% endblock %}
+
+{% block content %}
+{{ tabs('console') }}
+{% call kit.stack() %}
+{% if message %}
+<div id="idp-console-message">{{ kit.alert(message, tone=message_tone) }}</div>
+{% endif %}
+
+{% if not supported %}
+<div id="idp-console-unsupported">{{ kit.alert(_("Opening the administration console from here needs papAIa core %(version)s or newer.", version=min_core), tone="info") }}</div>
+{% elif load_error %}
+<div id="idp-console-error">{{ kit.alert(_("The core cannot say whether the administration console is open: %(reason)s", reason=load_error), tone="error") }}</div>
+{% else %}
+
+{% if window %}
+{% call kit.section(_("The administration console is open"), "idp-console-open-title") %}
+{% call kit.stack(gap="sm") %}
+<div id="idp-console-open">{{ kit.alert(_("Until %(until)s. Everyone who reaches the edge sees the console's sign-in until then.", until=until), tone="warning") }}</div>
+{{ kit.dl([
+  (_("Open until"), until),
+  (_("Opened"), opened),
+  (_("By"), window.by),
+  (_("Reason"), window.reason),
+]) }}
+{% if links %}
+{% call kit.cluster() %}
+{% for link in links %}
+{{ kit.button(link.label, href=link.href, symbol="external-link") }}
+{% endfor %}
+{% endcall %}
+{% endif %}
+{% call kit.form(action="/users/console/close") %}
+<div class="pk-form-actions">{{ kit.button(_("Close now"), variant="danger", type="submit", id="idp-console-close") }}</div>
+{% endcall %}
+{% endcall %}
+{% endcall %}
+{% elif state.available %}
+<div id="idp-console-closed">{{ kit.alert(_("The administration console is closed; the edge refuses it."), tone="info") }}</div>
+{% endif %}
+
+{% if not state.available %}
+{% call kit.section(_("No window on this installation"), "idp-console-unavailable-title") %}
+{% call kit.stack(gap="sm") %}
+<div id="idp-console-unavailable">{{ kit.alert(_("The core opens no window here: %(reason)s", reason=state.refusal or ""), tone="info") }}</div>
+<p>{% trans %}The operator sets the longest window in the settings of the installation (1 to 120 minutes); the core's documentation names the setting. The security profile kritis, another identity provider or proxy and a distributed installation allow none.{% endtrans %}</p>
+{% endcall %}
+{% endcall %}
+{% else %}
+{% call kit.section(_("Open the administration console") if not window else _("Open a new window"), "idp-console-form-title", description=_("Accounts and roles are managed on the Users and Roles tabs. Open the console for what only it offers: realm settings, flows, identity providers. Signing in to it is still Keycloak's.")) %}
+{% if not stepped_up %}
+{% call kit.stack(gap="sm") %}
+{{ kit.alert(_("Opening the console needs a fresh sign-in. Confirm your sign-in first; it stays valid for five minutes."), tone="info") }}
+<div>{{ kit.button(_("Confirm your sign-in"), href=step_up_href, variant="primary", symbol="lock", id="idp-console-step-up") }}</div>
+{% endcall %}
+{% else %}
+{% call kit.form(action="/users/console/open") %}
+{{ kit.field("select", "minutes", _("Length"), id="idp-console-minutes", value=default_length, options=lengths, required=true) }}
+{{ kit.field("text", "reason", _("Reason"), id="idp-console-reason", value=reason, required=true, autocomplete="off", hint=_("Why the console is opened, in one line. It is recorded with your account.")) }}
+{{ kit.form_actions(_("Open the console") if not window else _("Replace the window")) }}
+{% endcall %}
+{% endif %}
+{% endcall %}
+{% endif %}
+
+{% endif %}
+{% endcall %}
+{% endblock %}

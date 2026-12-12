@@ -930,6 +930,67 @@ async def test_a_deployment_without_a_release_version_cannot_say(tmp_path: Path)
 
 
 # ---------------------------------------------------------------------------
+# A checkout git will not use
+# ---------------------------------------------------------------------------
+
+
+def _foreign_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """git's own switch for "this repository belongs to someone else": the refusal a
+    container meets when it runs as another UID than the checkout's owner. An empty
+    safe.directory clears what the host's own git configuration trusts (the CI runner
+    images name '*' in /etc/gitconfig); entries after it count again."""
+    monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "")
+
+
+async def test_a_workspace_without_a_checkout_is_not_one(tmp_path: Path) -> None:
+    (tmp_path / "ws" / "papaia").mkdir(parents=True)
+    state = await upgrade.checkout_state(str(tmp_path / "ws"))
+    assert not state.is_git
+    assert state.error == ""
+
+
+async def test_a_checkout_of_another_owner_is_named_with_gits_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, _, workspace = _checkout(tmp_path, "1.1.0")
+    _foreign_owner(monkeypatch)
+    state = await upgrade.checkout_state(str(workspace))
+    # A checkout all the same: asking for a fresh clone would send the operator the wrong way.
+    assert state.is_git
+    assert "dubious ownership" in state.error
+    assert not state.upgradable
+
+
+async def test_the_upgrade_check_names_gits_reason_for_a_checkout_of_another_owner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, _, workspace = _checkout(tmp_path, "1.1.0")
+    _foreign_owner(monkeypatch)
+    with pytest.raises(UpgradeError, match="dubious ownership") as raised:
+        await upgrade.run_check(
+            workspace_dir=str(workspace), config_dir=str(tmp_path / "config")
+        )
+    assert "not a git checkout" not in str(raised.value)
+
+
+async def test_a_checkout_of_another_owner_named_safe_is_upgradable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # What the image's entrypoint sets up for the mounted workspace.
+    _, _, workspace = _checkout(tmp_path, "1.1.0")
+    _foreign_owner(monkeypatch)
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "2")
+    monkeypatch.setenv("GIT_CONFIG_KEY_1", "safe.directory")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_1", str(workspace / "papaia"))
+    state = await upgrade.checkout_state(str(workspace))
+    assert state.upgradable
+    assert state.tag == "v1.1.0"
+
+
+# ---------------------------------------------------------------------------
 # Provisioning steps the upgrade's start skipped
 # ---------------------------------------------------------------------------
 

@@ -12,7 +12,7 @@
      from the menu item that opens it. `showModal()` puts them in the top layer
      regardless of where in the document they sit. -->
 <div id="addon-actions" hx-swap-oob="true" class="flex items-center gap-2"
-     x-data="addonControls">
+     x-data="addonControls" x-init="openRequestedInstall()">
   {{ primary_action(addon, s, 'detail') }}
   {{ upgrade_action(addon, 'detail') }}
   {{ overflow_actions(addon, s, 'detail', include_upgrade=False) }}
