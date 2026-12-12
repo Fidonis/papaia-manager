@@ -61,7 +61,7 @@ class _Keycloak:
         self.error: OIDCError | None = None
         self.delay = 0.0
 
-    async def refresh(self, *, refresh_token: str) -> TokenSet:
+    async def refresh(self, *, refresh_token: str, previous: object = None) -> TokenSet:
         self.refreshes.append(refresh_token)
         if self.delay:
             await asyncio.sleep(self.delay)
@@ -198,3 +198,42 @@ async def test_an_answer_without_an_access_token_is_not_a_token(keycloak: _Keycl
 async def test_the_token_is_not_part_of_the_token_sets_repr() -> None:
     token_set = TokenSet(claims=_claims(), refresh_token="r", access_token="secret-access")
     assert "secret-access" not in repr(token_set)
+
+
+async def test_a_refresh_answer_without_an_id_token_keeps_the_session_alive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The Keycloak answer, not the client, is stood in for: it rotates the refresh token
+    # and leaves out the id_token, which a refresh answer may do (OpenID Connect Core
+    # 12.2). The session has to end up with the new refresh token: Keycloak accepts every
+    # refresh token only once, so keeping the old one ends the session at the next refresh.
+    from jose import jwt
+
+    get_settings.cache_clear()
+    get_oidc_client.cache_clear()
+    user_token.clear()
+    client_id = get_settings().manager_oidc_client_id
+    access = jwt.encode(
+        {"sub": "u-1", "azp": client_id, "realm_access": {"roles": ["admin"]}},
+        "not-checked",
+        algorithm="HS256",
+    )
+    seen: list[str] = []
+
+    async def token_endpoint(_self: OIDCClient, data: dict[str, str]) -> dict[str, Any]:
+        seen.append(data["refresh_token"])
+        return {"access_token": access, "refresh_token": "refresh-2", "expires_in": 240}
+
+    monkeypatch.setattr(OIDCClient, "_token_request", token_endpoint)
+    try:
+        session = _session()
+        assert await _token(session) == access
+        assert seen == ["refresh-1"]
+        assert session["oidc"] == {"refresh_token": "refresh-2"}
+        assert session["user"]["sub"] == "u-1"
+        assert session["user"]["roles"] == ["admin"]
+        assert session["user"]["exp"] > time.time() + 200
+    finally:
+        user_token.clear()
+        get_oidc_client.cache_clear()
+        get_settings.cache_clear()

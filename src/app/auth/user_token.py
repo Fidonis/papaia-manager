@@ -18,7 +18,7 @@ import time
 
 from fastapi import Request
 
-from app.auth.oidc import OIDCError, get_oidc_client
+from app.auth.oidc import OIDCClaims, OIDCError, get_oidc_client
 
 # Ask for a new token this long before the cached one expires, so a request that is already
 # on its way does not arrive with a token that dies in transit.
@@ -94,7 +94,9 @@ async def user_access_token(request: Request) -> str:
             return cached[1]
 
         try:
-            token_set = await get_oidc_client().refresh(refresh_token=refresh_token)
+            token_set = await get_oidc_client().refresh(
+                refresh_token=refresh_token, previous=OIDCClaims.from_session(request.session)
+            )
         except OIDCError as exc:
             raise UserTokenUnavailable("Keycloak no longer accepts the session") from exc
         if token_set.access_token is None:

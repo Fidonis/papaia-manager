@@ -234,7 +234,9 @@ def store() -> Prefs:
 def keycloak(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """The refresh grant answers with a person token for the manager's client."""
 
-    async def refresh(self: OIDCClient, *, refresh_token: str) -> TokenSet:
+    async def refresh(
+        self: OIDCClient, *, refresh_token: str, previous: OIDCClaims | None = None
+    ) -> TokenSet:
         claims = OIDCClaims(
             sub=SUB, preferred_username="anna", roles=["admin"], exp=int(time.time()) + 300
         )
