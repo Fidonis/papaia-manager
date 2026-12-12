@@ -12,6 +12,83 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.10.0] - 2026-12-12
+
+Manager 1.10.0 is the manager of papAIa core 1.12.0. It installs the suite modules from the
+Modules page, opens Keycloak's administration console for a short window from the Users page,
+and finds Mein Bereich by the core profile `me`, for its preferences and for its address. It
+binds papaia-kit 0.3.1 like the other modules of the suite, and its image takes the glibc fix
+of Debian 13.
+
+### Added
+- The suite modules install from the Modules page (#257, #256). A module the bill of materials
+  lists as available has an **Install** button when the list is signature-verified and names
+  its tag and commit. The manager clones the repository at the pinned tag over https, refuses
+  it when the tag no longer points at the pinned commit or when the add-on names another module
+  or version, and publishes it to the local catalog `suite`. The install itself is the ordinary
+  add-on install; the staging is audited as `module.stage`. `MODULE_SOURCE_URL` (a template
+  with `{name}`, https only) points the clone at a mirror.
+  - My area (`papaia-me`) counts as installed while the core runs the profile `me`. Its
+    **Open** link is `ME_PUBLIC_URL`, and it offers no install.
+- Keycloak's administration console for a short window (#260, #259). A tab on the Users page
+  opens the console at the edge through the core's `keycloak-console` (Fidonis/papaia#629),
+  for up to the installation's maximum (`KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES`). Opening needs
+  a reason, the identity role and a fresh sign-in; **Close now** ends the window at once. The
+  core records the window and closes the console again by itself. The manager writes one audit
+  entry per request, refused ones included (`idp_console.open`, `idp_console.close`).
+
+### Changed
+- papaia-kit 0.3.1 in place of 0.1.0 (#252, #261). Above the kit's width cap of 1680 px the page
+  column is centred; at 1440 px and below nothing moves. The kit marks 0.3.0 and 0.3.1 as
+  visual, so the modules of a suite that render kit UI move to 0.3.1 together.
+- Build and test tools: `actions/setup-node` 7.2.0 and `sigstore/cosign-installer` 4.1.4
+  (#250), `beautifulsoup4` 4.15.0 and `soupsieve` 4.1.4 for the tests (#239, #240), and a
+  refreshed `THIRD_PARTY_LICENSES.md` (#265).
+
+### Fixed
+- The Users page right after sign-in (#271, #270). The manager refused a refresh answer without
+  an id token, although Keycloak had already rotated the refresh token: the page answered `401`
+  and every later refresh `400` while Mein Bereich ran. With the session's claims such an
+  answer is now accepted. The person and the time of the sign-in stay those of the session; the
+  roles and the expiry come from the new access token, which has to be issued to this client
+  and name the same person.
+- The language and the appearance come from `prefs` while the core runs Mein Bereich (#266,
+  #264). The manager looked for a surface `me` in the platform catalog, which the core never
+  writes; the profile `me` in the core's `.env` is now the signal. The core releases the
+  manager at prefs from 1.12.0 on (Fidonis/papaia#593).
+- My area's address on Settings → Modules and at `/me` (#269, #268). Both take `ME_PUBLIC_URL`
+  of the core's `.env` while the profile `me` is on. Without Mein Bereich the row has no link,
+  and `/me` stays the account page.
+- The Modules page reads the bill of materials of core 1.10.1 and newer (#255, #254), which
+  names the kit release of each repository (`kit`). Any other unknown field is still refused.
+- The workplace has its symbol in the module switcher (#252, #251): the vendored kit carries the
+  symbol `work`.
+- The upgrade check with a checkout that belongs to another account (#263, #262). The image's
+  entrypoint trusts `$PAPAIA_WORKSPACE_DIR/papaia` for git, every runner does the same, and a
+  `.git` that git cannot use is reported with git's reason instead of "not a git checkout"
+  (core side: Fidonis/papaia#643).
+- The browser check of the dashboard waits for the widget's first load before it reads its
+  refresh baseline (#253, #247).
+
+### Security
+- glibc in the image: `libc6` and `libc-bin` 2.41-12+deb13u6 from the Debian 13 security updates
+  (CVE-2026-136270, DSA-6693-1) (#272). They are pinned like `libzstd1`, `zlib1g` and the
+  OpenSSL packages, and the image workflow checks every pin on both platforms before it signs
+  the image.
+
+### Notes
+- **Requirements:** 1.10.0 is for papAIa core 1.12.0, whose release pins it. With core 1.10.x
+  and 1.11.x it still starts, as 1.9.0 did.
+- **Upgrading:** `papaia-ctl upgrade --version=1.12.0` brings 1.10.0. From 1.9.0 nothing in the
+  manager's own data (`$PAPAIA_CONFIG_DIR/manager/`) changes, and no migration runs.
+  `MODULE_SOURCE_URL` is optional.
+- **Known issue:** the image contains the Docker Compose plugin 5.8.1 from Docker's APT
+  repository. It is built with the Go module `golang.org/x/net` 0.60.0, for which a
+  high-severity advisory is fixed in 0.62.0. No Compose release with the fixed module is
+  published yet. The manager uses the plugin only to drive the core's Compose project through
+  the core's Docker gate. A later manager release takes the fixed plugin once Docker publishes
+  it.
+
 ## [1.9.0] - 2026-12-06
 
 Manager 1.9.0 is the manager of papAIa core 1.11.0. It follows the core's modules: the chat can
