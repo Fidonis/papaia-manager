@@ -60,7 +60,7 @@ from app.core.ctl import (
 from app.core.envfile import load_env_file
 from app.core.inventory import core_inventory, profiles_in
 from app.core.mail.settings import load_mail_settings, sender_name, settings_json
-from app.core.module_catalog import platform_catalog
+from app.core.module_catalog import platform_catalog, surface_address
 from app.core.state import load_deployment_yaml
 from app.i18n import N_, gettext
 
@@ -123,7 +123,7 @@ class ModuleDef:
     # without the RAG system).
     link_needs_module: bool = False
     # A module served outside this panel: the link is the public address of this surface of
-    # the platform catalog, offered only while the module is on.
+    # the platform (`module_catalog.surface_address`), offered only while the module is on.
     link_surface: str = ""
     note: str = ""
     # Other profiles whose containers read this module's rendered configuration: the active
@@ -498,14 +498,14 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
 
 
 def _link(module: ModuleDef, config_dir: str, *, enabled: bool) -> str:
-    """The link of a row: a page of this panel, or the catalog's address of a module served
-    outside it (empty while that module is off or the catalog does not name it)."""
+    """The link of a row: a page of this panel, or the platform's address of a module served
+    outside it (empty while that module is off or has no address). The address of My area
+    comes from the core's `.env` when the catalog does not name it (`surface_address`)."""
     if module.link_surface:
         if not enabled:
             return ""
-        catalog = platform_catalog(config_dir)
-        surface = catalog.surface(module.link_surface) if catalog is not None else None
-        return surface.public_url if surface is not None else ""
+        address = surface_address(platform_catalog(config_dir), module.link_surface, config_dir)
+        return address or ""
     return module.link if (enabled or not module.link_needs_module) else ""
 
 

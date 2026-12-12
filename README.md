@@ -63,7 +63,9 @@ menu (**Language**, **My area**, **Help**, **Sign out**), and the page header wi
 heading. The switcher lists the modules of the platform catalog
 `$PAPAIA_CONFIG_DIR/platform/services.json` that the account may open; without a catalog it
 names the manager alone, the brand leads to the dashboard and **My area** is `/me`, the
-account's own page. With a catalog the brand and **My area** lead to Mein Bereich. A catalog
+account's own page, which leads to Mein Bereich while the core runs it (profile `me`, address
+`ME_PUBLIC_URL` of the core's `.env`). With a catalog the brand and **My area** lead to Mein
+Bereich. A catalog
 the frame cannot verify is left out, never half used. The frame is display only: every page
 and API route checks the roles itself. Below 1024 px the sidebar is a drawer behind the menu
 button. The frame's stylesheet, script, symbols and fonts are served from the wheel at
@@ -328,7 +330,8 @@ generates its secrets on an installation set up before the module existed, and s
 the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
 page of its own). My area (Mein Bereich) and the workplace (papaia-work) are mandatory
 components of papAIa 1.11.0: their rows have no switch and link to the address the platform
-catalog names for each. With a core older
+catalog names for each; My area, which the core keeps out of that catalog, links to
+`ME_PUBLIC_URL` of the core's `.env`. With a core older
 than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
 (`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,

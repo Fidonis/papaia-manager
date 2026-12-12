@@ -18,6 +18,8 @@ A module the core ships as a profile of its own is no add-on and has no entry in
 (`papaia-me` is the core profile `me`, mandatory since core 1.11.0, and by design not in the
 platform catalog). Its state is the profile: on in `COMPOSE_PROFILES` of the core's `.env` means
 installed, with the address `ME_PUBLIC_URL` as its "Open" link; nothing is offered to install.
+`surface_address` gives the rest of the manager the same address (`/me`, the row "My area" of
+Settings → Modules).
 
 Each installed module that runs offers "Open" (its address) and, when its catalog entry names
 an administration overview (`ui[].admin_url`), "Manage" (PLT-77: the administration of a module
@@ -82,6 +84,11 @@ _REPO_FIELDS = frozenset(
 # module name -> (core profile, key of its public address in the core's `.env`).
 CORE_PROFILE_MODULES: Mapping[str, tuple[str, str]] = {
     "papaia-me": ("me", "ME_PUBLIC_URL"),
+}
+# The same modules by their profile, which is also the name of their surface (the reference
+# catalogs of papaia-kit list Mein Bereich as the surface `me`): profile -> key of the address.
+_CORE_PROFILE_ADDRESSES: Mapping[str, str] = {
+    profile: key for profile, key in CORE_PROFILE_MODULES.values()
 }
 
 _TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]{1,64})?")
@@ -288,6 +295,26 @@ def _public_address(value: str | None) -> str | None:
     if parts.scheme not in ("http", "https") or not host or parts.username or parts.password:
         return None
     return value
+
+
+def surface_address(catalog: Catalog | None, surface: str, config_dir: str) -> str | None:
+    """The public address of the platform's surface `surface`, or None while there is none.
+
+    The platform catalog names it. A module the core runs as a profile of its own
+    (`CORE_PROFILE_MODULES`) is by design not in the catalog: while the profile is on, its
+    address is the one the core's `.env` gives it. That is how Mein Bereich is found on a real
+    core (profile `me`, `ME_PUBLIC_URL`); a catalog that lists the surface `me` counts as well.
+    """
+    entry = catalog.surface(surface) if catalog is not None else None
+    if entry is not None:
+        return entry.public_url
+    key = _CORE_PROFILE_ADDRESSES.get(surface)
+    if key is None:
+        return None
+    env = load_env_file(Path(config_dir) / ".env")
+    if surface not in profiles_in(env):
+        return None
+    return _public_address(env.get(key))
 
 
 def _core_module(
