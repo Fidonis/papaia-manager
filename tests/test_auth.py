@@ -10,6 +10,7 @@ from urllib.parse import parse_qs
 
 import httpx
 import pytest
+from jose import jwt
 
 from app.auth.oidc import (
     OIDCClaims,
@@ -318,6 +319,81 @@ async def test_refresh_propagates_a_token_endpoint_error(
 
     with pytest.raises(OIDCError):
         await client.refresh(refresh_token="dead-rt")
+
+
+def _access_token(**claims: object) -> str:
+    """An access token as Keycloak issues it; only its claims are read here."""
+    body: dict[str, object] = {
+        "sub": "u-1",
+        "azp": "papaia-manager",
+        "realm_access": {"roles": ["admin", "papaia-admin"]},
+        "exp": int(time.time()) + 240,
+    }
+    body.update(claims)
+    return jwt.encode(body, "not-checked", algorithm="HS256")
+
+
+async def test_a_refresh_without_an_id_token_renews_the_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # OpenID Connect Core 12.2: a refresh answer might not contain an id_token. The
+    # session must still get the rotated refresh token, which Keycloak has already
+    # replaced the old one with.
+    client = _client()
+    access = _access_token()
+    monkeypatch.setattr(
+        client,
+        "_token_request",
+        _areturn({"access_token": access, "refresh_token": "new-rt", "expires_in": 240}),
+    )
+    previous = OIDCClaims(
+        sub="u-1", preferred_username="alice", roles=["admin"], exp=1, auth_time=1_700_000_000
+    )
+
+    before = time.time()
+    token_set = await client.refresh(refresh_token="old-rt", previous=previous)
+
+    assert (token_set.refresh_token, token_set.access_token) == ("new-rt", access)
+    assert (token_set.claims.sub, token_set.claims.preferred_username) == ("u-1", "alice")
+    assert token_set.claims.roles == ["admin", "papaia-admin"]
+    assert token_set.claims.auth_time == 1_700_000_000
+    assert before + 239 <= token_set.claims.exp <= time.time() + 241
+    assert not token_set.claims.is_expired
+
+
+async def test_a_refresh_without_an_id_token_is_refused_without_the_session_claims(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _client()
+    monkeypatch.setattr(
+        client,
+        "_token_request",
+        _areturn({"access_token": _access_token(), "refresh_token": "rt", "expires_in": 240}),
+    )
+
+    with pytest.raises(OIDCError):
+        await client.refresh(refresh_token="old-rt")
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"access_token": _access_token(sub="someone-else"), "expires_in": 240},
+        {"access_token": _access_token(azp="another-client"), "expires_in": 240},
+        {"access_token": _access_token(), "expires_in": 0},
+        {"access_token": _access_token()},
+        {"access_token": "not-a-jwt", "expires_in": 240},
+        {"expires_in": 240},
+    ],
+)
+async def test_a_refresh_without_an_id_token_must_name_the_same_person(
+    monkeypatch: pytest.MonkeyPatch, answer: dict[str, object]
+) -> None:
+    client = _client()
+    monkeypatch.setattr(client, "_token_request", _areturn(answer))
+
+    with pytest.raises(OIDCError):
+        await client.refresh(refresh_token="old-rt", previous=_CLAIMS)
 
 
 # ---------------------------------------------------------------------------

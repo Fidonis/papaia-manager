@@ -8,6 +8,7 @@ import logging
 import os
 import secrets
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Any
@@ -78,6 +79,17 @@ class OIDCClaims:
             exp=int(data["exp"]),
             auth_time=int(data.get("auth_time") or 0),
         )
+
+    @classmethod
+    def from_session(cls, session: Mapping[str, Any]) -> OIDCClaims | None:
+        """The claims a session holds, or None when it holds none that can be read."""
+        raw = session.get("user")
+        if not isinstance(raw, dict):
+            return None
+        try:
+            return cls.from_dict(raw)
+        except (KeyError, ValueError, TypeError):
+            return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,11 +199,20 @@ class OIDCClient:
         )
         return await self._token_set_from_response(token_response)
 
-    async def refresh(self, *, refresh_token: str) -> TokenSet:
+    async def refresh(
+        self, *, refresh_token: str, previous: OIDCClaims | None = None
+    ) -> TokenSet:
         """Exchange a refresh token for a fresh token set.
 
         A rejected or expired refresh token surfaces as OIDCError -- the normal
         outcome once the Keycloak SSO session behind it has ended.
+
+        A refresh response "might not contain an id_token" (OpenID Connect Core 1.0,
+        section 12.2). With `previous`, the claims the session holds, such an answer still
+        renews the session: see `_token_set_without_id_token`. Without it, it is refused
+        as before. Either way Keycloak has already rotated the refresh token by then, so
+        dropping a successful answer would leave the session with a token it no longer
+        accepts.
         """
         token_response = await self._token_request(
             {
@@ -201,7 +222,11 @@ class OIDCClient:
                 "refresh_token": refresh_token,
             }
         )
-        token_set = await self._token_set_from_response(token_response)
+        id_token = token_response.get("id_token")
+        if previous is not None and (not isinstance(id_token, str) or not id_token):
+            token_set = self._token_set_without_id_token(token_response, previous)
+        else:
+            token_set = await self._token_set_from_response(token_response)
         if token_set.refresh_token is not None:
             return token_set
         # Keycloak normally rotates the token; keep the current one if it did not.
@@ -281,6 +306,54 @@ class OIDCClient:
                 if isinstance(expires_in, int | float) and not isinstance(expires_in, bool)
                 else 0.0
             ),
+        )
+
+    def _token_set_without_id_token(
+        self, token_response: dict[str, Any], previous: OIDCClaims
+    ) -> TokenSet:
+        """The token set of a refresh answer without an ID token.
+
+        The person and the time of the sign-in stay those of the session; the roles and the
+        expiry come from the new access token, so a role taken away still ends with the next
+        refresh. The access token comes straight from the token endpoint in answer to this
+        client's own authenticated request, so, as in the role fallback, its claims are read
+        without checking the signature. It has to be issued to this client and to name the
+        person of the session; any other answer is refused like a missing ID token.
+        """
+        refused = OIDCError(_("Token response missing id_token"))
+        access_token = token_response.get("access_token")
+        expires_in = token_response.get("expires_in")
+        if not isinstance(access_token, str) or not access_token:
+            raise refused
+        if (
+            not isinstance(expires_in, int | float)
+            or isinstance(expires_in, bool)
+            or expires_in <= 0
+        ):
+            raise refused
+        try:
+            payload = jwt.get_unverified_claims(access_token)
+        except JWTError as exc:
+            raise refused from exc
+        if payload.get("sub") != previous.sub or payload.get("azp") != self._client_id:
+            raise refused
+        access_expires_at = time.time() + float(expires_in)
+        refresh_token = token_response.get("refresh_token")
+        return TokenSet(
+            claims=OIDCClaims(
+                sub=previous.sub,
+                preferred_username=previous.preferred_username,
+                roles=_roles_from_unverified_jwt(
+                    access_token, [self._role_claim, "realm_access.roles"]
+                ),
+                exp=int(access_expires_at),
+                auth_time=previous.auth_time,
+            ),
+            refresh_token=refresh_token
+            if isinstance(refresh_token, str) and refresh_token
+            else None,
+            access_token=access_token,
+            access_expires_at=access_expires_at,
         )
 
     def _apply_role_fallback(

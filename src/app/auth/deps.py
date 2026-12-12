@@ -98,7 +98,9 @@ async def _refresh_session(request: Request) -> OIDCClaims | None:
             return OIDCClaims.from_dict(cached[1]["user"])
 
         try:
-            token_set = await get_oidc_client().refresh(refresh_token=refresh_token)
+            token_set = await get_oidc_client().refresh(
+                refresh_token=refresh_token, previous=OIDCClaims.from_session(request.session)
+            )
         except OIDCError:
             return None
 

@@ -127,7 +127,9 @@ def test_expiring_session_is_refreshed_in_place(
         exp=int(time.time()) + 3600,
     )
 
-    async def _fake_refresh(self: OIDCClient, *, refresh_token: str) -> TokenSet:
+    async def _fake_refresh(
+        self: OIDCClient, *, refresh_token: str, previous: object = None
+    ) -> TokenSet:
         assert refresh_token == "original"
         return TokenSet(claims=fresh, refresh_token="rotated")
 
@@ -148,7 +150,9 @@ def test_expiring_session_is_refreshed_in_place(
 def test_dead_session_redirects_navigation_and_401s_xhr(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def _reject(self: OIDCClient, *, refresh_token: str) -> TokenSet:
+    async def _reject(
+        self: OIDCClient, *, refresh_token: str, previous: object = None
+    ) -> TokenSet:
         raise OIDCError("invalid_grant")
 
     monkeypatch.setattr(OIDCClient, "refresh", _reject)
