@@ -117,6 +117,24 @@ def test_user_and_group_membership_are_inherited(spec: ContainerSpec) -> None:
     assert args[args.index("--add-host") + 1] == "host.docker.internal:host-gateway"
 
 
+def test_every_runner_gets_the_workspace_its_entrypoint_trusts(spec: ContainerSpec) -> None:
+    # The image's entrypoint names $PAPAIA_WORKSPACE_DIR/papaia safe for git. Without it a
+    # core whose papaia-ctl does not do so itself stops at its first git call when the
+    # checkout belongs to another user than the runner's. Nothing else of the manager's
+    # environment is passed on: it carries the session and client secrets.
+    runners = [
+        _args(spec),
+        build_stack_run_args(spec, action="stop", workspace_dir=_WORKSPACE, config_dir=_CONFIG),
+        build_upgrade_run_args(
+            spec, target_version="1.2.0", workspace_dir=_WORKSPACE, config_dir=_CONFIG
+        ),
+    ]
+    for args in runners:
+        env = [args[i + 1] for i, a in enumerate(args) if a == "--env"]
+        assert env == [f"PAPAIA_WORKSPACE_DIR={_WORKSPACE}"]
+        assert args.index("--env") < args.index(spec.image)
+
+
 # ---------------------------------------------------------------------------
 # The papaia-ctl command line
 # ---------------------------------------------------------------------------
