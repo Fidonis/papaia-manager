@@ -461,6 +461,64 @@ def test_my_area_is_available_while_the_profile_is_off_but_not_installable_as_an
     assert me.installable is False
 
 
+# -- the address of a surface (Settings → Modules, /me) --------------------------------------
+
+_ME_IN_THE_ENV = "https://me.core.example.org"
+
+
+def _without_me(config: Path) -> None:
+    """The catalog as a core writes it: Mein Bereich is a core profile and not in it."""
+    path = config / "platform" / "services.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["services"] = [e for e in document["services"] if e["provider"] != "core:me"]
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+
+def test_the_address_of_my_area_is_the_catalogs_when_it_lists_me(
+    dirs: tuple[Path, Path],
+) -> None:
+    _, config = dirs
+    write_catalog(config, {})
+    _core_env(config, "me", ME_PUBLIC_URL=_ME_IN_THE_ENV)
+    catalog = module_catalog.platform_catalog(str(config))
+    address = module_catalog.surface_address(catalog, "me", str(config))
+    assert address == "https://me.example.org/"
+
+
+def test_the_address_of_my_area_comes_from_the_core_profile_me_without_a_catalog_entry(
+    dirs: tuple[Path, Path],
+) -> None:
+    _, config = dirs
+    write_catalog(config, {})
+    _without_me(config)
+    _core_env(config, "keycloak,me,work", ME_PUBLIC_URL=_ME_IN_THE_ENV)
+    catalog = module_catalog.platform_catalog(str(config))
+    assert catalog is not None and catalog.surface("me") is None
+    assert module_catalog.surface_address(catalog, "me", str(config)) == _ME_IN_THE_ENV
+    # Without any catalog the profile is enough as well.
+    assert module_catalog.surface_address(None, "me", str(config)) == _ME_IN_THE_ENV
+
+
+def test_without_mein_bereich_there_is_no_address(dirs: tuple[Path, Path]) -> None:
+    _, config = dirs
+    assert module_catalog.surface_address(None, "me", str(config)) is None
+    # The address in the `.env` counts only while the core runs the profile.
+    _core_env(config, "keycloak,work", ME_PUBLIC_URL=_ME_IN_THE_ENV)
+    assert module_catalog.surface_address(None, "me", str(config)) is None
+    unusable = ("", "javascript:alert(1)", "https://user:secret@me.example.org", "me.example.org")
+    for address in unusable:
+        _core_env(config, "me", ME_PUBLIC_URL=address)
+        assert module_catalog.surface_address(None, "me", str(config)) is None, address
+
+
+def test_only_a_module_the_core_runs_as_a_profile_has_an_address_outside_the_catalog(
+    dirs: tuple[Path, Path],
+) -> None:
+    _, config = dirs
+    _core_env(config, "me,work", ME_PUBLIC_URL=_ME_IN_THE_ENV, WORK_PUBLIC_URL=_ME_IN_THE_ENV)
+    assert module_catalog.surface_address(None, "work", str(config)) is None
+
+
 def test_a_module_of_the_suite_is_installable_from_a_verified_list(
     dirs: tuple[Path, Path],
 ) -> None:

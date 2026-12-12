@@ -40,7 +40,7 @@ from app.auth.roles import is_admin
 from app.config import Settings, get_settings
 from app.core import installation, prefs, user_prefs
 from app.core.audit import write_audit_entry, write_audit_row
-from app.core.module_catalog import platform_catalog
+from app.core.module_catalog import platform_catalog, surface_address
 from app.i18n import gettext as _
 from app.i18n import runtime as i18n_runtime
 from app.routers.auth import _safe_next
@@ -296,11 +296,11 @@ async def help_page(
 async def my_area(
     request: Request, user: AnyUser, settings: Annotated[Settings, Depends(get_settings)]
 ) -> Response:
-    """The account as the manager knows it; with a platform, Mein Bereich is the place."""
-    catalog = platform_catalog(settings.papaia_config_dir)
-    me = catalog.surface("me") if catalog is not None else None
-    if me is not None:
-        return RedirectResponse(me.public_url, status_code=status.HTTP_303_SEE_OTHER)
+    """The account as the manager knows it; with Mein Bereich on the platform, that is the place."""
+    config_dir = settings.papaia_config_dir
+    address = surface_address(platform_catalog(config_dir), "me", config_dir)
+    if address is not None:
+        return RedirectResponse(address, status_code=status.HTTP_303_SEE_OTHER)
     return _page(request, user, "me.html", roles=shell.roles_of(user.roles))
 
 

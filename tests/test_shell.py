@@ -603,6 +603,40 @@ def test_my_area_without_a_catalog_is_the_account_page(client: TestClient) -> No
     assert "anna" in body
 
 
+def test_my_area_leads_to_mein_bereich_of_the_catalog(
+    client: TestClient, config_dir: Path
+) -> None:
+    _install_catalog(config_dir)
+    response = _as(client, "user").get("/me", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "https://me.example.test/"
+
+
+def test_my_area_leads_to_the_cores_address_while_the_core_runs_mein_bereich(
+    client: TestClient, config_dir: Path
+) -> None:
+    """A real core keeps Mein Bereich out of the catalog and names its address in its `.env`."""
+    (config_dir / ".env").write_text(
+        "COMPOSE_PROFILES=keycloak,me\nME_PUBLIC_URL=https://me.core.example.test/\n",
+        encoding="utf-8",
+    )
+    response = _as(client, "user").get("/me", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "https://me.core.example.test/"
+
+
+def test_my_area_stays_the_account_page_while_the_core_does_not_run_mein_bereich(
+    client: TestClient, config_dir: Path
+) -> None:
+    (config_dir / ".env").write_text(
+        "COMPOSE_PROFILES=keycloak\nME_PUBLIC_URL=https://me.core.example.test/\n",
+        encoding="utf-8",
+    )
+    response = _as(client, "user").get("/me", follow_redirects=False)
+    assert response.status_code == 200
+    assert "<h1>My area</h1>" in response.text
+
+
 def test_help_needs_a_session(client: TestClient) -> None:
     client.cookies.clear()
     assert client.get("/help").status_code == 307
