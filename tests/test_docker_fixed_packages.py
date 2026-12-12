@@ -33,6 +33,8 @@ FIXED = {
     "libssl3t64": ("3.5.10-1~deb13u1", "CVE-2026-107494"),
     "openssl": ("3.5.10-1~deb13u1", "CVE-2026-107494"),
     "openssl-provider-legacy": ("3.5.10-1~deb13u1", "CVE-2026-107494"),
+    "libc6": ("2.41-12+deb13u6", "CVE-2026-136270"),
+    "libc-bin": ("2.41-12+deb13u6", "CVE-2026-136270"),
 }
 
 
@@ -81,6 +83,8 @@ def test_only_the_pinned_packages_are_upgraded() -> None:
         '"libssl3t64=${FIXED_LIBSSL3T64}"',
         '"openssl=${FIXED_OPENSSL}"',
         '"openssl-provider-legacy=${FIXED_OPENSSL_PROVIDER_LEGACY}"',
+        '"libc6=${FIXED_LIBC6}"',
+        '"libc-bin=${FIXED_LIBC_BIN}"',
     ]
     # The upgrade sits in the step that installs the runtime packages, so one apt-get
     # update serves both and the lists are removed at its end.
@@ -241,12 +245,14 @@ def test_the_image_runs_without_network_read_only_on_the_given_platform(
     assert "--read-only" in args
     assert args[args.index("--entrypoint") + 1] == "sh"
     assert "registry.example/manager@sha256:" + "a" * 64 in args
-    assert args[-5:] == [
+    assert args[-7:] == [
         "libzstd1=1.5.7+dfsg-1+deb13u1",
         "zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1",
         "libssl3t64=3.5.10-1~deb13u1",
         "openssl=3.5.10-1~deb13u1",
         "openssl-provider-legacy=3.5.10-1~deb13u1",
+        "libc6=2.41-12+deb13u6",
+        "libc-bin=2.41-12+deb13u6",
     ]
 
 
