@@ -11754,3 +11754,59 @@ msgstr "Konsole öffnen"
 
 msgid "Replace the window"
 msgstr "Zeitfenster ersetzen"
+
+#, python-format
+msgid "%(count)s failing"
+msgid_plural "%(count)s failing"
+msgstr[0] "%(count)s fehlgeschlagen"
+msgstr[1] "%(count)s fehlgeschlagen"
+
+#, python-format
+msgid "The last check run was %(when)s. The core runs the checks every five minutes; on the host, <code>papaia-ctl checks timer status</code> says whether its timer runs."
+msgstr "Der letzte Prüflauf war %(when)s. Der Kern führt die Prüfungen alle fünf Minuten aus; auf dem Host zeigt <code>papaia-ctl checks timer status</code>, ob sein Timer läuft."
+
+msgid "Interval"
+msgstr "Intervall"
+
+msgid "warning only"
+msgstr "nur Warnung"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Failing"
+msgstr "Schlägt fehl"
+
+msgid "Not run: service stopped"
+msgstr "Nicht gelaufen: Dienst gestoppt"
+
+msgid "Switched off"
+msgstr "Abgeschaltet"
+
+msgid "Not run yet"
+msgstr "Noch nicht gelaufen"
+
+#, python-format
+msgid "first seen %(when)s"
+msgstr "aufgetreten %(when)s"
+
+#, python-format
+msgid "every day"
+msgid_plural "every %(count)s days"
+msgstr[0] "täglich"
+msgstr[1] "alle %(count)s Tage"
+
+#, python-format
+msgid "every hour"
+msgid_plural "every %(count)s hours"
+msgstr[0] "stündlich"
+msgstr[1] "alle %(count)s Stunden"
+
+#, python-format
+msgid "every minute"
+msgid_plural "every %(count)s minutes"
+msgstr[0] "jede Minute"
+msgstr[1] "alle %(count)s Minuten"
+
+msgid "The core mails failing checks to the address in ALERT_MAIL_TO of its .env; ALERT_CHECKS_DISABLED switches single checks off."
+msgstr "Der Kern meldet fehlschlagende Prüfungen per Mail an die Adresse in ALERT_MAIL_TO seiner .env; ALERT_CHECKS_DISABLED schaltet einzelne Prüfungen ab."

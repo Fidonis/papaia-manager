@@ -189,6 +189,64 @@
 </div>
 {% endif %}
 
+<!-- Checks: the last results of the checks the add-on declares, as the core's last
+     `papaia-ctl checks run` wrote them to platform/checks.json (app.core.addon_checks).
+     What a check printed is plain text: autoescaped, in a <pre>. Every badge spells its
+     classes out, so the CSS build keeps them. -->
+{% if checks %}
+<div id="addon-checks" class="card bg-base-100 border border-base-300 mb-6">
+  <div class="card-body">
+    <h3 class="card-title text-base mb-2">{% trans %}Checks{% endtrans %}
+      {% if checks.problems %}<span class="badge badge-error badge-sm">{% trans count=checks.problems %}{{ count }} failing{% pluralize %}{{ count }} failing{% endtrans %}</span>{% endif %}
+    </h3>
+    {% if checks.stale %}
+    <div id="addon-checks-stale" class="alert alert-warning py-2 mb-2 text-sm">
+      <span>{% trans when=checks.generated_at | ingest_ago %}The last check run was {{ when }}. The core runs the checks every five minutes; on the host, <code>papaia-ctl checks timer status</code> says whether its timer runs.{% endtrans %}</span>
+    </div>
+    {% endif %}
+    <table class="table table-sm">
+      <thead>
+        <tr>
+          <th>{% trans %}Name{% endtrans %}</th>
+          <th>{% trans %}Result{% endtrans %}</th>
+          <th>{% trans %}Last run{% endtrans %}</th>
+          <th>{% trans %}Interval{% endtrans %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in checks.rows %}
+        <tr id="addon-check-{{ row.id }}">
+          <td class="font-mono text-xs">{{ row.id }}{% if row.severity == "low" %} <span class="text-pk-text-muted">({% trans %}warning only{% endtrans %})</span>{% endif %}</td>
+          <td>
+            {% if row.status == "ok" %}<span class="badge badge-success badge-sm">{% trans %}OK{% endtrans %}</span>
+            {% elif row.status == "fail" %}<span class="badge badge-error badge-sm">{% trans %}Failing{% endtrans %}</span>
+            {% elif row.status == "warn" %}<span class="badge badge-warning badge-sm">{% trans %}Warning{% endtrans %}</span>
+            {% elif row.status == "skip" %}<span class="badge badge-ghost badge-sm">{% trans %}Not run: service stopped{% endtrans %}</span>
+            {% elif row.status == "off" %}<span class="badge badge-ghost badge-sm">{% trans %}Switched off{% endtrans %}</span>
+            {% else %}<span class="badge badge-ghost badge-sm">{% trans %}Not run yet{% endtrans %}</span>{% endif %}
+            {% if row.problem and row.since %}<span class="text-xs text-pk-text-muted" title="{{ row.since }}">{% trans when=row.since | ingest_ago %}first seen {{ when }}{% endtrans %}</span>{% endif %}
+          </td>
+          <td class="text-xs"{% if row.last_run %} title="{{ row.last_run }}"{% endif %}>{{ row.last_run | ingest_ago if row.last_run else "–" }}</td>
+          <td class="text-xs">
+            {% if not row.every_seconds %}–
+            {% elif row.every_seconds % 86400 == 0 %}{% trans count=row.every_seconds // 86400 %}every day{% pluralize %}every {{ count }} days{% endtrans %}
+            {% elif row.every_seconds % 3600 == 0 %}{% trans count=row.every_seconds // 3600 %}every hour{% pluralize %}every {{ count }} hours{% endtrans %}
+            {% else %}{% trans count=row.every_seconds // 60 %}every minute{% pluralize %}every {{ count }} minutes{% endtrans %}{% endif %}
+          </td>
+        </tr>
+        {% if row.reason and row.status in ("fail", "warn", "skip") %}
+        <tr>
+          <td colspan="4"><pre class="max-h-40 overflow-auto bg-base-200 rounded p-2 text-xs whitespace-pre-wrap break-all">{{ row.reason }}</pre></td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="text-xs text-pk-text-muted mt-2">{% trans %}The core mails failing checks to the address in ALERT_MAIL_TO of its .env; ALERT_CHECKS_DISABLED switches single checks off.{% endtrans %}</p>
+  </div>
+</div>
+{% endif %}
+
 <!-- Versions: where a rollback would go, and what the add-on ran before -->
 {% if addon.installed_version and (addon.previous or addon.history or addon.update_available) %}
 <div class="card bg-base-100 border border-base-300 mb-6"
