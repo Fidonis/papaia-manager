@@ -114,7 +114,7 @@ async def run_verb(
 ) -> str | None:
     """Run a verb and stream its output into the log. Returns the first line that says the
     realm was not updated, for a verb that ends in the sync. In a distributed installation it
-    runs once per node it concerns, the nodes of the proxy and of Keycloak after the owner's
+    runs once per node it concerns, the nodes of every proxy and of Keycloak after the owner's
     (`nodes.profile_runs`).
 
     A failure raises `CtlError`. With `skipped`, one on a node that only runs the proxy's

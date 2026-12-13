@@ -119,9 +119,19 @@ def registry(config_dir: str) -> dict[str, NodeRef]:
 KEYCLOAK_PROFILE = "keycloak"
 
 # The catalogue services whose node runs the provisioning hooks at the end of `start`:
-# `npm-provision` where the proxy runs, `keycloak-role-sync` (roles, mappers and the realm's
-# mail server) where Keycloak runs. The core runs a hook only when that node is started.
+# `npm-provision` where a proxy runs (with several proxies, each provisions the host names
+# assigned to it), `keycloak-role-sync` (roles, mappers and the realm's mail server) where
+# Keycloak runs. The core runs a hook only when that node is started.
 _HOOK_SERVICES = ("nginx", "keycloak")
+
+
+def _nodes_of(topo: Any, service: str) -> tuple[str, ...]:
+    """Every node a service runs on: the core's `nodes_of`, which names each node of the
+    proxy when there are several, else the one node of `node_of` (a core that places the
+    proxy on one node only)."""
+    nodes_of = getattr(topo, "nodes_of", None)
+    found = nodes_of(service) if callable(nodes_of) else (topo.node_of(service),)
+    return tuple(str(node) for node in found if node)
 
 
 def _placement(config_dir: str) -> Any:
@@ -190,9 +200,9 @@ def profile_runs(
     On a single host, for a run that already names its node, and for anything else, that is
     one run with the flags as they are. In a distributed installation each run names a node,
     because without `--node` the core pushes to every node first and one that does not answer
-    stops the whole action. A `start` also visits the nodes of the proxy and of Keycloak,
-    last, so their hooks still run: a module brings proxy hosts and realm roles, and the mail
-    relay's mail server goes into the realm.
+    stops the whole action. A `start` also visits the nodes of every proxy and then of
+    Keycloak, last, so their hooks still run: a module brings proxy hosts and realm roles, and
+    the mail relay's mail server goes into the realm. A node is visited once.
     """
     profile = next(
         (f.removeprefix("--profiles=") for f in flags if f.startswith("--profiles=")), ""
@@ -218,9 +228,11 @@ def profile_runs(
     if verb == "start":
         active = set(topology.active_services(active_profiles(config_dir) | {profile}))
         for hook_service in _HOOK_SERVICES:
-            node = str(topo.node_of(hook_service))
-            if hook_service in active and node and node not in owners:
-                owners.append(node)
+            if hook_service not in active:
+                continue
+            for node in _nodes_of(topo, hook_service):
+                if node not in owners:
+                    owners.append(node)
     return [(*flags, f"--node={node}") for node in owners]
 
 
