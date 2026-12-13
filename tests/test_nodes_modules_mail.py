@@ -180,6 +180,80 @@ def test_a_core_without_the_placement_names_no_node(
 
 
 # ---------------------------------------------------------------------------
+# A proxy on more than one node (a core whose placement knows `nodes_of`)
+# ---------------------------------------------------------------------------
+
+
+def _with_proxies(*proxies: str) -> Callable[[str], Any]:
+    """The stand-in placement of a core with `nodes_of`: the proxy on `proxies`, the default
+    one first, every other service on its one node."""
+
+    def placement(config_dir: str) -> Any:
+        topology, topo = _fake_placement(config_dir)
+
+        def nodes_of(service: str) -> tuple[str, ...]:
+            return proxies if service == "nginx" else (topo.node_of(service),)
+
+        return topology, SimpleNamespace(node_of=topo.node_of, nodes_of=nodes_of)
+
+    return placement
+
+
+def test_a_start_visits_every_proxy_then_keycloak(
+    distributed: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(nodes, "_placement", _with_proxies("edge", "dmz"))
+    assert _runs("start", ("--profiles=localai",), distributed) == [
+        ("--profiles=localai", "--node=gpu"),
+        ("--profiles=localai", "--node=edge"),
+        ("--profiles=localai", "--node=dmz"),
+        ("--profiles=localai", "--node=internal"),
+    ]
+
+
+def test_a_proxy_on_the_modules_node_is_visited_once(
+    distributed: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The second proxy runs beside LocalAI on gpu; Keycloak's node is a proxy's as well.
+    monkeypatch.setattr(nodes, "_placement", _with_proxies("internal", "gpu"))
+    assert _runs("start", ("--profiles=localai",), distributed) == [
+        ("--profiles=localai", "--node=gpu"),
+        ("--profiles=localai", "--node=internal"),
+    ]
+
+
+def test_one_proxy_through_nodes_of_gives_the_runs_of_today(
+    distributed: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(nodes, "_placement", _with_proxies("edge"))
+    assert _runs("start", ("--profiles=localai",), distributed) == [
+        ("--profiles=localai", "--node=gpu"),
+        ("--profiles=localai", "--node=edge"),
+        ("--profiles=localai", "--node=internal"),
+    ]
+
+
+def test_proxies_that_are_off_add_no_node(
+    distributed: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, _ = distributed
+    Path(config, ".env").write_text("COMPOSE_PROFILES=keycloak\n", encoding="utf-8")
+    monkeypatch.setattr(nodes, "_placement", _with_proxies("edge", "dmz"))
+    assert _runs("start", ("--profiles=localai",), distributed) == [
+        ("--profiles=localai", "--node=gpu"),
+        ("--profiles=localai", "--node=internal"),
+    ]
+
+
+def test_a_stop_with_several_proxies_concerns_the_owner_only(
+    distributed: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(nodes, "_placement", _with_proxies("edge", "dmz"))
+    flags = ("--clean-up", "--profiles=localai")
+    assert _runs("stop", flags, distributed) == [(*flags, "--node=gpu")]
+
+
+# ---------------------------------------------------------------------------
 # The jobs
 # ---------------------------------------------------------------------------
 
@@ -515,6 +589,32 @@ def test_a_hook_node_that_fails_is_skipped_and_named(
     assert "[warn] papaia-ctl start --profiles=localai --node=edge failed" in (
         ctx.log_path.read_text(encoding="utf-8")
     )
+
+
+def test_a_further_proxy_that_fails_is_skipped_and_named(
+    distributed: tuple[str, str],
+    recorder: _Recorder,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config, workspace = distributed
+    monkeypatch.setattr(nodes, "_placement", _with_proxies("edge", "dmz"))
+    recorder.fail_on = "--node=dmz"
+    skipped: list[str] = []
+    asyncio.run(
+        svc._verb(
+            _context(tmp_path),
+            "start",
+            "--profiles=localai",
+            workspace_dir=workspace,
+            config_dir=config,
+            skipped=skipped,
+        )
+    )
+    assert [flags[-1] for _, flags in recorder.calls] == [
+        "--node=gpu", "--node=edge", "--node=dmz", "--node=internal"
+    ]
+    assert skipped == ["papaia-ctl start --profiles=localai --node=dmz"]
 
 
 def test_the_owner_failing_still_ends_the_step(
