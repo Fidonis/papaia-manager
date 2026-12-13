@@ -35,7 +35,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install uv
-        run: pip install uv
+        run: pip install uv==0.11.28
 
       - name: Install src dependencies into a venv
         working-directory: src
@@ -43,7 +43,7 @@ jobs:
 
       - name: Install pip-licenses
         working-directory: src
-        run: uv pip install pip-licenses
+        run: uv pip install pip-licenses==6.0.2
 
       - name: Scan for copyleft licenses
         working-directory: src
@@ -91,7 +91,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install uv
-        run: pip install uv
+        run: pip install uv==0.11.28
 
       - name: Install src dependencies into a venv
         working-directory: src
@@ -99,7 +99,7 @@ jobs:
 
       - name: Install pip-licenses
         working-directory: src
-        run: uv pip install pip-licenses
+        run: uv pip install pip-licenses==6.0.2
 
       - name: Generate THIRD_PARTY_LICENSES.md
         working-directory: src
