@@ -3,7 +3,7 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: papaia-manager 1.10.0\n"
+"Project-Id-Version: papaia-manager 1.11.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-21 00:00+0000\n"
 "PO-Revision-Date: 2026-10-21 00:00+0000\n"
@@ -128,6 +128,9 @@ msgstr "Dieses Modul gehört nicht zur Suite."
 
 msgid "This module is part of the core and is not installed here."
 msgstr "Dieses Modul gehört zum Core und wird hier nicht installiert."
+
+msgid "This module is not part of this suite, so it is not installed from here."
+msgstr "Dieses Modul gehört nicht zu dieser Suite und wird deshalb nicht hier installiert."
 
 msgid "This module is already installed."
 msgstr "Dieses Modul ist bereits installiert."
@@ -10897,6 +10900,16 @@ msgstr "Dieses Modul ist nicht installiert."
 msgid "Part of the core: always on, set up with the core."
 msgstr "Teil des Cores: immer an, wird mit dem Core eingerichtet."
 
+msgid "not part of this suite"
+msgstr "nicht in dieser Suite"
+
+msgid "The core installs it only with its images accepted explicitly:"
+msgstr "Der Core installiert es nur, wenn seine Images ausdrücklich angenommen werden:"
+
+#, python-format
+msgid "Not part of suite %(suite)s; last listed in suite %(listed)s."
+msgstr "Nicht Teil von Suite %(suite)s; zuletzt in Suite %(listed)s aufgeführt."
+
 msgid "Only the first delegations are counted."
 msgstr "Gezählt werden nur die ersten Vollmachten."
 
@@ -11754,3 +11767,68 @@ msgstr "Konsole öffnen"
 
 msgid "Replace the window"
 msgstr "Zeitfenster ersetzen"
+
+#, python-format
+msgid "%(count)s failing"
+msgid_plural "%(count)s failing"
+msgstr[0] "%(count)s fehlgeschlagen"
+msgstr[1] "%(count)s fehlgeschlagen"
+
+#, python-format
+msgid "%(count)s warning"
+msgid_plural "%(count)s warnings"
+msgstr[0] "%(count)s Warnung"
+msgstr[1] "%(count)s Warnungen"
+
+#, python-format
+msgid "The last check run was %(when)s. The core runs the checks every five minutes; on the host, this command says whether its timer runs:"
+msgstr "Der letzte Prüflauf war %(when)s. Der Kern führt die Prüfungen alle fünf Minuten aus; auf dem Host zeigt dieser Befehl, ob sein Timer läuft:"
+
+msgid "Interval"
+msgstr "Intervall"
+
+msgid "warning only"
+msgstr "nur Warnung"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Failing"
+msgstr "Schlägt fehl"
+
+msgid "Not run: service stopped"
+msgstr "Nicht gelaufen: Dienst gestoppt"
+
+msgid "Switched off"
+msgstr "Abgeschaltet"
+
+msgid "Not run yet"
+msgstr "Noch nicht gelaufen"
+
+#, python-format
+msgid "first seen %(when)s"
+msgstr "aufgetreten %(when)s"
+
+#, python-format
+msgid "every day"
+msgid_plural "every %(count)s days"
+msgstr[0] "täglich"
+msgstr[1] "alle %(count)s Tage"
+
+#, python-format
+msgid "every hour"
+msgid_plural "every %(count)s hours"
+msgstr[0] "stündlich"
+msgstr[1] "alle %(count)s Stunden"
+
+#, python-format
+msgid "every minute"
+msgid_plural "every %(count)s minutes"
+msgstr[0] "jede Minute"
+msgstr[1] "alle %(count)s Minuten"
+
+msgid "The core mails failing checks to the address of this variable in its .env:"
+msgstr "Der Kern meldet fehlschlagende Prüfungen per Mail an die Adresse dieser Variablen seiner .env:"
+
+msgid "This variable of the .env switches single checks off:"
+msgstr "Diese Variable der .env schaltet einzelne Prüfungen ab:"

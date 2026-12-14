@@ -428,6 +428,24 @@ def test_my_area_links_to_the_cores_address_when_the_catalog_does_not_list_it(
         assert rows["me"]["link"] == ""
 
 
+def test_the_workplace_links_to_the_cores_address_when_the_catalog_does_not_list_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Like Mein Bereich, the workplace is a core profile: without a surface `work` in the
+    catalog its row links to `WORK_PUBLIC_URL` of the core's `.env` while the profile is on."""
+    config = tmp_path / "config"
+    _core(tmp_path / "w", profiles=("me", "work"))
+    address = "WORK_PUBLIC_URL=https://work.papaia.example.test/\n"
+    for catalog in (_Catalog({}), None):
+        monkeypatch.setattr(modules, "platform_catalog", lambda config_dir, c=catalog: c)
+        _env(config, "COMPOSE_PROFILES=nginx,me,work\n" + address)
+        rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+        assert rows["work"]["link"] == "https://work.papaia.example.test/"
+        _env(config, "COMPOSE_PROFILES=nginx,me\n" + address)
+        rows = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "w"))}
+        assert rows["work"]["link"] == ""
+
+
 def test_the_workplace_links_to_the_catalogs_address_only_while_it_is_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

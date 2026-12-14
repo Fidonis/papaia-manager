@@ -70,13 +70,13 @@ def _repo(name: str, role: str, version: str) -> dict[str, Any]:
     return repo
 
 
-def _bom(modules: dict[str, str] = _MODULES) -> dict[str, Any]:
+def _bom(modules: dict[str, str] = _MODULES, *, suite: str = _SUITE) -> dict[str, Any]:
     public = _KEY.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     ).decode()
     return {
         "schema": "papaia.suite-bom/1",
-        "suite": _SUITE,
+        "suite": suite,
         "scope": "delivery",
         "created": "2026-11-21T10:00:00Z",
         "contract_generation": {"min": 1, "current": 13},
@@ -86,7 +86,7 @@ def _bom(modules: dict[str, str] = _MODULES) -> dict[str, Any]:
             "public_key": public,
         },
         "repos": [
-            _repo("papaia", "core", _SUITE),
+            _repo("papaia", "core", suite),
             _repo("papaia-manager", "manager", "1.8.0"),
             *(_repo(name, "module", version) for name, version in modules.items()),
             _repo("papaia-kit", "kit", "0.1.0"),
@@ -386,6 +386,7 @@ def test_the_api_lists_the_modules_for_an_administrator(
         "state_text": None,
         "core_profile": False,
         "installable": False,
+        "listed_in": None,
     }
 
 
@@ -461,6 +462,229 @@ def test_my_area_is_available_while_the_profile_is_off_but_not_installable_as_an
     assert me.installable is False
 
 
+# -- the workplace, a core profile since core 1.12.0 -----------------------------------------
+
+_WITH_WORK = {"papaia-me": "0.2.1", "papaia-work": "0.2.0"}
+_WORK_IN_THE_ENV = "https://work.core.example.org"
+
+
+def _add_core_entry(
+    config: Path, profile: str, state: str, *, admin_url: str | None = None
+) -> None:
+    """Adds the catalog entry a core of 1.12.0 and newer writes for its profile `profile`:
+    provider `core:<profile>`, one user interface of the same id."""
+    path = config / "platform" / "services.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["services"] = [e for e in document["services"] if e["id"] != profile]
+    ui: dict[str, Any] = {
+        "id": profile,
+        "title": {"de": "Arbeitsplatz", "en": "Workplace"},
+        "icon": profile,
+        "order": 15,
+        "public_url": f"https://{profile}.example.org/",
+        "visible_for_roles": [],
+        "opens_in": "same_tab",
+    }
+    if admin_url is not None:
+        ui["targets"] = {"admin": {"pattern": admin_url}}
+        ui["admin_url"] = admin_url
+    entry: dict[str, Any] = {
+        "id": profile,
+        "provider": f"core:{profile}",
+        "version": "1.12.0",
+        "kind": "ui",
+        "state": state,
+        "trust": "platform",
+        "title": {"de": "Arbeitsplatz", "en": "Workplace"},
+        "description": {"de": "Alles an einem Ort.", "en": "Everything in one place."},
+        "identity": ["person"],
+        "ui": [ui],
+    }
+    entry["content_hash"] = content_hash(entry)
+    document["services"].append(entry)
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+
+def test_the_workplace_is_installed_while_the_core_profile_work_is_on(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    _core_env(config, "keycloak,me,work", WORK_PUBLIC_URL=_WORK_IN_THE_ENV)
+    work = _by_name(module_catalog.read_catalog(str(workspace), str(config)))["papaia-work"]
+    assert work.state == "installed"
+    assert work.core_profile is True
+    assert work.installable is False
+    assert work.title == {"de": "Arbeitsplatz", "en": "Workplace"}
+    assert work.version == work.installed_version == "0.2.0"
+    assert work.url == _WORK_IN_THE_ENV
+    assert module_catalog.state_sentence(work) is None
+
+
+def test_a_core_profile_takes_title_state_and_links_from_the_cores_catalog_entry(
+    dirs: tuple[Path, Path],
+) -> None:
+    """The core of 1.12.0 lists the workplace as `work` with provider `core:work`, and Mein
+    Bereich as `me` with provider `core:me`. No entry of provider `papaia-work` exists."""
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    write_catalog(config, {})
+    _add_core_entry(config, "work", "running", admin_url="/admin/integrations")
+    _core_env(config, "keycloak,me,work", WORK_PUBLIC_URL=_WORK_IN_THE_ENV)
+    found = _by_name(module_catalog.read_catalog(str(workspace), str(config)))
+    work = found["papaia-work"]
+    assert work.state == "running"
+    assert work.core_profile is True
+    assert work.installable is False
+    assert work.title == {"de": "Arbeitsplatz", "en": "Workplace"}
+    assert work.description == {"de": "Alles an einem Ort.", "en": "Everything in one place."}
+    # The module's version is the list's; the entry carries the core's version.
+    assert work.version == work.installed_version == "0.2.0"
+    assert work.url == "https://work.example.org/"
+    assert work.admin_url == "https://work.example.org/admin/integrations"
+    me = found["papaia-me"]
+    assert (me.state, me.core_profile, me.url) == ("running", True, "https://me.example.org/")
+
+
+def test_a_stopped_core_profile_keeps_its_row_without_links_and_is_not_offered(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    write_catalog(config, {})
+    _add_core_entry(config, "work", "stopped", admin_url="/admin/integrations")
+    _core_env(config, "me,work", WORK_PUBLIC_URL=_WORK_IN_THE_ENV)
+    work = _by_name(module_catalog.read_catalog(str(workspace), str(config)))["papaia-work"]
+    assert (work.state, work.url, work.admin_url) == ("stopped", None, None)
+    assert work.core_profile is True
+    assert work.installable is False
+    assert "Workplace" in (module_catalog.state_sentence(work) or "")
+
+
+def test_the_workplace_is_never_installable_as_an_add_on(dirs: tuple[Path, Path]) -> None:
+    """A core without the profile `work` (before 1.12.0) shows it as available, but its source
+    is the core's compose file: no Install button."""
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    _core_env(config, "keycloak,me")
+    work = _by_name(module_catalog.read_catalog(str(workspace), str(config)))["papaia-work"]
+    assert work.state == "available"
+    assert work.core_profile is False
+    assert work.installable is False
+
+
+# -- modules an earlier suite listed and this one leaves out ---------------------------------
+
+# Suite 1.12.0 leaves out Data, Flow and the assistant, which suite 1.11.1 listed; Studio was in
+# no signed list. The tests' suite is 1.10.0, so the earlier lists are older still.
+_CURRENT = {"papaia-me": "0.2.1"}
+
+
+def write_earlier(
+    workspace: Path,
+    suite: str,
+    modules: dict[str, str],
+    *,
+    key: ec.EllipticCurvePrivateKey = _KEY,
+    sign: bool = True,
+) -> None:
+    """An earlier signed list next to the current one, as the core checkout keeps them."""
+    compat = workspace / "papaia" / "compat"
+    compat.mkdir(parents=True, exist_ok=True)
+    raw = yaml.safe_dump(_bom(modules, suite=suite), sort_keys=False).encode()
+    (compat / f"suite-{suite}.yaml").write_bytes(raw)
+    if sign:
+        signature = key.sign(raw, ec.ECDSA(hashes.SHA256()))
+        (compat / f"suite-{suite}.yaml.sig").write_text(
+            base64.b64encode(signature).decode() + "\n", encoding="utf-8"
+        )
+
+
+def test_modules_an_earlier_list_names_follow_the_suite_with_the_newest_such_list(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.1", {"papaia-me": "0.2.0", "papaia-data": "0.1.0",
+                                       "papaia-flow": "0.1.0"})
+    write_earlier(workspace, "1.9.0", {"papaia-data": "0.0.9", "papaia-assist": "0.0.5"})
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert [(m.name, m.version, m.listed_in) for m in view.modules] == [
+        ("papaia-me", "0.2.1", None),
+        ("papaia-data", "0.1.0", "1.9.1"),
+        ("papaia-flow", "0.1.0", "1.9.1"),
+        ("papaia-assist", "0.0.5", "1.9.0"),
+    ]
+    left_out = [m for m in view.modules if m.listed_in is not None]
+    assert {m.state for m in left_out} == {"available"}
+    # Never offered for install: the suite's list does not hold their images.
+    assert not any(m.installable for m in left_out)
+    assert all(m.title for m in left_out)
+
+
+def test_a_left_out_module_shows_its_state_from_the_catalog(dirs: tuple[Path, Path]) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.1", {"papaia-flow": "0.1.0", "papaia-data": "0.1.0"})
+    write_catalog(config, {"papaia-flow": "running", "papaia-data": "stopped"})
+    found = _by_name(module_catalog.read_catalog(str(workspace), str(config)))
+    flow, data = found["papaia-flow"], found["papaia-data"]
+    assert (flow.state, flow.listed_in, flow.installed_version) == ("running", "1.9.1", "2.0.0")
+    assert flow.url == "https://flow.example.org/"
+    assert flow.admin_url == "https://flow.example.org/admin"
+    assert (data.state, data.url, data.installable) == ("stopped", None, False)
+
+
+def test_only_earlier_lists_that_verify_against_the_pinned_key_count(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.3", {"papaia-flow": "0.1.3"}, key=_OTHER_KEY)
+    write_earlier(workspace, "1.9.2", {"papaia-assist": "0.1.2"}, sign=False)
+    write_earlier(workspace, "1.9.1", {"papaia-data": "0.1.1"})
+    compat = workspace / "papaia" / "compat"
+    # A list that cannot be read, one of a later suite and one of a pre-release are left alone.
+    (compat / "suite-1.9.4.yaml").write_bytes(b"not: [a, list")
+    (compat / "suite-1.9.4.yaml.sig").write_text("AAAA\n", encoding="utf-8")
+    write_earlier(workspace, "1.11.0", {"papaia-studio": "0.3.0"})
+    raw = yaml.safe_dump(_bom({"papaia-studio": "0.2.0"}, suite="1.9.5-rc.1")).encode()
+    (compat / "suite-1.9.5-rc.1.yaml").write_bytes(raw)
+    (compat / "suite-1.9.5-rc.1.yaml.sig").write_text(
+        base64.b64encode(_KEY.sign(raw, ec.ECDSA(hashes.SHA256()))).decode(), encoding="utf-8"
+    )
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert [(m.name, m.listed_in) for m in view.modules] == [
+        ("papaia-me", None),
+        ("papaia-data", "1.9.1"),
+    ]
+
+
+def test_no_earlier_list_counts_while_the_current_one_is_not_verified(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT), pin_key=False)
+    write_earlier(workspace, "1.9.1", {"papaia-data": "0.1.0"})
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert [m.name for m in view.modules] == ["papaia-me"]
+    write_bom(workspace, _bom(_CURRENT), key=_OTHER_KEY)
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert view.bom.error == "signature"
+    assert view.modules == ()
+
+
+def test_the_earlier_lists_read_are_bounded(dirs: tuple[Path, Path]) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    for patch in range(20):
+        write_earlier(workspace, f"1.8.{patch}", {f"papaia-old{patch}": "0.1.0"})
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    left_out = [m.name for m in view.modules if m.listed_in is not None]
+    # Newest first: 1.8.19 down to 1.8.4.
+    assert left_out == [f"papaia-old{patch}" for patch in range(19, 3, -1)]
+
+
 # -- the address of a surface (Settings → Modules, /me) --------------------------------------
 
 _ME_IN_THE_ENV = "https://me.core.example.org"
@@ -515,8 +739,15 @@ def test_only_a_module_the_core_runs_as_a_profile_has_an_address_outside_the_cat
     dirs: tuple[Path, Path],
 ) -> None:
     _, config = dirs
-    _core_env(config, "me,work", ME_PUBLIC_URL=_ME_IN_THE_ENV, WORK_PUBLIC_URL=_ME_IN_THE_ENV)
-    assert module_catalog.surface_address(None, "work", str(config)) is None
+    _core_env(
+        config,
+        "me,work,flow",
+        ME_PUBLIC_URL=_ME_IN_THE_ENV,
+        WORK_PUBLIC_URL=_WORK_IN_THE_ENV,
+        FLOW_PUBLIC_URL=_ME_IN_THE_ENV,
+    )
+    assert module_catalog.surface_address(None, "work", str(config)) == _WORK_IN_THE_ENV
+    assert module_catalog.surface_address(None, "flow", str(config)) is None
 
 
 def test_a_module_of_the_suite_is_installable_from_a_verified_list(
@@ -616,6 +847,7 @@ def test_staging_takes_the_module_at_the_pinned_source_and_names_where_to_go_on(
     [
         ("papaia-nothing", "keycloak", 404, "not part of the suite"),
         ("papaia-me", "keycloak,me", 409, "part of the core"),
+        ("papaia-work", "keycloak,me,work", 409, "part of the core"),
         ("papaia-data", "keycloak", 409, "already installed"),
     ],
 )
@@ -629,12 +861,24 @@ def test_staging_refuses_what_cannot_be_installed_from_here(
     fragment: str,
 ) -> None:
     workspace, config = dirs
-    write_bom(workspace, _bom(_WITH_ME))
+    write_bom(workspace, _bom({**_WITH_ME, "papaia-work": "0.2.0"}))
     write_catalog(config, {"papaia-data": "running"})
     _core_env(config, profiles)
     response = _post(_as(client, "admin"), name)
     assert response.status_code == status
     assert fragment in response.json()["detail"]
+    assert staged == []
+
+
+def test_staging_refuses_a_module_the_suite_leaves_out(
+    client: TestClient, dirs: tuple[Path, Path], staged: list[module_catalog.BomModule]
+) -> None:
+    workspace, _config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.1", {"papaia-flow": "0.1.0"})
+    response = _post(_as(client, "admin"), "papaia-flow")
+    assert response.status_code == 409
+    assert "not part of this suite" in response.json()["detail"]
     assert staged == []
 
 
@@ -681,19 +925,71 @@ def test_the_page_offers_install_only_for_a_module_that_can_be_installed(
     workspace, config = dirs
     write_bom(workspace, _bom(_WITH_ME))
     write_catalog(config, {"papaia-data": "running"})
-    _core_env(config, "keycloak,me", ME_PUBLIC_URL="https://me.example.org")
+    _core_env(config, "keycloak,me", ME_PUBLIC_URL="https://me.env.example.org")
     text = _as(client, "admin").get("/modules", headers={"Accept-Language": "en"}).text
     for name in ("papaia-studio", "papaia-flow", "papaia-assist"):
         assert f'data-install="{name}"' in text
     for name in ("papaia-me", "papaia-data"):
         assert f'data-install="{name}"' not in text
     assert "Part of the core: always on" in text
-    assert 'href="https://me.example.org"' in text
+    # The catalog lists Mein Bereich (provider `core:me`), so its address is the catalog's,
+    # as for every other module, and not the one of the `.env`.
+    assert 'href="https://me.example.org/"' in text
     # The button needs the page's script.
     assert "/static/js/pages/modules.js" in text
     german = _as(client, "admin").get("/modules", headers={"Accept-Language": "de"}).text
     assert "Teil des Cores: immer an" in german
     assert "Mein Bereich" in german
+
+
+def test_the_page_shows_the_running_workplace_as_part_of_the_core(
+    client: TestClient, dirs: tuple[Path, Path]
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    write_catalog(config, {})
+    _add_core_entry(config, "work", "running", admin_url="/admin/integrations")
+    _core_env(config, "keycloak,me,work", WORK_PUBLIC_URL=_WORK_IN_THE_ENV)
+    text = _as(client, "admin").get("/modules", headers={"Accept-Language": "de"}).text
+    row = text[text.index('data-module="papaia-work"'):]
+    row = row[: row.index("</tr>")]
+    assert "Arbeitsplatz" in row
+    assert "läuft" in row
+    assert "Teil des Cores: immer an" in row
+    assert 'href="https://work.example.org/"' in row
+    assert 'href="https://work.example.org/admin/integrations"' in row
+    assert "data-install=" not in row
+    assert "verfügbar" not in row
+    assert "papaia-ctl addon install" not in row
+
+
+def test_the_page_lists_the_left_out_modules_with_the_suite_and_the_command(
+    client: TestClient, dirs: tuple[Path, Path]
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.1", {"papaia-flow": "0.1.0", "papaia-data": "0.1.0"})
+    write_catalog(config, {"papaia-flow": "running"})
+    text = _as(client, "admin").get("/modules", headers={"Accept-Language": "de"}).text
+
+    def row(name: str) -> str:
+        part = text[text.index(f'data-module="{name}"'):]
+        return part[: part.index("</tr>")]
+
+    data = row("papaia-data")
+    assert "nicht in dieser Suite" in data
+    assert "Nicht Teil von Suite 1.10.0; zuletzt in Suite 1.9.1 aufgeführt." in data
+    assert "papaia-ctl addon install papaia-data --path=PATH --accept-unlisted-images" in data
+    assert "data-install=" not in data
+    flow = row("papaia-flow")
+    assert "läuft" in flow
+    assert "Nicht Teil von Suite 1.10.0; zuletzt in Suite 1.9.1 aufgeführt." in flow
+    assert 'href="https://flow.example.org/"' in flow
+    assert "accept-unlisted-images" not in flow
+    assert "data-install=" not in text
+    english = _as(client, "admin").get("/modules", headers={"Accept-Language": "en"}).text
+    assert "not part of this suite" in english
+    assert "Not part of suite 1.10.0; last listed in suite 1.9.1." in english
 
 
 def test_the_page_names_the_command_when_the_list_is_not_verified(

@@ -14,12 +14,25 @@ Two sources, both read-only:
   console is. A module of the suite without an entry is "available": it is installed from the
   catalog with `papaia-ctl addon install`, without copying anything out of a module repository.
 
-A module the core ships as a profile of its own is no add-on and has no entry in that catalog
-(`papaia-me` is the core profile `me`, mandatory since core 1.11.0, and by design not in the
-platform catalog). Its state is the profile: on in `COMPOSE_PROFILES` of the core's `.env` means
-installed, with the address `ME_PUBLIC_URL` as its "Open" link; nothing is offered to install.
-`surface_address` gives the rest of the manager the same address (`/me`, the row "My area" of
-Settings → Modules).
+A module the core ships as a profile of its own is no add-on: `papaia-me` is the core profile
+`me`, `papaia-work` the core profile `work` (both mandatory since core 1.11.0; the bill of
+materials lists the workplace from suite 1.12.0 on). The profile decides: on in
+`COMPOSE_PROFILES` of the core's `.env` means installed, and nothing is offered to install. The
+core lists such a profile in the platform catalog under the provider `core:<profile>` (the
+workplace since core 1.11.0, Mein Bereich since 1.12.0); that entry then gives the title,
+whether it runs and its links, like the entry of an add-on. Without one the row says
+"installed" and links the address the core's `.env` gives (`ME_PUBLIC_URL`, `WORK_PUBLIC_URL`).
+`surface_address` gives the rest of the manager the same address (`/me`, the rows "My area" and
+"Workplace" of Settings → Modules).
+
+A module that an earlier signed list of the core checkout names and the current list leaves
+out (Data, Flow and the assistant are not part of suite 1.12.0, because they still vendor kit
+0.1.0) is listed after the suite's modules, with the version of the newest earlier list that
+names it and that suite (`Module.listed_in`). Its state comes from the catalog like any other;
+it is never offered for install from here, since the core installs it only with its images
+accepted explicitly (`papaia-ctl addon install --accept-unlisted-images`). Earlier lists count
+only while the current list verifies against the pinned release key, and each must verify
+against the same key.
 
 Each installed module that runs offers "Open" (its address) and, when its catalog entry names
 an administration overview (`ui[].admin_url`), "Manage" (PLT-77: the administration of a module
@@ -39,7 +52,7 @@ import re
 import stat
 import threading
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -60,6 +73,10 @@ MAX_BOM_BYTES = 1024 * 1024
 _MAX_SIGNATURE_BYTES = 4096
 _MAX_KEY_BYTES = 16 * 1024
 _MAX_REPOS = 64
+# How many earlier lists are read, newest first: enough for the suites a core checkout keeps,
+# and a bound on the work of one page.
+_MAX_EARLIER_LISTS = 16
+_EARLIER_LIST = re.compile(r"suite-([0-9]+)\.([0-9]+)\.([0-9]+)\.yaml")
 
 _VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]{1,64})?")
 _NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
@@ -84,9 +101,11 @@ _REPO_FIELDS = frozenset(
 # module name -> (core profile, key of its public address in the core's `.env`).
 CORE_PROFILE_MODULES: Mapping[str, tuple[str, str]] = {
     "papaia-me": ("me", "ME_PUBLIC_URL"),
+    "papaia-work": ("work", "WORK_PUBLIC_URL"),
 }
-# The same modules by their profile, which is also the name of their surface (the reference
-# catalogs of papaia-kit list Mein Bereich as the surface `me`): profile -> key of the address.
+# The same modules by their profile, which is also the name of their surface (the core's catalog
+# lists Mein Bereich as the surface `me` and the workplace as `work`): profile -> key of the
+# address.
 _CORE_PROFILE_ADDRESSES: Mapping[str, str] = {
     profile: key for profile, key in CORE_PROFILE_MODULES.values()
 }
@@ -97,6 +116,7 @@ _COMMIT = re.compile(r"[0-9a-f]{40}")
 # Names of the modules when the catalog has no entry of theirs to take the title from.
 _TITLES: Mapping[str, Mapping[str, str]] = {
     "papaia-me": {"de": "Mein Bereich", "en": "My area"},
+    "papaia-work": {"de": "Arbeitsplatz", "en": "Workplace"},
     "papaia-studio": {"de": "Studio", "en": "Studio"},
     "papaia-data": {"de": "Data", "en": "Data"},
     "papaia-flow": {"de": "Flow", "en": "Flow"},
@@ -141,6 +161,9 @@ class Module:
     # The module can be taken from its repository at the pinned tag and installed as an
     # add-on: it is available, the list is verified and names a tag and a commit.
     installable: bool = False
+    # The suite of the newest earlier list that names the module, when the current list
+    # leaves it out; None for a module of the current suite.
+    listed_in: str | None = None
 
 
 @dataclass(frozen=True)
@@ -250,6 +273,57 @@ def read_bom(workspace_dir: str) -> tuple[BomStatus, tuple[BomModule, ...]]:
     return BomStatus(suite=suite, verified=key is not None, error=None), modules
 
 
+def _release(version: str) -> tuple[int, int, int] | None:
+    match = re.match(r"([0-9]+)\.([0-9]+)\.([0-9]+)", version)
+    return (int(match[1]), int(match[2]), int(match[3])) if match else None
+
+
+def read_earlier_modules(
+    workspace_dir: str, bom: BomStatus, current: tuple[BomModule, ...]
+) -> tuple[tuple[BomModule, str], ...]:
+    """The modules that an earlier list of the core checkout names and the current one leaves
+    out, each with the newest earlier list that names it: (module, suite of that list).
+
+    Only while the current list is verified, and only from earlier lists that verify against
+    the same pinned key; a list that does not is skipped, as is one of a pre-release. Nothing
+    of an earlier list's tag or commit is used to install."""
+    release = _release(bom.suite or "")
+    if bom.error is not None or not bom.verified or release is None:
+        return ()
+    compat = Path(workspace_dir) / "papaia" / "compat"
+    try:
+        key = _read_file(compat / "release-key.pub", _MAX_KEY_BYTES)
+        names = os.listdir(compat)
+    except (_RefusedError, OSError):
+        return ()
+    if key is None:
+        return ()
+    earlier: list[tuple[tuple[int, int, int], str]] = []
+    for filename in names:
+        match = _EARLIER_LIST.fullmatch(filename)
+        if match is None:
+            continue
+        version = (int(match[1]), int(match[2]), int(match[3]))
+        if version < release:
+            earlier.append((version, f"{version[0]}.{version[1]}.{version[2]}"))
+    earlier.sort(reverse=True)
+    known = {m.name for m in current}
+    found: dict[str, tuple[BomModule, str]] = {}
+    for _version, suite in earlier[:_MAX_EARLIER_LISTS]:
+        try:
+            raw = _read_file(compat / f"suite-{suite}.yaml", MAX_BOM_BYTES)
+            if raw is None:
+                continue
+            _verify(raw, _read_file(compat / f"suite-{suite}.yaml.sig", _MAX_SIGNATURE_BYTES), key)
+            modules = _modules_of(raw, suite)
+        except _RefusedError:
+            continue
+        for module in modules:
+            if module.name not in known and module.name not in found:
+                found[module.name] = (module, suite)
+    return tuple(found.values())
+
+
 # -- the platform catalog ----------------------------------------------------------------
 
 _readers: dict[Path, ServicesReader] = {}
@@ -301,9 +375,9 @@ def surface_address(catalog: Catalog | None, surface: str, config_dir: str) -> s
     """The public address of the platform's surface `surface`, or None while there is none.
 
     The platform catalog names it. A module the core runs as a profile of its own
-    (`CORE_PROFILE_MODULES`) is by design not in the catalog: while the profile is on, its
-    address is the one the core's `.env` gives it. That is how Mein Bereich is found on a real
-    core (profile `me`, `ME_PUBLIC_URL`); a catalog that lists the surface `me` counts as well.
+    (`CORE_PROFILE_MODULES`) may be missing from it (Mein Bereich before core 1.12.0): while
+    the profile is on, its address is then the one the core's `.env` gives it (profile `me`,
+    `ME_PUBLIC_URL`; profile `work`, `WORK_PUBLIC_URL`).
     """
     entry = catalog.surface(surface) if catalog is not None else None
     if entry is not None:
@@ -317,45 +391,22 @@ def surface_address(catalog: Catalog | None, surface: str, config_dir: str) -> s
     return _public_address(env.get(key))
 
 
-def _core_module(
-    module: BomModule, env: Mapping[str, str], profiles: set[str]
-) -> Module | None:
-    """The module as the core runs it, when it is one of the core's own profiles and the profile
-    is on: installed, with its address as the link. None for every other module, and for a
-    core that does not run the profile (the module is then offered like any other)."""
-    profile = CORE_PROFILE_MODULES.get(module.name)
-    if profile is None or profile[0] not in profiles:
-        return None
-    return Module(
-        name=module.name,
-        title=_TITLES.get(module.name, {"de": module.name, "en": module.name}),
-        description={},
-        version=module.version,
-        # The core pins the module's image by digest from this very list, so what runs is
-        # the version the list names.
-        installed_version=module.version,
-        state="installed",
-        url=_public_address(env.get(profile[1])),
-        core_profile=True,
-    )
+@dataclass(frozen=True)
+class _Shown:
+    """What the platform catalog says of one provider's entries: the entry that stands for
+    them (the user interface, else the first), the state and the links of a running one."""
+
+    entry: Entry | None
+    state: State
+    url: str | None
+    admin_url: str | None
 
 
-def _module(
-    bom_module: BomModule,
-    catalog: Catalog | None,
-    *,
-    env: Mapping[str, str] | None = None,
-    profiles: set[str] | None = None,
-    source_pinned: bool = False,
-) -> Module:
-    core = _core_module(bom_module, env or {}, profiles or set())
-    if core is not None:
-        return core
-    name, version = bom_module.name, bom_module.version
+def _shown(catalog: Catalog | None, provider: str) -> _Shown:
     entries: list[Entry] = []
     if catalog is not None:
         entries = sorted(
-            (e for e in catalog.entries.values() if e.provider == name), key=lambda e: e.id
+            (e for e in catalog.entries.values() if e.provider == provider), key=lambda e: e.id
         )
     ui = next((e for e in entries if e.kind == "ui"), None)
     shown = ui or (entries[0] if entries else None)
@@ -373,12 +424,63 @@ def _module(
             url = surfaces[0].public_url if surfaces else None
             if surfaces:
                 admin_url = target_url(catalog, surfaces[0].id, ADMIN_TARGET)
-    title = _text(shown.data.get("title")) if shown is not None else {}
+    return _Shown(shown, state, url, admin_url)
+
+
+def _core_module(
+    module: BomModule, catalog: Catalog | None, env: Mapping[str, str], profiles: set[str]
+) -> Module | None:
+    """The module as the core runs it, when it is one of the core's own profiles and the profile
+    is on. None for every other module, and for a core that does not run the profile (the
+    module is then offered like any other, but never as an add-on to install).
+
+    The core's catalog entry of the profile (provider `core:<profile>`) gives the title, the
+    state and the links. Without one the module is "installed" and its link is the address of
+    the core's `.env`."""
+    profile = CORE_PROFILE_MODULES.get(module.name)
+    if profile is None or profile[0] not in profiles:
+        return None
+    shown = _shown(catalog, f"core:{profile[0]}")
+    title = _text(shown.entry.data.get("title")) if shown.entry is not None else {}
+    if shown.entry is None:
+        state: State = "installed"
+        url = _public_address(env.get(profile[1]))
+    else:
+        state, url = shown.state, shown.url
+    return Module(
+        name=module.name,
+        title=title or _TITLES.get(module.name, {"de": module.name, "en": module.name}),
+        description=_text(shown.entry.data.get("description")) if shown.entry is not None else {},
+        version=module.version,
+        # The core pins the module's image by digest from this very list, so what runs is
+        # the version the list names (the catalog entry carries the core's version instead).
+        installed_version=module.version,
+        state=state,
+        url=url,
+        admin_url=shown.admin_url,
+        core_profile=True,
+    )
+
+
+def _module(
+    bom_module: BomModule,
+    catalog: Catalog | None,
+    *,
+    env: Mapping[str, str] | None = None,
+    profiles: set[str] | None = None,
+    source_pinned: bool = False,
+) -> Module:
+    core = _core_module(bom_module, catalog, env or {}, profiles or set())
+    if core is not None:
+        return core
+    name, version = bom_module.name, bom_module.version
+    shown = _shown(catalog, name)
+    title = _text(shown.entry.data.get("title")) if shown.entry is not None else {}
     # A module the core runs as a profile of its own, with that profile off, has no add-on
     # to install: its source is the core's compose file, not a module repository.
     installable = (
         source_pinned
-        and state == "available"
+        and shown.state == "available"
         and bom_module.tag is not None
         and bom_module.commit is not None
         and bom_module.name not in CORE_PROFILE_MODULES
@@ -386,12 +488,12 @@ def _module(
     return Module(
         name=name,
         title=title or _TITLES.get(name, {"de": name, "en": name}),
-        description=_text(shown.data.get("description")) if shown is not None else {},
+        description=_text(shown.entry.data.get("description")) if shown.entry is not None else {},
         version=version,
-        installed_version=shown.version if shown is not None else None,
-        state=state,
-        url=url,
-        admin_url=admin_url,
+        installed_version=shown.entry.version if shown.entry is not None else None,
+        state=shown.state,
+        url=shown.url,
+        admin_url=shown.admin_url,
         installable=installable,
     )
 
@@ -437,13 +539,17 @@ def read_catalog(workspace_dir: str, config_dir: str, *, refresh: bool = False) 
     # Only a list that verifies against the pinned release key says which source is meant:
     # without the key anyone could have written the tag and the commit.
     pinned = bom.error is None and bom.verified
+    listed = [
+        _module(m, catalog, env=env, profiles=profiles, source_pinned=pinned) for m in modules
+    ]
+    # A module the suite leaves out is never installed from here: its images are not in the
+    # suite's list, so the core takes it only with them accepted on its command line.
+    left_out = [
+        replace(_module(m, catalog, env=env, profiles=profiles), listed_in=suite)
+        for m, suite in read_earlier_modules(workspace_dir, bom, modules)
+    ]
     return ModuleCatalog(
-        bom=bom,
-        modules=tuple(
-            _module(m, catalog, env=env, profiles=profiles, source_pinned=pinned)
-            for m in modules
-        ),
-        catalog_error=reader.status.error,
+        bom=bom, modules=(*listed, *left_out), catalog_error=reader.status.error
     )
 
 
@@ -479,4 +585,5 @@ def module_json(module: Module) -> dict[str, Any]:
         "state_text": state_sentence(module),
         "core_profile": module.core_profile,
         "installable": module.installable,
+        "listed_in": module.listed_in,
     }

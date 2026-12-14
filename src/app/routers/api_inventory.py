@@ -71,7 +71,8 @@ def _filters(request: Request, *, extra: tuple[str, ...] = ()) -> work_inventory
 
 
 def _installed(settings: Settings) -> list[str]:
-    """Modules of the bill of materials the platform catalog shows as installed."""
+    """Modules of the bill of materials, or of an earlier one the current list leaves out, that
+    the platform catalog shows as installed."""
     view = read_catalog(settings.papaia_workspace_dir, settings.papaia_config_dir)
     return [
         m.name.removeprefix("papaia-")

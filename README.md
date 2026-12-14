@@ -141,9 +141,28 @@ state come from the platform catalog `$PAPAIA_CONFIG_DIR/platform/services.json`
 the platform kit's reader: a broken file keeps the last valid state and the page says so.
 When the core pins a release key (`compat/release-key.pub`) the bill of materials must carry
 a valid signature (`suite-<VERSION>.yaml.sig`) or it is not used; without a pinned key the
-versions are marked as not verified. **My area** (`papaia-me`) is part of the core, not an
-add-on: it is *installed* while the core profile `me` is on (`COMPOSE_PROFILES` in the core
-`.env`), its **Open** link is the core's `ME_PUBLIC_URL`, and it has nothing to install.
+versions are marked as not verified. **My area** (`papaia-me`, core profile `me`) and the
+**workplace** (`papaia-work`, core profile `work`, in the bill of materials from suite 1.12.0
+on) are part of the core, not add-ons: such a module counts as installed while its profile is
+on (`COMPOSE_PROFILES` in the core `.env`), the row says so and offers nothing to install. Its
+title, state and links come from the core's catalog entry of provider `core:<profile>`
+(*running* with **Open** and, for the workplace, **Manage** for its page "Enable
+integrations"); without such an entry (My area before papAIa 1.12.0) the row says *installed*
+and **Open** is the core's `ME_PUBLIC_URL` or `WORK_PUBLIC_URL`.
+
+**Modules the suite leaves out.** A module that an earlier signed list of the core checkout
+names (`compat/suite-<earlier version>.yaml`) and the current list leaves out follows the
+suite's modules, with the version of the newest earlier list that names it, marked *not part of
+this suite* and "Not part of suite <current>; last listed in suite <earlier>." Suite 1.12.0, for
+example, leaves out Data, Flow and the assistant, which still vendor papaia-kit 0.1.0; suite
+1.11.1 listed them in 0.1.0. Their state, **Open** and **Manage** come from the platform catalog
+like for every other module, so an installed one stays visible. Such a module is never offered
+for install from the page: its images are not in the suite's list, and the core installs it
+only with them accepted explicitly, which the row names as
+`papaia-ctl addon install <name> --path=PATH --accept-unlisted-images`. Earlier lists count only
+while the current list is verified and only when each verifies against the same pinned release
+key; a list of a pre-release and anything beyond the newest 16 earlier lists are not read. A
+module that no signed list names (Studio, which has no release yet) is not shown.
 
 **Install.** For an *available* module the row has an **Install** button (administrators only)
 when the bill of materials is verified and names the module's tag and commit; otherwise the
@@ -330,8 +349,8 @@ generates its secrets on an installation set up before the module existed, and s
 the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
 page of its own). My area (Mein Bereich) and the workplace (papaia-work) are mandatory
 components of papAIa 1.11.0: their rows have no switch and link to the address the platform
-catalog names for each; My area, which the core keeps out of that catalog, links to
-`ME_PUBLIC_URL` of the core's `.env`. With a core older
+catalog names for each; where the catalog does not name one (My area before papAIa 1.12.0),
+the row links to `ME_PUBLIC_URL` or `WORK_PUBLIC_URL` of the core's `.env`. With a core older
 than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
 (`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
@@ -1083,7 +1102,7 @@ instead.
 
 **Nodes.** On a distributed installation (papAIa 1.8.0 and newer, an experimental mode of the core) an admin-only `/nodes` page lists the machines with their services, address, status, version and link health. A node that does not answer stays in the list and says so. Adding a node registers it and writes its join archive; the page shows the commands to run on the node and the host keys it offers, for the administrator to compare and confirm. Removing a node and confirming a host key are on its detail page. Each of these changes needs a fresh sign-in at Keycloak, valid for five minutes, on top of the admin role, and each is audited. On a single host the page and its sidebar entry do not exist. The image carries an SSH client for this, and its entrypoint gives the host's user id a name, which OpenSSH requires; the keys stay in the configuration directory, managed by the core.
 
-On such an installation the other pages follow the nodes. Services has a section per node, read from the core's merged `status`, and names a node that does not answer; an action on a group runs on the node that owns it. Host offers a node selector and shows the core's `nodes` and `links` checks. The dashboard's service, disk and certificate cards look at every node and name the one that needs attention, and a node without a reading keeps a card from saying everything is fine. Modules, the overlay editor and the mail settings name the node a module runs on, and a change runs on that node and then on the nodes of the proxy and of Keycloak, whose provisioning steps add proxy hosts, roles and the realm's mail server. A failure on one of those two nodes does not undo the change, which is in place on the module's own node: the job ends with a warning that names the node and the `papaia-ctl start --node=<node>` that catches it up. The mail relay is the exception for Keycloak's node, since giving the realm its mail server is what its start is for; only the proxy's node is skipped there. Switching a module off keeps its data and its settings there, since the core does not delete volumes across nodes yet; the dialog offers no deletion and the API refuses `data` and `all`. The mail relay's state comes from its node's health reading, so the Mail page adds no `doctor` run of its own. Users & Roles and Models & Usage keep dialling `keycloak:8443` and `litellm:4000`, which the link gateway carries.
+On such an installation the other pages follow the nodes. Services has a section per node, read from the core's merged `status`, and names a node that does not answer; an action on a group runs on the node that owns it. Host offers a node selector and shows the core's `nodes` and `links` checks. The dashboard's service, disk and certificate cards look at every node and name the one that needs attention, and a node without a reading keeps a card from saying everything is fine. Modules, the overlay editor and the mail settings name the node a module runs on, and a change runs on that node and then on the nodes of the proxy and of Keycloak, whose provisioning steps add proxy hosts, roles and the realm's mail server. With a proxy on more than one node, each proxy's node is visited, since each proxy provisions the host names assigned to it. A failure on one of those nodes does not undo the change, which is in place on the module's own node: the job ends with a warning that names the node and the `papaia-ctl start --node=<node>` that catches it up. The mail relay is the exception for Keycloak's node, since giving the realm its mail server is what its start is for; only the proxy's nodes are skipped there. Switching a module off keeps its data and its settings there, since the core does not delete volumes across nodes yet; the dialog offers no deletion and the API refuses `data` and `all`. The mail relay's state comes from its node's health reading, so the Mail page adds no `doctor` run of its own. Users & Roles and Models & Usage keep dialling `keycloak:8443` and `litellm:4000`, which the link gateway carries.
 
 Backups keep going to the controller, as in the core: the Backup page can back up one node or all, and a restore can pick a remote node as a whole, which touches no other node. The page says that a restore point is not one moment across nodes. An upgrade moves all nodes through the same detached runner; the Upgrade page shows the release per node and each node's latest step. While an upgrade has not finished or a node runs another release, every admin page says so, and starting the stack or a backup is refused with that reason. `stop`, the upgrade and a restore stay possible.
 
@@ -1115,6 +1134,19 @@ repeated parameter `400`.
 `work`, resolved against its `public_url`. There persons with `work-admin` approve each
 server and its functions. Without that surface, or without an `admin_url`, the card is left
 out; a server's own page in the workplace is not linked, since its id is the workplace's own.
+
+**Checks of an add-on.** An add-on that declares checks in its manifest (`checks:`, add-on
+API 24) shows on its page the card "Checks" (German "Prüfungen"): per check its result (OK,
+failing, warning, not run because its service is stopped, switched off, not run yet), when
+the problem first appeared, the last run and the interval, and for a problem what the check
+printed, as plain text. The core runs the checks (`papaia-ctl checks run`, every five minutes
+from the timer of `papaia-ctl checks timer enable`), mails failing ones to `ALERT_MAIL_TO` and
+writes the last results to `$PAPAIA_CONFIG_DIR/platform/checks.json` (format
+`papaia.checks/1`, the core's docs/alerting.md); the manager only reads that file, runs no
+check and sends no mail. Results older than 30 minutes carry a note that the timer may not
+run. A file of another format, or one larger than 2 MiB, shows no card; a row that is not one
+of the format is left out. Rows of the core (`core/...`) are not shown here: the Host page
+already shows containers, disk space and certificates.
 
 ## Content security policy
 

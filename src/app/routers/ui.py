@@ -15,6 +15,7 @@ from app.auth.oidc import OIDCClaims
 from app.auth.roles import is_admin, is_identity_admin
 from app.config import Settings, get_settings
 from app.core import (
+    addon_checks,
     backups,
     chat_history,
     docker_usage,
@@ -1105,10 +1106,11 @@ async def partial_addon_detail(
 ) -> HTMLResponse:
     addon = await _get_addon(name, settings, catalog=catalog)
     workplace = workplace_integrations(settings.papaia_config_dir, name)
+    checks = addon_checks.addon_checks(settings.papaia_config_dir, name)
     resp = _templates.TemplateResponse(
         request,
         "partials/addon_detail_content.html",
-        _ctx(request, user, addon=addon, workplace=workplace),
+        _ctx(request, user, addon=addon, workplace=workplace, checks=checks),
     )
     resp.headers["Cache-Control"] = "no-store"
     return resp

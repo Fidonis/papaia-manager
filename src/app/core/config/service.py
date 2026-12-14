@@ -29,7 +29,7 @@ the stack, streams a log and leaves an audit entry.
   If the group starts but does not become healthy, the file stays and the job says so: the
   page then offers the roll back, because the previous version may be no better.
 * **Nodes that only run hooks.** In a distributed installation a `start` also visits the
-  nodes of the proxy and of Keycloak (`nodes.profile_runs`). A failure there does not undo
+  nodes of every proxy and of Keycloak (`nodes.profile_runs`). A failure there does not undo
   the change, which is in place on the module's own node: the job goes on, and ends with
   the sentence that names the node and the `start` that catches it up.
 
