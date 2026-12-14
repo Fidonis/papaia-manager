@@ -85,7 +85,7 @@ def test_the_rows_of_one_add_on_in_the_order_of_the_file(config_dir: Path) -> No
     assert found is not None
     assert [row.id for row in found.rows] == ["inbox-age", "mail-fetch-failures",
                                               "gotenberg-smoke"]
-    assert found.problems == 2 and found.stale is False
+    assert found.failing == 1 and found.warnings == 1 and found.stale is False
     assert found.rows[0].severity == "low" and found.rows[0].every_seconds == 86400
     assert found.rows[1].since == "2026-12-13T11:00:00Z"
     assert found.generated_at == "2026-12-13T12:05:00Z"
@@ -205,7 +205,8 @@ def test_the_add_on_page_shows_its_checks(client: TestClient, config_dir: Path) 
     soup = BeautifulSoup(response.text, "html.parser")
     card = soup.select_one("#addon-checks")
     assert card is not None
-    assert "2 failing" in card.get_text(" ", strip=True)
+    title = card.select_one("h3").get_text(" ", strip=True)
+    assert "1 failing" in title and "1 warning" in title
     assert soup.select_one("#addon-checks-stale") is None
     failing = soup.select_one("#addon-check-mail-fetch-failures")
     assert failing is not None

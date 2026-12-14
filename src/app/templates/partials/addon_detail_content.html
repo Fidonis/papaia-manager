@@ -197,11 +197,12 @@
 <div id="addon-checks" class="card bg-base-100 border border-base-300 mb-6">
   <div class="card-body">
     <h3 class="card-title text-base mb-2">{% trans %}Checks{% endtrans %}
-      {% if checks.problems %}<span class="badge badge-error badge-sm">{% trans count=checks.problems %}{{ count }} failing{% pluralize %}{{ count }} failing{% endtrans %}</span>{% endif %}
+      {% if checks.failing %}<span class="badge badge-error badge-sm">{% trans count=checks.failing %}{{ count }} failing{% pluralize %}{{ count }} failing{% endtrans %}</span>{% endif %}
+      {% if checks.warnings %}<span class="badge badge-warning badge-sm">{% trans count=checks.warnings %}{{ count }} warning{% pluralize %}{{ count }} warnings{% endtrans %}</span>{% endif %}
     </h3>
     {% if checks.stale %}
     <div id="addon-checks-stale" class="alert alert-warning py-2 mb-2 text-sm">
-      <span>{% trans when=checks.generated_at | ingest_ago %}The last check run was {{ when }}. The core runs the checks every five minutes; on the host, <code>papaia-ctl checks timer status</code> says whether its timer runs.{% endtrans %}</span>
+      <span>{% trans when=checks.generated_at | ingest_ago %}The last check run was {{ when }}. The core runs the checks every five minutes; on the host, this command says whether its timer runs:{% endtrans %} <code>papaia-ctl checks timer status</code></span>
     </div>
     {% endif %}
     <table class="table table-sm">
@@ -242,7 +243,8 @@
         {% endfor %}
       </tbody>
     </table>
-    <p class="text-xs text-pk-text-muted mt-2">{% trans %}The core mails failing checks to the address in ALERT_MAIL_TO of its .env; ALERT_CHECKS_DISABLED switches single checks off.{% endtrans %}</p>
+    <p class="text-xs text-pk-text-muted mt-2">{% trans %}The core mails failing checks to the address of this variable in its .env:{% endtrans %} <code>ALERT_MAIL_TO</code></p>
+    <p class="text-xs text-pk-text-muted">{% trans %}This variable of the .env switches single checks off:{% endtrans %} <code>ALERT_CHECKS_DISABLED</code></p>
   </div>
 </div>
 {% endif %}

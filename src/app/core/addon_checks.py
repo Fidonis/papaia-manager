@@ -65,8 +65,13 @@ class AddonChecks:
     rows: tuple[CheckRow, ...]
 
     @property
-    def problems(self) -> int:
-        return sum(1 for row in self.rows if row.problem)
+    def failing(self) -> int:
+        return sum(1 for row in self.rows if row.status == "fail")
+
+    @property
+    def warnings(self) -> int:
+        """Checks of `severity: low` that fail: the core reports them as `warn`."""
+        return sum(1 for row in self.rows if row.status == "warn")
 
 
 def _stamp(value: object) -> str | None:
