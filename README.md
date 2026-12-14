@@ -1135,6 +1135,19 @@ repeated parameter `400`.
 server and its functions. Without that surface, or without an `admin_url`, the card is left
 out; a server's own page in the workplace is not linked, since its id is the workplace's own.
 
+**Checks of an add-on.** An add-on that declares checks in its manifest (`checks:`, add-on
+API 24) shows on its page the card "Checks" (German "Prüfungen"): per check its result (OK,
+failing, warning, not run because its service is stopped, switched off, not run yet), when
+the problem first appeared, the last run and the interval, and for a problem what the check
+printed, as plain text. The core runs the checks (`papaia-ctl checks run`, every five minutes
+from the timer of `papaia-ctl checks timer enable`), mails failing ones to `ALERT_MAIL_TO` and
+writes the last results to `$PAPAIA_CONFIG_DIR/platform/checks.json` (format
+`papaia.checks/1`, the core's docs/alerting.md); the manager only reads that file, runs no
+check and sends no mail. Results older than 30 minutes carry a note that the timer may not
+run. A file of another format, or one larger than 2 MiB, shows no card; a row that is not one
+of the format is left out. Rows of the core (`core/...`) are not shown here: the Host page
+already shows containers, disk space and certificates.
+
 ## Content security policy
 
 Every HTML response carries this policy, **enforced**:
