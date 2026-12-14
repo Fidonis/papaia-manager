@@ -70,13 +70,13 @@ def _repo(name: str, role: str, version: str) -> dict[str, Any]:
     return repo
 
 
-def _bom(modules: dict[str, str] = _MODULES) -> dict[str, Any]:
+def _bom(modules: dict[str, str] = _MODULES, *, suite: str = _SUITE) -> dict[str, Any]:
     public = _KEY.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     ).decode()
     return {
         "schema": "papaia.suite-bom/1",
-        "suite": _SUITE,
+        "suite": suite,
         "scope": "delivery",
         "created": "2026-11-21T10:00:00Z",
         "contract_generation": {"min": 1, "current": 13},
@@ -86,7 +86,7 @@ def _bom(modules: dict[str, str] = _MODULES) -> dict[str, Any]:
             "public_key": public,
         },
         "repos": [
-            _repo("papaia", "core", _SUITE),
+            _repo("papaia", "core", suite),
             _repo("papaia-manager", "manager", "1.8.0"),
             *(_repo(name, "module", version) for name, version in modules.items()),
             _repo("papaia-kit", "kit", "0.1.0"),
@@ -386,6 +386,7 @@ def test_the_api_lists_the_modules_for_an_administrator(
         "state_text": None,
         "core_profile": False,
         "installable": False,
+        "listed_in": None,
     }
 
 
@@ -570,6 +571,118 @@ def test_the_workplace_is_never_installable_as_an_add_on(dirs: tuple[Path, Path]
     assert work.state == "available"
     assert work.core_profile is False
     assert work.installable is False
+
+
+# -- modules an earlier suite listed and this one leaves out ---------------------------------
+
+# Suite 1.12.0 leaves out Data, Flow and the assistant, which suite 1.11.1 listed; Studio was in
+# no signed list. The tests' suite is 1.10.0, so the earlier lists are older still.
+_CURRENT = {"papaia-me": "0.2.1"}
+
+
+def write_earlier(
+    workspace: Path,
+    suite: str,
+    modules: dict[str, str],
+    *,
+    key: ec.EllipticCurvePrivateKey = _KEY,
+    sign: bool = True,
+) -> None:
+    """An earlier signed list next to the current one, as the core checkout keeps them."""
+    compat = workspace / "papaia" / "compat"
+    compat.mkdir(parents=True, exist_ok=True)
+    raw = yaml.safe_dump(_bom(modules, suite=suite), sort_keys=False).encode()
+    (compat / f"suite-{suite}.yaml").write_bytes(raw)
+    if sign:
+        signature = key.sign(raw, ec.ECDSA(hashes.SHA256()))
+        (compat / f"suite-{suite}.yaml.sig").write_text(
+            base64.b64encode(signature).decode() + "\n", encoding="utf-8"
+        )
+
+
+def test_modules_an_earlier_list_names_follow_the_suite_with_the_newest_such_list(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.1", {"papaia-me": "0.2.0", "papaia-data": "0.1.0",
+                                       "papaia-flow": "0.1.0"})
+    write_earlier(workspace, "1.9.0", {"papaia-data": "0.0.9", "papaia-assist": "0.0.5"})
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert [(m.name, m.version, m.listed_in) for m in view.modules] == [
+        ("papaia-me", "0.2.1", None),
+        ("papaia-data", "0.1.0", "1.9.1"),
+        ("papaia-flow", "0.1.0", "1.9.1"),
+        ("papaia-assist", "0.0.5", "1.9.0"),
+    ]
+    left_out = [m for m in view.modules if m.listed_in is not None]
+    assert {m.state for m in left_out} == {"available"}
+    # Never offered for install: the suite's list does not hold their images.
+    assert not any(m.installable for m in left_out)
+    assert all(m.title for m in left_out)
+
+
+def test_a_left_out_module_shows_its_state_from_the_catalog(dirs: tuple[Path, Path]) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.1", {"papaia-flow": "0.1.0", "papaia-data": "0.1.0"})
+    write_catalog(config, {"papaia-flow": "running", "papaia-data": "stopped"})
+    found = _by_name(module_catalog.read_catalog(str(workspace), str(config)))
+    flow, data = found["papaia-flow"], found["papaia-data"]
+    assert (flow.state, flow.listed_in, flow.installed_version) == ("running", "1.9.1", "2.0.0")
+    assert flow.url == "https://flow.example.org/"
+    assert flow.admin_url == "https://flow.example.org/admin"
+    assert (data.state, data.url, data.installable) == ("stopped", None, False)
+
+
+def test_only_earlier_lists_that_verify_against_the_pinned_key_count(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.3", {"papaia-flow": "0.1.3"}, key=_OTHER_KEY)
+    write_earlier(workspace, "1.9.2", {"papaia-assist": "0.1.2"}, sign=False)
+    write_earlier(workspace, "1.9.1", {"papaia-data": "0.1.1"})
+    compat = workspace / "papaia" / "compat"
+    # A list that cannot be read, one of a later suite and one of a pre-release are left alone.
+    (compat / "suite-1.9.4.yaml").write_bytes(b"not: [a, list")
+    (compat / "suite-1.9.4.yaml.sig").write_text("AAAA\n", encoding="utf-8")
+    write_earlier(workspace, "1.11.0", {"papaia-studio": "0.3.0"})
+    raw = yaml.safe_dump(_bom({"papaia-studio": "0.2.0"}, suite="1.9.5-rc.1")).encode()
+    (compat / "suite-1.9.5-rc.1.yaml").write_bytes(raw)
+    (compat / "suite-1.9.5-rc.1.yaml.sig").write_text(
+        base64.b64encode(_KEY.sign(raw, ec.ECDSA(hashes.SHA256()))).decode(), encoding="utf-8"
+    )
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert [(m.name, m.listed_in) for m in view.modules] == [
+        ("papaia-me", None),
+        ("papaia-data", "1.9.1"),
+    ]
+
+
+def test_no_earlier_list_counts_while_the_current_one_is_not_verified(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT), pin_key=False)
+    write_earlier(workspace, "1.9.1", {"papaia-data": "0.1.0"})
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert [m.name for m in view.modules] == ["papaia-me"]
+    write_bom(workspace, _bom(_CURRENT), key=_OTHER_KEY)
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert view.bom.error == "signature"
+    assert view.modules == ()
+
+
+def test_the_earlier_lists_read_are_bounded(dirs: tuple[Path, Path]) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    for patch in range(20):
+        write_earlier(workspace, f"1.8.{patch}", {f"papaia-old{patch}": "0.1.0"})
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    left_out = [m.name for m in view.modules if m.listed_in is not None]
+    # Newest first: 1.8.19 down to 1.8.4.
+    assert left_out == [f"papaia-old{patch}" for patch in range(19, 3, -1)]
 
 
 # -- the address of a surface (Settings → Modules, /me) --------------------------------------
@@ -757,6 +870,18 @@ def test_staging_refuses_what_cannot_be_installed_from_here(
     assert staged == []
 
 
+def test_staging_refuses_a_module_the_suite_leaves_out(
+    client: TestClient, dirs: tuple[Path, Path], staged: list[module_catalog.BomModule]
+) -> None:
+    workspace, _config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.1", {"papaia-flow": "0.1.0"})
+    response = _post(_as(client, "admin"), "papaia-flow")
+    assert response.status_code == 409
+    assert "not part of this suite" in response.json()["detail"]
+    assert staged == []
+
+
 def test_staging_refuses_a_list_that_is_not_verified(
     client: TestClient, dirs: tuple[Path, Path], staged: list[module_catalog.BomModule]
 ) -> None:
@@ -836,6 +961,35 @@ def test_the_page_shows_the_running_workplace_as_part_of_the_core(
     assert "data-install=" not in row
     assert "verfügbar" not in row
     assert "papaia-ctl addon install" not in row
+
+
+def test_the_page_lists_the_left_out_modules_with_the_suite_and_the_command(
+    client: TestClient, dirs: tuple[Path, Path]
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_CURRENT))
+    write_earlier(workspace, "1.9.1", {"papaia-flow": "0.1.0", "papaia-data": "0.1.0"})
+    write_catalog(config, {"papaia-flow": "running"})
+    text = _as(client, "admin").get("/modules", headers={"Accept-Language": "de"}).text
+
+    def row(name: str) -> str:
+        part = text[text.index(f'data-module="{name}"'):]
+        return part[: part.index("</tr>")]
+
+    data = row("papaia-data")
+    assert "nicht in dieser Suite" in data
+    assert "Nicht Teil von Suite 1.10.0; zuletzt in Suite 1.9.1 aufgeführt." in data
+    assert "papaia-ctl addon install papaia-data --path=PATH --accept-unlisted-images" in data
+    assert "data-install=" not in data
+    flow = row("papaia-flow")
+    assert "läuft" in flow
+    assert "Nicht Teil von Suite 1.10.0; zuletzt in Suite 1.9.1 aufgeführt." in flow
+    assert 'href="https://flow.example.org/"' in flow
+    assert "accept-unlisted-images" not in flow
+    assert "data-install=" not in text
+    english = _as(client, "admin").get("/modules", headers={"Accept-Language": "en"}).text
+    assert "not part of this suite" in english
+    assert "Not part of suite 1.10.0; last listed in suite 1.9.1." in english
 
 
 def test_the_page_names_the_command_when_the_list_is_not_verified(

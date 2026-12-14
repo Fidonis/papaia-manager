@@ -25,6 +25,15 @@ whether it runs and its links, like the entry of an add-on. Without one the row 
 `surface_address` gives the rest of the manager the same address (`/me`, the rows "My area" and
 "Workplace" of Settings → Modules).
 
+A module that an earlier signed list of the core checkout names and the current list leaves
+out (Data, Flow and the assistant are not part of suite 1.12.0, because they still vendor kit
+0.1.0) is listed after the suite's modules, with the version of the newest earlier list that
+names it and that suite (`Module.listed_in`). Its state comes from the catalog like any other;
+it is never offered for install from here, since the core installs it only with its images
+accepted explicitly (`papaia-ctl addon install --accept-unlisted-images`). Earlier lists count
+only while the current list verifies against the pinned release key, and each must verify
+against the same key.
+
 Each installed module that runs offers "Open" (its address) and, when its catalog entry names
 an administration overview (`ui[].admin_url`), "Manage" (PLT-77: the administration of a module
 is reached from the manager in at most two clicks). Both addresses come from the catalog
@@ -43,7 +52,7 @@ import re
 import stat
 import threading
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -64,6 +73,10 @@ MAX_BOM_BYTES = 1024 * 1024
 _MAX_SIGNATURE_BYTES = 4096
 _MAX_KEY_BYTES = 16 * 1024
 _MAX_REPOS = 64
+# How many earlier lists are read, newest first: enough for the suites a core checkout keeps,
+# and a bound on the work of one page.
+_MAX_EARLIER_LISTS = 16
+_EARLIER_LIST = re.compile(r"suite-([0-9]+)\.([0-9]+)\.([0-9]+)\.yaml")
 
 _VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]{1,64})?")
 _NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
@@ -148,6 +161,9 @@ class Module:
     # The module can be taken from its repository at the pinned tag and installed as an
     # add-on: it is available, the list is verified and names a tag and a commit.
     installable: bool = False
+    # The suite of the newest earlier list that names the module, when the current list
+    # leaves it out; None for a module of the current suite.
+    listed_in: str | None = None
 
 
 @dataclass(frozen=True)
@@ -255,6 +271,57 @@ def read_bom(workspace_dir: str) -> tuple[BomStatus, tuple[BomModule, ...]]:
     except _RefusedError as refused:
         return BomStatus(suite=suite, verified=False, error=refused.reason), ()
     return BomStatus(suite=suite, verified=key is not None, error=None), modules
+
+
+def _release(version: str) -> tuple[int, int, int] | None:
+    match = re.match(r"([0-9]+)\.([0-9]+)\.([0-9]+)", version)
+    return (int(match[1]), int(match[2]), int(match[3])) if match else None
+
+
+def read_earlier_modules(
+    workspace_dir: str, bom: BomStatus, current: tuple[BomModule, ...]
+) -> tuple[tuple[BomModule, str], ...]:
+    """The modules that an earlier list of the core checkout names and the current one leaves
+    out, each with the newest earlier list that names it: (module, suite of that list).
+
+    Only while the current list is verified, and only from earlier lists that verify against
+    the same pinned key; a list that does not is skipped, as is one of a pre-release. Nothing
+    of an earlier list's tag or commit is used to install."""
+    release = _release(bom.suite or "")
+    if bom.error is not None or not bom.verified or release is None:
+        return ()
+    compat = Path(workspace_dir) / "papaia" / "compat"
+    try:
+        key = _read_file(compat / "release-key.pub", _MAX_KEY_BYTES)
+        names = os.listdir(compat)
+    except (_RefusedError, OSError):
+        return ()
+    if key is None:
+        return ()
+    earlier: list[tuple[tuple[int, int, int], str]] = []
+    for filename in names:
+        match = _EARLIER_LIST.fullmatch(filename)
+        if match is None:
+            continue
+        version = (int(match[1]), int(match[2]), int(match[3]))
+        if version < release:
+            earlier.append((version, f"{version[0]}.{version[1]}.{version[2]}"))
+    earlier.sort(reverse=True)
+    known = {m.name for m in current}
+    found: dict[str, tuple[BomModule, str]] = {}
+    for _version, suite in earlier[:_MAX_EARLIER_LISTS]:
+        try:
+            raw = _read_file(compat / f"suite-{suite}.yaml", MAX_BOM_BYTES)
+            if raw is None:
+                continue
+            _verify(raw, _read_file(compat / f"suite-{suite}.yaml.sig", _MAX_SIGNATURE_BYTES), key)
+            modules = _modules_of(raw, suite)
+        except _RefusedError:
+            continue
+        for module in modules:
+            if module.name not in known and module.name not in found:
+                found[module.name] = (module, suite)
+    return tuple(found.values())
 
 
 # -- the platform catalog ----------------------------------------------------------------
@@ -472,13 +539,17 @@ def read_catalog(workspace_dir: str, config_dir: str, *, refresh: bool = False) 
     # Only a list that verifies against the pinned release key says which source is meant:
     # without the key anyone could have written the tag and the commit.
     pinned = bom.error is None and bom.verified
+    listed = [
+        _module(m, catalog, env=env, profiles=profiles, source_pinned=pinned) for m in modules
+    ]
+    # A module the suite leaves out is never installed from here: its images are not in the
+    # suite's list, so the core takes it only with them accepted on its command line.
+    left_out = [
+        replace(_module(m, catalog, env=env, profiles=profiles), listed_in=suite)
+        for m, suite in read_earlier_modules(workspace_dir, bom, modules)
+    ]
     return ModuleCatalog(
-        bom=bom,
-        modules=tuple(
-            _module(m, catalog, env=env, profiles=profiles, source_pinned=pinned)
-            for m in modules
-        ),
-        catalog_error=reader.status.error,
+        bom=bom, modules=(*listed, *left_out), catalog_error=reader.status.error
     )
 
 
@@ -514,4 +585,5 @@ def module_json(module: Module) -> dict[str, Any]:
         "state_text": state_sentence(module),
         "core_profile": module.core_profile,
         "installable": module.installable,
+        "listed_in": module.listed_in,
     }
