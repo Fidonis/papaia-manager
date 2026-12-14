@@ -129,6 +129,9 @@ msgstr "Dieses Modul gehört nicht zur Suite."
 msgid "This module is part of the core and is not installed here."
 msgstr "Dieses Modul gehört zum Core und wird hier nicht installiert."
 
+msgid "This module is not part of this suite, so it is not installed from here."
+msgstr "Dieses Modul gehört nicht zu dieser Suite und wird deshalb nicht hier installiert."
+
 msgid "This module is already installed."
 msgstr "Dieses Modul ist bereits installiert."
 
@@ -10896,6 +10899,16 @@ msgstr "Dieses Modul ist nicht installiert."
 
 msgid "Part of the core: always on, set up with the core."
 msgstr "Teil des Cores: immer an, wird mit dem Core eingerichtet."
+
+msgid "not part of this suite"
+msgstr "nicht in dieser Suite"
+
+msgid "The core installs it only with its images accepted explicitly:"
+msgstr "Der Core installiert es nur, wenn seine Images ausdrücklich angenommen werden:"
+
+#, python-format
+msgid "Not part of suite %(suite)s; last listed in suite %(listed)s."
+msgstr "Nicht Teil von Suite %(suite)s; zuletzt in Suite %(listed)s aufgeführt."
 
 msgid "Only the first delegations are counted."
 msgstr "Gezählt werden nur die ersten Vollmachten."

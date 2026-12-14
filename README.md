@@ -150,6 +150,20 @@ title, state and links come from the core's catalog entry of provider `core:<pro
 integrations"); without such an entry (My area before papAIa 1.12.0) the row says *installed*
 and **Open** is the core's `ME_PUBLIC_URL` or `WORK_PUBLIC_URL`.
 
+**Modules the suite leaves out.** A module that an earlier signed list of the core checkout
+names (`compat/suite-<earlier version>.yaml`) and the current list leaves out follows the
+suite's modules, with the version of the newest earlier list that names it, marked *not part of
+this suite* and "Not part of suite <current>; last listed in suite <earlier>." Suite 1.12.0, for
+example, leaves out Data, Flow and the assistant, which still vendor papaia-kit 0.1.0; suite
+1.11.1 listed them in 0.1.0. Their state, **Open** and **Manage** come from the platform catalog
+like for every other module, so an installed one stays visible. Such a module is never offered
+for install from the page: its images are not in the suite's list, and the core installs it
+only with them accepted explicitly, which the row names as
+`papaia-ctl addon install <name> --path=PATH --accept-unlisted-images`. Earlier lists count only
+while the current list is verified and only when each verifies against the same pinned release
+key; a list of a pre-release and anything beyond the newest 16 earlier lists are not read. A
+module that no signed list names (Studio, which has no release yet) is not shown.
+
 **Install.** For an *available* module the row has an **Install** button (administrators only)
 when the bill of materials is verified and names the module's tag and commit; otherwise the
 row keeps the hint `papaia-ctl addon install <name> --path=PATH`. **Install** takes the module's

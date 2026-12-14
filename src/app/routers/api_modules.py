@@ -68,6 +68,11 @@ async def stage_module_files(
         raise HTTPException(
             status_code=409, detail=_("This module is part of the core and is not installed here.")
         )
+    if module.listed_in is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=_("This module is not part of this suite, so it is not installed from here."),
+        )
     if module.state != "available":
         raise HTTPException(status_code=409, detail=_("This module is already installed."))
     if not module.installable:
