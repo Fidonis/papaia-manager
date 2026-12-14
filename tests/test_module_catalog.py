@@ -461,6 +461,117 @@ def test_my_area_is_available_while_the_profile_is_off_but_not_installable_as_an
     assert me.installable is False
 
 
+# -- the workplace, a core profile since core 1.12.0 -----------------------------------------
+
+_WITH_WORK = {"papaia-me": "0.2.1", "papaia-work": "0.2.0"}
+_WORK_IN_THE_ENV = "https://work.core.example.org"
+
+
+def _add_core_entry(
+    config: Path, profile: str, state: str, *, admin_url: str | None = None
+) -> None:
+    """Adds the catalog entry a core of 1.12.0 and newer writes for its profile `profile`:
+    provider `core:<profile>`, one user interface of the same id."""
+    path = config / "platform" / "services.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["services"] = [e for e in document["services"] if e["id"] != profile]
+    ui: dict[str, Any] = {
+        "id": profile,
+        "title": {"de": "Arbeitsplatz", "en": "Workplace"},
+        "icon": profile,
+        "order": 15,
+        "public_url": f"https://{profile}.example.org/",
+        "visible_for_roles": [],
+        "opens_in": "same_tab",
+    }
+    if admin_url is not None:
+        ui["targets"] = {"admin": {"pattern": admin_url}}
+        ui["admin_url"] = admin_url
+    entry: dict[str, Any] = {
+        "id": profile,
+        "provider": f"core:{profile}",
+        "version": "1.12.0",
+        "kind": "ui",
+        "state": state,
+        "trust": "platform",
+        "title": {"de": "Arbeitsplatz", "en": "Workplace"},
+        "description": {"de": "Alles an einem Ort.", "en": "Everything in one place."},
+        "identity": ["person"],
+        "ui": [ui],
+    }
+    entry["content_hash"] = content_hash(entry)
+    document["services"].append(entry)
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+
+def test_the_workplace_is_installed_while_the_core_profile_work_is_on(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    _core_env(config, "keycloak,me,work", WORK_PUBLIC_URL=_WORK_IN_THE_ENV)
+    work = _by_name(module_catalog.read_catalog(str(workspace), str(config)))["papaia-work"]
+    assert work.state == "installed"
+    assert work.core_profile is True
+    assert work.installable is False
+    assert work.title == {"de": "Arbeitsplatz", "en": "Workplace"}
+    assert work.version == work.installed_version == "0.2.0"
+    assert work.url == _WORK_IN_THE_ENV
+    assert module_catalog.state_sentence(work) is None
+
+
+def test_a_core_profile_takes_title_state_and_links_from_the_cores_catalog_entry(
+    dirs: tuple[Path, Path],
+) -> None:
+    """The core of 1.12.0 lists the workplace as `work` with provider `core:work`, and Mein
+    Bereich as `me` with provider `core:me`. No entry of provider `papaia-work` exists."""
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    write_catalog(config, {})
+    _add_core_entry(config, "work", "running", admin_url="/admin/integrations")
+    _core_env(config, "keycloak,me,work", WORK_PUBLIC_URL=_WORK_IN_THE_ENV)
+    found = _by_name(module_catalog.read_catalog(str(workspace), str(config)))
+    work = found["papaia-work"]
+    assert work.state == "running"
+    assert work.core_profile is True
+    assert work.installable is False
+    assert work.title == {"de": "Arbeitsplatz", "en": "Workplace"}
+    assert work.description == {"de": "Alles an einem Ort.", "en": "Everything in one place."}
+    # The module's version is the list's; the entry carries the core's version.
+    assert work.version == work.installed_version == "0.2.0"
+    assert work.url == "https://work.example.org/"
+    assert work.admin_url == "https://work.example.org/admin/integrations"
+    me = found["papaia-me"]
+    assert (me.state, me.core_profile, me.url) == ("running", True, "https://me.example.org/")
+
+
+def test_a_stopped_core_profile_keeps_its_row_without_links_and_is_not_offered(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    write_catalog(config, {})
+    _add_core_entry(config, "work", "stopped", admin_url="/admin/integrations")
+    _core_env(config, "me,work", WORK_PUBLIC_URL=_WORK_IN_THE_ENV)
+    work = _by_name(module_catalog.read_catalog(str(workspace), str(config)))["papaia-work"]
+    assert (work.state, work.url, work.admin_url) == ("stopped", None, None)
+    assert work.core_profile is True
+    assert work.installable is False
+    assert "Workplace" in (module_catalog.state_sentence(work) or "")
+
+
+def test_the_workplace_is_never_installable_as_an_add_on(dirs: tuple[Path, Path]) -> None:
+    """A core without the profile `work` (before 1.12.0) shows it as available, but its source
+    is the core's compose file: no Install button."""
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    _core_env(config, "keycloak,me")
+    work = _by_name(module_catalog.read_catalog(str(workspace), str(config)))["papaia-work"]
+    assert work.state == "available"
+    assert work.core_profile is False
+    assert work.installable is False
+
+
 # -- the address of a surface (Settings → Modules, /me) --------------------------------------
 
 _ME_IN_THE_ENV = "https://me.core.example.org"
@@ -515,8 +626,15 @@ def test_only_a_module_the_core_runs_as_a_profile_has_an_address_outside_the_cat
     dirs: tuple[Path, Path],
 ) -> None:
     _, config = dirs
-    _core_env(config, "me,work", ME_PUBLIC_URL=_ME_IN_THE_ENV, WORK_PUBLIC_URL=_ME_IN_THE_ENV)
-    assert module_catalog.surface_address(None, "work", str(config)) is None
+    _core_env(
+        config,
+        "me,work,flow",
+        ME_PUBLIC_URL=_ME_IN_THE_ENV,
+        WORK_PUBLIC_URL=_WORK_IN_THE_ENV,
+        FLOW_PUBLIC_URL=_ME_IN_THE_ENV,
+    )
+    assert module_catalog.surface_address(None, "work", str(config)) == _WORK_IN_THE_ENV
+    assert module_catalog.surface_address(None, "flow", str(config)) is None
 
 
 def test_a_module_of_the_suite_is_installable_from_a_verified_list(
@@ -616,6 +734,7 @@ def test_staging_takes_the_module_at_the_pinned_source_and_names_where_to_go_on(
     [
         ("papaia-nothing", "keycloak", 404, "not part of the suite"),
         ("papaia-me", "keycloak,me", 409, "part of the core"),
+        ("papaia-work", "keycloak,me,work", 409, "part of the core"),
         ("papaia-data", "keycloak", 409, "already installed"),
     ],
 )
@@ -629,7 +748,7 @@ def test_staging_refuses_what_cannot_be_installed_from_here(
     fragment: str,
 ) -> None:
     workspace, config = dirs
-    write_bom(workspace, _bom(_WITH_ME))
+    write_bom(workspace, _bom({**_WITH_ME, "papaia-work": "0.2.0"}))
     write_catalog(config, {"papaia-data": "running"})
     _core_env(config, profiles)
     response = _post(_as(client, "admin"), name)
@@ -681,19 +800,42 @@ def test_the_page_offers_install_only_for_a_module_that_can_be_installed(
     workspace, config = dirs
     write_bom(workspace, _bom(_WITH_ME))
     write_catalog(config, {"papaia-data": "running"})
-    _core_env(config, "keycloak,me", ME_PUBLIC_URL="https://me.example.org")
+    _core_env(config, "keycloak,me", ME_PUBLIC_URL="https://me.env.example.org")
     text = _as(client, "admin").get("/modules", headers={"Accept-Language": "en"}).text
     for name in ("papaia-studio", "papaia-flow", "papaia-assist"):
         assert f'data-install="{name}"' in text
     for name in ("papaia-me", "papaia-data"):
         assert f'data-install="{name}"' not in text
     assert "Part of the core: always on" in text
-    assert 'href="https://me.example.org"' in text
+    # The catalog lists Mein Bereich (provider `core:me`), so its address is the catalog's,
+    # as for every other module, and not the one of the `.env`.
+    assert 'href="https://me.example.org/"' in text
     # The button needs the page's script.
     assert "/static/js/pages/modules.js" in text
     german = _as(client, "admin").get("/modules", headers={"Accept-Language": "de"}).text
     assert "Teil des Cores: immer an" in german
     assert "Mein Bereich" in german
+
+
+def test_the_page_shows_the_running_workplace_as_part_of_the_core(
+    client: TestClient, dirs: tuple[Path, Path]
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace, _bom(_WITH_WORK))
+    write_catalog(config, {})
+    _add_core_entry(config, "work", "running", admin_url="/admin/integrations")
+    _core_env(config, "keycloak,me,work", WORK_PUBLIC_URL=_WORK_IN_THE_ENV)
+    text = _as(client, "admin").get("/modules", headers={"Accept-Language": "de"}).text
+    row = text[text.index('data-module="papaia-work"'):]
+    row = row[: row.index("</tr>")]
+    assert "Arbeitsplatz" in row
+    assert "läuft" in row
+    assert "Teil des Cores: immer an" in row
+    assert 'href="https://work.example.org/"' in row
+    assert 'href="https://work.example.org/admin/integrations"' in row
+    assert "data-install=" not in row
+    assert "verfügbar" not in row
+    assert "papaia-ctl addon install" not in row
 
 
 def test_the_page_names_the_command_when_the_list_is_not_verified(
