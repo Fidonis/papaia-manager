@@ -84,9 +84,14 @@
             <p class="mt-1 text-xs"><span class="pk-link" aria-disabled="true">{{ m.state_text }}</span></p>
             {% elif m.state == "installed" %}
             <span class="badge badge-ghost badge-sm whitespace-nowrap">{% trans %}installed{% endtrans %}</span>
-            {% if m.core_profile %}
-            <p class="mt-1 text-xs text-pk-text-muted">{% trans %}Part of the core: always on, set up with the core.{% endtrans %}</p>
-            {% endif %}
+            {% elif m.listed_in %}
+            {# A module an earlier suite listed and this one leaves out: its images are not in
+               the suite's list, so the core installs it only with them accepted explicitly. #}
+            <span class="badge badge-outline badge-sm whitespace-nowrap">{% trans %}not part of this suite{% endtrans %}</span>
+            <p class="mt-1 text-xs">{{ m.state_text }}</p>
+            <p class="mt-1 text-xs text-pk-text-muted">{% trans suite=bom.suite, listed=m.listed_in %}Not part of suite {{ suite }}; last listed in suite {{ listed }}.{% endtrans %}</p>
+            <p class="mt-1 text-xs text-pk-text-muted">{% trans %}The core installs it only with its images accepted explicitly:{% endtrans %}</p>
+            <code class="text-xs text-pk-text-muted">papaia-ctl addon install {{ m.name }} --path=PATH --accept-unlisted-images</code>
             {% else %}
             <span class="badge badge-outline badge-sm whitespace-nowrap">{% trans %}available{% endtrans %}</span>
             <p class="mt-1 text-xs">{{ m.state_text }}</p>
@@ -104,6 +109,14 @@
             {% else %}
             <code class="text-xs text-pk-text-muted">papaia-ctl addon install {{ m.name }} --path=PATH</code>
             {% endif %}
+            {% endif %}
+            {# A core profile (My area, the workplace) runs, stops or is reachable like any module,
+               but it is never installed or removed from here. #}
+            {% if m.core_profile %}
+            <p class="mt-1 text-xs text-pk-text-muted">{% trans %}Part of the core: always on, set up with the core.{% endtrans %}</p>
+            {% endif %}
+            {% if m.listed_in and m.state != "available" %}
+            <p class="mt-1 text-xs text-pk-text-muted">{% trans suite=bom.suite, listed=m.listed_in %}Not part of suite {{ suite }}; last listed in suite {{ listed }}.{% endtrans %}</p>
             {% endif %}
           </td>
         </tr>

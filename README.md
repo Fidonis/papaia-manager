@@ -141,9 +141,28 @@ state come from the platform catalog `$PAPAIA_CONFIG_DIR/platform/services.json`
 the platform kit's reader: a broken file keeps the last valid state and the page says so.
 When the core pins a release key (`compat/release-key.pub`) the bill of materials must carry
 a valid signature (`suite-<VERSION>.yaml.sig`) or it is not used; without a pinned key the
-versions are marked as not verified. **My area** (`papaia-me`) is part of the core, not an
-add-on: it is *installed* while the core profile `me` is on (`COMPOSE_PROFILES` in the core
-`.env`), its **Open** link is the core's `ME_PUBLIC_URL`, and it has nothing to install.
+versions are marked as not verified. **My area** (`papaia-me`, core profile `me`) and the
+**workplace** (`papaia-work`, core profile `work`, in the bill of materials from suite 1.12.0
+on) are part of the core, not add-ons: such a module counts as installed while its profile is
+on (`COMPOSE_PROFILES` in the core `.env`), the row says so and offers nothing to install. Its
+title, state and links come from the core's catalog entry of provider `core:<profile>`
+(*running* with **Open** and, for the workplace, **Manage** for its page "Enable
+integrations"); without such an entry (My area before papAIa 1.12.0) the row says *installed*
+and **Open** is the core's `ME_PUBLIC_URL` or `WORK_PUBLIC_URL`.
+
+**Modules the suite leaves out.** A module that an earlier signed list of the core checkout
+names (`compat/suite-<earlier version>.yaml`) and the current list leaves out follows the
+suite's modules, with the version of the newest earlier list that names it, marked *not part of
+this suite* and "Not part of suite <current>; last listed in suite <earlier>." Suite 1.12.0, for
+example, leaves out Data, Flow and the assistant, which still vendor papaia-kit 0.1.0; suite
+1.11.1 listed them in 0.1.0. Their state, **Open** and **Manage** come from the platform catalog
+like for every other module, so an installed one stays visible. Such a module is never offered
+for install from the page: its images are not in the suite's list, and the core installs it
+only with them accepted explicitly, which the row names as
+`papaia-ctl addon install <name> --path=PATH --accept-unlisted-images`. Earlier lists count only
+while the current list is verified and only when each verifies against the same pinned release
+key; a list of a pre-release and anything beyond the newest 16 earlier lists are not read. A
+module that no signed list names (Studio, which has no release yet) is not shown.
 
 **Install.** For an *available* module the row has an **Install** button (administrators only)
 when the bill of materials is verified and names the module's tag and commit; otherwise the
@@ -330,8 +349,8 @@ generates its secrets on an installation set up before the module existed, and s
 the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
 page of its own). My area (Mein Bereich) and the workplace (papaia-work) are mandatory
 components of papAIa 1.11.0: their rows have no switch and link to the address the platform
-catalog names for each; My area, which the core keeps out of that catalog, links to
-`ME_PUBLIC_URL` of the core's `.env`. With a core older
+catalog names for each; where the catalog does not name one (My area before papAIa 1.12.0),
+the row links to `ME_PUBLIC_URL` or `WORK_PUBLIC_URL` of the core's `.env`. With a core older
 than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
 (`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
