@@ -12,6 +12,73 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.11.0] - 2026-12-14
+
+Manager 1.11.0 is the manager of papAIa core 1.13.0. The add-on page shows the last results of
+the add-on's checks, the Modules page shows the workplace as part of the core and lists the
+modules the suite's bill of materials leaves out, and switching a module on provisions its host
+names on every Nginx Proxy Manager node of a distributed installation.
+
+### Added
+- The last results of an add-on's checks on its page (#281, #280). An add-on declares checks in
+  its manifest (add-on API 24), and the core runs them and writes the last result of every check
+  to `$PAPAIA_CONFIG_DIR/platform/checks.json`, format `papaia.checks/1` (Fidonis/papaia#617,
+  Fidonis/papaia#699). The page shows them in the card **Checks** (German "Prüfungen"), one row
+  per check of the add-on: the result (OK, failing, warning, not run because its service is
+  stopped, switched off, not run yet), when the problem first appeared, the last run, the
+  interval and, for a problem, what the check printed. The card title counts the failing checks.
+  - `app.core.addon_checks` reads only the format `papaia.checks/1` and at most 2 MiB. A row that
+    is not of the format is left out, and `reason` is plain text, cut to 1 KiB with control
+    characters removed. What a check printed is escaped.
+  - A result older than 30 minutes carries a note that the core's timer may not run, naming
+    `papaia-ctl checks timer status`.
+  - The manager only reads: it runs no check and sends no mail. Rows of the core (`core/...`)
+    are not shown; the Host page covers containers, disk space and certificates. Without the
+    file, with another format or without rows of the add-on there is no card, and nothing else
+    changes.
+
+### Fixed
+- The workplace on the Modules page (#286, #284). The page offered **Install** for `papaia-work`
+  although the core runs it: the workplace is a core profile (`work`) like Mein Bereich (`me`),
+  and the platform catalog lists it under the provider `core:work`, never `papaia-work`. A core
+  module now takes title, state and the links **Open** and **Manage** from its catalog entry of
+  the provider `core:<profile>` when there is one, and otherwise the address of the core's
+  `.env` (`WORK_PUBLIC_URL`, as `ME_PUBLIC_URL` for Mein Bereich). The note "Part of the core:
+  always on, set up with the core." shows in every state, `papaia-work` is never installable,
+  and staging it is refused with `409`. Settings → Modules links the workplace with
+  `WORK_PUBLIC_URL` while the catalog has no surface `work`.
+- The modules the suite leaves out on the Modules page (#287, #285). Since core 1.12.0 the page
+  no longer showed Data, Flow and the assistant, because the current bill of materials leaves
+  them out, also on a host that runs one. The page now also lists each module that an earlier
+  signed list of the core checkout (`compat/suite-<X.Y.Z>.yaml`, newest first, at most 16)
+  names and the current list leaves out, with the version of the newest earlier list that names
+  it, marked "not part of this suite" with the suite that last listed it. Its state, **Open**
+  and **Manage** come from the platform catalog like for any other module. It is not offered
+  for install: the row names the core command with `--accept-unlisted-images`, and staging it
+  is refused with `409`. An earlier list counts only while the current list is verified and
+  only when it verifies against the same pinned release key; a list that does not verify or
+  does not parse is skipped. `GET /api/v1/modules` carries `listed_in` per module.
+- `npm-provision` on every proxy node when a module starts (#279, #258). With Nginx Proxy
+  Manager on more than one node (Fidonis/papaia#614, `placement.nginx: [edge, internal]`), a
+  host name that `topology.ingress` gives to a further proxy appeared only with the next full
+  `papaia-ctl start`. A start of a module now visits the module's node, then every proxy node
+  (the default one first), then Keycloak's node, each node once. A further proxy whose run
+  fails is skipped like the default proxy's node, with the `papaia-ctl start --node=<node>`
+  that catches it up. A core whose topology has no `nodes_of` gives the runs of before.
+
+### Notes
+- **Requirements:** 1.11.0 is for papAIa core 1.13.0, whose release pins it. With core 1.10.x
+  to 1.12.x it still starts. The card of an add-on's checks shows results only with a core that
+  writes `platform/checks.json` (Fidonis/papaia#699), and the second proxy needs a core with
+  Fidonis/papaia#614 (1.13.0).
+- **Upgrading:** `papaia-ctl upgrade --version=1.13.0` brings 1.11.0. From 1.10.0 nothing in the
+  manager's own data (`$PAPAIA_CONFIG_DIR/manager/`) changes, and no migration runs.
+- **Known issue:** the image still contains the Docker Compose plugin 5.8.1 from Docker's APT
+  repository, built with the Go module `golang.org/x/net` 0.60.0, for which a high-severity
+  advisory is fixed in 0.62.0. No Compose release with the fixed module is published yet. The
+  manager uses the plugin only to drive the core's Compose project through the core's Docker
+  gate. A later manager release takes the fixed plugin once Docker publishes it.
+
 ## [1.10.0] - 2026-12-12
 
 Manager 1.10.0 is the manager of papAIa core 1.12.0. It installs the suite modules from the
