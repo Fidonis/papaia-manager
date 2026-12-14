@@ -14,12 +14,16 @@ Two sources, both read-only:
   console is. A module of the suite without an entry is "available": it is installed from the
   catalog with `papaia-ctl addon install`, without copying anything out of a module repository.
 
-A module the core ships as a profile of its own is no add-on and has no entry in that catalog
-(`papaia-me` is the core profile `me`, mandatory since core 1.11.0, and by design not in the
-platform catalog). Its state is the profile: on in `COMPOSE_PROFILES` of the core's `.env` means
-installed, with the address `ME_PUBLIC_URL` as its "Open" link; nothing is offered to install.
-`surface_address` gives the rest of the manager the same address (`/me`, the row "My area" of
-Settings → Modules).
+A module the core ships as a profile of its own is no add-on: `papaia-me` is the core profile
+`me`, `papaia-work` the core profile `work` (both mandatory since core 1.11.0; the bill of
+materials lists the workplace from suite 1.12.0 on). The profile decides: on in
+`COMPOSE_PROFILES` of the core's `.env` means installed, and nothing is offered to install. The
+core lists such a profile in the platform catalog under the provider `core:<profile>` (the
+workplace since core 1.11.0, Mein Bereich since 1.12.0); that entry then gives the title,
+whether it runs and its links, like the entry of an add-on. Without one the row says
+"installed" and links the address the core's `.env` gives (`ME_PUBLIC_URL`, `WORK_PUBLIC_URL`).
+`surface_address` gives the rest of the manager the same address (`/me`, the rows "My area" and
+"Workplace" of Settings → Modules).
 
 Each installed module that runs offers "Open" (its address) and, when its catalog entry names
 an administration overview (`ui[].admin_url`), "Manage" (PLT-77: the administration of a module
@@ -84,9 +88,11 @@ _REPO_FIELDS = frozenset(
 # module name -> (core profile, key of its public address in the core's `.env`).
 CORE_PROFILE_MODULES: Mapping[str, tuple[str, str]] = {
     "papaia-me": ("me", "ME_PUBLIC_URL"),
+    "papaia-work": ("work", "WORK_PUBLIC_URL"),
 }
-# The same modules by their profile, which is also the name of their surface (the reference
-# catalogs of papaia-kit list Mein Bereich as the surface `me`): profile -> key of the address.
+# The same modules by their profile, which is also the name of their surface (the core's catalog
+# lists Mein Bereich as the surface `me` and the workplace as `work`): profile -> key of the
+# address.
 _CORE_PROFILE_ADDRESSES: Mapping[str, str] = {
     profile: key for profile, key in CORE_PROFILE_MODULES.values()
 }
@@ -97,6 +103,7 @@ _COMMIT = re.compile(r"[0-9a-f]{40}")
 # Names of the modules when the catalog has no entry of theirs to take the title from.
 _TITLES: Mapping[str, Mapping[str, str]] = {
     "papaia-me": {"de": "Mein Bereich", "en": "My area"},
+    "papaia-work": {"de": "Arbeitsplatz", "en": "Workplace"},
     "papaia-studio": {"de": "Studio", "en": "Studio"},
     "papaia-data": {"de": "Data", "en": "Data"},
     "papaia-flow": {"de": "Flow", "en": "Flow"},
@@ -301,9 +308,9 @@ def surface_address(catalog: Catalog | None, surface: str, config_dir: str) -> s
     """The public address of the platform's surface `surface`, or None while there is none.
 
     The platform catalog names it. A module the core runs as a profile of its own
-    (`CORE_PROFILE_MODULES`) is by design not in the catalog: while the profile is on, its
-    address is the one the core's `.env` gives it. That is how Mein Bereich is found on a real
-    core (profile `me`, `ME_PUBLIC_URL`); a catalog that lists the surface `me` counts as well.
+    (`CORE_PROFILE_MODULES`) may be missing from it (Mein Bereich before core 1.12.0): while
+    the profile is on, its address is then the one the core's `.env` gives it (profile `me`,
+    `ME_PUBLIC_URL`; profile `work`, `WORK_PUBLIC_URL`).
     """
     entry = catalog.surface(surface) if catalog is not None else None
     if entry is not None:
@@ -317,45 +324,22 @@ def surface_address(catalog: Catalog | None, surface: str, config_dir: str) -> s
     return _public_address(env.get(key))
 
 
-def _core_module(
-    module: BomModule, env: Mapping[str, str], profiles: set[str]
-) -> Module | None:
-    """The module as the core runs it, when it is one of the core's own profiles and the profile
-    is on: installed, with its address as the link. None for every other module, and for a
-    core that does not run the profile (the module is then offered like any other)."""
-    profile = CORE_PROFILE_MODULES.get(module.name)
-    if profile is None or profile[0] not in profiles:
-        return None
-    return Module(
-        name=module.name,
-        title=_TITLES.get(module.name, {"de": module.name, "en": module.name}),
-        description={},
-        version=module.version,
-        # The core pins the module's image by digest from this very list, so what runs is
-        # the version the list names.
-        installed_version=module.version,
-        state="installed",
-        url=_public_address(env.get(profile[1])),
-        core_profile=True,
-    )
+@dataclass(frozen=True)
+class _Shown:
+    """What the platform catalog says of one provider's entries: the entry that stands for
+    them (the user interface, else the first), the state and the links of a running one."""
+
+    entry: Entry | None
+    state: State
+    url: str | None
+    admin_url: str | None
 
 
-def _module(
-    bom_module: BomModule,
-    catalog: Catalog | None,
-    *,
-    env: Mapping[str, str] | None = None,
-    profiles: set[str] | None = None,
-    source_pinned: bool = False,
-) -> Module:
-    core = _core_module(bom_module, env or {}, profiles or set())
-    if core is not None:
-        return core
-    name, version = bom_module.name, bom_module.version
+def _shown(catalog: Catalog | None, provider: str) -> _Shown:
     entries: list[Entry] = []
     if catalog is not None:
         entries = sorted(
-            (e for e in catalog.entries.values() if e.provider == name), key=lambda e: e.id
+            (e for e in catalog.entries.values() if e.provider == provider), key=lambda e: e.id
         )
     ui = next((e for e in entries if e.kind == "ui"), None)
     shown = ui or (entries[0] if entries else None)
@@ -373,12 +357,63 @@ def _module(
             url = surfaces[0].public_url if surfaces else None
             if surfaces:
                 admin_url = target_url(catalog, surfaces[0].id, ADMIN_TARGET)
-    title = _text(shown.data.get("title")) if shown is not None else {}
+    return _Shown(shown, state, url, admin_url)
+
+
+def _core_module(
+    module: BomModule, catalog: Catalog | None, env: Mapping[str, str], profiles: set[str]
+) -> Module | None:
+    """The module as the core runs it, when it is one of the core's own profiles and the profile
+    is on. None for every other module, and for a core that does not run the profile (the
+    module is then offered like any other, but never as an add-on to install).
+
+    The core's catalog entry of the profile (provider `core:<profile>`) gives the title, the
+    state and the links. Without one the module is "installed" and its link is the address of
+    the core's `.env`."""
+    profile = CORE_PROFILE_MODULES.get(module.name)
+    if profile is None or profile[0] not in profiles:
+        return None
+    shown = _shown(catalog, f"core:{profile[0]}")
+    title = _text(shown.entry.data.get("title")) if shown.entry is not None else {}
+    if shown.entry is None:
+        state: State = "installed"
+        url = _public_address(env.get(profile[1]))
+    else:
+        state, url = shown.state, shown.url
+    return Module(
+        name=module.name,
+        title=title or _TITLES.get(module.name, {"de": module.name, "en": module.name}),
+        description=_text(shown.entry.data.get("description")) if shown.entry is not None else {},
+        version=module.version,
+        # The core pins the module's image by digest from this very list, so what runs is
+        # the version the list names (the catalog entry carries the core's version instead).
+        installed_version=module.version,
+        state=state,
+        url=url,
+        admin_url=shown.admin_url,
+        core_profile=True,
+    )
+
+
+def _module(
+    bom_module: BomModule,
+    catalog: Catalog | None,
+    *,
+    env: Mapping[str, str] | None = None,
+    profiles: set[str] | None = None,
+    source_pinned: bool = False,
+) -> Module:
+    core = _core_module(bom_module, catalog, env or {}, profiles or set())
+    if core is not None:
+        return core
+    name, version = bom_module.name, bom_module.version
+    shown = _shown(catalog, name)
+    title = _text(shown.entry.data.get("title")) if shown.entry is not None else {}
     # A module the core runs as a profile of its own, with that profile off, has no add-on
     # to install: its source is the core's compose file, not a module repository.
     installable = (
         source_pinned
-        and state == "available"
+        and shown.state == "available"
         and bom_module.tag is not None
         and bom_module.commit is not None
         and bom_module.name not in CORE_PROFILE_MODULES
@@ -386,12 +421,12 @@ def _module(
     return Module(
         name=name,
         title=title or _TITLES.get(name, {"de": name, "en": name}),
-        description=_text(shown.data.get("description")) if shown is not None else {},
+        description=_text(shown.entry.data.get("description")) if shown.entry is not None else {},
         version=version,
-        installed_version=shown.version if shown is not None else None,
-        state=state,
-        url=url,
-        admin_url=admin_url,
+        installed_version=shown.entry.version if shown.entry is not None else None,
+        state=shown.state,
+        url=shown.url,
+        admin_url=shown.admin_url,
         installable=installable,
     )
 

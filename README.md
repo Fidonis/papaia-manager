@@ -141,9 +141,14 @@ state come from the platform catalog `$PAPAIA_CONFIG_DIR/platform/services.json`
 the platform kit's reader: a broken file keeps the last valid state and the page says so.
 When the core pins a release key (`compat/release-key.pub`) the bill of materials must carry
 a valid signature (`suite-<VERSION>.yaml.sig`) or it is not used; without a pinned key the
-versions are marked as not verified. **My area** (`papaia-me`) is part of the core, not an
-add-on: it is *installed* while the core profile `me` is on (`COMPOSE_PROFILES` in the core
-`.env`), its **Open** link is the core's `ME_PUBLIC_URL`, and it has nothing to install.
+versions are marked as not verified. **My area** (`papaia-me`, core profile `me`) and the
+**workplace** (`papaia-work`, core profile `work`, in the bill of materials from suite 1.12.0
+on) are part of the core, not add-ons: such a module counts as installed while its profile is
+on (`COMPOSE_PROFILES` in the core `.env`), the row says so and offers nothing to install. Its
+title, state and links come from the core's catalog entry of provider `core:<profile>`
+(*running* with **Open** and, for the workplace, **Manage** for its page "Enable
+integrations"); without such an entry (My area before papAIa 1.12.0) the row says *installed*
+and **Open** is the core's `ME_PUBLIC_URL` or `WORK_PUBLIC_URL`.
 
 **Install.** For an *available* module the row has an **Install** button (administrators only)
 when the bill of materials is verified and names the module's tag and commit; otherwise the
@@ -330,8 +335,8 @@ generates its secrets on an installation set up before the module existed, and s
 the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
 page of its own). My area (Mein Bereich) and the workplace (papaia-work) are mandatory
 components of papAIa 1.11.0: their rows have no switch and link to the address the platform
-catalog names for each; My area, which the core keeps out of that catalog, links to
-`ME_PUBLIC_URL` of the core's `.env`. With a core older
+catalog names for each; where the catalog does not name one (My area before papAIa 1.12.0),
+the row links to `ME_PUBLIC_URL` or `WORK_PUBLIC_URL` of the core's `.env`. With a core older
 than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
 (`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
