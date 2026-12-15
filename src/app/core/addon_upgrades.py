@@ -24,7 +24,6 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -94,20 +93,14 @@ class ChangelogSection:
     body: str
 
 
-@lru_cache(maxsize=4)
-def _supports_upgrades(script: str, mtime_ns: int) -> bool:
-    del mtime_ns  # part of the cache key: a core that is upgraded in place is read again
-    try:
-        return _VERBS_MARKER in Path(script).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return False
-
-
 def core_supports_upgrades(workspace_dir: str) -> bool:
-    """Whether the papaia core in the workspace has `addon upgrade` and `addon rollback`."""
+    """Whether the papaia core in the workspace has `addon upgrade` and `addon rollback`.
+
+    The script is read on every call: a core can be upgraded in place without a newer
+    timestamp, so a result kept by timestamp could outlive it."""
     script = Path(workspace_dir) / "papaia" / "tools" / "lib" / "sh" / "addon.sh"
     try:
-        return _supports_upgrades(str(script), script.stat().st_mtime_ns)
+        return _VERBS_MARKER in script.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
 

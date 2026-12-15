@@ -30,6 +30,13 @@ based on merged pull requests; this file mirrors the published releases.
 - The design check of the kit has no check `measure` any more: running text takes the full width
   of the page.
 
+### Fixed
+- A core upgraded in place under the same timestamp. Whether the core can clear chats, upgrade
+  add-ons and preview a configuration was kept by the timestamp of the core's files, so files
+  that changed without a newer one (restored with their times, or written within one tick of the
+  clock) kept the old answer until the manager restarted. The manager now reads the files on
+  every call.
+
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ## [1.11.0] - 2026-12-14
