@@ -1,6 +1,6 @@
 """The last results of the checks the core runs for an add-on.
 
-An add-on declares checks in its manifest (`checks:`, add-on API 24): commands that look at
+An add-on declares checks in its manifest (`checks:`, add-on API 25): commands that look at
 whether its service still does its job, not only whether its container runs. The core runs
 them with `papaia-ctl checks run`, started by a timer of the host every five minutes, mails
 the operator when one fails and writes the last result of every check to
