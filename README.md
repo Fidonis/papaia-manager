@@ -303,7 +303,9 @@ Without a settings file nothing changes. On papAIa core 1.10.0 and newer the bra
 older manager is handed once to the installation's settings (see *Upgrades of the manager's
 data* below). A second card, **Host monitoring**, sets
 how often the Host page re-measures the machine (10 seconds to 60 minutes,
-default 60 seconds); it applies to every administrator.
+default 60 seconds); it applies to every administrator. A third card, **Add-on Catalogs**,
+switches the background refresh of the add-on catalogs on or off and sets its interval (1 to
+168 hours, default 6); see *Upgrades* below.
 
 **Installation.** The tab **Installation** of Settings holds what applies to the whole
 installation and every module, as the core keeps it (papAIa 1.10.0 and newer): the name, the
@@ -495,7 +497,7 @@ administrators:
 
 **Mail.** Administrators open **Mail** (System), which has two tabs: **Notifications** (the page the menu entry opens) and **Mail Server**.
 
-**Notifications.** The first tab is where the manager tells people when something needs attention. A recipient is one email address or one webhook URL, and each recipient ticks which events it receives, in a matrix of recipients and events that saves at once. The events: a **job failed** (a job in the manager's queue ended with an error, reported when it ends); the **backup is overdue** (the newest good backup is older than the backup schedule allows, so it needs a schedule); a **service is unhealthy** (a service a check saw brought up is now stopped, unhealthy or gone, also after you stopped it in the manager, with or without “Clean up”; a check runs right after every job in the manager ends; at most once per debounce window for each service); an **update is available** (a newer papAIa release, or a newer version of an installed add-on in a catalog on disk; catalogs are refreshed by hand, so an add-on update shows up after the refresh); a **certificate is expiring** (within the lead time, among the certificates the host check sees); an **AI map finding** (a new or changed high finding of the AI map that no exception covers, from the core's render or from the manager's check of the models against LiteLLM; only while the `knowledge-map` profile runs). The check interval (default 5 minutes), the debounce (30 minutes) and the lead time (14 days) are the same for every recipient. Each event is reported once per occurrence, and the manager remembers what it reported (`manager/notifications-state.json`), so a restart sends nothing twice. Email goes through the mail relay: while the Mail Server is not set up, the tab says so and email recipients wait, and webhooks keep working. A webhook gets a JSON `POST` of `{event, severity, message, timestamp, details}`; redirects are not followed and a network error or a 5xx answer is tried once more. Its URL is kept in `manager/notifications.yaml` (mode 0600, part of the configuration directory's backups) and is never shown again after it is saved, only its host. **Send test** checks a recipient, and the tab lists what was sent lately. A notification carries no job log and no error text, only what is needed to find the job. Restores, upgrades and whole-stack actions run outside the job queue and are not reported.
+**Notifications.** The first tab is where the manager tells people when something needs attention. A recipient is one email address or one webhook URL, and each recipient ticks which events it receives, in a matrix of recipients and events that saves at once. The events: a **job failed** (a job in the manager's queue ended with an error, reported when it ends); the **backup is overdue** (the newest good backup is older than the backup schedule allows, so it needs a schedule); a **service is unhealthy** (a service a check saw brought up is now stopped, unhealthy or gone, also after you stopped it in the manager, with or without “Clean up”; a check runs right after every job in the manager ends; at most once per debounce window for each service); an **update is available** (a newer papAIa release, or a newer version of an installed add-on in a catalog on disk; the catalogs are refreshed in the background every few hours, so an add-on update shows up after the next refresh); a **certificate is expiring** (within the lead time, among the certificates the host check sees); an **AI map finding** (a new or changed high finding of the AI map that no exception covers, from the core's render or from the manager's check of the models against LiteLLM; only while the `knowledge-map` profile runs). The check interval (default 5 minutes), the debounce (30 minutes) and the lead time (14 days) are the same for every recipient. Each event is reported once per occurrence, and the manager remembers what it reported (`manager/notifications-state.json`), so a restart sends nothing twice. Email goes through the mail relay: while the Mail Server is not set up, the tab says so and email recipients wait, and webhooks keep working. A webhook gets a JSON `POST` of `{event, severity, message, timestamp, details}`; redirects are not followed and a network error or a 5xx answer is tried once more. Its URL is kept in `manager/notifications.yaml` (mode 0600, part of the configuration directory's backups) and is never shown again after it is saved, only its host. **Send test** checks a recipient, and the tab lists what was sent lately. A notification carries no job log and no error text, only what is needed to find the job. Restores, upgrades and whole-stack actions run outside the job queue and are not reported.
 
 **Mail Server.** The second tab sets up the stack's outbound mail relay, the optional `smtp` profile of papAIa 1.6.0 and newer. One internal relay holds the credentials of your mail server and forwards to it, and Keycloak, and add-ons that attach it, send through it. The page edits the mail server behind the relay, with the relay on or off: host, connection security (STARTTLS, TLS or none), port, login, password and sender address. The sender name is not a setting: papAIa core 1.10.0 sends every mail under the name of the installation (Settings > Installation), stores it as the relay's sender name with every `setup` and refuses any other, so the page shows that name and says when the relay still has a former one, which the next save replaces. The password is write-only: it is never shown, an empty field keeps the stored one, and a stored password is only used for the host, port and login it was stored with. **Save and apply** is a queued job: the core's own `setup` stores the values (so its validation, sticky values and password revision stay in one place), and while the relay is on `papaia-ctl start --profiles=smtp` recreates it and Keycloak's realm gets the relay as its mail server, so the Users page offers "email a link" from then on. With the relay off the button is **Save settings** and only stores the values. The relay is switched on and off in Settings > Modules. A job whose last step could not reach Keycloak fails with that reason instead of reporting success. **Test connection** talks to the mail server with the values in the form (greeting, STARTTLS or TLS, login) without sending a mail or saving anything, and **Send test mail** hands one message to the relay: "sent" means the relay took it, not that it arrived, because the relay queues and retries for a day. The page shows whether the relay runs and how many messages wait in its queue. Switching the relay off (in Settings > Modules) stops it, takes it out of the stack's profiles and removes the mail server it put into the realm; the settings and the password are kept unless you choose to delete them there. The page needs a core with the relay and tells you so otherwise.
 
@@ -1073,7 +1075,20 @@ SemVer counts when it differs). The Add-Ons page counts them, lists them with a
 link to the review (and can narrow the cards to them), and marks the Add-Ons
 entry of the sidebar; **Refresh
 catalogs** fetches every Git catalog first, because the page reads the
-catalogs as they are. **Review upgrade** (`/addons/<name>/upgrade`) stages the
+catalogs as they are. The manager also fetches them on its own
+(`app.core.catalog_refresh`): two minutes after the start every enabled Git catalog not
+tried within the last hour, then each at the interval of Settings (default 6 hours), and when the Add-Ons page is opened while a
+catalog's last attempt is more than an hour old (in the background; the next view shows the
+result). A pass is one job of the queue (`catalog:auto-refresh`, initiator `scheduler`); it
+waits while another job, a restore or an upgrade runs or the installation is locked, stops a
+git command after two minutes and never asks for a password. A catalog that cannot be fetched
+does not fail the job, so an installation without internet access gets no failure mail at
+every interval; the catalog list shows the error on its row instead, and the time of the last
+successful refresh of every Git catalog (by the button or in the background), from
+`manager/catalog-refresh.yaml`. Every fetch is audited as `catalog-refresh` with its trigger.
+A refresh only changes which versions are offered; nothing is installed or upgraded by it.
+It is switched off for all catalogs under Settings, or for one in its edit dialog
+(`auto_refresh: false` in `catalogs.yaml`); local catalogs are never fetched. **Review upgrade** (`/addons/<name>/upgrade`) stages the
 catalog's version in a directory of its own and shows what `papaia-ctl addon
 upgrade --dry-run` reports: the versions, whether this core accepts the new one,
 the components that change, the new configuration keys (generated, asking for a
@@ -1502,8 +1517,8 @@ GET    /audit?module=<id>                 # 303 to /audit/modules/<id> (kit admi
 GET    /audit/modules/<id>?page_token=    # a module's rows in papaia-audit, pseudonymous; auditor
 
 GET    /api/v1/catalogs
-POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?}
-PUT    /api/v1/catalogs/{name}
+POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?, auto_refresh?}
+PUT    /api/v1/catalogs/{name}             # changed fields, auto_refresh among them
 DELETE /api/v1/catalogs/{name}
 POST   /api/v1/catalogs/{name}/refresh     # → 202 {job_id}
 
@@ -1635,12 +1650,13 @@ POST   /api/v1/upgrade/runner/clear          # acknowledge a finished upgrade
 GET    /api/v1/upgrade/images                # outdated Docker images of the stack and add-ons
 POST   /api/v1/upgrade/images/prune          # {images?} remove them (all, or the named ids)
 
-GET    /api/v1/settings                      # revision, branding, host monitoring, effective branding
+GET    /api/v1/settings                      # revision, branding, host monitoring, catalogs, effective branding
 PUT    /api/v1/settings/branding             # {revision, name?, tagline?}
 POST   /api/v1/settings/branding/logo        # multipart file: PNG, JPEG, WebP or SVG, up to 512 KB
 DELETE /api/v1/settings/branding/logo        # remove the logo
 POST   /api/v1/settings/branding/reset       # {revision} back to the defaults, logo removed
 PUT    /api/v1/settings/host                 # {revision, refresh_seconds} 10 to 3600
+PUT    /api/v1/settings/catalogs             # {revision, auto_refresh, interval_hours} 1 to 168
 
 GET    /api/v1/models                        # the models LiteLLM serves: type, host, price per million tokens
 GET    /api/v1/models/usage                  # ?range=7d|30d|90d|month|custom&from=&to= (UTC days):
@@ -1775,6 +1791,8 @@ papaia-manager/
 │       │                   # job editor and schedules, runs, the Embedding page's managed
 │       │                   # jobs, jailed browsing, staged uploads, background clean-up),
 │       │                   # settings_store (settings.yaml and the logo),
+│       │                   # catalog_refresh (background refresh of the add-on catalogs and
+│       │                   # its record catalog-refresh.yaml),
 │       │                   # migrations (one-time moves of older releases' data, migrations.json),
 │       │                   # config/ (Settings > Modules and Overlay: the optional modules, the
 │       │                   # overlay files, their saved versions, the jobs that apply a change),

@@ -11832,3 +11832,49 @@ msgstr "Der Kern meldet fehlschlagende Prüfungen per Mail an die Adresse dieser
 
 msgid "This variable of the .env switches single checks off:"
 msgstr "Diese Variable der .env schaltet einzelne Prüfungen ab:"
+
+#, python-format
+msgid "The catalog interval must be between %(min)s and %(max)s hours."
+msgstr "Der Abstand für die Kataloge muss zwischen %(min)s und %(max)s Stunden liegen."
+
+#, python-format
+msgid "Refreshed %(when)s"
+msgstr "Aktualisiert %(when)s"
+
+msgid "No refresh recorded yet"
+msgstr "Noch keine Aktualisierung erfasst"
+
+msgid "automatic refresh off"
+msgstr "automatische Aktualisierung aus"
+
+#, python-format
+msgid "The last refresh failed (%(when)s):"
+msgstr "Die letzte Aktualisierung ist fehlgeschlagen (%(when)s):"
+
+msgid "Refresh automatically"
+msgstr "Automatisch aktualisieren"
+
+msgid "Fetched in the background at the interval set under Settings. Nothing is installed or upgraded by it."
+msgstr "Wird im Hintergrund im Abstand aus den Einstellungen geholt. Dabei wird nichts installiert oder aktualisiert."
+
+msgid "Add-on Catalogs"
+msgstr "Add-on-Kataloge"
+
+msgid "The manager fetches the add-on catalogs in the background, so new add-on versions show up without anybody pressing Refresh. It also fetches them when the Add-ons page is opened and the last attempt is more than an hour old. A refresh only changes which versions are offered; installing and upgrading stay with you. Turn it off for an installation without internet access."
+msgstr "Der Manager holt die Add-on-Kataloge im Hintergrund, damit neue Add-on-Versionen erscheinen, ohne dass jemand auf Aktualisieren drückt. Er holt sie auch, wenn die Seite Add-ons geöffnet wird und der letzte Versuch länger als eine Stunde zurückliegt. Eine Aktualisierung ändert nur, welche Versionen angeboten werden; Installieren und Upgraden bleiben bei Ihnen. Für eine Installation ohne Internetzugang schalten Sie sie aus."
+
+msgid "Refresh the catalogs automatically"
+msgstr "Kataloge automatisch aktualisieren"
+
+msgid "Interval in hours"
+msgstr "Abstand in Stunden"
+
+#, python-format
+msgid "Between %(catalog_hours_min)s and %(catalog_hours_max)s hours. The default is %(catalog_hours_default)s hours."
+msgstr "Zwischen %(catalog_hours_min)s und %(catalog_hours_max)s Stunden. Vorgabe sind %(catalog_hours_default)s Stunden."
+
+msgid "Choose a whole number of hours between {min} and {max}."
+msgstr "Wählen Sie eine ganze Zahl von Stunden zwischen {min} und {max}."
+
+msgid "Catalog refresh saved"
+msgstr "Katalog-Aktualisierung gespeichert"

@@ -229,3 +229,53 @@ def test_refreshing_a_local_catalog_is_audited_without_a_url(
     assert entry["target"] == "local"
     assert entry["job_id"] == job_id
     assert "params" not in entry
+
+
+# ---------------------------------------------------------------------------
+# automatic refresh switch and the refresh record
+# ---------------------------------------------------------------------------
+
+
+def test_a_catalog_is_refreshed_automatically_unless_switched_off(
+    client: TestClient, config_dir: Path
+) -> None:
+    created = _create(client)
+    assert created.json()["auto_refresh"] is True
+    # Left out of the file while on, so a registry that never used the switch stays as it was.
+    assert "auto_refresh" not in (config_dir / "manager" / "catalogs.yaml").read_text()
+
+    response = _admin(client).put(
+        "/api/v1/catalogs/acme", headers=_headers(), json={"auto_refresh": False}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["auto_refresh"] is False
+    assert "auto_refresh: false" in (config_dir / "manager" / "catalogs.yaml").read_text()
+    entry = _entries(config_dir)[-1]
+    assert entry["action"] == "catalog-update"
+    assert entry["params"] == {"auto_refresh": False}
+
+
+def test_the_catalog_list_says_when_a_catalog_was_refreshed_and_why_it_failed(
+    client: TestClient, config_dir: Path
+) -> None:
+    from datetime import UTC, datetime, timedelta  # noqa: PLC0415
+
+    from app.core.catalog_refresh import record_result  # noqa: PLC0415
+
+    _create(client)
+    _create(client, name="other", url="https://github.com/acme/other.git")
+    now = datetime.now(UTC)
+    record_result(str(config_dir), "acme", trigger="schedule", at=now - timedelta(hours=2))
+    record_result(
+        str(config_dir), "acme", trigger="schedule", at=now, error="fatal: unable to access"
+    )
+
+    page = _admin(client).get("/partials/catalogs").text
+
+    assert "Refreshed 2 h" in page
+    assert "The last refresh failed" in page
+    assert "fatal: unable to access" in page
+    # A catalog without a record says so instead of showing nothing.
+    assert "No refresh recorded yet" in page
+    assert 'data-auto-refresh="true"' in page

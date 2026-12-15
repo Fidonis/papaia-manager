@@ -27,7 +27,8 @@ function element(props = {}) {
 function page({ status = 201, body = {} } = {}) {
   const ids = {};
   for (const id of ["add-catalog-modal", "edit-catalog-modal", "catalog-type-select", "edit-name", "edit-type",
-    "edit-url", "edit-ref", "edit-path", "edit-enabled", "edit-field-url", "edit-field-ref", "edit-field-path"]) {
+    "edit-url", "edit-ref", "edit-path", "edit-enabled", "edit-field-url", "edit-field-ref", "edit-field-path",
+    "edit-auto-refresh", "edit-field-auto-refresh"]) {
     ids[id] = element();
   }
   for (const id of ["field-url", "field-ref", "field-path"]) {
@@ -110,14 +111,16 @@ test("the type switches the fields, and closing the dialog resets it to git", ()
 
 test("the edit dialog is filled from the row and saves through the update action", async () => {
   const { ids, api, updates } = page();
-  api.openEditCatalogModal("main", "git", "https://git.example.test/a.git", "", "", true);
+  api.openEditCatalogModal("main", "git", "https://git.example.test/a.git", "", "", true, false);
   assert.equal(ids["edit-ref"].value, "main");
   assert.equal(ids["edit-enabled"].checked, true);
+  assert.equal(ids["edit-auto-refresh"].checked, false);
+  assert.ok(!ids["edit-field-auto-refresh"].classList.contains("hidden"));
   assert.equal(ids["edit-catalog-modal"].opened, 1);
   ids["edit-url"].value = "https://git.example.test/b.git";
   ids["edit-catalog-form"].fire("submit", { preventDefault() {} });
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(updates, [["main", { enabled: true, url: "https://git.example.test/b.git", ref: "main" }]]);
+  assert.deepEqual(updates, [["main", { enabled: true, url: "https://git.example.test/b.git", ref: "main", auto_refresh: false }]]);
   assert.equal(ids["edit-catalog-modal"].closed, 1);
 });
 
@@ -143,5 +146,7 @@ test("a row refreshes with its job id, deletes only after yes and opens the edit
   await row.remove("main", "Delete?");
   assert.deepEqual(calls, [["main", "refresh"], ["delete", "main"]]);
   row.edit({ dataset: { name: "disk", type: "local", url: "", ref: "", path: "/srv", enabled: "false" } });
-  assert.deepEqual(opened, [["disk", "local", "", "", "/srv", false]]);
+  row.edit({ dataset: { name: "main", type: "git", url: "u", ref: "", path: "", enabled: "true", autoRefresh: "false" } });
+  // A row without the attribute (an older page) keeps the refresh on.
+  assert.deepEqual(opened, [["disk", "local", "", "", "/srv", false, true], ["main", "git", "u", "", "", true, false]]);
 });
