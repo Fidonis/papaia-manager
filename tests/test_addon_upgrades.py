@@ -440,10 +440,12 @@ def test_a_missing_core_is_not(tmp_path: Path) -> None:
 
 
 def test_a_core_that_is_upgraded_in_place_is_read_again(tmp_path: Path) -> None:
+    # With the same size and timestamp: the result must come from the content.
+    script = tmp_path / "papaia" / "tools" / "lib" / "sh" / "addon.sh"
     _core(tmp_path, "cmd_addon_install() {\n}\n")
+    os.utime(script, (1_800_000_000, 1_800_000_000))
     assert core_supports_upgrades(str(tmp_path)) is False
 
-    script = tmp_path / "papaia" / "tools" / "lib" / "sh" / "addon.sh"
     script.write_text("cmd_addon_upgrade() {\n}\n", encoding="utf-8")
     os.utime(script, (1_800_000_000, 1_800_000_000))
 

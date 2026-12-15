@@ -29,25 +29,17 @@ from app.i18n import gettext as _
 COMMAND = "render-preview"
 TIMEOUT_SECONDS = 30.0
 
-_AVAILABLE: dict[str, tuple[int, bool]] = {}
-
 
 def available(workspace_dir: str) -> bool:
-    """Whether the core in the workspace has the `render-preview` command."""
+    """Whether the core in the workspace has the `render-preview` command.
+
+    The file is read on every call: a core can be upgraded in place without a newer
+    timestamp, so a result kept by timestamp could outlive it."""
     source = Path(workspace_dir) / "papaia" / "tools" / "lib" / "cli.py"
     try:
-        stamp = source.stat().st_mtime_ns
-    except OSError:
-        return False
-    cached = _AVAILABLE.get(str(source))
-    if cached is not None and cached[0] == stamp:
-        return cached[1]
-    try:
-        found = COMMAND in source.read_text(encoding="utf-8")
+        return COMMAND in source.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        found = False
-    _AVAILABLE[str(source)] = (stamp, found)
-    return found
+        return False
 
 
 class PreviewError(Exception):

@@ -43,12 +43,13 @@ def test_no_core_at_all_cannot(tmp_path: Path) -> None:
 
 
 def test_the_answer_follows_the_file_when_the_core_is_upgraded(tmp_path: Path) -> None:
+    # With the same timestamp: the answer must come from the content.
     _core(tmp_path, "nothing here\n")
-    assert preview.available(str(tmp_path)) is False
     source = tmp_path / "papaia" / "tools" / "lib" / "cli.py"
+    os.utime(source, (1_800_000_000, 1_800_000_000))
+    assert preview.available(str(tmp_path)) is False
     source.write_text("sub.add_parser('render-preview')\n", encoding="utf-8")
-    later = source.stat().st_mtime + 5
-    os.utime(source, (later, later))
+    os.utime(source, (1_800_000_000, 1_800_000_000))
     assert preview.available(str(tmp_path)) is True
 
 

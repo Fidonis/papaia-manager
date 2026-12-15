@@ -6,6 +6,7 @@ in papAIa core 1.9.0). The samples below are that output; nothing here forks a p
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -128,10 +129,14 @@ def test_a_core_older_than_the_command_is_not(tmp_path: Path) -> None:
 
 
 def test_a_core_upgraded_in_place_is_read_again(tmp_path: Path) -> None:
+    # With the same timestamp: two writes within one tick of the clock, or files restored
+    # with their times. The result must come from the content.
     workspace = _core(tmp_path, shell=False)
-    assert core_supports_clear_history(str(workspace)) is False
     script = workspace / "papaia" / "tools" / "lib" / "sh" / "librechat.sh"
+    os.utime(script, (1_800_000_000, 1_800_000_000))
+    assert core_supports_clear_history(str(workspace)) is False
     script.write_text("cmd_librechat_clear_history() {\n:\n}\n# newer\n", encoding="utf-8")
+    os.utime(script, (1_800_000_000, 1_800_000_000))
     assert core_supports_clear_history(str(workspace)) is True
 
 
