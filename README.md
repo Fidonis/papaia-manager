@@ -110,8 +110,9 @@ setting is followed. Neither is kept in the browser's storage.
   current record is read and the change sent once more. Each write leaves one `papaia.audit/1`
   row (catalog `prefs`, operation `write_own`, the field name, never the value) and an audit-log
   entry `kit.appearance` or `kit.language`, and sets `pk_ui` (no lifetime, not `HttpOnly`, no
-  personal data). `PREFS_COOKIE_DOMAIN` (for example `papaia.example.org`) shares the cookie with
-  the modules below that domain; unset, it is the manager's own host only. Every call carries the
+  personal data). `PREFS_COOKIE_DOMAIN` (for example `papaia.example.org`) shares this cookie and
+  the sidebar's `pk_sidebar` with the modules below that domain; unset, both are cookies of the
+  manager's own host only. Every call carries the
   signed-in account's own token, exchanged with the manager's client for the audience
   `papaia-prefs`; the realm has to allow that exchange for the client `papaia-manager` (optional
   scope `aud-papaia-prefs`). **Automatic** follows the browser the way every module does
@@ -1869,7 +1870,7 @@ by at [fidonis.de](https://fidonis.de).
   name "Fidonis" and the project name `papaia-manager`.
 - See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for the licenses
   of the third-party Python dependencies bundled with this project.
-- The platform kit `papaia-kit` 0.3.1 is vendored under `src/vendor/papaia-kit/`
+- The platform kit `papaia-kit` 0.4.0 is vendored under `src/vendor/papaia-kit/`
   (wheel, its `LICENSE` and the npm package of the design check, pinned by
   SHA-256 in `src/kit.lock` and `src/vendor/papaia-kit/js/kit-js.lock`). It is
   MIT-licensed and ships no `NOTICE`.

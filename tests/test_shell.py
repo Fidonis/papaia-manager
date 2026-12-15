@@ -15,6 +15,7 @@ import re
 import shutil
 import tempfile
 import time
+import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,7 @@ for _key, _value in {
 import papaia_kit  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from itsdangerous import TimestampSigner  # noqa: E402
+from papaia_kit import ui_dist_dir  # noqa: E402
 from papaia_kit._resources import contract_dir  # noqa: E402
 from papaia_kit.ui import normalize_shell  # noqa: E402
 
@@ -51,6 +53,7 @@ from app.config import get_settings  # noqa: E402
 from app.core import module_catalog, user_prefs  # noqa: E402
 from app.core.audit import audit_path  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.version import read_version  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 SHELL = contract_dir() / "shell"
@@ -325,14 +328,56 @@ def test_a_person_without_the_admin_role_does_not_see_the_manager_entry(
     assert "chat.example.test" in switcher
 
 
-def test_the_brand_and_my_area_lead_to_mein_bereich(
+def test_the_brand_leads_to_the_overview_and_my_area_to_mein_bereich(
+    client: TestClient, config_dir: Path
+) -> None:
+    """Since kit 0.4.0 the brand belongs to the module and leads to its own start page;
+    Mein Bereich stays one click away in the account menu."""
+    _install_catalog(config_dir)
+    body = _as(client, "admin").get("/").text
+    brand = _between(body, 'data-pk-zone="brand"', "</div>")
+    assert '<a href="/"' in brand and "me.example.test" not in brand
+    assert 'src="/_kit/brand/logo?v=' in brand
+    menu = _between(body, '<details class="pk-account">', '<a class="pk-drawer-close"')
+    assert 'href="https://me.example.test/"' in menu
+
+
+def test_every_navigation_row_has_a_symbol_of_the_sprite() -> None:
+    """One row without a symbol would hide all of them in the open sidebar (shell.md 15)."""
+    flags = shell.NavFlags(**dict.fromkeys(shell.NavFlags.__dataclass_fields__, True))
+    sprite = (ui_dist_dir() / "icons" / "sprite.svg").read_text(encoding="utf-8")
+    known = set(re.findall(r'<symbol id="pk-icon-([^"]+)"', sprite))
+    rows = [row for _heading, rows in shell.nav_groups(flags, str) for row in rows]
+    assert len(rows) == 22
+    assert {row.symbol for row in rows} <= known
+
+
+def test_the_open_sidebar_shows_the_symbols_and_the_version_line(
     client: TestClient, config_dir: Path
 ) -> None:
     _install_catalog(config_dir)
     body = _as(client, "admin").get("/").text
-    brand = _between(body, 'data-pk-zone="brand"', "</div>")
-    assert 'href="https://me.example.test/"' in brand
-    assert 'src="/_kit/brand/logo?v=' in brand
+    nav = _between(body, '<nav class="pk-nav"', "</nav>")
+    assert nav.count("data-pk-nav-symbol") == nav.count("<li") > 10
+    assert "pk-nav-mark" not in nav
+    project = tomllib.loads((REPO / "src" / "pyproject.toml").read_text(encoding="utf-8"))
+    line = _between(body, '<p class="pk-version"', "</p>")
+    assert f"Manager {project['project']['version']}</span>" in line
+
+
+def test_the_version_is_read_from_this_project_only(tmp_path: Path) -> None:
+    path = tmp_path / "pyproject.toml"
+    assert read_version(path) is None
+    path.write_text('[project]\nname = "something-else"\nversion = "9.9.9"\n', encoding="utf-8")
+    assert read_version(path) is None
+    path.write_text('[project]\nname = "papaia-manager"\nversion = "2.0.0"\n', encoding="utf-8")
+    assert read_version(path) == "2.0.0"
+
+
+def test_the_image_carries_the_version_next_to_the_package() -> None:
+    dockerfile = (REPO / "docker" / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY src/pyproject.toml /app/pyproject.toml" in dockerfile
+    assert "COPY src/app/ /app/app/" in dockerfile
 
 
 def test_the_account_menu_has_four_entries_in_order(

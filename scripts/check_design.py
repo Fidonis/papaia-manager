@@ -2,7 +2,7 @@
 """Gate over the report of the kit's design check (`pk-conform --design`).
 
 `pk-conform --design` checks pages of a running manager against the kit's design rules
-(font, spacing scale, target gap, primary action, measure, narrow text, outline,
+(font, spacing scale, target gap, primary action, narrow text, outline,
 appearance label, reflow) and axe in both themes; it accepts known axe findings below
 "serious" through `--known` but no known design findings. This gate reads its report
 (`papaia.pk-design/1`) and `ui/design-known.yaml`, which lists the design findings that
@@ -42,7 +42,8 @@ from typing import Any
 MAX_FILE = 256 * 1024
 MAX_REPORT = 16 * 1024 * 1024
 
-# The design checks of pk-conform --design in kit 0.3.1, unchanged since 0.1.0
+# The design checks of pk-conform --design in kit 0.4.0 (without `measure`, which it
+# dropped: running text takes the full width)
 # (contract/design-review.md).
 CHECKS = frozenset(
     {
@@ -50,7 +51,6 @@ CHECKS = frozenset(
         "spacing-scale",
         "target-gap",
         "primary-action",
-        "measure",
         "narrow-text",
         "outline",
         "appearance-label",
