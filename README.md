@@ -1136,7 +1136,7 @@ server and its functions. Without that surface, or without an `admin_url`, the c
 out; a server's own page in the workplace is not linked, since its id is the workplace's own.
 
 **Checks of an add-on.** An add-on that declares checks in its manifest (`checks:`, add-on
-API 24) shows on its page the card "Checks" (German "Prüfungen"): per check its result (OK,
+API 25) shows on its page the card "Checks" (German "Prüfungen"): per check its result (OK,
 failing, warning, not run because its service is stopped, switched off, not run yet), when
 the problem first appeared, the last run and the interval, and for a problem what the check
 printed, as plain text. The core runs the checks (`papaia-ctl checks run`, every five minutes

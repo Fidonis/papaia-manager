@@ -10,6 +10,13 @@ based on merged pull requests; this file mirrors the published releases.
 
 ## [Unreleased]
 
+### Changed
+- The checks an add-on declares in its manifest (`checks:`) belong to add-on API 25, not 24 as the
+  entry of 1.11.0 says: the core gives generation 24 to the roles of the modules
+  (Fidonis/papaia#699). Only the code comment and the README change. The manager compares no
+  add-on API, and it reads the results from `platform/checks.json` (`papaia.checks/1`) as before,
+  so the card "Checks" works with either core.
+
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ## [1.11.0] - 2026-12-14
