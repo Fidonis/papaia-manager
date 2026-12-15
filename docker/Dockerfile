@@ -90,7 +90,7 @@ RUN cat tailwind.brand.css tailwind.app.css > tailwind.input.css \
 FROM python:3.12-slim AS runtime
 
 # Version of the vendored platform kit in this image (src/kit.lock).
-LABEL de.fidonis.platform-kit="0.3.1"
+LABEL de.fidonis.platform-kit="0.4.0"
 
 # Debian security fixes the base image does not carry yet: each package is upgraded to
 # exactly this version from the Debian archive (signatures checked by apt), and nothing
@@ -163,6 +163,8 @@ RUN groupadd --system app \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
+# The manager's own version for the version line of the frame (app/version.py).
+COPY src/pyproject.toml /app/pyproject.toml
 COPY src/app/ /app/app/
 COPY --from=assets /static/ /app/app/static/
 COPY --from=css-builder /static/app.css /app/app/static/app.css

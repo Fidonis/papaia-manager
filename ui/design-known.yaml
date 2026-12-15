@@ -3,7 +3,7 @@
 # Read by scripts/check_design.py over the report of the kit's `pk-conform --design`
 # (every page of ui/pages.yaml, both themes, widths 1440, 390 and 320 px). Same form as
 # the kit's known accessibility list: every entry has exactly the four fields check (a
-# design check of the kit: font, spacing-scale, target-gap, primary-action, measure,
+# design check of the kit: font, spacing-scale, target-gap, primary-action,
 # narrow-text, outline, appearance-label, reflow), page (a path of ui/pages.yaml),
 # ticket (the ticket of the page rebuild that removes the finding, MGR-013, or an issue
 # `<repo>#<number>` once it exists) and reason. An entry that no longer matches a finding

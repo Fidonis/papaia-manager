@@ -648,6 +648,27 @@ def test_the_cookie_is_shared_below_the_configured_domain(
     assert "max-age" not in cookie.lower() and "httponly" not in cookie.lower()
 
 
+def test_the_sidebar_cookie_is_shared_below_the_configured_domain(
+    config_dir: Path, tmp_path: Path, wired: None
+) -> None:
+    """Kit 0.4.0: `pk_sidebar` has the domain of `pk_ui`; the host-only cookie of an earlier
+    release goes in the same answer, ahead of the new one, so it cannot hide it."""
+    data = {"sidebar": "collapsed", "pk_csrf": _CSRF}
+    shared = _as(_app(config_dir, tmp_path, prefs_cookie_domain="example.test"))
+    removal, cookie = shared.post("/_kit/sidebar", data=data).headers.get_list("set-cookie")[:2]
+    assert removal.startswith("pk_sidebar=") and "Max-Age=0" in removal
+    assert "Domain" not in removal
+    assert cookie.startswith("pk_sidebar=collapsed; Domain=example.test; Path=/;")
+
+    own = _as(_app(config_dir, tmp_path))
+    found = [
+        v
+        for v in own.post("/_kit/sidebar", data=data).headers.get_list("set-cookie")
+        if v.startswith("pk_sidebar=")
+    ]
+    assert len(found) == 1 and "Domain" not in found[0]
+
+
 def test_a_write_prefs_cannot_take_fails_with_one_row(
     client: TestClient, store: Prefs, config_dir: Path
 ) -> None:

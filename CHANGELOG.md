@@ -16,6 +16,18 @@ based on merged pull requests; this file mirrors the published releases.
   (Fidonis/papaia#699). Only the code comment and the README change. The manager compares no
   add-on API, and it reads the results from `platform/checks.json` (`papaia.checks/1`) as before,
   so the card "Checks" works with either core.
+- The manager runs papaia-kit 0.4.0 (released on 2026-12-15), whose shell has the look every
+  module now shares. The brand names the manager while the installation keeps the product name
+  papAIa, and leads to the manager's overview instead of Mein Bereich, which stays in the account
+  menu; every row of the navigation has a symbol in the open sidebar too, and a line at its foot
+  names the releases ("papAIa <platform> · Manager <release>"). The image carries `pyproject.toml` next to the code for that
+  line, and the fact export of the AI Map names the manager's release in `generator` as well.
+- The sidebar's state (`pk_sidebar`) is kept for the domain of `PREFS_COOKIE_DOMAIN`, the one of
+  `pk_ui`, so every module opens the sidebar the way the person left it. The first change removes
+  the cookie an earlier release set for the manager's host alone. Without the variable it stays a
+  cookie of that host.
+- The design check of the kit has no check `measure` any more: running text takes the full width
+  of the page.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 

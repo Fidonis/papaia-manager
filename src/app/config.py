@@ -138,9 +138,9 @@ class Settings(BaseSettings):
     # appearance (app/core/prefs.py). No credential: every call carries the signed-in
     # person's own token, exchanged for the audience `papaia-prefs`.
     prefs_url: str = Field(default="http://prefs:8080", min_length=1, max_length=2048)
-    # The domain the shared cookie `pk_ui` is set for after a change, so the other modules
-    # below it see the change on their next page (for example `papaia.example.org`). Empty:
-    # a cookie for the manager's own host only.
+    # The domain the shared cookies `pk_ui` and `pk_sidebar` are set for after a change, so the
+    # other modules below it see the change on their next page (for example
+    # `papaia.example.org`). Empty: cookies for the manager's own host only.
     prefs_cookie_domain: str | None = Field(default=None, max_length=253)
 
     # TLS (optional — path to custom CA bundle)

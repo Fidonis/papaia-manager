@@ -29,6 +29,7 @@ from app.i18n import gettext
 from app.routers.api_config import _body
 from app.routers.api_knowledge_map import _queue, _user_id
 from app.routers.models_deps import LitellmTransport
+from app.version import own_version
 
 router = APIRouter(prefix="/api/v1/knowledge-map/governance")
 
@@ -263,12 +264,8 @@ async def edit_exceptions(
 
 
 def _generator() -> str:
-    from importlib import metadata  # noqa: PLC0415
-
-    try:
-        return f"papaia-manager {metadata.version('papaia-manager')}"
-    except metadata.PackageNotFoundError:
-        return "papaia-manager"
+    version = own_version()
+    return f"papaia-manager {version}" if version else "papaia-manager"
 
 
 @router.get("/export/{name}")
