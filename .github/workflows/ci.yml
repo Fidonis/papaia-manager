@@ -24,10 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install ruff
-        run: pip install --user ruff==0.17.7
+      - name: Install uv
+        run: pip install --user uv==0.11.28
+      # The version of src/uv.lock, as CONTRIBUTING.md has contributors run it.
       - name: Run ruff
-        run: ruff check .
+        run: uv run --frozen --project src ruff check .
 
   typecheck:
     name: Mypy
