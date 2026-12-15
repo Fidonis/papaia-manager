@@ -642,7 +642,11 @@ def test_the_cookie_is_shared_below_the_configured_domain(
     browser = _as(_app(config_dir, tmp_path, prefs_cookie_domain="example.test"))
     response = browser.post("/_kit/appearance", data={"appearance": "light", "pk_csrf": _CSRF})
     etag = store.records[SUB]["etag"]
-    cookie = _cookie(response, "pk_ui")
+    # The host-only cookie of an earlier release goes ahead of the shared one.
+    removal, cookie = (
+        v for v in response.headers.get_list("set-cookie") if v.startswith("pk_ui=")
+    )
+    assert "Max-Age=0" in removal and "Path=/" in removal and "Domain" not in removal
     expected = f"pk_ui=light.browser.{etag}; Domain=example.test; Path=/; Secure; SameSite=Lax"
     assert cookie == expected
     assert "max-age" not in cookie.lower() and "httponly" not in cookie.lower()
@@ -660,13 +664,33 @@ def test_the_sidebar_cookie_is_shared_below_the_configured_domain(
     assert "Domain" not in removal
     assert cookie.startswith("pk_sidebar=collapsed; Domain=example.test; Path=/;")
 
-    own = _as(_app(config_dir, tmp_path))
-    found = [
-        v
-        for v in own.post("/_kit/sidebar", data=data).headers.get_list("set-cookie")
-        if v.startswith("pk_sidebar=")
-    ]
-    assert len(found) == 1 and "Domain" not in found[0]
+
+@pytest.mark.parametrize("value", ["", "  ", None])
+def test_an_empty_domain_keeps_the_frame_cookies_on_the_managers_host(
+    config_dir: Path,
+    tmp_path: Path,
+    wired: None,
+    store: Prefs,
+    monkeypatch: pytest.MonkeyPatch,
+    value: str | None,
+) -> None:
+    """The core passes `PREFS_COOKIE_DOMAIN` empty when its hosts share no parent domain:
+    one cookie each, without `Domain`, and none is removed."""
+    _install_catalog(config_dir)
+    if value is None:
+        monkeypatch.delenv("PREFS_COOKIE_DOMAIN", raising=False)
+    else:
+        monkeypatch.setenv("PREFS_COOKIE_DOMAIN", value)
+    get_settings.cache_clear()
+    assert get_settings().prefs_cookie_domain is None
+    browser = _as(_app(config_dir, tmp_path))
+    for path, data in (
+        ("/_kit/sidebar", {"sidebar": "collapsed", "pk_csrf": _CSRF}),
+        ("/_kit/appearance", {"appearance": "light", "pk_csrf": _CSRF}),
+    ):
+        name = "pk_sidebar" if path == "/_kit/sidebar" else "pk_ui"
+        cookie = _cookie(browser.post(path, data=data), name)
+        assert "Domain" not in cookie and "Max-Age=0" not in cookie
 
 
 def test_a_write_prefs_cannot_take_fails_with_one_row(

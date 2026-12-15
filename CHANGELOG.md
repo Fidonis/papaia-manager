@@ -24,8 +24,9 @@ based on merged pull requests; this file mirrors the published releases.
   line, and the fact export of the AI Map names the manager's release in `generator` as well.
 - The sidebar's state (`pk_sidebar`) is kept for the domain of `PREFS_COOKIE_DOMAIN`, the one of
   `pk_ui`, so every module opens the sidebar the way the person left it. The first change removes
-  the cookie an earlier release set for the manager's host alone. Without the variable it stays a
-  cookie of that host.
+  the cookie an earlier release set for the manager's host alone, and a change of the language or
+  the appearance does the same for `pk_ui`: the browser sent both, and the old one could hide the
+  shared one until it was closed. Without the variable both stay cookies of that host.
 - The design check of the kit has no check `measure` any more: running text takes the full width
   of the page.
 
