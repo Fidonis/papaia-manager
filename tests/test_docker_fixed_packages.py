@@ -47,8 +47,9 @@ def _argument(package: str) -> str:
 
 def _runtime_stage() -> str:
     text = DOCKERFILE.read_text(encoding="utf-8")
-    start = text.index("FROM python:3.12-slim AS runtime")
-    return text[start:]
+    start = re.search(r"^FROM \S+ AS runtime$", text, re.MULTILINE)
+    assert start is not None
+    return text[start.start() :]
 
 
 def _pins() -> dict[str, str]:
@@ -64,6 +65,17 @@ def _run_steps() -> list[str]:
 
 
 # -- the Dockerfile ------------------------------------------------------------------------
+
+
+def test_every_python_stage_has_the_same_base_by_digest() -> None:
+    """The fixed versions are for one state of the base; the tag alone moves."""
+    stages = re.findall(
+        r"^FROM (python\S+) AS (\S+)$", DOCKERFILE.read_text(encoding="utf-8"), re.MULTILINE
+    )
+    assert [stage for _base, stage in stages] == ["builder", "assets", "runtime"]
+    bases = {base for base, _stage in stages}
+    assert len(bases) == 1
+    assert re.fullmatch(r"python:3\.12-slim@sha256:[0-9a-f]{64}", bases.pop())
 
 
 def test_the_runtime_stage_pins_the_fixed_versions() -> None:
