@@ -82,11 +82,14 @@ the same timestamp.
   needed and the add-on neither runs from it nor can be rolled back to it, it can be deleted by hand.
 - **Together with the other modules:** kit 0.4.0 is a visual release. Manager 1.12.0, papaia-me
   0.3.0 and papaia-work 0.4.0 go together.
-- **Known issue:** the image still contains the Docker Compose plugin 5.8.1 from Docker's APT
-  repository, built with the Go module `golang.org/x/net` 0.60.0, for which a high-severity
-  advisory is fixed in 0.62.0. No Compose release with the fixed module is published yet. The
-  manager uses the plugin only to drive the core's Compose project through the core's Docker
-  gate. A later manager release takes the fixed plugin once Docker publishes it.
+- **Known issue:** the image still contains the Docker Compose plugin 5.8.1 from Docker's
+  APT repository, the newest there for both platforms. It is built with Go 1.27.4 and
+  `golang.org/x/net` 0.60.0, which have high-severity advisories: CVE-2026-78661 (fixed in
+  `golang.org/x/net` 0.62.0), CVE-2026-97044 and CVE-2026-97047 (fixed in `golang.org/x/net`
+  0.64.0 and Go 1.27.5), and CVE-2026-97048, CVE-2026-97049 and CVE-2026-97053 (fixed in Go
+  1.27.5). The manager uses the plugin only to drive the core's Compose project through the
+  core's Docker gate. This goes away with the first manager release after Docker publishes a
+  package built with Go 1.27.5 and `golang.org/x/net` 0.64.0.
 
 ## [1.11.0] - 2026-12-14
 
