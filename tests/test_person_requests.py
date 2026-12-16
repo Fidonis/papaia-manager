@@ -111,7 +111,7 @@ class FakeAudit:
             return 404, json.dumps({"code": "AUDIT-READ-404"}).encode()
         if item["state"] != "open":
             return 409, json.dumps({"code": "AUDIT-PERSON-REQ-409"}).encode()
-        if decision == "confirm" and item["own"]:
+        if decision == "confirm" and item["own"] and not item["can_confirm"]:
             return 403, json.dumps({"code": "AUDIT-PERSON-REQ-SELF"}).encode()
         state = "confirmed" if decision == "confirm" else "rejected"
         item.update(state=state, decided_at="2026-11-23T09:00:00.000Z", can_confirm=False)
@@ -330,6 +330,23 @@ def test_the_requester_cannot_confirm(
     assert [(r["result"], r["object_ref"]) for r in rows] == [
         ("denied", {"type": "person_request", "id": _OWN})
     ]
+
+
+def test_while_four_eyes_is_off_the_requester_named_twice_confirms_alone(
+    client: TestClient, audit: FakeAudit, config_dir: Path
+) -> None:
+    # papaia-audit answers can_confirm for an own request named twice while
+    # approvals.four_eyes is off; the page follows its answer.
+    audit.items[_OWN].update(confirmed_by="P-ERIKAAAA", can_confirm=True)
+    body = _session(client, fresh=True).get("/person-requests").text
+    assert f'action="/person-requests/{_OWN}/confirm"' in body
+    response = _session(client, fresh=True).post(
+        f"/person-requests/{_OWN}/confirm", data=_form()
+    )
+    assert response.status_code in (200, 303)
+    assert audit.items[_OWN]["state"] == "confirmed"
+    [entry] = _decisions(config_dir)
+    assert (entry["action"], entry["result"]) == ("person_request.confirm", "ok")
 
 
 def test_papaia_audit_refusing_an_own_request_is_shown_and_recorded(

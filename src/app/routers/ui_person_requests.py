@@ -245,8 +245,10 @@ async def _decide(
     item = next((i for i in items if i.id == request_id), None)
     if item is None:
         return refused("not_found", items)
-    if decision == "confirm" and item.own:
-        # papaia-audit's own answer says this person filed it: no decision is sent.
+    if decision == "confirm" and item.own and not item.can_confirm:
+        # papaia-audit's own answer says this person filed it and may not confirm it (the
+        # four-eyes setting is on, or another person is named to confirm): no decision is
+        # sent. While the setting is off, papaia-audit offers the confirmation itself.
         return refused("own_request", items, operation=item.operation)
     try:
         decided = await anyio.to_thread.run_sync(
