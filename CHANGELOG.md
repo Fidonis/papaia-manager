@@ -12,7 +12,7 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
-## [1.12.0] - 2026-12-16
+## [1.12.0] - 2026-12-17
 
 Manager 1.12.0 is the manager of papAIa core 1.14.0. It runs papaia-kit 0.4.0, whose shell the
 manager, Mein Bereich and the workplace now share; language, appearance and the state of the
