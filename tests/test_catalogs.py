@@ -1,6 +1,9 @@
 """Unit tests for catalog validators and registry round-trip."""
 from __future__ import annotations
 
+import threading
+from pathlib import Path
+
 import pytest
 
 from app.core.catalogs import (
@@ -161,3 +164,28 @@ def test_registry_atomic_write_leaves_no_tmp(tmp_path: pytest.TempPathFactory) -
     manager_dir = tmp_path / "manager"
     tmp_files = list(manager_dir.glob("*.tmp"))
     assert tmp_files == []
+
+
+def test_concurrent_writes_of_the_registry_do_not_collide(tmp_path: Path) -> None:
+    """Two first requests seed the default catalog at the same moment (the Add-ons page and
+    its gallery); each write has a temporary file of its own and nothing is left behind."""
+    config_dir = str(tmp_path)
+    errors: list[BaseException] = []
+    registry = CatalogRegistry(catalogs=[Catalog(name="x", type="git", url="https://e.x/a.git")])
+
+    def seed() -> None:
+        try:
+            for _ in range(20):
+                save_registry(config_dir, registry)
+        except BaseException as exc:  # pragma: no cover - the failure being guarded against
+            errors.append(exc)
+
+    threads = [threading.Thread(target=seed) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert errors == []
+    assert [c.name for c in load_registry(config_dir).catalogs] == ["x"]
+    assert sorted(p.name for p in (tmp_path / "manager").iterdir()) == ["catalogs.yaml"]

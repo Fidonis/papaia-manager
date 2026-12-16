@@ -35,6 +35,7 @@ from app.core.settings_store import (
     settings_revision,
     settings_to_json,
     validate_branding,
+    validate_catalog_hours,
     validate_refresh_seconds,
 )
 from app.i18n import gettext as _
@@ -51,6 +52,12 @@ class BrandingBody(BaseModel):
 class HostBody(BaseModel):
     revision: str
     refresh_seconds: int
+
+
+class CatalogsBody(BaseModel):
+    revision: str
+    auto_refresh: bool
+    interval_hours: int
 
 
 class RevisionBody(BaseModel):
@@ -191,6 +198,37 @@ async def put_host(
     current.host.refresh_seconds = seconds
     save_settings(settings.papaia_config_dir, current)
     _audit(settings, user.preferred_username, "settings.host.update", {"refresh_seconds": seconds})
+    return _document(settings)
+
+
+@router.put("/api/v1/settings/catalogs")
+async def put_catalogs(
+    request: Request,
+    body: CatalogsBody,
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """Switch the background refresh of the add-on catalogs and set its interval in hours."""
+    verify_csrf(request)
+    _require_current(settings, body.revision)
+
+    try:
+        hours = validate_catalog_hours(body.interval_hours)
+    except SettingsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+
+    current = load_settings(settings.papaia_config_dir)
+    current.catalogs.auto_refresh = body.auto_refresh
+    current.catalogs.interval_hours = hours
+    save_settings(settings.papaia_config_dir, current)
+    _audit(
+        settings,
+        user.preferred_username,
+        "settings.catalogs.update",
+        {"auto_refresh": body.auto_refresh, "interval_hours": hours},
+    )
     return _document(settings)
 
 

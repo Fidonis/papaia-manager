@@ -1,0 +1,51 @@
+{# Add-on catalogs card. Expects: stored (ManagerSettings), catalog_hours_min,
+   catalog_hours_max, catalog_hours_default (hours). The background refresh itself is
+   app/core/catalog_refresh.py; a catalog can be left out of it in its edit dialog on the
+   Catalogs page. Its script is part of static/js/pages/settings.js. #}
+{% from "partials/_csp.html" import data_island %}
+<section id="catalog-refresh" class="card bg-base-100 border border-base-300">
+  <div class="card-body gap-5">
+    <div>
+      <h2 class="font-brand text-lg font-bold">{% trans %}Add-on Catalogs{% endtrans %}</h2>
+      <p class="text-sm text-pk-text-muted">
+        {% trans %}The manager fetches the add-on catalogs in the background, so new add-on versions show up without anybody pressing Refresh. It also fetches them when the Add-ons page is opened and the last attempt is more than an hour old. A refresh only changes which versions are offered; installing and upgrading stay with you. Turn it off for an installation without internet access.{% endtrans %}
+      </p>
+    </div>
+
+    <form id="catalogs-form" class="space-y-4" novalidate>
+      <div class="form-control">
+        <label class="label cursor-pointer justify-start gap-3">
+          <input id="catalogs-auto" type="checkbox" class="checkbox"
+                 {% if stored.catalogs.auto_refresh %}checked{% endif %}>
+          <span class="label-text">{% trans %}Refresh the catalogs automatically{% endtrans %}</span>
+        </label>
+      </div>
+
+      <div class="form-control w-full">
+        <label for="catalogs-interval" class="label-text mb-1 text-sm font-medium">{% trans %}Interval in hours{% endtrans %}</label>
+        <input id="catalogs-interval" type="number" min="{{ catalog_hours_min }}" max="{{ catalog_hours_max }}"
+               step="1" inputmode="numeric" class="input input-bordered w-28"
+               aria-describedby="catalogs-interval-hint" value="{{ stored.catalogs.interval_hours }}">
+        <span id="catalogs-interval-hint" class="label-text-alt mt-1 text-pk-text-muted">
+          {% trans %}Between {{ catalog_hours_min }} and {{ catalog_hours_max }} hours. The default is {{ catalog_hours_default }} hours.{% endtrans %}
+        </span>
+        <span id="catalogs-interval-error" class="label-text-alt mt-1 hidden text-error" role="alert"></span>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">{% trans %}Save{% endtrans %}</button>
+        <button id="catalogs-reset" type="button" class="btn btn-ghost btn-sm">{% trans %}Reset to default{% endtrans %}</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+{{ data_island("mgr-settings-catalogs", {
+  "min": catalog_hours_min,
+  "max": catalog_hours_max,
+  "default": catalog_hours_default,
+  "texts": {
+    "range": _('Choose a whole number of hours between {min} and {max}.'),
+    "saved": _('Catalog refresh saved'),
+  },
+}) }}
