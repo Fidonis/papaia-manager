@@ -230,20 +230,26 @@ async def stage_revision(
     return Staged(current, sha, path, manifest_version_of(path))
 
 
-def parse_plan_output(lines: list[str]) -> dict[str, Any] | None:
-    """The plan JSON in the output of `addon upgrade --dry-run --json`, or None.
+def _split_plan_output(lines: list[str]) -> tuple[dict[str, Any] | None, list[str]]:
+    """The plan JSON in the output of `addon upgrade --dry-run --json`, and the other lines.
 
     stderr is merged into the stream, so the document is looked for rather than assumed to
     be all of it: it starts at the first line that is a lone `{`."""
     try:
         start = lines.index("{")
     except ValueError:
-        return None
+        return None, lines
+    text = "\n".join(lines[start:])
     try:
-        document, _end = json.JSONDecoder().raw_decode("\n".join(lines[start:]))
+        document, end = json.JSONDecoder().raw_decode(text)
     except ValueError:
-        return None
-    return document if isinstance(document, dict) else None
+        return None, lines
+    return document, lines[:start] + text[end:].splitlines()
+
+
+def parse_plan_output(lines: list[str]) -> dict[str, Any] | None:
+    """The plan JSON in the output of `addon upgrade --dry-run --json`, or None."""
+    return _split_plan_output(lines)[0]
 
 
 # How papaia-ctl starts a refusal: its shell part and its Python part.
@@ -273,7 +279,8 @@ async def fetch_plan(
 ) -> dict[str, Any]:
     """What `addon upgrade` would do with `candidate`, as papaia-ctl reports it.
 
-    A candidate the compatibility gate refuses still yields the plan, with `blocked` set.
+    A candidate papaia-ctl refuses still yields the plan, with `blocked` set. If no part of
+    the plan says why, what papaia-ctl printed beside it is added as `output`.
     Anything that stops papaia-ctl before it has a plan (the add-on is not registered, the
     directory has another name) raises `UpgradeError` with its message."""
     flags = ["--dry-run", "--json", f"--path={candidate}"]
@@ -293,23 +300,32 @@ async def fetch_plan(
             lines.append(line)
     except CtlError as exc:
         failure = exc
-    plan = parse_plan_output(lines)
+    plan, beside = _split_plan_output(lines)
     if plan is None:
         raise UpgradeError(
             refusal_message(lines) or (str(failure) if failure else _("no plan was produced"))
         )
+    if plan.get("blocked") and not _reasons(plan) and (message := refusal_message(beside)):
+        plan["output"] = {"message": message, "warnings": []}
     return plan
 
 
-def blocked_reason(plan: Mapping[str, Any]) -> str:
-    """Why papaia-ctl would refuse the upgrade of a plan that is `blocked`.
+def _reasons(plan: Mapping[str, Any]) -> list[str]:
+    """What the parts of a plan give as the reason to refuse the upgrade.
 
-    The compatibility gate gives a sentence; data in the directory of the installed version
-    (a core from 1.14.0 on) gives the steps to move it, in several lines."""
-    reasons = [(plan.get("compat") or {}).get("reason"), (plan.get("data") or {}).get("message")]
-    return "\n".join(str(reason) for reason in reasons if reason) or _(
-        "this core does not accept the new version"
-    )
+    The compatibility gate gives a sentence (`compat.reason`), also for a verdict that does not
+    refuse: a manifest without a requirement is `UNKNOWN`. From core 1.14.0 on other parts have
+    a `message` of one or more lines and `warnings`, such as `data`, the steps to move data out
+    of the directory of the installed version; which parts there are is up to the core."""
+    gate = plan.get("compat") or {}
+    found = [gate.get("reason")] if gate.get("status") in ("INCOMPATIBLE", "ERROR") else []
+    found += [part.get("message") for part in plan.values() if isinstance(part, dict)]
+    return [str(reason) for reason in found if reason]
+
+
+def blocked_reason(plan: Mapping[str, Any]) -> str:
+    """Why papaia-ctl would refuse the upgrade of a plan that is `blocked`."""
+    return "\n".join(_reasons(plan)) or _("this core does not accept the new version")
 
 
 def answerable_keys(plan: Mapping[str, Any]) -> set[str]:

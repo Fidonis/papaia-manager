@@ -55,9 +55,10 @@ the same timestamp.
   up to three stayed before. The dialog now names the files that stay and that another version
   does not use them.
 - The review of an add-on upgrade shows a refusal of papaia-ctl completely and with its line
-  breaks; it showed the last four lines as one. It also shows the steps with which core 1.14.0
-  refuses an upgrade while data is in the directory of the installed version, and its warnings
-  about files an earlier upgrade left behind.
+  breaks; it showed the last four lines as one. It also shows what core 1.14.0 adds to the plan:
+  the steps with which it refuses an upgrade while data is in the directory of the installed
+  version, and the warnings of each part of the plan, such as files an earlier upgrade left
+  behind or image pins changed by hand.
 - The image takes `passwd` and `login.defs` 1:4.17.5-0+deb13u1 from the Debian 13 security updates
   (CVE-2026-150246, DSA-6714-1); the base image still has 1:4.17.4-2. They are pinned like the
   other packages with a fix, and the image workflow checks them on both platforms.

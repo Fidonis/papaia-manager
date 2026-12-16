@@ -7,6 +7,7 @@ needed; the `tar` and `git` the git catalog path calls are real.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ from app.core.addon_upgrades import (
     Staged,
     UpgradeError,
     answerable_keys,
+    blocked_reason,
     changelog_between,
     core_supports_upgrades,
     fetch_plan,
@@ -508,6 +510,39 @@ def test_a_refusal_before_there_is_a_plan_carries_papaia_ctls_message(
             name="paperless", candidate=tmp_path, workspace_dir=str(tmp_path),
             config_dir=str(tmp_path),
         ))
+
+
+def test_a_refusal_the_plan_does_not_explain_takes_what_was_printed_beside_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The image check prints its reason before the plan and gives only a status in it."""
+    blocked = PLAN.replace("false", "true").splitlines()
+    beside = ["[papaia-ctl] checking", "[error] The image a/b is not signed.", "  Accept it first."]
+    _fake_ctl(monkeypatch, [*beside, *blocked], fail_with=2)
+
+    plan = asyncio.run(fetch_plan(
+        name="paperless", candidate=tmp_path, workspace_dir=str(tmp_path), config_dir=str(tmp_path),
+    ))
+
+    message = "[error] The image a/b is not signed.\n  Accept it first."
+    assert plan["output"] == {"message": message, "warnings": []}
+    assert blocked_reason(plan) == message
+
+
+def test_a_refusal_the_plan_explains_is_not_repeated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    gate = {"status": "UNKNOWN", "reason": "manifest declares no compatibility requirement"}
+    document = {"blocked": True, "compat": gate, "data": {"message": "Move it.\n  1."}}
+    lines = [*json.dumps(document, indent=2).splitlines(), "ERROR: Move it.", "  1."]
+    _fake_ctl(monkeypatch, lines, fail_with=2)
+
+    plan = asyncio.run(fetch_plan(
+        name="paperless", candidate=tmp_path, workspace_dir=str(tmp_path), config_dir=str(tmp_path),
+    ))
+
+    assert plan == document
+    assert blocked_reason(plan) == "Move it.\n  1."
 
 
 def test_a_refusal_with_instructions_is_carried_line_by_line(
