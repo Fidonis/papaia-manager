@@ -19,6 +19,7 @@ from app.core.actions import actions_at
 from app.core.addon_upgrades import (
     UpgradeError,
     answerable_keys,
+    blocked_reason,
     changelog_between,
     core_requirement_message,
     core_supports_upgrades,
@@ -46,6 +47,7 @@ from app.core.jobs import JobContext, JobQueue
 from app.core.resolve import outdated_addons, resolve_catalog_addons, update_available
 from app.core.services import load_snapshot
 from app.core.snapshots import (
+    Pruned,
     installed_addon_dir,
     load_installed,
     prune_snapshots,
@@ -520,9 +522,9 @@ async def install(
             history=next_history(before, sha),
         )
         ctx.log(f"[info] recorded in installed.yaml (version {ver})")
-        prune_after(
+        _log_pruned(ctx, prune_after(
             settings.papaia_config_dir, settings.papaia_workspace_dir, name=name, catalog=_cat
-        )
+        ))
 
         if _start:
             ctx.log(f"[ctl] papaia-ctl addon start {name}")
@@ -761,6 +763,16 @@ async def remove(
     return {"job_id": job.id, "status": "queued"}
 
 
+def _log_pruned(ctx: JobContext, pruned: Pruned) -> None:
+    """The directories of other versions in the job log: which are gone, and which stay because
+    the add-on may have written to them. The operator decides about those, so each comes with
+    its path and the reason."""
+    for path in pruned.removed:
+        ctx.log(f"[info] deleted the version directory {path}")
+    for kept in pruned.kept:
+        ctx.log(f"[warn] kept the version directory {kept.path}: {kept.reason}")
+
+
 @router.post("/{name}/uninstall", status_code=status.HTTP_202_ACCEPTED)
 async def uninstall(
     name: str,
@@ -794,10 +806,9 @@ async def uninstall(
         remove_installed(settings.papaia_config_dir, name)
         ctx.log("[info] removed from installed.yaml")
         if _catalog is not None:
-            prune_snapshots(
-                settings.papaia_workspace_dir, _catalog, name, keep=[]
-            )
-            ctx.log("[info] snapshots deleted")
+            _log_pruned(ctx, prune_snapshots(
+                settings.papaia_workspace_dir, _catalog, name, keep=[], limit=0
+            ))
         write_audit_entry(
             settings.papaia_config_dir,
             user=_username,
@@ -937,10 +948,7 @@ async def upgrade(
     inst, entry, staged, plan = await _stage_and_plan(name, body.revision, settings)
 
     if plan.get("blocked"):
-        reason = (plan.get("compat") or {}).get("reason") or gettext(
-            "this core does not accept the new version"
-        )
-        raise HTTPException(status_code=409, detail=reason)
+        raise HTTPException(status_code=409, detail=blocked_reason(plan))
     if plan.get("in_place"):
         raise HTTPException(status_code=409, detail=gettext(
             "addon %(name)r already runs from this directory"
@@ -1010,12 +1018,12 @@ async def upgrade(
                 staged=staged,
             ):
                 ctx.log(f"[info] recorded in installed.yaml (version {staged.version})")
-            prune_after(
+            _log_pruned(ctx, prune_after(
                 settings.papaia_config_dir,
                 settings.papaia_workspace_dir,
                 name=name,
                 catalog=inst.catalog,
-            )
+            ))
             invalidate_outdated_count()
 
         write_audit_entry(
@@ -1103,12 +1111,12 @@ async def rollback(
                 was=_was,
             ):
                 ctx.log("[info] installed.yaml follows the earlier version")
-            prune_after(
+            _log_pruned(ctx, prune_after(
                 settings.papaia_config_dir,
                 settings.papaia_workspace_dir,
                 name=name,
                 catalog=inst.catalog,
-            )
+            ))
             invalidate_outdated_count()
         write_audit_entry(
             settings.papaia_config_dir,
