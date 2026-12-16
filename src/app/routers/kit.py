@@ -29,6 +29,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from papaia_kit import ui_dist_dir
 from papaia_kit.ui.glossary import load_glossary
+from papaia_kit.ui.prefs import COOKIE_NAME as UI_COOKIE
+from papaia_kit.ui.prefs import SIDEBAR_COOKIE, sidebar_set_cookie
 from papaia_kit.ui.specimen import TEXTS as SPECIMEN_TEXTS
 from papaia_kit.ui.specimen import specimen_body
 
@@ -51,7 +53,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 KIT_VERSION = papaia_kit.__version__
-SIDEBAR_MAX_AGE = 365 * 24 * 3600
 # The core takes a logo of at most 1 MiB (`papaia-ctl settings set branding.logo`).
 MAX_LOGO_BYTES = 1024 * 1024
 MAX_FIELD = 64
@@ -183,6 +184,19 @@ def _audit(settings: Settings, user: OIDCClaims, kind: Kind) -> None:
     )
 
 
+def _drop_host_cookie(
+    response: Response, settings: Settings, name: str, *, secure: bool, httponly: bool
+) -> None:
+    """Remove the frame cookie `name` kept for the manager's own host only.
+
+    A cookie without `Domain` is another one than the shared cookie of `PREFS_COOKIE_DOMAIN`:
+    the browser sends both, and one from before the setting could hide the shared one (shell
+    contract 7). Goes into the answer ahead of the shared cookie; without the setting the
+    manager's cookie is host-only itself and nothing is removed."""
+    if settings.prefs_cookie_domain is not None:
+        response.delete_cookie(name, path="/", secure=secure, httponly=httponly, samesite="lax")
+
+
 @router.post("/_kit/sidebar", include_in_schema=False)
 async def sidebar(
     request: Request, user: AnyUser, settings: Annotated[Settings, Depends(get_settings)]
@@ -190,14 +204,12 @@ async def sidebar(
     value = await _choice(request, "sidebar", shell.SIDEBARS)
     _audit(settings, user, "sidebar")
     response = RedirectResponse(_back(request), status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(
-        shell.SIDEBAR_COOKIE,
-        value,
-        max_age=SIDEBAR_MAX_AGE,
-        path="/",
-        httponly=True,
-        secure=settings.manager_host.startswith("https://"),
-        samesite="lax",
+    secure = settings.manager_host.startswith("https://")
+    _drop_host_cookie(response, settings, SIDEBAR_COOKIE, secure=secure, httponly=True)
+    # For the domain of `pk_ui`: every module opens the sidebar the way the person left it.
+    response.headers.append(
+        "set-cookie",
+        sidebar_set_cookie(value, domain=settings.prefs_cookie_domain, secure=secure),
     )
     return response
 
@@ -228,6 +240,8 @@ async def to_prefs(
     # The manager's own copies are no source any more (app.core.prefs).
     request.session.pop(shell.APPEARANCE_KEY, None)
     response = RedirectResponse(_back(request), status_code=status.HTTP_303_SEE_OTHER)
+    # `pk_ui` is always `Secure` and readable by scripts (the kit's `ui_set_cookie`).
+    _drop_host_cookie(response, settings, UI_COOKIE, secure=True, httponly=False)
     response.headers.append("set-cookie", cookie)
     return response
 

@@ -35,11 +35,12 @@ This builds the image from `docker/Dockerfile` and publishes the UI on
 in [`docker/.env.example`](docker/.env.example).
 
 Debian security fixes that the base image does not carry yet are pinned in the runtime stage
-of `docker/Dockerfile` as `ARG FIXED_<PACKAGE>=<version>`; only these packages are upgraded,
-to exactly that version from the Debian archive. `docker/check-fixed-packages.sh <Dockerfile>
+of `docker/Dockerfile` as `ARG FIXED_<PACKAGE>=<version>` (`-` and `.` in the name become `_`);
+only these packages are upgraded, to exactly that version from the Debian archive. `docker/check-fixed-packages.sh <Dockerfile>
 <image> <linux/amd64|linux/arm64>` checks a built image for them, and the release workflow runs
 it on both platforms before the image is signed. A pin is dropped once the base image ships
-the fixed version.
+the fixed version. The base itself, `python:3.12-slim`, is pinned by digest; a new digest can
+need other pins, so change both together.
 
 The manager mounts **no Docker socket**. It reaches Docker only through the
 core's `papaia-docker-gate` (see *Docker access* below). It mounts the papAIa
@@ -110,8 +111,9 @@ setting is followed. Neither is kept in the browser's storage.
   current record is read and the change sent once more. Each write leaves one `papaia.audit/1`
   row (catalog `prefs`, operation `write_own`, the field name, never the value) and an audit-log
   entry `kit.appearance` or `kit.language`, and sets `pk_ui` (no lifetime, not `HttpOnly`, no
-  personal data). `PREFS_COOKIE_DOMAIN` (for example `papaia.example.org`) shares the cookie with
-  the modules below that domain; unset, it is the manager's own host only. Every call carries the
+  personal data). `PREFS_COOKIE_DOMAIN` (for example `papaia.example.org`) shares this cookie and
+  the sidebar's `pk_sidebar` with the modules below that domain; unset, both are cookies of the
+  manager's own host only. Every call carries the
   signed-in account's own token, exchanged with the manager's client for the audience
   `papaia-prefs`; the realm has to allow that exchange for the client `papaia-manager` (optional
   scope `aud-papaia-prefs`). **Automatic** follows the browser the way every module does
@@ -918,7 +920,18 @@ directory of its own, `addons/_managed/<catalog>/<revision>/<add-on>`, which
 is written once and never changed; the revision is the first twelve digits of
 the commit (`local-<timestamp>` for a local catalog). Of one add-on the
 directory it runs from, the one a rollback goes back to and one more stay on
-disk, and an uninstall removes them all. The add-on's volumes stay, and on papAIa
+disk, and an uninstall removes them all.
+
+An add-on can write into the directory it runs from (a relative bind mount such
+as `./data/media` in its Compose file), so a directory is deleted only while
+nothing but the files of its version is in it. The manager writes their
+checksums to `_<add-on>.files.json` next to the directory and compares; empty
+directories and the `.env` papaia-ctl copies there do not count. A directory
+with another or a changed file, one that cannot be read, and one without that
+list (written by a manager before 1.12.0) stays, and the job log names its path
+and the reason. What is in it is the operator's to move or delete.
+
+The add-on's volumes stay on an uninstall, and on papAIa
 1.11.0 and newer so do its configuration files (`addons/<name>/` in the config
 directory, with its generated passwords), so installing it again uses both; older
 cores delete the configuration files with the add-on. The uninstall dialog names
@@ -1085,8 +1098,11 @@ when it has one). A value the new version asks for is entered there. The upgrade
 **Take a restore point** box; an add-on without volumes gets none), repoints
 the add-on to the new directory, adds the new keys to its configuration and
 recreates its containers when it was running. The upgrade runs against the
-version that was reviewed, and is refused if the catalog has changed since. A
-refusal of the compatibility gate or a missing value is an error of the
+version that was reviewed, and is refused if the catalog has changed since. From
+core 1.14.0 on it is also refused while the add-on keeps data in the directory
+of the installed version, which the new one would not use; the review then shows
+the steps of papaia-ctl to move the data. A
+refusal or a missing value is an error of the
 request, not a failed job; values reach papaia-ctl through a private file that
 is deleted when the job ends, never on a command line. There is no automatic
 rollback. When the new version has been put in place the add-on page lists the
@@ -1136,7 +1152,7 @@ server and its functions. Without that surface, or without an `admin_url`, the c
 out; a server's own page in the workplace is not linked, since its id is the workplace's own.
 
 **Checks of an add-on.** An add-on that declares checks in its manifest (`checks:`, add-on
-API 24) shows on its page the card "Checks" (German "Prüfungen"): per check its result (OK,
+API 25) shows on its page the card "Checks" (German "Prüfungen"): per check its result (OK,
 failing, warning, not run because its service is stopped, switched off, not run yet), when
 the problem first appeared, the last run and the interval, and for a problem what the check
 printed, as plain text. The core runs the checks (`papaia-ctl checks run`, every five minutes
@@ -1869,7 +1885,7 @@ by at [fidonis.de](https://fidonis.de).
   name "Fidonis" and the project name `papaia-manager`.
 - See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for the licenses
   of the third-party Python dependencies bundled with this project.
-- The platform kit `papaia-kit` 0.3.1 is vendored under `src/vendor/papaia-kit/`
+- The platform kit `papaia-kit` 0.4.0 is vendored under `src/vendor/papaia-kit/`
   (wheel, its `LICENSE` and the npm package of the design check, pinned by
   SHA-256 in `src/kit.lock` and `src/vendor/papaia-kit/js/kit-js.lock`). It is
   MIT-licensed and ships no `NOTICE`.

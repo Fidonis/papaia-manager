@@ -12,6 +12,88 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.12.0] - 2026-12-17
+
+Manager 1.12.0 is the manager of papAIa core 1.14.0. It runs papaia-kit 0.4.0, whose shell the
+manager, Mein Bereich and the workplace now share; language, appearance and the state of the
+sidebar follow the person between them. It also notices a core that was upgraded in place under
+the same timestamp.
+
+### Changed
+- The checks an add-on declares in its manifest (`checks:`) belong to add-on API 25, not 24 as the
+  entry of 1.11.0 says: the core gives generation 24 to the roles of the modules
+  (Fidonis/papaia#699). Only the code comment and the README change. The manager compares no
+  add-on API, and it reads the results from `platform/checks.json` (`papaia.checks/1`) as before,
+  so the card "Checks" works with either core.
+- The manager runs papaia-kit 0.4.0 (released on 2026-12-15), whose shell has the look every
+  module now shares. The brand names the manager while the installation keeps the product name
+  papAIa, and leads to the manager's overview instead of Mein Bereich, which stays in the account
+  menu; every row of the navigation has a symbol in the open sidebar too, and a line at its foot
+  names the releases ("papAIa <platform> · Manager <release>"). The image carries `pyproject.toml` next to the code for that
+  line, and the fact export of the AI Map names the manager's release in `generator` as well.
+- The sidebar's state (`pk_sidebar`) is kept for the domain of `PREFS_COOKIE_DOMAIN`, the one of
+  `pk_ui`, so every module opens the sidebar the way the person left it. The first change removes
+  the cookie an earlier release set for the manager's host alone, and a change of the language or
+  the appearance does the same for `pk_ui`: the browser sent both, and the old one could hide the
+  shared one until it was closed. Without the variable both stay cookies of that host.
+- The design check of the kit has no check `measure` any more: running text takes the full width
+  of the page.
+
+### Fixed
+- Data an add-on keeps in the directory of its version is no longer deleted (#299). An add-on with
+  a relative bind mount, such as Paperless-ngx with the default `./data/media`, stores its files
+  in `addons/_managed/<catalog>/<revision>/<add-on>`. The manager deleted these directories
+  together with the files: the one of the layout before upgrades at the second upgrade or at an
+  uninstall, the others once three newer versions were there. Now a directory is deleted only
+  while nothing but the unchanged files of its version is in it. The manager writes their
+  checksums to `_<add-on>.files.json` next to the directory. Everything else stays, and the job
+  log names the path and the reason: a directory with other or changed files, one that cannot be
+  read, and one that a manager before 1.12.0 wrote, because it has no such list. The same holds
+  for `_<add-on>.prev` and `_<add-on>.staging`, and a version is not written over a directory
+  that holds other files.
+- An uninstall deletes all unchanged directories of the add-on's versions, as the README says;
+  up to three stayed before. The dialog now names the files that stay and that another version
+  does not use them.
+- The review of an add-on upgrade shows a refusal of papaia-ctl completely and with its line
+  breaks; it showed the last four lines as one. It also shows what core 1.14.0 adds to the plan:
+  the steps with which it refuses an upgrade while data is in the directory of the installed
+  version, and the warnings of each part of the plan, such as files an earlier upgrade left
+  behind or image pins changed by hand.
+- The image takes `passwd` and `login.defs` 1:4.17.5-0+deb13u1 from the Debian 13 security updates
+  (CVE-2026-150246, DSA-6714-1); the base image still has 1:4.17.4-2. They are pinned like the
+  other packages with a fix, and the image workflow checks them on both platforms.
+- The base of the image, `python:3.12-slim`, is pinned by digest in every stage. A release is
+  built on the base it was tested with, also when the tag has moved since.
+- A core upgraded in place under the same timestamp. Whether the core can clear chats, upgrade
+  add-ons and preview a configuration was kept by the timestamp of the core's files, so files
+  that changed without a newer one (restored with their times, or written within one tick of the
+  clock) kept the old answer until the manager restarted. The manager now reads the files on
+  every call.
+
+### Notes
+- **Requirements:** 1.12.0 is for papAIa core 1.14.0, whose release pins it. With core 1.10.x to
+  1.13.x it still starts. An older core does not set `PREFS_COOKIE_DOMAIN`, so `pk_ui` and
+  `pk_sidebar` stay cookies of the manager's own host.
+- **Upgrading:** `papaia-ctl upgrade --version=1.14.0` brings 1.12.0. From 1.11.0 nothing in the
+  manager's own data (`$PAPAIA_CONFIG_DIR/manager/`) changes, and no migration runs. The core
+  sets `PREFS_COOKIE_DOMAIN` to the domain its setup derives (`PAPAIA_COOKIE_DOMAIN`). Set by
+  hand, it must be the manager's host or a domain above it: the manager checks only the spelling,
+  and a browser drops a cookie for another domain.
+- **Directories of earlier add-on versions:** those a manager before 1.12.0 wrote below
+  `$PAPAIA_WORKSPACE_DIR/addons/_managed/` are not deleted any more, not even without data in them,
+  and the job log of an upgrade or an uninstall names them. Once nothing in such a directory is
+  needed and the add-on neither runs from it nor can be rolled back to it, it can be deleted by hand.
+- **Together with the other modules:** kit 0.4.0 is a visual release. Manager 1.12.0, papaia-me
+  0.3.0 and papaia-work 0.4.0 go together.
+- **Known issue:** the image still contains the Docker Compose plugin 5.8.1 from Docker's
+  APT repository, the newest there for both platforms. It is built with Go 1.27.4 and
+  `golang.org/x/net` 0.60.0, which have high-severity advisories: CVE-2026-78661 (fixed in
+  `golang.org/x/net` 0.62.0), CVE-2026-97044 and CVE-2026-97047 (fixed in `golang.org/x/net`
+  0.64.0 and Go 1.27.5), and CVE-2026-97048, CVE-2026-97049 and CVE-2026-97053 (fixed in Go
+  1.27.5). The manager uses the plugin only to drive the core's Compose project through the
+  core's Docker gate. This goes away with the first manager release after Docker publishes a
+  package built with Go 1.27.5 and `golang.org/x/net` 0.64.0.
+
 ## [1.11.0] - 2026-12-14
 
 Manager 1.11.0 is the manager of papAIa core 1.13.0. The add-on page shows the last results of

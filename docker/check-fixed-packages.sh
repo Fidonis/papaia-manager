@@ -1,7 +1,7 @@
 #!/bin/sh
 # Check that a built image carries every Debian package that the Dockerfile pins to a fixed
-# version (`ARG FIXED_<PACKAGE>=<version>`, package name upper-case with `-` written as `_`)
-# in at least that version, on one platform. dpkg inside the image reads the installed
+# version (`ARG FIXED_<PACKAGE>=<version>`, package name upper-case with `-` written as `_`;
+# LOGIN_DEFS is `login.defs`) in at least that version, on one platform. dpkg inside the image reads the installed
 # version and compares it, so Debian's own version ordering decides.
 #
 # Usage: check-fixed-packages.sh <Dockerfile> <image> <linux/amd64|linux/arm64>
@@ -63,7 +63,11 @@ for pin in $pins; do
             exit 2
             ;;
     esac
-    package=$(printf '%s' "$name" | tr 'A-Z_' 'a-z-')
+    case "$name" in
+        # A build argument cannot have a dot in its name.
+        LOGIN_DEFS) package=login.defs ;;
+        *) package=$(printf '%s' "$name" | tr 'A-Z_' 'a-z-') ;;
+    esac
     set -- "$@" "$package=$version"
 done
 IFS=$old_ifs

@@ -193,9 +193,9 @@
     <h3 class="font-bold text-base mb-1">{% trans name=addon.name %}Uninstall {{ name }}{% endtrans %}</h3>
     <p class="text-sm text-pk-text-muted mb-4">
       {% if keeps_settings %}
-      {% trans %}Removes the add-on and the snapshot of its version. Its configuration files and data are kept, and installing it again uses them.{% endtrans %}
+      {% trans %}Removes the add-on and the snapshots of its versions. Its configuration files and Docker volumes are kept, and installing it again uses them.{% endtrans %}
       {% else %}
-      {% trans %}Removes the add-on, the snapshot of its version and its configuration files. Its data is kept; installing it again creates new configuration files.{% endtrans %}
+      {% trans %}Removes the add-on, the snapshots of its versions and its configuration files. Its data is kept; installing it again creates new configuration files.{% endtrans %}
       {% endif %}
     </p>
     <div class="space-y-1.5 mb-3">
@@ -206,7 +206,7 @@
       </div>
       <div class="flex items-center gap-2 text-sm">
         <svg class="h-3.5 w-3.5 shrink-0 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        {% trans %}Configuration package (snapshot) is deleted{% endtrans %}
+        {% trans %}Configuration packages (snapshots) are deleted, except those that hold other files{% endtrans %}
       </div>
       {% if not keeps_settings %}
       <div class="flex items-center gap-2 text-sm">
@@ -224,6 +224,10 @@
       <div class="flex items-center gap-2 text-sm text-pk-text-muted">
         <svg class="h-3.5 w-3.5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
         {% trans %}Docker volumes (database, uploads, …){% endtrans %}
+      </div>
+      <div class="flex items-center gap-2 text-sm text-pk-text-muted">
+        <svg class="h-3.5 w-3.5 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+        {% trans %}Files the add-on stored in the directory of its version. The job log names the directory; another version does not use them.{% endtrans %}
       </div>
       {% if keeps_settings %}
       <div class="flex items-center gap-2 text-sm text-pk-text-muted">

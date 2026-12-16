@@ -315,8 +315,11 @@ def test_the_audit_page_needs_an_admin(client: TestClient) -> None:
 
 def test_the_audit_page_renders_the_nav_entry_and_filter_form(client: TestClient) -> None:
     html = _admin(client).get("/audit").text
-    row = r'<a href="/audit" aria-current="page">\s*<span class="pk-label">Audit log</span>'
-    assert re.search(row, html)
+    # The row starts with its symbol (kit 0.4.0), so the label follows further on in the link.
+    row = re.search(r'<a href="/audit" aria-current="page">(.*?)</a>', html, re.S)
+    assert row is not None
+    assert "#pk-icon-history" in row[1]
+    assert '<span class="pk-label">Audit log</span>' in row[1]
     assert 'id="audit-filters"' in html
     assert 'id="audit-prune-modal"' in html
 

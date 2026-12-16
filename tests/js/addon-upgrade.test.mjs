@@ -115,3 +115,54 @@ test("apply sends the entered values and follows the job to its end", async () =
   assert.equal(component.log, "done");
   assert.equal(timers.length, 1);
 });
+
+const STEPS = "addon 'paperless' keeps data in the directory of its installed version:\n"
+  + "  1. papaia-ctl addon stop paperless\n     sudo mv -T /old/data/media /srv/media";
+
+async function loaded(change) {
+  const { component } = setup(() => reply(200, { ...PLAN, plan: { ...PLAN.plan, ...change } }));
+  await component.load();
+  return component;
+}
+
+test("data in the directory of the installed version shows the core's steps, not the gate", async () => {
+  const component = await loaded({
+    blocked: true,
+    compat: { status: "UNKNOWN", warnings: ["of the gate"], reason: "no requirement" },
+    data: { blocking: [{}], message: STEPS, warnings: ["left behind"] },
+  });
+
+  assert.deepEqual(component.refusals, [STEPS]);
+  assert.equal(component.gateRefuses, false);
+  assert.deepEqual(component.warnings, ["left behind"]);
+  assert.equal(component.canApply, false);
+});
+
+test("a refusal of the gate is shown as before, and next to the steps when both refuse", async () => {
+  const gate = await loaded({ blocked: true, compat: { status: "ERROR", warnings: ["w"], reason: "addon_api 3" } });
+  assert.deepEqual(gate.refusals, []);
+  assert.equal(gate.gateRefuses, true);
+  assert.deepEqual(gate.warnings, []);
+
+  const both = await loaded({
+    blocked: true,
+    compat: { status: "INCOMPATIBLE", warnings: [], reason: "addon_api 3" },
+    data: { blocking: [{}], message: STEPS, warnings: [] },
+  });
+  assert.equal(both.gateRefuses, true);
+  assert.deepEqual(both.refusals, [STEPS]);
+});
+
+test("a plan that is not blocked shows the warnings of the gate and of the data", async () => {
+  const component = await loaded({
+    compat: { warnings: ["of the gate"], reason: "" },
+    data: { blocking: [], message: null, warnings: ["left behind"] },
+    // A part this release does not know, in the form the core gives every one of them.
+    image_pins: { replaced: ["A"], message: null, warnings: ["A was changed by hand"] },
+    images: { status: "verified" },
+  });
+
+  assert.equal(component.gateRefuses, false);
+  assert.deepEqual(component.refusals, []);
+  assert.deepEqual(component.warnings, ["of the gate", "left behind", "A was changed by hand"]);
+});

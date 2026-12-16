@@ -13,9 +13,12 @@ from app.config import get_settings
 from app.core.papaia_lib import core_version
 from app.templating import templates
 
-_KEPT = "Its configuration files and data are kept, and installing it again uses them."
+_KEPT = "Its configuration files and Docker volumes are kept, and installing it again uses them."
 _DELETED = "Configuration files on the host are deleted"
 _NEW_FILES = "installing it again creates new configuration files."
+# What `snapshot_files.delete_if_unchanged` does, on every core.
+_STORED = "Files the add-on stored in the directory of its version."
+_PACKAGES = "are deleted, except those that hold other files"
 
 
 @pytest.fixture
@@ -52,6 +55,8 @@ def test_from_core_1_11_on_the_dialog_names_the_configuration_files_as_kept(
     assert "Configuration files on the host" in html
     assert _DELETED not in html
     assert _NEW_FILES not in html
+    assert _STORED in html
+    assert _PACKAGES in html
 
 
 @pytest.mark.parametrize("version", ["1.10.0", "1.10.1", "unreadable", None])
@@ -66,6 +71,8 @@ def test_an_older_or_unknown_core_is_not_promised_the_configuration_files(
     assert _NEW_FILES in html
     assert _KEPT not in html
     assert "Docker volumes (database, uploads, …)" in html
+    assert _STORED in html
+    assert _PACKAGES in html
 
 
 def test_core_version_reads_the_version_file(tmp_path: Path) -> None:

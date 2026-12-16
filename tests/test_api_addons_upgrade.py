@@ -48,7 +48,12 @@ from itsdangerous import TimestampSigner  # noqa: E402
 from app import main as app_main  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.core import addon_upgrades  # noqa: E402
-from app.core.catalogs import Catalog, CatalogRegistry, save_registry  # noqa: E402
+from app.core.catalogs import (  # noqa: E402
+    Catalog,
+    CatalogRegistry,
+    materialize_local_addon,
+    save_registry,
+)
 from app.core.ctl import CtlError  # noqa: E402
 from app.core.jobs import Job, JobCallback, JobContext  # noqa: E402
 from app.core.snapshots import load_installed, managed_snapshot_path, record_installed  # noqa: E402
@@ -179,6 +184,14 @@ def _world(
     return current
 
 
+def _document(directory: Path) -> Path:
+    """What Paperless-ngx writes with the default of its add-on, `./data/media`."""
+    document = directory / "data" / "media" / "documents" / "originals" / "0000001.pdf"
+    document.parent.mkdir(parents=True)
+    document.write_bytes(b"%PDF-1.7")
+    return document
+
+
 def _register(path: Path, *, active: bool = True, previous: dict[str, Any] | None = None) -> None:
     entry: dict[str, Any] = {"name": "paperless", "path": str(path), "active": active}
     if previous is not None:
@@ -240,6 +253,8 @@ class _FakeCtl:
         self.answers_path: Path | None = None
         self.repoint = True
         self.fail_after_repoint = False
+        # What the dry run prints instead of a plan.
+        self.refusal: list[str] = []
 
     async def __call__(
         self, *, verb: str, name: str, extra_flags: list[str] | None = None, **_: Any
@@ -248,6 +263,10 @@ class _FakeCtl:
         self.calls.append((verb, flags))
 
         async def stream() -> AsyncIterator[str]:
+            if verb == "upgrade" and "--dry-run" in flags and self.refusal:
+                for line in self.refusal:
+                    yield line
+                raise CtlError("refused", 2)
             if verb == "upgrade" and "--dry-run" in flags:
                 for line in json.dumps(self.plan, indent=2).splitlines():
                     yield line
@@ -411,7 +430,7 @@ def test_a_plan_pruning_keeps_the_registered_directory(client: TestClient, ctl: 
         managed_snapshot_path(_WORKSPACE_DIR, "cat", "paperless", f"{c}" * 12) for c in "bcde"
     ]
     for i, path in enumerate(stale):
-        _write_addon(path, "0.0.1")
+        asyncio.run(materialize_local_addon(_CATALOG_SOURCE / "paperless", path))
         os.utime(path, (1_700_000_000 + i, 1_700_000_000 + i))
 
     assert _post(client, "paperless/upgrade-plan").status_code == 200
@@ -420,6 +439,29 @@ def test_a_plan_pruning_keeps_the_registered_directory(client: TestClient, ctl: 
     survivors = [p for p in stale if p.is_dir()]
     # The registered directory, the staged candidate and one more: three in all.
     assert len(survivors) == 1
+
+
+_INSTRUCTIONS = """ERROR: paperless keeps data in the directory of its version:
+  data/media
+
+Move it before the upgrade:
+  1. papaia-ctl addon stop paperless
+  2. Move the directory.
+  3. Set MEDIA_DIRECTORY.
+  4. papaia-ctl addon start paperless
+Nothing was changed."""
+
+
+def test_instructions_of_papaia_ctl_reach_the_page_with_their_lines(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _world()
+    ctl.refusal = _INSTRUCTIONS.splitlines()
+
+    response = _post(client, "paperless/upgrade-plan")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == _INSTRUCTIONS
 
 
 # ── upgrade ──────────────────────────────────────────────────────────────────
@@ -436,6 +478,37 @@ def test_an_upgrade_the_gate_refuses_is_an_error_of_the_request(
     assert response.status_code == 409
     assert response.json()["detail"] == "needs addon_api 3"
     assert queue.enqueued == []
+
+
+def test_an_upgrade_that_would_leave_data_behind_is_refused_with_the_steps(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl
+) -> None:
+    """The form of core 1.14.0: the plan is blocked, the gate has no objection, and `data`
+    carries the steps."""
+    _world()
+    ctl.plan = _plan(blocked=True, reason="")
+    ctl.plan["data"] = {"blocking": [], "message": _INSTRUCTIONS, "warnings": []}
+
+    assert _post(client, "paperless/upgrade-plan").json()["plan"]["data"]["message"] == (
+        _INSTRUCTIONS
+    )
+    response = _post(client, "paperless/upgrade", {"env": {"NEW_MAIL": "ops@example.org"}})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == _INSTRUCTIONS
+    assert queue.enqueued == []
+
+
+def test_a_blocked_upgrade_without_a_reason_says_so(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl
+) -> None:
+    _world()
+    ctl.plan = _plan(blocked=True, reason="")
+
+    response = _post(client, "paperless/upgrade", {})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "this core does not accept the new version"
 
 
 def test_a_value_the_upgrade_needs_is_asked_for(
@@ -508,6 +581,29 @@ def test_an_upgrade_runs_papaia_ctl_with_the_values_in_a_file_and_records_the_re
     assert "ops@example.org" not in json.dumps(entry)
 
 
+def test_the_job_names_the_directory_it_keeps_because_of_its_documents(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, tmp_path: Path
+) -> None:
+    """The second upgrade: the directory from before upgrades is neither registered nor the one
+    a rollback goes back to."""
+    current = _world(candidate_env="KEEP=1\n")
+    legacy = managed_snapshot_path(_WORKSPACE_DIR, "cat", "paperless")
+    _write_addon(legacy, "0.9.0")
+    document = _document(legacy)
+    _register(current, previous={"path": str(legacy), "version": "0.9.0"})
+    ctl.plan = _plan(needs=[], new=[])
+
+    assert _post(client, "paperless/upgrade", {}).status_code == 202
+    _run(queue, tmp_path / "job.log", action="upgrade")
+
+    assert document.is_file()
+    (line,) = [
+        line for line in (tmp_path / "job.log").read_text(encoding="utf-8").splitlines()
+        if "kept the version directory" in line
+    ]
+    assert f"[warn] kept the version directory {legacy}: there is no list of the files" in line
+
+
 def test_the_restore_point_can_be_turned_off(
     client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, tmp_path: Path
 ) -> None:
@@ -576,6 +672,39 @@ def test_upgrade_is_denied_to_a_plain_user_and_needs_the_csrf_token(
     assert _post(client, "paperless/upgrade", role="user").status_code == 403
     assert _post(client, "paperless/upgrade", csrf=None).status_code == 403
     assert queue.enqueued == []
+
+
+# ── uninstall ───────────────────────────────────────────────────────────────
+
+
+def test_an_uninstall_deletes_the_versions_and_keeps_documents(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, tmp_path: Path
+) -> None:
+    _world()
+    source = _CATALOG_SOURCE / "paperless"
+    used, clean = (
+        managed_snapshot_path(_WORKSPACE_DIR, "cat", "paperless", c * 12) for c in "bc"
+    )
+    for path in (used, clean):
+        asyncio.run(materialize_local_addon(source, path))
+        (path / ".env").write_text("KEEP=1\n", encoding="utf-8")
+    legacy = managed_snapshot_path(_WORKSPACE_DIR, "cat", "paperless")
+    _write_addon(legacy, "0.9.0")
+    documents = [_document(used), _document(legacy)]
+
+    assert _post(client, "paperless/uninstall").status_code == 202
+    _run(queue, tmp_path / "job.log", action="uninstall")
+
+    assert [d.read_bytes() for d in documents] == [b"%PDF-1.7"] * 2
+    assert not clean.parent.exists()
+    log = (tmp_path / "job.log").read_text(encoding="utf-8")
+    assert f"[info] deleted the version directory {clean}" in log
+    assert (
+        f"[warn] kept the version directory {used}: it holds files that did not come with the"
+        " add-on or were changed since: data/"
+    ) in log
+    assert f"[warn] kept the version directory {legacy}: there is no list" in log
+    assert "paperless" not in load_installed(_CONFIG_DIR)
 
 
 # ── rollback ────────────────────────────────────────────────────────────────
