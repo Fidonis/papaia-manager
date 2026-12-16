@@ -58,6 +58,9 @@ the same timestamp.
   breaks; it showed the last four lines as one. It also shows the steps with which core 1.14.0
   refuses an upgrade while data is in the directory of the installed version, and its warnings
   about files an earlier upgrade left behind.
+- The image takes `passwd` and `login.defs` 1:4.17.5-0+deb13u1 from the Debian 13 security updates
+  (CVE-2026-150246, DSA-6714-1); the base image still has 1:4.17.4-2. They are pinned like the
+  other packages with a fix, and the image workflow checks them on both platforms.
 - A core upgraded in place under the same timestamp. Whether the core can clear chats, upgrade
   add-ons and preview a configuration was kept by the timestamp of the core's files, so files
   that changed without a newer one (restored with their times, or written within one tick of the
