@@ -30,7 +30,7 @@
   </div>
 
   <div x-show="error" x-cloak class="alert alert-error mb-6">
-    <span class="text-sm" x-text="error"></span>
+    <span class="text-sm whitespace-pre-wrap break-words min-w-0" x-text="error"></span>
   </div>
 
   <template x-if="plan">
@@ -56,16 +56,24 @@
         </div>
       </div>
 
-      {# ── The compatibility gate ───────────────────────────────── #}
-      <div x-show="plan.blocked" x-cloak class="alert alert-error">
-        <div class="text-sm">
-          <p class="font-semibold">{% trans %}This core does not accept the new version.{% endtrans %}</p>
-          <p x-text="plan.compat.reason"></p>
+      {# ── Data in the directory of the installed version: the core's steps, as it wrote them #}
+      <div x-show="dataRefusal" x-cloak class="alert alert-error">
+        <div class="text-sm min-w-0">
+          <p class="font-semibold">{% trans %}Move the add-on's data first. The new version would start without it.{% endtrans %}</p>
+          <pre class="mt-2 text-xs whitespace-pre-wrap break-words" x-text="dataRefusal"></pre>
         </div>
       </div>
-      <div x-show="!plan.blocked && plan.compat.warnings.length" x-cloak class="alert alert-warning">
+
+      {# ── The compatibility gate ───────────────────────────────── #}
+      <div x-show="gateRefuses" x-cloak class="alert alert-error">
+        <div class="text-sm">
+          <p class="font-semibold">{% trans %}This core does not accept the new version.{% endtrans %}</p>
+          <p class="whitespace-pre-wrap break-words" x-text="plan.compat.reason"></p>
+        </div>
+      </div>
+      <div x-show="warnings.length" x-cloak class="alert alert-warning">
         <ul class="text-sm list-disc list-inside">
-          <template x-for="w in plan.compat.warnings" :key="w"><li x-text="w"></li></template>
+          <template x-for="w in warnings" :key="w"><li x-text="w"></li></template>
         </ul>
       </div>
 

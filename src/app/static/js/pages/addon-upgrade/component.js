@@ -33,6 +33,18 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
       return !!this.plan && !this.plan.blocked && !this.plan.in_place
         && this.missing.length === 0 && !this.submitting;
     },
+    // Why the core refuses to leave the directory of the installed version, with the steps to
+    // move the data out of it. A core before 1.14.0 has no `data` in its plan.
+    get dataRefusal() {
+      return (this.plan && this.plan.data && this.plan.data.message) || "";
+    },
+    get gateRefuses() {
+      return this.plan.blocked && (!this.dataRefusal || !!this.plan.compat.reason);
+    },
+    get warnings() {
+      var ofData = (this.plan.data && this.plan.data.warnings) || [];
+      return this.plan.blocked ? ofData : this.plan.compat.warnings.concat(ofData);
+    },
     get hasManifestChanges() {
       var m = this.plan.manifest;
       return this.apiChanged || m.attach.added.length || m.attach.removed.length

@@ -4,8 +4,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import re
-import shutil
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -13,6 +13,14 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from app.core.snapshot_files import (
+    KeptSnapshot,
+    delete_if_unchanged,
+    discard_staging,
+    new_staging_dir,
+    publish_staging,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +31,14 @@ MAX_SNAPSHOTS = 3
 # A directory level of `_managed/<catalog>/` that holds versions, as opposed to the
 # directory of an add-on in the layout before upgrades existed.
 _REVISION_RE = re.compile(r"^(?:[0-9a-f]{12}|local-\d{14})$")
+
+
+@dataclass(frozen=True)
+class Pruned:
+    """What `prune_snapshots` deleted, and what it would have deleted but left, with why."""
+
+    removed: list[Path]
+    kept: list[KeptSnapshot]
 
 
 @dataclass(frozen=True)
@@ -152,16 +168,25 @@ async def materialize_snapshot(
 ) -> str:
     """Extract addon files from the catalog clone into dest via git-archive.
 
-    Returns the HEAD commit SHA. dest is replaced atomically via a sibling
-    temp directory so partially-written snapshots are never visible.
+    Returns the HEAD commit SHA. The files are unpacked into a sibling
+    directory first, so partially-written snapshots are never visible. A dest
+    that exists is replaced only when nothing but its own version is in it;
+    otherwise this raises SnapshotKeptError (see snapshot_files).
     """
     sha = await _get_head_sha(catalog_clone)
 
-    staging = dest.parent / f"_{dest.name}.staging"
-    if staging.exists():
-        await _rmtree(staging)
-    staging.mkdir(parents=True, exist_ok=True)
+    staging = new_staging_dir(dest)
+    try:
+        await _unpack(catalog_clone, addon_subdir, staging)
+    except BaseException:
+        discard_staging(staging)
+        raise
+    await asyncio.to_thread(publish_staging, staging, dest)
+    logger.info("snapshot materialized at %s (commit %s)", dest, sha)
+    return sha
 
+
+async def _unpack(catalog_clone: Path, addon_subdir: str, target: Path) -> None:
     archive_cmd = [
         "git",
         "-c", f"safe.directory={catalog_clone}",
@@ -173,9 +198,9 @@ async def materialize_snapshot(
         addon_subdir,
     ]
     # git archive prefixes every entry with the pathspec (addon_subdir/...),
-    # but dest is the addon root itself -- strip that leading component so
-    # papaia-app.yaml lands at dest/ instead of dest/<addon_subdir>/.
-    tar_cmd = ["tar", "-x", "--touch", "--strip-components=1", "-C", str(staging)]
+    # but target is the addon root itself -- strip that leading component so
+    # papaia-app.yaml lands at target/ instead of target/<addon_subdir>/.
+    tar_cmd = ["tar", "-x", "--touch", "--strip-components=1", "-C", str(target)]
 
     proc_git = await asyncio.create_subprocess_exec(
         *archive_cmd,
@@ -195,16 +220,6 @@ async def materialize_snapshot(
     if proc_tar.returncode != 0:
         raise RuntimeError(f"tar extract failed: {tar_err.decode(errors='replace')}")
 
-    prev = dest.parent / f"_{dest.name}.prev"
-    if prev.exists():
-        await _rmtree(prev)
-    if dest.exists():  # noqa: ASYNC240
-        dest.rename(prev)  # noqa: ASYNC240
-
-    staging.rename(dest)
-    logger.info("snapshot materialized at %s (commit %s)", dest, sha)
-    return sha
-
 
 async def _get_head_sha(repo: Path) -> str:
     proc = await asyncio.create_subprocess_exec(
@@ -214,12 +229,6 @@ async def _get_head_sha(repo: Path) -> str:
     )
     out, _ = await proc.communicate()
     return out.decode().strip()
-
-
-async def _rmtree(path: Path) -> None:
-    await asyncio.get_event_loop().run_in_executor(
-        None, lambda: __import__("shutil").rmtree(path, ignore_errors=True)
-    )
 
 
 def _installed_path(config_dir: str) -> Path:
@@ -282,26 +291,32 @@ def prune_snapshots(
     *,
     keep: Iterable[Path],
     limit: int = MAX_SNAPSHOTS,
-) -> list[Path]:
-    """Delete snapshots of an add-on that nothing needs.
+) -> Pruned:
+    """Delete snapshots of an add-on that nothing needs and that hold nothing of its own.
 
     `keep` are the directories that must stay: the registered one, the one a rollback goes
     back to, one just staged. Of the rest the newest fill up to `limit` in all. The directory
-    of the layout before upgrades goes as soon as it is not kept, together with the leftovers
-    of its atomic swap. Returns what was removed."""
+    of the layout before upgrades is due as soon as it is not kept, and so are the leftovers of
+    an interrupted swap next to a directory that is due.
+
+    Due is not deleted: an add-on can write into the directory it runs from, so one with
+    anything in it that did not come with the version stays (`delete_if_unchanged`) and is
+    returned with the reason."""
     protected = list(keep)
     base = Path(workspace_dir) / "addons" / "_managed" / catalog_name
-    removed: list[Path] = []
+    pruned = Pruned(removed=[], kept=[])
     if not base.is_dir():
-        return removed
+        return pruned
 
     candidates: list[tuple[float, Path]] = []
     for revision_dir in base.iterdir():
         # An add-on called like a revision keeps its files directly in this directory.
-        if not _REVISION_RE.match(revision_dir.name) or (revision_dir / "papaia-app.yaml").exists():
+        if not _REVISION_RE.match(revision_dir.name) or os.path.exists(
+            revision_dir / "papaia-app.yaml"
+        ):
             continue
         snapshot = revision_dir / addon_name
-        if snapshot.is_dir():
+        if os.path.isdir(snapshot):
             candidates.append((snapshot.stat().st_mtime, snapshot))
     candidates.sort(key=lambda item: item[0], reverse=True)
 
@@ -312,22 +327,28 @@ def prune_snapshots(
         if room > 0:
             room -= 1
             continue
-        _remove_snapshot(snapshot)
-        removed.append(snapshot)
+        _remove_snapshot(snapshot, pruned)
 
     legacy = base / addon_name
     if legacy.is_dir() and not any(_same(legacy, p) for p in protected):
-        _remove_snapshot(legacy)
-        removed.append(legacy)
-    return removed
+        _remove_snapshot(legacy, pruned)
+    return pruned
 
 
-def _remove_snapshot(snapshot: Path) -> None:
-    shutil.rmtree(snapshot, ignore_errors=True)
+def _remove_snapshot(snapshot: Path, pruned: Pruned) -> None:
     parent = snapshot.parent
-    for leftover in (parent / f"_{snapshot.name}.prev", parent / f"_{snapshot.name}.staging"):
-        if leftover.exists():
-            shutil.rmtree(leftover, ignore_errors=True)
+    due = [snapshot, parent / f"_{snapshot.name}.prev"]
+    # Releases before 1.12.0 used the name without a suffix.
+    due += sorted(parent.glob(f"_{snapshot.name}.staging*"))
+    for directory in due:
+        if not os.path.lexists(directory):
+            continue
+        reason = delete_if_unchanged(directory)
+        if reason is None:
+            pruned.removed.append(directory)
+        else:
+            pruned.kept.append(KeptSnapshot(directory, reason))
+            logger.warning("%s is kept: %s", directory, reason)
     if _REVISION_RE.match(parent.name):
         # Not empty while a snapshot of another add-on from the same revision is in it.
         with contextlib.suppress(OSError):

@@ -40,6 +40,24 @@ the same timestamp.
   of the page.
 
 ### Fixed
+- Data an add-on keeps in the directory of its version is no longer deleted (#299). An add-on with
+  a relative bind mount, such as Paperless-ngx with the default `./data/media`, stores its files
+  in `addons/_managed/<catalog>/<revision>/<add-on>`. The manager deleted these directories
+  together with the files: the one of the layout before upgrades at the second upgrade or at an
+  uninstall, the others once three newer versions were there. Now a directory is deleted only
+  while nothing but the unchanged files of its version is in it. The manager writes their
+  checksums to `_<add-on>.files.json` next to the directory. Everything else stays, and the job
+  log names the path and the reason: a directory with other or changed files, one that cannot be
+  read, and one that a manager before 1.12.0 wrote, because it has no such list. The same holds
+  for `_<add-on>.prev` and `_<add-on>.staging`, and a version is not written over a directory
+  that holds other files.
+- An uninstall deletes all unchanged directories of the add-on's versions, as the README says;
+  up to three stayed before. The dialog now names the files that stay and that another version
+  does not use them.
+- The review of an add-on upgrade shows a refusal of papaia-ctl completely and with its line
+  breaks; it showed the last four lines as one. It also shows the steps with which core 1.14.0
+  refuses an upgrade while data is in the directory of the installed version, and its warnings
+  about files an earlier upgrade left behind.
 - A core upgraded in place under the same timestamp. Whether the core can clear chats, upgrade
   add-ons and preview a configuration was kept by the timestamp of the core's files, so files
   that changed without a newer one (restored with their times, or written within one tick of the
@@ -55,6 +73,10 @@ the same timestamp.
   sets `PREFS_COOKIE_DOMAIN` to the domain its setup derives (`PAPAIA_COOKIE_DOMAIN`). Set by
   hand, it must be the manager's host or a domain above it: the manager checks only the spelling,
   and a browser drops a cookie for another domain.
+- **Directories of earlier add-on versions:** those a manager before 1.12.0 wrote below
+  `$PAPAIA_WORKSPACE_DIR/addons/_managed/` are not deleted any more, not even without data in them,
+  and the job log of an upgrade or an uninstall names them. Once nothing in such a directory is
+  needed and the add-on neither runs from it nor can be rolled back to it, it can be deleted by hand.
 - **Together with the other modules:** kit 0.4.0 is a visual release. Manager 1.12.0, papaia-me
   0.3.0 and papaia-work 0.4.0 go together.
 - **Known issue:** the image still contains the Docker Compose plugin 5.8.1 from Docker's APT

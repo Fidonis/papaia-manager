@@ -38,6 +38,7 @@ from app.core.snapshots import (
     MAX_SNAPSHOTS,
     HistoryEntry,
     InstalledAddon,
+    Pruned,
     catalog_clone_path,
     head_sha,
     load_installed,
@@ -199,7 +200,7 @@ async def stage_revision(
         path = managed_snapshot_path(workspace_dir, catalog.name, name, revision)
         try:
             await materialize_local_addon(source, path)
-        except OSError as exc:
+        except (RuntimeError, OSError) as exc:
             raise _staging_failed(name, exc) from exc
         return Staged(revision, "local", path, manifest_version_of(path))
 
@@ -245,9 +246,21 @@ def parse_plan_output(lines: list[str]) -> dict[str, Any] | None:
     return document if isinstance(document, dict) else None
 
 
-def _tail(lines: list[str], limit: int = 4) -> str:
-    kept = [line.strip() for line in lines if line.strip()]
-    return " ".join(kept[-limit:])
+# How papaia-ctl starts a refusal: its shell part and its Python part.
+_REFUSAL_RE = re.compile(r"^(?:\[error\]|ERROR:)")
+_REFUSAL_LINES = 60
+
+
+def refusal_message(lines: list[str]) -> str:
+    """Why papaia-ctl stopped, as it wrote it, line by line.
+
+    A refusal can be a set of instructions (which directory to move where), so it is kept from
+    its first line to the end of the output. Output without one gives its last lines."""
+    kept = [line.rstrip() for line in lines]
+    start = next((i for i, line in enumerate(kept) if _REFUSAL_RE.match(line)), None)
+    if start is None:
+        return "\n".join([line for line in kept if line][-4:])
+    return "\n".join(kept[start : start + _REFUSAL_LINES]).strip()
 
 
 async def fetch_plan(
@@ -282,8 +295,21 @@ async def fetch_plan(
         failure = exc
     plan = parse_plan_output(lines)
     if plan is None:
-        raise UpgradeError(_tail(lines) or (str(failure) if failure else _("no plan was produced")))
+        raise UpgradeError(
+            refusal_message(lines) or (str(failure) if failure else _("no plan was produced"))
+        )
     return plan
+
+
+def blocked_reason(plan: Mapping[str, Any]) -> str:
+    """Why papaia-ctl would refuse the upgrade of a plan that is `blocked`.
+
+    The compatibility gate gives a sentence; data in the directory of the installed version
+    (a core from 1.14.0 on) gives the steps to move it, in several lines."""
+    reasons = [(plan.get("compat") or {}).get("reason"), (plan.get("data") or {}).get("message")]
+    return "\n".join(str(reason) for reason in reasons if reason) or _(
+        "this core does not accept the new version"
+    )
 
 
 def answerable_keys(plan: Mapping[str, Any]) -> set[str]:
@@ -445,11 +471,12 @@ def sync_installed_after_rollback(
 
 def prune_after(
     config_dir: str, workspace_dir: str, *, name: str, catalog: str, extra: Path | None = None
-) -> list[Path]:
+) -> Pruned:
     """Delete the snapshots of `name` that nothing needs any more.
 
-    What stays is read from deployment.yaml at this moment: the registered directory, the one a
-    rollback goes back to, and `extra` (a version staged for a review)."""
+    What is needed is read from deployment.yaml at this moment: the registered directory, the one
+    a rollback goes back to, and `extra` (a version staged for a review). A snapshot with anything
+    in it that did not come with the version stays as well (`prune_snapshots`)."""
     entry = deployment_entry(config_dir, name) or {}
     keep: list[Path] = []
     for holder in (entry, entry.get("previous")):
