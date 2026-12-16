@@ -279,3 +279,26 @@ def test_the_catalog_list_says_when_a_catalog_was_refreshed_and_why_it_failed(
     # A catalog without a record says so instead of showing nothing.
     assert "No refresh recorded yet" in page
     assert 'data-auto-refresh="true"' in page
+
+
+def test_the_add_ons_page_names_a_catalog_whose_refresh_failed(
+    client: TestClient, config_dir: Path
+) -> None:
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    from app.core.catalog_refresh import record_result  # noqa: PLC0415
+
+    _create(client)
+    assert "could not be refreshed" not in _admin(client).get("/partials/addons").text
+
+    record_result(
+        str(config_dir), "acme", trigger="schedule", at=datetime.now(UTC), error="offline"
+    )
+    page = _admin(client).get("/partials/addons").text
+
+    assert "could not be refreshed" in page
+    assert "The catalog acme could not be refreshed" in page
+    assert 'href="/catalogs"' in page
+
+    record_result(str(config_dir), "acme", trigger="manual", at=datetime.now(UTC))
+    assert "could not be refreshed" not in _admin(client).get("/partials/addons").text

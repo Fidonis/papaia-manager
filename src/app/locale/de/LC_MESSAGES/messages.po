@@ -11878,3 +11878,10 @@ msgstr "Wählen Sie eine ganze Zahl von Stunden zwischen {min} und {max}."
 
 msgid "Catalog refresh saved"
 msgstr "Katalog-Aktualisierung gespeichert"
+
+#, python-format
+msgid "The catalog %(name)s could not be refreshed (%(when)s). The versions it offers may be out of date."
+msgstr "Der Katalog %(name)s konnte nicht aktualisiert werden (%(when)s). Die angebotenen Versionen sind möglicherweise veraltet."
+
+msgid "Show catalogs"
+msgstr "Kataloge anzeigen"

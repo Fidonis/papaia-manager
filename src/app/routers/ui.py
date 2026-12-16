@@ -36,6 +36,7 @@ from app.core.addon_upgrades import (
     version_state,
 )
 from app.core.audit import AuditFilter, build_filter, query_entries
+from app.core.catalog_refresh import failing_catalogs
 from app.core.catalog_refresh import load_state as load_refresh_state
 from app.core.catalogs import catalog_scan_path, load_registry, scan_catalog_addons
 from app.core.components import components_for
@@ -1103,8 +1104,11 @@ async def partial_addons(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
     addons = await _gather_addons(settings)
+    stale = failing_catalogs(settings.papaia_config_dir)
     resp = _templates.TemplateResponse(
-        request, "partials/addon_gallery.html", _ctx(request, user, addons=addons)
+        request,
+        "partials/addon_gallery.html",
+        _ctx(request, user, addons=addons, failing_catalogs=stale),
     )
     resp.headers["Cache-Control"] = "no-store"
     return resp

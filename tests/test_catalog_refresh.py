@@ -405,3 +405,29 @@ async def test_a_refresher_that_was_shut_down_starts_nothing(
     assert refresher.request_if_stale() is False
     assert await refresher.run_due(catalog_refresh.SCHEDULE) is None
     assert queue.list_jobs() == []
+
+
+# ---------------------------------------------------------------------------
+# the notice of the Add-ons page
+# ---------------------------------------------------------------------------
+
+
+def test_only_enabled_git_catalogs_whose_last_refresh_failed_are_named(config_dir: Path) -> None:
+    _registry(
+        config_dir,
+        _git("broken"),
+        _git("broken-off", auto_refresh=False),
+        _git("broken-disabled", enabled=False),
+        _git("recovered"),
+        _git("fine"),
+        {"name": "local", "type": "local", "path": "/tmp/x"},
+    )
+    for name in ("broken", "broken-off", "broken-disabled", "recovered", "local"):
+        record_result(str(config_dir), name, trigger="schedule", at=NOW, error="offline")
+    record_result(str(config_dir), "recovered", trigger="manual", at=NOW + timedelta(minutes=5))
+    record_result(str(config_dir), "fine", trigger="schedule", at=NOW)
+
+    names = [c.name for c, _ in catalog_refresh.failing_catalogs(str(config_dir))]
+
+    # Switched off for the background refresh, its versions are just as old.
+    assert names == ["broken", "broken-off"]

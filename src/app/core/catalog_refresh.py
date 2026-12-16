@@ -204,6 +204,22 @@ def auto_catalogs(config_dir: str) -> list[Catalog]:
     ]
 
 
+def failing_catalogs(config_dir: str) -> list[tuple[Catalog, CatalogState]]:
+    """Enabled git catalogs whose last refresh, by the button or in the background, failed.
+
+    For the notice of the Add-ons page: the registry and the record only, no git and no
+    network. A catalog switched off for the background refresh still counts, because the
+    versions it offers are just as old.
+    """
+    states = load_state(config_dir)
+    out: list[tuple[Catalog, CatalogState]] = []
+    for catalog in load_registry(config_dir).catalogs:
+        state = states.get(catalog.name)
+        if catalog.enabled and catalog.type == "git" and state is not None and state.failing:
+            out.append((catalog, state))
+    return out
+
+
 def due(
     catalogs: list[Catalog],
     states: dict[str, CatalogState],

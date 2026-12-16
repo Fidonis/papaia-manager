@@ -78,10 +78,20 @@ def save_registry(config_dir: str, registry: CatalogRegistry) -> None:
     """Atomically write catalogs.yaml."""
     registry_path = _registry_path(config_dir)
     registry_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = registry_path.with_suffix(".yaml.tmp")
     data = _registry_to_dict(registry)
-    tmp.write_text(yaml.dump(data, default_flow_style=False, sort_keys=False), encoding="utf-8")
-    tmp.replace(registry_path)
+    text = yaml.dump(data, default_flow_style=False, sort_keys=False)
+    # A temporary file of its own per write: two requests seeding the default catalog at once
+    # (the Add-ons page and its gallery do on a first start) must not rename each other's file.
+    fd, tmp_name = tempfile.mkstemp(dir=registry_path.parent, prefix=".catalogs.", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(tmp, 0o644)
+        tmp.replace(registry_path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def validate_catalog_name(name: str) -> None:
