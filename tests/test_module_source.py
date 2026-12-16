@@ -131,6 +131,23 @@ def test_a_second_staging_replaces_the_first(world: tuple[Path, Path, str]) -> N
     assert [n for n, _m in scan_catalog_addons(workspace / "addons" / "_suite")] == [_NAME]
 
 
+def test_the_remains_of_an_interrupted_staging_are_not_in_the_way(
+    world: tuple[Path, Path, str],
+) -> None:
+    workspace, _repo, commit = world
+    work = workspace / "addons" / "_suite-work"
+    (work / _NAME).mkdir(parents=True)
+    (work / _NAME / "half.txt").write_text("written before the interruption\n", encoding="utf-8")
+
+    dest = asyncio.run(
+        module_source.stage_module(workspace_dir=str(workspace), module=_module(commit))
+    )
+
+    assert (dest / "papaia-app.yaml").is_file()
+    assert not (dest / "half.txt").exists()
+    assert list(work.iterdir()) == []
+
+
 def test_a_tag_that_moved_is_refused_and_nothing_is_published(
     world: tuple[Path, Path, str],
 ) -> None:
