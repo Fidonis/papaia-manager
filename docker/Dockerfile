@@ -114,6 +114,12 @@ ARG FIXED_OPENSSL_PROVIDER_LEGACY=3.5.10-1~deb13u1
 ARG FIXED_LIBC6=2.41-12+deb13u6
 # libc-bin: CVE-2026-136270 (fixed in Debian 13 security update 2.41-12+deb13u6).
 ARG FIXED_LIBC_BIN=2.41-12+deb13u6
+# shadow: passwd and login.defs are fixed in Debian 13 security update 1:4.17.5-0+deb13u1
+# (DSA-6714-1).
+# passwd: CVE-2026-150246 (fixed in Debian 13 security update 1:4.17.5-0+deb13u1).
+ARG FIXED_PASSWD=1:4.17.5-0+deb13u1
+# login.defs: CVE-2026-150246 (fixed in Debian 13 security update 1:4.17.5-0+deb13u1).
+ARG FIXED_LOGIN_DEFS=1:4.17.5-0+deb13u1
 
 # Install Docker CE CLI + Compose plugin and runtime system deps. `openssl` is
 # for the core's `doctor`, which reads certificate expiry with the CLI; it is
@@ -128,6 +134,8 @@ RUN apt-get update \
         "openssl-provider-legacy=${FIXED_OPENSSL_PROVIDER_LEGACY}" \
         "libc6=${FIXED_LIBC6}" \
         "libc-bin=${FIXED_LIBC_BIN}" \
+        "passwd=${FIXED_PASSWD}" \
+        "login.defs=${FIXED_LOGIN_DEFS}" \
     && apt-get install -y --no-install-recommends \
         bash \
         git \
