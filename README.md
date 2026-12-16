@@ -39,7 +39,8 @@ of `docker/Dockerfile` as `ARG FIXED_<PACKAGE>=<version>` (`-` and `.` in the na
 only these packages are upgraded, to exactly that version from the Debian archive. `docker/check-fixed-packages.sh <Dockerfile>
 <image> <linux/amd64|linux/arm64>` checks a built image for them, and the release workflow runs
 it on both platforms before the image is signed. A pin is dropped once the base image ships
-the fixed version.
+the fixed version. The base itself, `python:3.12-slim`, is pinned by digest; a new digest can
+need other pins, so change both together.
 
 The manager mounts **no Docker socket**. It reaches Docker only through the
 core's `papaia-docker-gate` (see *Docker access* below). It mounts the papAIa
