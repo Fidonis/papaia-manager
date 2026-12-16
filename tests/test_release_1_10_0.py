@@ -3,7 +3,7 @@ of papAIa core 1.12.0 (#257, #260, #266, #269, #271), the kit 0.3.1 and the glib
 image (#272).
 
 The version written in the package, the lock file and the German catalogue is the current
-release's, which `test_release_1_11_0.py` pins.
+release's, which `test_release_1_12_0.py` pins.
 """
 from __future__ import annotations
 

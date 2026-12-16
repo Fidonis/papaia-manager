@@ -10,6 +10,15 @@ based on merged pull requests; this file mirrors the published releases.
 
 ## [Unreleased]
 
+<!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
+
+## [1.12.0] - 2026-12-16
+
+Manager 1.12.0 is the manager of papAIa core 1.14.0. It runs papaia-kit 0.4.0, whose shell the
+manager, Mein Bereich and the workplace now share; language, appearance and the state of the
+sidebar follow the person between them. It also notices a core that was upgraded in place under
+the same timestamp.
+
 ### Changed
 - The checks an add-on declares in its manifest (`checks:`) belong to add-on API 25, not 24 as the
   entry of 1.11.0 says: the core gives generation 24 to the roles of the modules
@@ -37,7 +46,22 @@ based on merged pull requests; this file mirrors the published releases.
   clock) kept the old answer until the manager restarted. The manager now reads the files on
   every call.
 
-<!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
+### Notes
+- **Requirements:** 1.12.0 is for papAIa core 1.14.0, whose release pins it. With core 1.10.x to
+  1.13.x it still starts. An older core does not set `PREFS_COOKIE_DOMAIN`, so `pk_ui` and
+  `pk_sidebar` stay cookies of the manager's own host.
+- **Upgrading:** `papaia-ctl upgrade --version=1.14.0` brings 1.12.0. From 1.11.0 nothing in the
+  manager's own data (`$PAPAIA_CONFIG_DIR/manager/`) changes, and no migration runs. The core
+  sets `PREFS_COOKIE_DOMAIN` to the domain its setup derives (`PAPAIA_COOKIE_DOMAIN`). Set by
+  hand, it must be the manager's host or a domain above it: the manager checks only the spelling,
+  and a browser drops a cookie for another domain.
+- **Together with the other modules:** kit 0.4.0 is a visual release. Manager 1.12.0, papaia-me
+  0.3.0 and papaia-work 0.4.0 go together.
+- **Known issue:** the image still contains the Docker Compose plugin 5.8.1 from Docker's APT
+  repository, built with the Go module `golang.org/x/net` 0.60.0, for which a high-severity
+  advisory is fixed in 0.62.0. No Compose release with the fixed module is published yet. The
+  manager uses the plugin only to drive the core's Compose project through the core's Docker
+  gate. A later manager release takes the fixed plugin once Docker publishes it.
 
 ## [1.11.0] - 2026-12-14
 
