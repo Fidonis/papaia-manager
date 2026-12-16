@@ -128,37 +128,41 @@ async function loaded(change) {
 test("data in the directory of the installed version shows the core's steps, not the gate", async () => {
   const component = await loaded({
     blocked: true,
-    compat: { warnings: ["of the gate"], reason: null },
+    compat: { status: "UNKNOWN", warnings: ["of the gate"], reason: "no requirement" },
     data: { blocking: [{}], message: STEPS, warnings: ["left behind"] },
   });
 
-  assert.equal(component.dataRefusal, STEPS);
+  assert.deepEqual(component.refusals, [STEPS]);
   assert.equal(component.gateRefuses, false);
   assert.deepEqual(component.warnings, ["left behind"]);
   assert.equal(component.canApply, false);
 });
 
 test("a refusal of the gate is shown as before, and next to the steps when both refuse", async () => {
-  const gate = await loaded({ blocked: true, compat: { warnings: ["w"], reason: "addon_api 3" } });
-  assert.equal(gate.dataRefusal, "");
+  const gate = await loaded({ blocked: true, compat: { status: "ERROR", warnings: ["w"], reason: "addon_api 3" } });
+  assert.deepEqual(gate.refusals, []);
   assert.equal(gate.gateRefuses, true);
   assert.deepEqual(gate.warnings, []);
 
   const both = await loaded({
     blocked: true,
-    compat: { warnings: [], reason: "addon_api 3" },
+    compat: { status: "INCOMPATIBLE", warnings: [], reason: "addon_api 3" },
     data: { blocking: [{}], message: STEPS, warnings: [] },
   });
   assert.equal(both.gateRefuses, true);
-  assert.equal(both.dataRefusal, STEPS);
+  assert.deepEqual(both.refusals, [STEPS]);
 });
 
 test("a plan that is not blocked shows the warnings of the gate and of the data", async () => {
   const component = await loaded({
     compat: { warnings: ["of the gate"], reason: "" },
     data: { blocking: [], message: null, warnings: ["left behind"] },
+    // A part this release does not know, in the form the core gives every one of them.
+    image_pins: { replaced: ["A"], message: null, warnings: ["A was changed by hand"] },
+    images: { status: "verified" },
   });
 
   assert.equal(component.gateRefuses, false);
-  assert.deepEqual(component.warnings, ["of the gate", "left behind"]);
+  assert.deepEqual(component.refusals, []);
+  assert.deepEqual(component.warnings, ["of the gate", "left behind", "A was changed by hand"]);
 });

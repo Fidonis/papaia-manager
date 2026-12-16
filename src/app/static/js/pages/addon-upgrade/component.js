@@ -33,17 +33,29 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
       return !!this.plan && !this.plan.blocked && !this.plan.in_place
         && this.missing.length === 0 && !this.submitting;
     },
-    // Why the core refuses to leave the directory of the installed version, with the steps to
-    // move the data out of it. A core before 1.14.0 has no `data` in its plan.
-    get dataRefusal() {
-      return (this.plan && this.plan.data && this.plan.data.message) || "";
+    // The parts of the plan that can refuse or warn on their own, besides the gate (`compat`):
+    // each has a `message` and `warnings`. `data` is the first (core 1.14.0), and a part this
+    // release does not know is shown the same way. An older core has none.
+    get parts() {
+      var plan = this.plan || {};
+      return Object.keys(plan)
+        .map(function (k) { return plan[k]; })
+        .filter(function (p) { return p && typeof p === "object" && "message" in p; });
     },
+    get refusals() {
+      return this.parts.map(function (p) { return p.message; }).filter(Boolean);
+    },
+    // The gate gives a reason also for a verdict that does not refuse: a manifest without a
+    // requirement is UNKNOWN.
     get gateRefuses() {
-      return this.plan.blocked && (!this.dataRefusal || !!this.plan.compat.reason);
+      var refused = ["INCOMPATIBLE", "ERROR"].includes(this.plan.compat.status);
+      return this.plan.blocked && (refused || !this.refusals.length);
     },
     get warnings() {
-      var ofData = (this.plan.data && this.plan.data.warnings) || [];
-      return this.plan.blocked ? ofData : this.plan.compat.warnings.concat(ofData);
+      return this.parts.reduce(
+        function (all, p) { return all.concat(p.warnings || []); },
+        this.plan.blocked ? [] : this.plan.compat.warnings,
+      );
     },
     get hasManifestChanges() {
       var m = this.plan.manifest;
