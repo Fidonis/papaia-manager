@@ -349,6 +349,19 @@ def test_while_four_eyes_is_off_the_requester_named_twice_confirms_alone(
     assert (entry["action"], entry["result"]) == ("person_request.confirm", "ok")
 
 
+def test_a_requester_named_twice_is_not_told_to_wait_for_a_second_person(
+    client: TestClient, audit: FakeAudit
+) -> None:
+    # Without a fresh sign-in the row offers no Confirm, but it must not say that another
+    # person has to confirm: papaia-audit offers the confirmation to this person.
+    audit.items[_OWN].update(confirmed_by="P-ERIKAAAA", can_confirm=True)
+    body = _session(client).get("/person-requests").text
+    assert "/auth/step-up?next=/person-requests" in body
+    assert f'action="/person-requests/{_OWN}/confirm"' not in body
+    row = body.split(f'id="person-request-{_OWN}"', 1)[1].split("</tr>", 1)[0]
+    assert "Waiting for the second person" not in row
+
+
 def test_papaia_audit_refusing_an_own_request_is_shown_and_recorded(
     client: TestClient, audit: FakeAudit, config_dir: Path
 ) -> None:

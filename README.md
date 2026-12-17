@@ -243,7 +243,10 @@ certificate of `AUDIT_TLS_CERT_FILE` and the person's own token, exchanged for t
 the person who filed it as pseudonyms, the time it was filed and its state. **Confirm** needs a
 sign-in of at most five minutes ago (**Confirm your sign-in**); papaia-audit checks it again.
 The person who filed a request cannot confirm it: the manager refuses from papaia-audit's own
-answer before sending anything, and papaia-audit refuses as well. Either person may
+answer before sending anything, and papaia-audit refuses as well. The one exception is a request
+that names the same person as requesting and confirming while `approvals.four_eyes` is off: then
+papaia-audit offers the confirmation (`can_confirm`) and the page shows **Confirm** to that
+person (never in the security profile `kritis`, where four eyes stay on). Either person may
 **Reject**. Confirming an information request shows the passphrase of the archive once, on the
 answer to the confirmation (`Cache-Control: no-store`); it is not stored, logged or written
 into an audit row, and reloading does not show it again. Every decision, a refused one too, is
