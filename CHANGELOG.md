@@ -12,6 +12,25 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.12.1] - 2026-12-17
+
+Manager 1.12.1 lets the page "Data subject requests" follow papaia-audit of papAIa core 1.14.0
+when a person may confirm a request alone.
+
+### Fixed
+- The page "Data subject requests" (Betroffenenanträge) refused every confirmation of a request
+  the signed-in person had filed, before asking papaia-audit. Core 1.14.0 lets a person named as
+  both requesting and confirming confirm alone while `approvals.four_eyes` is off (never in the
+  security profile `kritis`) and says so with `can_confirm`. The page now refuses an own request
+  only when papaia-audit does not offer the confirmation, and the row no longer says "Waiting for
+  the second person" to a person who may confirm it themselves (Fidonis/papaia#808, #310).
+
+### Notes
+- With papAIa core 1.13.0 the page behaves as in 1.12.0: that core never offers a person the
+  confirmation of a request they filed. The change takes effect with core 1.14.0.
+- No migration runs; the image is otherwise that of 1.12.0, including its known issue with the
+  Docker Compose plugin (see 1.12.0).
+
 ## [1.12.0] - 2026-12-17
 
 Manager 1.12.0 is the manager of papAIa core 1.14.0. It runs papaia-kit 0.4.0, whose shell the

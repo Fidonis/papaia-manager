@@ -12,8 +12,10 @@ Rules, each checked on the server on every request:
   (`require_confirmer`); papaia-audit checks the role again;
 - a confirmation needs a sign-in of at most five minutes ago (`stepped_up`), and papaia-audit
   checks the token's `auth_time` again;
-- the person who filed a request cannot confirm it: refused here from papaia-audit's own
-  answer (`own`) before any decision is sent, and refused by papaia-audit and its database;
+- the person who filed a request cannot confirm it, unless papaia-audit offers the confirmation
+  (`can_confirm`: only while `approvals.four_eyes` is off, and only for a person named as both
+  requesting and confirming): otherwise refused here from papaia-audit's own answer (`own`)
+  before any decision is sent, and refused by papaia-audit and its database;
 - the forms carry the session's CSRF token and nothing else;
 - every decision, a refused one too, is one entry in the audit log and one `papaia.audit/1`
   row with the request as `object_ref` and the request's correlation id, which papaia-audit
@@ -245,8 +247,10 @@ async def _decide(
     item = next((i for i in items if i.id == request_id), None)
     if item is None:
         return refused("not_found", items)
-    if decision == "confirm" and item.own:
-        # papaia-audit's own answer says this person filed it: no decision is sent.
+    if decision == "confirm" and item.own and not item.can_confirm:
+        # papaia-audit's own answer says this person filed it and may not confirm it (the
+        # four-eyes setting is on, or another person is named to confirm): no decision is
+        # sent. While the setting is off, papaia-audit offers the confirmation itself.
         return refused("own_request", items, operation=item.operation)
     try:
         decided = await anyio.to_thread.run_sync(
