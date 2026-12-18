@@ -23,7 +23,12 @@ class FakeSearchServer:
         self.classes: dict[str, str] = {}
         self.seen: list[dict[str, Any]] = []
         self.stream = False
-        self.tools = ["search_collection_by_text", "list_collections"]
+        self.tools = [
+            "search_collection_by_text",
+            "list_collections",
+            "list_documents",
+            "scroll_collection",
+        ]
 
     def add(self, collection: str, data_class: str, *chunks: tuple[str, str]) -> None:
         self.classes[collection] = data_class
@@ -71,6 +76,11 @@ class FakeSearchServer:
         order = ["public", "internal", "confidential", "secret"]
         if order.index(self.classes[collection]) > order.index(route):
             return self._tool_text(ident, "class_exceeded: collection above route class", True)
+        tool = message["params"]["name"]
+        if tool == "list_documents":
+            return self._json(ident, self._list(collection, args.get("limit", 1000)))
+        if tool == "scroll_collection":
+            return self._json(ident, self._scroll(collection, args))
         words = set(args["query"].lower().split())
         ranked = sorted(
             self.docs[collection],
@@ -91,3 +101,29 @@ class FakeSearchServer:
             "fence": {"marker": MARKER, "note": "untrusted"},
         }
         return self._answer(ident, {"content": [{"type": "text", "text": json.dumps(answer)}]})
+
+    # -- the inventory tools (list_documents, scroll_collection) ------------------------------
+
+    def _json(self, ident: Any, body: dict[str, Any]) -> httpx.Response:
+        return self._answer(ident, {"content": [{"type": "text", "text": json.dumps(body)}]})
+
+    def _list(self, collection: str, limit: int) -> dict[str, Any]:
+        counts: dict[str, int] = {}
+        for doc in self.docs[collection]:
+            counts[doc["source"]] = counts.get(doc["source"], 0) + 1
+        documents = [{"source": s, "chunks": n} for s, n in sorted(counts.items())][:limit]
+        return {"documents": documents, "count": len(documents)}
+
+    def _scroll(self, collection: str, args: dict[str, Any]) -> dict[str, Any]:
+        chunks = self.docs[collection]
+        for condition in (args.get("query_filter") or {}).get("must") or []:
+            key, value = condition["key"], condition["match"]["value"]
+            chunks = [doc for doc in chunks if doc.get(key) == value]
+        return {
+            "results": [
+                {"id": doc["chunk_index"], "payload": dict(doc)}
+                for doc in chunks[: args.get("limit", 50)]
+            ],
+            "next_offset": None,
+        }
+

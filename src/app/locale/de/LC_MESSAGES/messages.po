@@ -13032,3 +13032,33 @@ msgstr "Freizugebender Client"
 
 msgid "Approve"
 msgstr "Freigeben"
+
+msgid "The name of the collection cannot be an entry id of the map."
+msgstr "Der Name der Collection kann keine Eintrags-ID der Landkarte sein."
+
+msgid "The collection does not exist."
+msgstr "Die Collection existiert nicht."
+
+msgid "The search server shows you no text of this collection to describe."
+msgstr "Der Suchserver zeigt Ihnen keinen Text dieser Collection, den man beschreiben könnte."
+
+msgid "The model's answer holds no usable draft."
+msgstr "Die Antwort des Modells enthält keinen brauchbaren Entwurf."
+
+#, python-brace-format
+msgid "The model drafts an entry for the collection {name} …"
+msgstr "Das Modell entwirft einen Eintrag für die Collection {name} …"
+
+#, python-brace-format
+msgid "No draft: {detail}"
+msgstr "Kein Entwurf: {detail}"
+
+#, python-brace-format
+msgid "Drafted by the model {model} from {excerpts} excerpts of the {documents} documents of the collection {name}, as your rights show them. Check every field before you save."
+msgstr "Vom Modell {model} entworfen, aus {excerpts} Auszügen der {documents} Dokumente der Collection {name}, so wie Ihre Rechte sie zeigen. Prüfen Sie jedes Feld, bevor Sie speichern."
+
+msgid "I checked the draft: it describes the collection correctly and names no person and no personal data."
+msgstr "Ich habe den Entwurf geprüft: Er beschreibt die Collection zutreffend und nennt keine Person und keine personenbezogenen Daten."
+
+msgid "Draft an AI map entry"
+msgstr "Eintrag für die KI-Landkarte entwerfen"

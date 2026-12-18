@@ -1005,7 +1005,19 @@ it stands in the form, each question tested without itself among the examples; n
 saved or recorded by the probe. An entry of your own is saved in `sources.yaml` and can be
 removed; an entry an add-on, a module or the inventory declares is saved as an override of
 only the fields that differ, each changed field marked and resettable to the declaration. An
-undescribed MCP server opens as a new entry for the source behind it. **Files** edits the operator files under
+undescribed MCP server opens as a new entry for the source behind it. **Draft an AI map entry**,
+in the menu of a collection on the Collections page (default connection), opens the map with a
+draft for that collection: the manager lists its documents and reads up to two chunks of up to
+eight of them through the search server, with the administrator's own exchanged token and the
+collection's class as route class, so only what that person may read is sampled. The manager's
+model (`MANAGER_MODEL_KEY`, `MANAGER_MODEL_ALIAS`, the same catalog check of `max_class` and
+`test_backend` as the tuning wizard, `x-papaia-data-class` set to the collection's class) drafts
+the coverage, topics, what is not covered and example questions. The draft opens in the editor
+as `rag.<collection>` (lower case) with an access path `rag` to the collection and the
+collection's roles; an entry with that id that exists already is opened for editing with only
+those four fields replaced. The probe runs at once, and the draft is saved only after the
+administrator confirms that it is correct and names no person. Nothing is stored before that;
+the audit log records counts only. **Files** edits the operator files under
 `overlay/knowledge-map/` (own entries, overrides, gold set). The **Governance** tab documents
 owner, classification, personal data, data subjects and the record-of-processing reference of
 each source and the tier of each model (`overlay/knowledge-map/governance.yaml`), confirms an
@@ -1808,6 +1820,7 @@ POST   /api/v1/knowledge-map/entries           # {fields, revision} a new own en
 PUT    /api/v1/knowledge-map/entries/{id}      # {fields, reset?, revision} own: sources.yaml, declared: override → 202
 DELETE /api/v1/knowledge-map/entries/{id}      # {revision} an own entry → 202 {job_id}
 POST   /api/v1/knowledge-map/entries/probe     # {fields, questions, replaces?} where the questions would land (not saved)
+POST   /api/v1/knowledge-map/drafts/collection # {collection} a drafted entry from a sample of the collection (not saved)
 POST   /api/v1/knowledge-map/files/{key}/check # {content} → {ok, problems}; key: sources|overrides|goldset|governance
 PUT    /api/v1/knowledge-map/files/{key}     # {content, revision} → 202 {job_id}
 GET    /api/v1/knowledge-map/governance      # sources, models, agents and findings of the Governance tab

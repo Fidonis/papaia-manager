@@ -171,6 +171,9 @@
           <button type="button" class="btn btn-outline btn-xs"
                   @click='$dispatch("collection-rights", {{ c.identity_payload|tojson }})'>{% trans %}Document rights{% endtrans %}</button>
           {% call overflow_menu(size='xs', label=_('More actions for collection %(name)s', name=c.name)) %}
+            {% if view.connection == 'default' %}
+            <li><a href="/knowledge-map?draft_collection={{ c.name | urlencode }}">{% trans %}Draft an AI map entry{% endtrans %}</a></li>
+            {% endif %}
             <li><a class="text-error"
                    @click='$dispatch("collection-delete", {{ {"name": c.name, "points": c.points}|tojson }})'>{% trans %}Delete{% endtrans %}</a></li>
           {% endcall %}

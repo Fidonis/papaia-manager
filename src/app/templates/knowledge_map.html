@@ -81,6 +81,9 @@
   "ed_not_routable": _("Agents are found by their delegation text, not by questions; the probe does not apply."),
   "ed_degraded": _("The embedding model can't be reached; the probe used the word-based fallback."),
   "ed_unsaved": _("Unsaved changes"),
+  "draft_running": _("The model drafts an entry for the collection {name} …"),
+  "draft_failed": _("No draft: {detail}"),
+  "draft_note": _("Drafted by the model {model} from {excerpts} excerpts of the {documents} documents of the collection {name}, as your rights show them. Check every field before you save."),
   "subjects": {"employees": _("employees"), "applicants": _("applicants"), "customers": _("customers"),
                "suppliers": _("suppliers"), "patients": _("patients"), "minors": _("minors"), "other": _("other")},
   "parts": {"all": _("all"), "development": _("development"), "holdout": _("held out")},
@@ -277,6 +280,8 @@
             <span x-show="ed.origin !== 'own' && ed.mode === 'edit'" class="ml-auto text-xs text-pk-text-muted">{% trans %}Changes are saved as an adjustment in overrides.yaml; the add-on's declaration stays as it is.{% endtrans %}</span>
           </div>
 
+          <div x-show="ed.drafted" class="alert alert-info text-sm"><span x-text="ed.draftNote"></span></div>
+
           {# what is it #}
           <fieldset class="grid gap-3 md:grid-cols-2">
             <legend class="mb-2 text-xs font-semibold uppercase text-pk-text-muted">{% trans %}What is it?{% endtrans %}</legend>
@@ -393,8 +398,12 @@
 
           <div x-show="ed.problems.length" class="alert alert-error text-sm"><ul class="list-disc pl-4"><template x-for="p in ed.problems"><li x-text="p"></li></template></ul></div>
 
+          <label x-show="ed.drafted" class="label cursor-pointer justify-start gap-2">
+            <input type="checkbox" class="checkbox checkbox-sm" x-model="ed.draftConfirmed">
+            <span class="label-text">{% trans %}I checked the draft: it describes the collection correctly and names no person and no personal data.{% endtrans %}</span>
+          </label>
           <div class="flex flex-wrap items-center gap-2">
-            <button class="btn btn-primary btn-sm" :disabled="ed.busy">{% trans %}Save and render{% endtrans %}</button>
+            <button class="btn btn-primary btn-sm" :disabled="saveBlocked()">{% trans %}Save and render{% endtrans %}</button>
             <button type="button" class="btn btn-ghost btn-sm" @click="closeEditor()">{% trans %}Cancel{% endtrans %}</button>
             <button type="button" class="btn btn-ghost btn-sm" @click="ed.showYaml = !ed.showYaml">{% trans %}YAML view{% endtrans %}</button>
             <template x-if="ed.origin === 'own' && ed.mode === 'edit'">

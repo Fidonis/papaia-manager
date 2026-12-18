@@ -40,6 +40,7 @@ from app.routers import (
     api_inventory,
     api_jobs,
     api_knowledge_map,
+    api_knowledge_map_draft,
     api_knowledge_map_governance,
     api_mail,
     api_maintenance,
@@ -149,6 +150,7 @@ def create_app() -> FastAPI:
     app.include_router(api_addons.router)
     app.include_router(api_jobs.router)
     app.include_router(api_knowledge_map.router)
+    app.include_router(api_knowledge_map_draft.router)
     app.include_router(api_knowledge_map_governance.router)
     app.include_router(api_mail.router)
     app.include_router(api_maintenance.router)

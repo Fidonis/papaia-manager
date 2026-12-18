@@ -406,6 +406,10 @@ class Searcher:
     async def tools(self) -> frozenset[str]:
         return await self._live().tools()
 
+    async def call(self, tool: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+        """Another tool of the server on the same session (the map draft lists and scrolls)."""
+        return await self._live().call(tool, arguments)
+
     async def search(self, collection: str, query: str, limit: int) -> list[Hit]:
         answer = await self._live().call(
             SEARCH_TOOL, {"collection": collection, "query": query, "limit": limit}

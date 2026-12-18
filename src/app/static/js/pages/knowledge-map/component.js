@@ -50,6 +50,10 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
       await this.load();
       api("GET", "/server").then(d => { this.server = d.settings || {}; })
         .catch(e => { this.serverError = e.message; });
+      // The Collections page links here with ?draft_collection=<name>.
+      let collection = "";
+      try { collection = new URLSearchParams(doc.location.search).get("draft_collection") || ""; } catch (e) { /* no location */ }
+      if (collection) await this.draftFor(collection);
     },
     async load() {
       const d = await api("GET", "");
@@ -394,6 +398,32 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
       try { revision = (this.files.find(f => f.key === "sources") || {}).revision || ""; } catch (e) { /* no file yet */ }
       this.openEditor({ mode: "new", step: preset ? "form" : "kind", revision, ...(preset || {}) });
     },
+    // A draft of the manager's model for a collection: opened in the editor, probed, and saved
+    // only after the administrator confirmed it. An entry the map has already is edited.
+    async draftFor(collection) {
+      this.flash(T.draft_running.replace("{name}", collection), "alert-info");
+      let d;
+      try { d = await api("POST", "/drafts/collection", { collection }); }
+      catch (e) { this.flash(T.draft_failed.replace("{detail}", e.message), "alert-error"); return; }
+      const note = T.draft_note.replace("{model}", d.model).replace("{excerpts}", d.sampled.excerpts)
+        .replace("{documents}", d.sampled.documents).replace("{name}", d.collection);
+      const marks = { drafted: true, draftConfirmed: false, draftNote: note };
+      if (d.exists) {
+        await this.editEntry(d.entry_id);
+        if (!this.ed || this.ed.id !== d.entry_id) return;
+        const keep = this.fieldsOut();
+        const drafted = {};
+        ["coverage", "topics", "not_covered", "example_queries"].forEach(k => { if (k in d.fields) drafted[k] = d.fields[k]; });
+        const sot = keep.source_of_truth_for || [];
+        Object.assign(this.ed, marks, { f: this.toForm({ ...keep, ...drafted, source_of_truth_for: sot }) });
+      } else {
+        await this.newEntry({ f: this.toForm(d.fields), id: d.entry_id, idTouched: true, ...marks });
+        if (!this.ed || this.ed.id !== d.entry_id) return;
+      }
+      this.message = "";
+      await this.runProbe();
+    },
+    saveBlocked() { return this.ed.busy || (!!this.ed.drafted && !this.ed.draftConfirmed); },
     describeServer(e) {
       const target = ((e.access || [])[0] || {}).target || e.system;
       this.newEntry({ f: this.toForm({ kind: "source", system: e.system, access: [{ via: "mcp", target }],
@@ -493,6 +523,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     // it (the previous file is back), the input is still there to correct.
     async saveEditor() {
       const ed = this.ed;
+      if (this.saveBlocked()) return;
       ed.busy = true; ed.problems = [];
       try {
         const body = { fields: this.fieldsOut(), reset: ed.reset, revision: ed.revision };
