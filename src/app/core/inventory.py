@@ -185,10 +185,15 @@ def core_groups(workspace_dir: str, profiles: set[str]) -> dict[str, frozenset[s
 
 
 def addon_inventory(addon_path: str, fallback_module: str) -> list[ExpectedService]:
-    """Every service of one add-on's Compose file.
+    """Every service of one add-on's Compose file that `addon start` brings up.
 
-    Add-on fragments carry no `profiles` -- an installed and active add-on is
-    expected in full -- so there is nothing to filter here.
+    An installed and active add-on is expected in full, less the services that
+    declare `profiles`. `papaia-ctl addon start` unsets `COMPOSE_PROFILES`
+    before `docker compose up`, so such a service never runs permanently: it is
+    a one-shot one that `addon run`, `person` or `restore` start with
+    `docker compose run --rm` (the add-on's `actions:`). Expecting it would
+    report a healthy add-on as missing two services and hang a profile on an
+    add-on module, which only core modules carry.
 
     `de.fidonis.module` is not part of the add-on contract: neither `ADDON_API`
     nor the core documentation requires it. Both add-ons Fidonis ships set it,
@@ -200,6 +205,7 @@ def addon_inventory(addon_path: str, fallback_module: str) -> list[ExpectedServi
     return [
         _expected(service, body, fallback_module=fallback_module)
         for service, body in _services(document).items()
+        if not _profiles(body)
     ]
 
 

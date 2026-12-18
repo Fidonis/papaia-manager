@@ -203,7 +203,7 @@ def _addon(path: Path, body: str) -> str:
 
 
 def test_every_addon_service_is_expected(tmp_path: Path) -> None:
-    # Add-on fragments carry no `profiles` -- an active add-on is expected whole.
+    # Without `profiles` an active add-on is expected whole.
     path = _addon(
         tmp_path / "paperless",
         "services:\n"
@@ -222,6 +222,34 @@ def test_every_addon_service_is_expected(tmp_path: Path) -> None:
         ("paperless", "paperless", "webserver"),
         ("paperless-db", "paperless", "database"),
     ]
+
+
+def test_a_profiled_addon_service_is_not_expected(tmp_path: Path) -> None:
+    # `addon start` unsets COMPOSE_PROFILES, so a profiled service is a one-shot
+    # one that `addon run`, `person` or `restore` start with `run --rm`. Expecting
+    # it reported a healthy add-on as missing it.
+    path = _addon(
+        tmp_path / "paperless",
+        "services:\n"
+        "  paperless:\n"
+        "    labels:\n"
+        "      de.fidonis.module: papaia-paperless\n"
+        "      de.fidonis.role: webserver\n"
+        "  paperless-bridge-actions:\n"
+        "    profiles: [actions]\n"
+        "    labels:\n"
+        "      de.fidonis.module: papaia-paperless\n"
+        "      de.fidonis.role: bridge-actions\n"
+        "  paperless-bridge-lifecycle:\n"
+        "    profiles: [actions]\n"
+        "    labels:\n"
+        "      de.fidonis.module: papaia-paperless\n"
+        "      de.fidonis.role: bridge-lifecycle\n",
+    )
+    expected = addon_inventory(path, fallback_module="paperless")
+
+    assert [e.service for e in expected] == ["paperless"]
+    assert all(not e.profiles for e in expected)
 
 
 def test_an_addon_without_the_module_label_falls_back_to_its_name(tmp_path: Path) -> None:
