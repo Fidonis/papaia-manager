@@ -57,6 +57,29 @@
             <input id="catalog-chunking-overlap" type="number" min="0" class="input input-bordered input-sm" x-model="d.chunking.overlap" placeholder="50">
           </div>
         </div>
+        <div class="form-control">
+          <label class="label py-1" for="catalog-chunking-max-chars"><span class="label-text">{% trans %}Longest chunk (characters){% endtrans %}</span></label>
+          <input id="catalog-chunking-max-chars" type="number" min="{{ min_max_chars }}" class="input input-bordered input-sm" x-model="d.chunking.max_chars" placeholder="{{ _('no cap') }}">
+          <p class="mt-1 text-xs text-pk-text-muted">{% trans min=min_max_chars %}At least {{ min }}. Empty: no cap.{% endtrans %}</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="form-control">
+            <label class="label py-1" for="catalog-extraction-engine"><span class="label-text">{% trans %}How text is read from files{% endtrans %}</span></label>
+            <select id="catalog-extraction-engine" class="select select-bordered select-sm" x-model="d.extraction.engine">
+              <option value="">{% trans %}(the ingester's choice){% endtrans %}</option>
+              {% for value, text in engines.items() %}<option value="{{ value }}">{{ text }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="form-control">
+            <label class="label py-1" for="catalog-extraction-fallback"><span class="label-text">{% trans %}If Docling fails{% endtrans %}</span></label>
+            <select id="catalog-extraction-fallback" class="select select-bordered select-sm" x-model="d.extraction.fallback">
+              <option value="">{% trans %}(the ingester's choice){% endtrans %}</option>
+              <option value="true">{% trans %}Read the file with Tika{% endtrans %}</option>
+              <option value="false">{% trans %}Fail the file{% endtrans %}</option>
+            </select>
+          </div>
+        </div>
+        <p class="text-xs text-pk-text-muted sm:col-span-2">{% trans %}Docling needs its service set up in the ingester. A changed extraction or longest chunk re-embeds the documents of every job that inherits it, on its next run that keeps the collection in sync or rebuilds it.{% endtrans %}</p>
         <div class="form-control sm:col-span-2">
           <label class="label py-1" for="catalog-filters-exclude"><span class="label-text">{% trans %}Always skip{% endtrans %}</span></label>
           <textarea id="catalog-filters-exclude" rows="3" class="textarea textarea-bordered font-mono text-xs" x-model="d.filters.exclude" spellcheck="false" placeholder="{{ _('**/.DS_Store&#10;**/~$*') }}"></textarea>

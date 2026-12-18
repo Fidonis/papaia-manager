@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from app.auth.csrf import verify_csrf
 from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
+from app.core import data_classes
 from app.core.audit import redact_params, write_audit_entry
 from app.core.qdrant import QdrantError, QdrantUnavailable
 from app.core.rag_collections import (
@@ -22,6 +23,7 @@ from app.core.rag_collections import (
     CollectionNotFound,
     CollectionStore,
     InvalidInput,
+    LoweringNotConfirmed,
     RoleGrant,
 )
 from app.i18n import gettext as _
@@ -42,10 +44,19 @@ class CollectionCreateBody(BaseModel):
     # ingester records it on its first run.
     embedding_model: str | None = None
     roles: list[RoleBody] = Field(default_factory=list)
+    # The class of the platform's scale the content belongs to (`_collection_meta`).
+    data_class: str = data_classes.DEFAULT
 
 
 class RolesBody(BaseModel):
     roles: list[RoleBody]
+
+
+class DataClassBody(BaseModel):
+    data_class: str
+    # A lower class lets the content reach callers it did not reach before, so it is
+    # written only when the page asked the person first and says so.
+    confirm_lower: bool = False
 
 
 def _user_id(user: OIDCClaims) -> str:
@@ -75,6 +86,14 @@ def _translated(name: str = "") -> Iterator[None]:
         raise HTTPException(status_code=404, detail=_(
             "collection %(name)r not found"
         ) % {"name": name}) from exc
+    except LoweringNotConfirmed as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=_(
+                "lowering the data class of %(name)r from %(current)s to %(wanted)s has to be "
+                "confirmed"
+            ) % {"name": name, "current": exc.current, "wanted": exc.wanted},
+        ) from exc
     except QdrantUnavailable as exc:
         raise HTTPException(status_code=503, detail=exc.detail) from exc
     except QdrantError as exc:
@@ -95,7 +114,11 @@ async def create_collection(
     verify_csrf(request)
     with _translated(body.name):
         await store.create(
-            body.name, body.vector_size, body.embedding_model, _grants(body.roles)
+            body.name,
+            body.vector_size,
+            body.embedding_model,
+            _grants(body.roles),
+            data_class=body.data_class,
         )
     write_audit_entry(
         settings.papaia_config_dir,
@@ -108,10 +131,11 @@ async def create_collection(
                 "vector_size": body.vector_size,
                 "embedding_model": (body.embedding_model or "").strip() or None,
                 "roles": _roles_param(body.roles),
+                "data_class": body.data_class,
             }
         ),
     )
-    return {"name": body.name, "vector_size": body.vector_size}
+    return {"name": body.name, "vector_size": body.vector_size, "data_class": body.data_class}
 
 
 @router.put("/{name}/roles")
@@ -136,6 +160,36 @@ async def set_roles(
         ),
     )
     return {"name": name, "roles": _roles_param(body.roles)}
+
+
+@router.put("/{name}/data-class")
+async def set_data_class(
+    name: str,
+    request: Request,
+    body: DataClassBody,
+    user: RagAdmin,
+    settings: Annotated[Settings, Depends(get_settings)],
+    store: Annotated[CollectionStore, Depends(get_store)],
+) -> dict[str, Any]:
+    verify_csrf(request)
+    with _translated(name):
+        previous = await store.set_data_class(
+            name, body.data_class, confirm_lower=body.confirm_lower
+        )
+    if previous != body.data_class:
+        write_audit_entry(
+            settings.papaia_config_dir,
+            user=_user_id(user),
+            action="rag.collection.data_class.update",
+            target=name,
+            params={
+                "connection": store.connection,
+                "from": previous,
+                "to": body.data_class,
+                "lowered": data_classes.rank(body.data_class) < data_classes.rank(previous),
+            },
+        )
+    return {"name": name, "data_class": body.data_class, "previous": previous}
 
 
 @router.delete("/{name}", status_code=status.HTTP_204_NO_CONTENT)

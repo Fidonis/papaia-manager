@@ -13,7 +13,10 @@ named by `RagBackend` (the defaults are the services' own):
 * the meta collection (`_collection_meta`): one point per data collection that the
   ingester and the MCP server read to embed a text query with the right model. The id
   is `uuid5(META_NAMESPACE, "<collection>")`, the vector `[0.0]` and the payload
-  `{collection, embedding_model, vector_dimension}`. It holds no roles.
+  `{collection, embedding_model, vector_dimension}`. It holds no roles. The manager adds
+  `data_class`, the class of the platform's scale the content of the collection belongs
+  to (qdrant-mcp-rbac refuses it to a caller whose route class is lower); a point without
+  the field is a collection of class `internal`.
 
 Both namespaces and both payload shapes are pinned by tests against literals taken
 from `qdrant-mcp-rbac`, because nothing on that side pins them: a changed namespace
@@ -29,6 +32,10 @@ Things worth knowing when touching this:
 * `qdrant-ingest` writes the meta point of a collection at the end of its first run
   and refuses a run whose model differs from a recorded one. A collection created here
   without a model therefore stays open to any model until the ingester has run.
+* The data class is written into the meta point together with every field the point
+  already holds, so what the ingester and the MCP server recorded stays as it is. A
+  collection without a model gets a meta point of its own only for a class other than
+  `internal`. Lowering the class is refused unless the caller confirms it.
 * The MCP server caches the ACL for `RBAC_ACL_COLLECTION`'s TTL (60 s by default), so
   a change reaches it within about a minute.
 * The role of the ingest operator always has access to everything: it is not listed
@@ -48,6 +55,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from app.core import data_classes
 from app.core.qdrant import QdrantClient, QdrantError, QdrantUnavailable, collection_path
 from app.core.rag import RagBackend
 from app.i18n import gettext as _
@@ -66,7 +74,14 @@ _PLACEHOLDER_VECTOR = [0.0]
 
 # The payload indexes `qdrant-ingest` creates on every collection it writes
 # (`store/indexes.py`): `list_documents` of the MCP server needs `source`.
-PAYLOAD_INDEX_FIELDS = ("source", "ingest_job", "ingest_run", "acl_tags")
+PAYLOAD_INDEX_FIELDS = (
+    "source",
+    "ingest_job",
+    "ingest_run",
+    "acl_tags",
+    "acl_users",
+    "acl_groups",
+)
 
 SCROLL_PAGE_SIZE = 256
 MAX_VECTOR_SIZE = 65_536
@@ -94,6 +109,15 @@ class CollectionExists(Exception):  # noqa: N818
 
 class CollectionNotFound(Exception):  # noqa: N818
     """No collection of that name exists."""
+
+
+class LoweringNotConfirmed(Exception):  # noqa: N818 - reads as the answer it becomes: a 409
+    """The data class would go down, and the caller did not confirm it."""
+
+    def __init__(self, current: str, wanted: str) -> None:
+        super().__init__(f"{current} -> {wanted}")
+        self.current = current
+        self.wanted = wanted
 
 
 # ---------------------------------------------------------------------------
@@ -152,6 +176,28 @@ def validate_embedding_model(model: str | None) -> str | None:
     if len(value) > MAX_NAME_LENGTH or _has_control_character(value):
         raise InvalidInput(_("Not a valid embedding model name."))
     return value
+
+
+def validate_data_class(value: str) -> str:
+    """A class of the platform's scale, exactly as the kit spells it; nothing is normalised."""
+    if not data_classes.is_known(value):
+        raise InvalidInput(
+            _("%(value)r is not a data class; use one of %(classes)s.")
+            % {"value": value, "classes": ", ".join(data_classes.scale())}
+        )
+    return value
+
+
+def recorded_class(meta: dict[str, Any] | None) -> str:
+    """The data class a meta payload records; `internal` when it records none.
+
+    A value that is not on the scale is returned as it is, so the page can show it instead
+    of quietly treating it as a lower class.
+    """
+    value = meta.get("data_class") if meta else None
+    if value is None or value == "":
+        return data_classes.DEFAULT
+    return str(value)
 
 
 def validate_role(role: str) -> str:
@@ -217,6 +263,20 @@ class CollectionInfo:
     embedding_model: str | None
     has_meta: bool
     grants: tuple[RoleGrant, ...]
+    data_class: str = data_classes.DEFAULT
+
+    @property
+    def data_class_known(self) -> bool:
+        return data_classes.is_known(self.data_class)
+
+    @property
+    def data_class_title(self) -> str:
+        return data_classes.title(self.data_class)
+
+    @property
+    def class_payload(self) -> dict[str, str]:
+        """What the data class dialog starts from (a template cannot build this)."""
+        return {"name": self.name, "data_class": self.data_class}
 
     @property
     def roles_payload(self) -> list[dict[str, str]]:
@@ -392,6 +452,7 @@ class CollectionStore:
                     embedding_model=model if isinstance(model, str) and model else None,
                     has_meta=recorded is not None,
                     grants=tuple(sorted(grants.get(name, []), key=lambda g: g.role)),
+                    data_class=recorded_class(recorded),
                 )
             )
         return CollectionsView(
@@ -428,6 +489,7 @@ class CollectionStore:
             embedding_model=model if isinstance(model, str) and model else None,
             has_meta=recorded is not None,
             grants=(),
+            data_class=recorded_class(recorded),
         )
 
     async def count_run_points(self, collection: str, run_id: str) -> int | None:
@@ -530,6 +592,7 @@ class CollectionStore:
         vector_size: int,
         embedding_model: str | None,
         grants: Iterable[RoleGrant],
+        data_class: str = data_classes.DEFAULT,
     ) -> None:
         """Create a collection the way the ingester would, then record who may use it.
 
@@ -542,6 +605,7 @@ class CollectionStore:
         size = validate_vector_size(vector_size)
         model = validate_embedding_model(embedding_model)
         roles = normalise_grants(grants, backend.operator_role)
+        level = validate_data_class(data_class)
 
         if await self._exists(name):
             raise CollectionExists(name)
@@ -567,7 +631,9 @@ class CollectionStore:
                     json={"field_name": field, "field_schema": "keyword"},
                 )
             if model is not None:
-                await self._write_meta(name, model, size)
+                await self._write_meta(name, model, size, level)
+            elif level != data_classes.DEFAULT:
+                await self._merge_meta(name, {"data_class": level})
             await self._ensure_acl_collection()
             acl = await self._read_acl()
             await self._apply_grants(name, roles, acl)
@@ -605,6 +671,29 @@ class CollectionStore:
         acl = await self._read_acl()
         await self._apply_grants(name, roles, acl)
         await self._ensure_operator(acl)
+
+    async def set_data_class(
+        self, name: str, data_class: str, *, confirm_lower: bool = False
+    ) -> str:
+        """Record the data class of a collection; returns the class it had before.
+
+        Raises `LoweringNotConfirmed` for a class lower than the recorded one (an unknown
+        recorded value counts as higher than every class) unless `confirm_lower` is set.
+        """
+        self._require_usable()
+        backend = self._backend
+        name = _existing_name(name, backend.system_collections)
+        level = validate_data_class(data_class)
+        if not await self._exists(name):
+            raise CollectionNotFound(name)
+        meta = await self._read_meta([name])
+        current = recorded_class(meta.get(meta_point_id(name)))
+        if current == level:
+            return current
+        if data_classes.rank(level) < data_classes.rank(current) and not confirm_lower:
+            raise LoweringNotConfirmed(current, level)
+        await self._merge_meta(name, {"data_class": level}, meta.get(meta_point_id(name)))
+        return current
 
     async def ensure_operator_grant(self) -> bool:
         """Write the operator's global grant if it is missing; True if it was written."""
@@ -672,7 +761,7 @@ class CollectionStore:
             json={"points": ids},
         )
 
-    async def _write_meta(self, name: str, model: str, size: int) -> None:
+    async def _write_meta(self, name: str, model: str, size: int, data_class: str) -> None:
         meta = self._backend.meta_collection
         await self._ensure_system_collection(meta, None)
         await self._write_points(
@@ -685,9 +774,27 @@ class CollectionStore:
                         "collection": name,
                         "embedding_model": model,
                         "vector_dimension": size,
+                        "data_class": data_class,
                     },
                 }
             ],
+        )
+
+    async def _merge_meta(
+        self, name: str, fields: dict[str, Any], recorded: dict[str, Any] | None = None
+    ) -> None:
+        """Set `fields` in the meta point of `name` and keep everything else it holds.
+
+        A point that does not exist yet is written with the collection's name and `fields`
+        only: model and dimension are the ingester's to record on its first run.
+        """
+        meta = self._backend.meta_collection
+        await self._ensure_system_collection(meta, None)
+        payload = dict(recorded) if recorded else {"collection": name}
+        payload.update(fields)
+        await self._write_points(
+            meta,
+            [{"id": meta_point_id(name), "vector": _PLACEHOLDER_VECTOR, "payload": payload}],
         )
 
     @staticmethod

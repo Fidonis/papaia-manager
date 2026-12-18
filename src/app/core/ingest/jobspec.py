@@ -30,6 +30,7 @@ from __future__ import annotations
 import copy
 import posixpath
 import re
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any, ClassVar, Literal
@@ -38,6 +39,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StringConstraints,
     ValidationError,
     field_validator,
     model_validator,
@@ -57,10 +59,19 @@ _REF_RE = re.compile(r"^\$\{env:(QI_SECRET_[A-Z0-9_]+)\}$")
 _NAME_RE = re.compile(r"^QI_SECRET_[A-Z0-9_]+$")
 
 # Payload keys owned by the ingestion contract.
-RESERVED_PAYLOAD_KEYS = frozenset({"text", "source", "ingest_job", "ingest_run", "acl_tags"})
+RESERVED_PAYLOAD_KEYS = frozenset(
+    {"text", "source", "ingest_job", "ingest_run", "acl_tags", "acl_users", "acl_groups"}
+)
 
 # Sections of `defaults:` that are mixed under every job.
-DEFAULT_SECTIONS: tuple[str, ...] = ("embedding", "chunking", "filters", "schedule", "safety")
+DEFAULT_SECTIONS: tuple[str, ...] = (
+    "embedding",
+    "chunking",
+    "extraction",
+    "filters",
+    "schedule",
+    "safety",
+)
 
 LOCAL_ROOT = "/data/local"
 
@@ -70,6 +81,9 @@ MANAGED_PREFIX = "mgr-"
 
 MODES: tuple[str, ...] = ("append", "upsert", "full")
 CHUNK_STRATEGIES: tuple[str, ...] = ("auto", "markdown", "paragraph", "sheet_rows", "slide")
+EXTRACTION_ENGINES: tuple[str, ...] = ("tika", "docling")
+# The smallest hard cap per chunk the ingester accepts (`chunking.max_chars`).
+MIN_MAX_CHARS = 200
 
 
 def secret_ref(name: str) -> str:
@@ -259,11 +273,54 @@ class FiltersSpec(_Strict):
     max_file_bytes: int | None = Field(default=None, ge=1)
 
 
+# A person or group as the consumer compares it: exactly, so stray blanks would silently
+# match nobody. The ingester strips them and refuses an empty name.
+AclName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class AclRule(_Strict):
+    """Who may read the files below one folder of the source (`target.acl_rules`)."""
+
+    prefix: str = Field(min_length=1)
+    users: list[AclName] = Field(default_factory=list)
+    groups: list[AclName] = Field(default_factory=list)
+
+    @field_validator("prefix")
+    @classmethod
+    def _normalized_prefix(cls, value: str) -> str:
+        # The ingester's own normalisation: no slashes at either end, composed form (an
+        # umlaut stored as letter plus accent still matches), plain segments only.
+        prefix = unicodedata.normalize("NFC", value.strip("/"))
+        if not prefix:
+            raise ValueError(gettext("name a folder or file below the source root"))
+        if any(part in ("", ".", "..") for part in prefix.split("/")):
+            raise ValueError(gettext("use a plain relative path without '.' or '..'"))
+        return prefix
+
+
 class TargetSpec(_Strict):
     collection: str = Field(pattern=COLLECTION_PATTERN)
     connection: str = Field(pattern=SLUG_PATTERN)
     acl_tags: list[str] = Field(default_factory=list)
+    # Persons and groups that may read every file of the job, unless a rule in acl_rules
+    # names the file's folder: the rule with the longest matching prefix replaces them.
+    acl_users: list[AclName] = Field(default_factory=list)
+    acl_groups: list[AclName] = Field(default_factory=list)
+    acl_rules: list[AclRule] = Field(default_factory=list)
     extra_payload: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("acl_rules")
+    @classmethod
+    def _unique_prefixes(cls, value: list[AclRule]) -> list[AclRule]:
+        seen: set[str] = set()
+        for rule in value:
+            if rule.prefix in seen:
+                raise ValueError(
+                    gettext("the folder '%(prefix)s' has two rules; give each folder one")
+                    % {"prefix": rule.prefix}
+                )
+            seen.add(rule.prefix)
+        return value
 
     @field_validator("extra_payload")
     @classmethod
@@ -302,12 +359,23 @@ class ChunkingSpec(_Strict):
     strategy: Literal["auto", "markdown", "paragraph", "sheet_rows", "slide"] = "auto"
     words: int = Field(default=400, ge=1)
     overlap: int = Field(default=50, ge=0)
+    # Hard upper bound per chunk in characters; None keeps the chunks as the words make them.
+    max_chars: int | None = Field(default=None, ge=MIN_MAX_CHARS)
 
     @model_validator(mode="after")
     def _overlap_below_words(self) -> ChunkingSpec:
         if self.overlap >= self.words:
             raise ValueError(gettext("the overlap must be smaller than the chunk size"))
         return self
+
+
+class ExtractionSpec(_Strict):
+    # tika reads every binary format; docling (docling-serve, `QI_DOCLING_URL` in the
+    # ingester) reads documents, spreadsheets, presentations, HTML and images and keeps
+    # headings and tables. Mail and the formats read directly are unaffected.
+    engine: Literal["tika", "docling"] = "tika"
+    # On a docling failure, extract the same file with Tika instead of failing it.
+    fallback: bool = True
 
 
 class EmbeddingSpec(_Strict):
@@ -332,6 +400,7 @@ class JobSpec(_Strict):
     append_probe: Literal["auto", "state", "qdrant"] = "auto"
     schedule: ScheduleSpec = Field(default_factory=ScheduleSpec)
     chunking: ChunkingSpec = Field(default_factory=ChunkingSpec)
+    extraction: ExtractionSpec = Field(default_factory=ExtractionSpec)
     embedding: EmbeddingSpec = Field(default_factory=EmbeddingSpec)
     safety: SafetySpec = Field(default_factory=SafetySpec)
     mcp_allow_full: bool = False
@@ -350,6 +419,7 @@ _SECTION_MODELS: dict[str, type[_Strict]] = {
     "filters": FiltersSpec,
     "schedule": ScheduleSpec,
     "chunking": ChunkingSpec,
+    "extraction": ExtractionSpec,
     "embedding": EmbeddingSpec,
     "safety": SafetySpec,
 }
@@ -521,6 +591,13 @@ def minimise(job: Mapping[str, Any], defaults: Mapping[str, Any] | None = None) 
         tags = [str(tag).strip() for tag in target["acl_tags"] if str(tag).strip()]
         if tags:
             out_target["acl_tags"] = tags
+    for key in ("acl_users", "acl_groups"):
+        names = _names(target.get(key))
+        if names:
+            out_target[key] = names
+    rules_in = target.get("acl_rules")
+    if isinstance(rules_in, list) and rules_in:
+        out_target["acl_rules"] = [_minimise_rule(rule) for rule in rules_in]
     if target.get("extra_payload"):
         out_target["extra_payload"] = copy.deepcopy(dict(target["extra_payload"]))
     out["target"] = out_target
@@ -551,6 +628,33 @@ def minimise(job: Mapping[str, Any], defaults: Mapping[str, Any] | None = None) 
             kept[key] = value
         if kept:
             out[section] = kept
+    return out
+
+
+def _names(value: Any) -> list[str]:
+    """A list of persons or groups as written: trimmed, without blank entries."""
+    if not isinstance(value, list):
+        return []
+    return [str(name).strip() for name in value if str(name).strip()]
+
+
+def _minimise_rule(rule: Any) -> Any:
+    """One entry of `acl_rules`, with an empty list left out.
+
+    A rule naming nobody makes its folder readable by no one, so it is never dropped and
+    keeps both lists, empty, to say so. Anything that is not a mapping is passed on for the
+    schema to refuse.
+    """
+    if not isinstance(rule, Mapping):
+        return rule
+    out: dict[str, Any] = {"prefix": rule.get("prefix")}
+    users, groups = _names(rule.get("users")), _names(rule.get("groups"))
+    if users:
+        out["users"] = users
+    if groups:
+        out["groups"] = groups
+    if not users and not groups:
+        out["users"], out["groups"] = [], []
     return out
 
 

@@ -162,6 +162,8 @@ def _editor(
         "connections": service.connections(),
         "modes": job_forms.translated_modes(),
         "strategies": job_forms.translated_texts(job_forms.STRATEGY_TEXT),
+        "engines": job_forms.translated_texts(job_forms.EXTRACTION_TEXT),
+        "minMaxChars": jobspec.MIN_MAX_CHARS,
         "startups": job_forms.translated_texts(job_forms.STARTUP_TEXT),
         "presets": [{**p, "title": gettext(p["title"])} for p in job_forms.FILTER_PRESETS],
         "timezones": list(COMMON_TIMEZONES),
@@ -255,6 +257,8 @@ async def catalog_page(request: Request, user: RagAdmin, service: JobsServiceDep
         raw=service.raw(),
         defaults=service.defaults(),
         chunk_strategies=list(jobspec.CHUNK_STRATEGIES),
+        engines=job_forms.translated_texts(job_forms.EXTRACTION_TEXT),
+        min_max_chars=jobspec.MIN_MAX_CHARS,
         timezones=list(COMMON_TIMEZONES),
         tz=service.timezone(),
     )
@@ -318,6 +322,8 @@ async def partial_job_tab(
         target = _section(merged, "target")
         filters = _section(merged, "filters")
         embedding = _section(merged, "embedding")
+        extraction = _section(merged, "extraction")
+        rules = target.get("acl_rules")
         return _partial(
             request,
             user,
@@ -325,6 +331,10 @@ async def partial_job_tab(
             row=row,
             model=embedding.get("model") or "",
             acl_tags=list(target.get("acl_tags") or []),
+            acl_users=list(target.get("acl_users") or []),
+            acl_groups=list(target.get("acl_groups") or []),
+            acl_rule_count=len(rules) if isinstance(rules, list) else 0,
+            engine=str(extraction.get("engine") or "tika"),
             include=list(filters.get("include") or []),
             exclude=list(filters.get("exclude") or []),
             mode_text=next(

@@ -8,7 +8,9 @@ import { test } from "node:test";
 import {
   collectionConnection,
   collectionRoles,
+  classRank,
   createDeleteCollection,
+  createEditDataClass,
   createEditRoles,
   createNewCollection,
   createOperatorGrant,
@@ -28,6 +30,8 @@ const TEXTS = {
   rolesTitle: 'Roles of <span class="font-mono">{name}</span>',
   deleteTitle: 'Delete <span class="font-mono">{name}</span>?',
   points: "with its {points} points",
+  classSaved: "Data class of {name} saved",
+  classTitle: "Data class of {name}",
 };
 
 function dialog() {
@@ -93,7 +97,7 @@ test("a new collection is posted, the dialog closes and the list reloads", async
   assert.deepEqual(requests[0], {
     method: "POST",
     url: "/api/v1/rag/collections?connection=lab",
-    body: { name: "finance", vector_size: 1024, embedding_model: null, roles: [{ role: "fin", access: "r" }] },
+    body: { name: "finance", vector_size: 1024, embedding_model: null, roles: [{ role: "fin", access: "r" }], data_class: "internal" },
   });
   assert.deepEqual(toasts, [{ type: "success", html: "Collection <b>finance</b> created" }]);
   assert.equal(swaps[0].url, "/partials/collections?connection=lab");
@@ -211,4 +215,67 @@ test("the page's listeners: New collection, Create grant, the selector and its f
   let prevented = false;
   doc.fire("submit", { target: { id: "collection-connection-form" }, preventDefault: () => { prevented = true; } });
   assert.equal(prevented, true);
+});
+
+const SCALE = ["public", "internal", "partner_contact", "personal", "employee", "confidential", "special", "professional_secret"];
+
+function classDialog(deps) {
+  const c = component(createEditDataClass, deps);
+  c.$root.dataset = { scale: JSON.stringify(SCALE) };
+  return c;
+}
+
+test("classes compare by their place on the scale, an unknown one above all", () => {
+  assert.ok(classRank(SCALE, "employee") > classRank(SCALE, "internal"));
+  assert.equal(classRank(SCALE, "Secret"), SCALE.length);
+});
+
+test("raising the class saves at once", async () => {
+  const { deps, requests, toasts, swaps } = world();
+  const dialog = classDialog(deps);
+  dialog.open({ name: "kb", data_class: "internal" });
+  dialog.wanted = "confidential";
+  await dialog.submit();
+  assert.deepEqual(requests, [{
+    method: "PUT",
+    url: "/api/v1/rag/collections/kb/data-class?connection=lab",
+    body: { data_class: "confidential", confirm_lower: false },
+  }]);
+  assert.equal(dialog.$root.open, false);
+  assert.equal(toasts[0].html, "Data class of kb saved");
+  assert.equal(swaps.length, 1);
+});
+
+test("lowering the class asks first and then says it was confirmed", async () => {
+  const { deps, requests } = world();
+  const dialog = classDialog(deps);
+  dialog.open({ name: "kb", data_class: "special" });
+  dialog.wanted = "public";
+  await dialog.submit();
+  assert.equal(dialog.confirming, true);
+  assert.deepEqual(requests, []);
+  assert.equal(dialog.$root.open, true);
+  await dialog.submit();
+  assert.deepEqual(requests[0].body, { data_class: "public", confirm_lower: true });
+  assert.equal(dialog.$root.open, false);
+});
+
+test("an unchanged class closes without a request and a refusal stays in the dialog", async () => {
+  const { deps, requests, answers, doc } = world();
+  const dialog = classDialog(deps);
+  dialog.open({ name: "kb" });
+  const title = doc.element("span");
+  dialog.markTitle(title);
+  assert.equal(title.textContent, "Data class of kb");
+  assert.equal(dialog.current, "internal");
+  await dialog.submit();
+  assert.deepEqual(requests, []);
+  assert.equal(dialog.$root.open, false);
+
+  dialog.open({ name: "kb", data_class: "internal" });
+  dialog.wanted = "personal";
+  answers.push({ ok: false, error: "Qdrant: down" });
+  await dialog.submit();
+  assert.equal(dialog.error, "Qdrant: down");
+  assert.equal(dialog.$root.open, true);
 });

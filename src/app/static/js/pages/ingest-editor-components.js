@@ -17,6 +17,17 @@ export function linesOf(list) {
   return (list || []).join("\n");
 }
 
+// The folder rules of a job as the editor edits them: the lists as text, one name per line.
+export function rulesText(rules) {
+  return (rules || []).map((r) => ({ prefix: r.prefix || "", users: linesOf(r.users), groups: linesOf(r.groups) }));
+}
+
+// What decides the text a document is embedded from: a change means re-embedding it.
+function embeddingInputs(job) {
+  const cap = (job.chunking || {}).max_chars;
+  return { engine: (job.extraction || {}).engine, maxChars: cap === "" || cap === undefined || cap === null ? null : Number(cap) };
+}
+
 // The buttons of the schedule, in their order; the labels come from the island.
 export function scheduleModes(texts) {
   return texts.scheduleModes.map((mode) => ({ value: mode.value, label: mode.label }));
@@ -30,10 +41,16 @@ export function createJobEditor(env, boot) {
   return {
     job: boot.state, etag: boot.etag, isNew: boot.isNew, originalId: boot.originalId,
     sources: boot.sources, credentials: boot.credentials, connections: boot.connections,
-    modes: boot.modes, strategies: boot.strategies, startups: boot.startups, presets: boot.presets,
+    modes: boot.modes, strategies: boot.strategies, engines: boot.engines, minMaxChars: boot.minMaxChars,
+    startups: boot.startups, presets: boot.presets, loaded: embeddingInputs(boot.state),
     timezones: boot.timezones, weekdays: boot.weekdays, defaults: boot.defaults, inherited: boot.inherited,
     ingestTz: boot.timezone, scheduleModes: scheduleModes(texts),
-    text: { rclone: lines(boot.state.source.rclone_flags), acl: lines(boot.state.target.acl_tags), include: lines(boot.state.filters.include), exclude: lines(boot.state.filters.exclude) },
+    text: {
+      rclone: lines(boot.state.source.rclone_flags), acl: lines(boot.state.target.acl_tags),
+      users: lines(boot.state.target.acl_users), groups: lines(boot.state.target.acl_groups),
+      rules: rulesText(boot.state.target.acl_rules),
+      include: lines(boot.state.filters.include), exclude: lines(boot.state.filters.exclude),
+    },
     maxMb: boot.state.filters.max_file_bytes ? boot.state.filters.max_file_bytes / 1048576 : "",
     errors: {}, summary: [], busy: false, saveError: "", dirty: false, validating: false, saving: false,
     advancedSource: false, collections: [], collectionsReason: "", checkReason: "", preview: null, pendingKey: "",
@@ -156,6 +173,22 @@ export function createJobEditor(env, boot) {
       }
       return this.job.target.collection ? texts.collectionNew : texts.collectionChoose;
     },
+    // -- who may read
+    addRule() { this.text.rules.push({ prefix: "", users: "", groups: "" }); },
+    removeRule(i) { this.text.rules.splice(i, 1); },
+    ruleError(i) {
+      const at = "target.acl_rules." + i;
+      return this.err(at + ".prefix") || this.err(at + ".users") || this.err(at + ".groups") || this.err(at);
+    },
+
+    // -- processing
+    usesDocling() { return (this.job.extraction || {}).engine === "docling"; },
+    // A saved job whose extraction or longest chunk changed re-embeds its documents.
+    reembedWarning() {
+      if (this.isNew) return false;
+      const now = embeddingInputs(this.job);
+      return now.engine !== this.loaded.engine || now.maxChars !== this.loaded.maxChars;
+    },
     modelLocked() { const c = this.currentCollection(); return !!(c && c.embedding_model); },
     syncModel() { const c = this.currentCollection(); if (c && c.embedding_model && this.job.embedding.model !== c.embedding_model) this.job.embedding.model = c.embedding_model; },
 
@@ -195,6 +228,9 @@ export function createJobEditor(env, boot) {
       const job = JSON.parse(JSON.stringify(this.job));
       job.source.rclone_flags = this.text.rclone;
       job.target.acl_tags = this.text.acl;
+      job.target.acl_users = this.text.users;
+      job.target.acl_groups = this.text.groups;
+      job.target.acl_rules = this.text.rules.map((r) => ({ prefix: r.prefix, users: r.users, groups: r.groups }));
       job.filters.include = this.text.include;
       job.filters.exclude = this.text.exclude;
       job.filters.max_file_bytes = this.maxMb === "" || this.maxMb === null ? null : Math.round(Number(this.maxMb) * 1048576);

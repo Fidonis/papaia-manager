@@ -4,7 +4,7 @@
    The dialogs are part of this partial and only rendered while Qdrant can be
    used. The page does not poll, and every change reloads the partial, so a dialog
    is never torn down while somebody is typing in it. They talk to the rows through
-   window events (`collection-roles`, `collection-delete`): a row cannot reach the
+   window events (`collection-roles`, `collection-class`, `collection-delete`): a row cannot reach the
    scope of a dialog that is not its parent.
 
    `{{ view.operator_role }}` is shown as a locked chip wherever roles are listed.
@@ -53,6 +53,18 @@
   </template>
   <button type="button" class="btn btn-outline btn-xs" @click="addRole()">{% trans %}Add role{% endtrans %}</button>
   <p class="mt-2 text-xs text-pk-text-muted">{% trans %}A change reaches the MCP server within about a minute, the length of its access cache.{% endtrans %}</p>
+</div>
+{% endmacro %}
+
+{# The data class select of the create and the data class dialogs; `model` is the field of
+   the dialog's Alpine scope it edits. #}
+{% macro class_select(id, model) %}
+<div class="form-control mb-3">
+  <label class="label" for="{{ id }}"><span class="label-text">{% trans %}Data class{% endtrans %}</span></label>
+  <select id="{{ id }}" class="select select-bordered" x-model="{{ model }}">
+    {% for item in data_classes %}<option value="{{ item.value }}">{{ item.title }}</option>{% endfor %}
+  </select>
+  <p class="mt-1 text-xs text-pk-text-muted">{% trans %}The most sensitive content the collection holds. The search server gives its content only to a caller whose route allows at least this class.{% endtrans %}</p>
 </div>
 {% endmacro %}
 
@@ -127,9 +139,14 @@
           {% endif %}
           {% if c.embedding_model %}
           <span class="badge badge-outline badge-sm" title="{{ _('Embedding model recorded in the meta collection') }}">{{ c.embedding_model }}</span>
-          {% elif not c.has_meta %}
+          {% else %}
           <span class="badge badge-warning badge-outline badge-sm"
-                title="{{ _('No record in the meta collection: the MCP server cannot embed a text query for this collection until the ingester has run or a model is recorded') }}">{% trans %}no embedding model{% endtrans %}</span>
+                title="{{ _('No embedding model in the meta collection: the search server cannot embed a text query for this collection until the ingester has run or a model is recorded') }}">{% trans %}no embedding model{% endtrans %}</span>
+          {% endif %}
+          {% if c.data_class_known %}
+          <span class="badge badge-outline badge-sm" title="{{ _('Data class: callers whose route allows a lower class get nothing from this collection') }}">{{ c.data_class_title }}</span>
+          {% else %}
+          <span class="badge badge-warning badge-sm" title="{{ _('The meta collection records a value that is not on the scale of data classes') }}">{% trans value=c.data_class %}unknown data class {{ value }}{% endtrans %}</span>
           {% endif %}
           {% if c.status and c.status != 'green' %}
           <span class="badge badge-warning badge-sm">{{ c.status }}</span>
@@ -144,6 +161,8 @@
              href="/embedding?connection={{ view.connection | urlencode }}&collection={{ c.name | urlencode }}">{% trans %}Embed files{% endtrans %}</a>
           <button type="button" class="btn btn-outline btn-xs"
                   @click='$dispatch("collection-roles", {{ {"name": c.name, "roles": c.roles_payload}|tojson }})'>{% trans %}Roles{% endtrans %}</button>
+          <button type="button" class="btn btn-outline btn-xs"
+                  @click='$dispatch("collection-class", {{ c.class_payload|tojson }})'>{% trans %}Data class{% endtrans %}</button>
           {% call overflow_menu(size='xs', label=_('More actions for collection %(name)s', name=c.name)) %}
             <li><a class="text-error"
                    @click='$dispatch("collection-delete", {{ {"name": c.name, "points": c.points}|tojson }})'>{% trans %}Delete{% endtrans %}</a></li>
@@ -190,6 +209,7 @@
           {% trans %}Recorded in the meta collection, so the MCP server can embed text queries. Leave it empty and the ingester records it on its first run. An ingest job must use the same model, or its run is refused.{% endtrans %}
         </p>
       </div>
+      {{ class_select("create-collection-class", "dataClass") }}
       {{ roles_editor(view.operator_role) }}
       <p x-cloak x-show="error" class="mb-2 text-sm text-error" x-text="error"></p>
       <div class="modal-action">
@@ -217,6 +237,33 @@
         <button type="submit" class="btn btn-primary" :disabled="busy">
           <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
           {% trans %}Save{% endtrans %}
+        </button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+</dialog>
+
+<!-- Data class of a collection; lowering it asks once more before anything is written -->
+<dialog id="class-modal" class="modal" x-data="editDataClass()" data-scale="{{ data_classes | map(attribute='value') | list | tojson | forceescape }}"
+        @collection-class.window="open($event.detail)">
+  <div class="modal-box max-w-xl">
+    <h3 class="mb-4 text-lg font-bold"><span x-effect="markTitle($el)"></span></h3>
+    <form @submit.prevent="submit()">
+      {{ class_select("collection-class", "wanted") }}
+      <div class="alert alert-warning mb-3 text-sm" role="alert" x-cloak x-show="confirming">
+        <span>{% trans %}This lowers the data class. Content of this collection can then reach callers and models approved only for the lower class. Lower it?{% endtrans %}</span>
+      </div>
+      <p x-cloak x-show="error" class="mb-2 text-sm text-error" x-text="error"></p>
+      <div class="modal-action">
+        <button type="button" class="btn btn-ghost" @click="close()">{% trans %}Cancel{% endtrans %}</button>
+        <button type="submit" class="btn btn-primary" :disabled="busy" x-show="!confirming">
+          <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
+          {% trans %}Save{% endtrans %}
+        </button>
+        <button type="submit" class="btn btn-warning" :disabled="busy" x-show="confirming" x-cloak>
+          <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
+          {% trans %}Lower the class{% endtrans %}
         </button>
       </div>
     </form>
