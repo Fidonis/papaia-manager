@@ -332,11 +332,20 @@ async def _evaluate(tools: Tools, session: dict[str, Any], variant: dict[str, An
     collection = sandbox_collection(str(variant["sandbox_id"]))
     results = await rag_eval.evaluate(tools.search, collection, items)
     metrics = rag_eval.metrics_of(results, int(session.get("k") or rag_eval.DEFAULT_K))
-    variant.update(
-        status="evaluated",
-        metrics=metrics.as_dict(),
-        ranks=[result.rank for result in results],
-    )
+    if metrics.questions and metrics.errors >= metrics.questions:
+        # Every question was refused: a ranking of zeros would look like a result.
+        codes = sorted({result.error for result in results if result.error})
+        variant.update(
+            status="failed",
+            error=_("The search server refused every question (%(codes)s).")
+            % {"codes": ", ".join(codes)},
+        )
+    else:
+        variant.update(
+            status="evaluated",
+            metrics=metrics.as_dict(),
+            ranks=[result.rank for result in results],
+        )
     await _release(tools, variant)
 
 

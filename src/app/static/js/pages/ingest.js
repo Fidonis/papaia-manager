@@ -90,7 +90,7 @@ const verbs = createVerbs(env);
 // -- one job: its tabs --------------------------------------------------------------------------
 
 function jobTab(name, query) {
-  if (TABS.indexOf(name) === -1) name = "overview";
+  if (TABS.indexOf(name) === -1 || !document.querySelector('#job-tabs [data-tab="' + name + '"]')) name = "overview";
   for (const tab of document.querySelectorAll("#job-tabs [data-tab]")) {
     tab.classList.toggle("tab-active", tab.dataset.tab === name);
     tab.setAttribute("aria-selected", tab.dataset.tab === name ? "true" : "false");

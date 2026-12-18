@@ -12904,3 +12904,10 @@ msgstr "Die Aufteilung des Jobs ändert sich, daher liest und bettet sein nächs
 
 msgid "Apply to the job"
 msgstr "In den Job übernehmen"
+
+msgid "The data class of the collection cannot be read, so no text is sent to a model."
+msgstr "Die Datenklasse der Collection lässt sich nicht lesen, daher wird kein Text an ein Modell geschickt."
+
+#, python-format
+msgid "The search server refused every question (%(codes)s)."
+msgstr "Der Suchserver hat jede Frage abgelehnt (%(codes)s)."

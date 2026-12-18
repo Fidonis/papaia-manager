@@ -401,3 +401,41 @@ def test_the_tuning_api_needs_an_administrator(client: TestClient) -> None:
         _as(client, "admin").post("/api/v1/rag/tuning/jobs/docs/step").status_code == 403
     )
 
+
+
+class _Ingest:
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+
+    async def delete_sandbox(self, sandbox_id: str) -> None:
+        self.deleted.append(sandbox_id)
+
+
+async def test_a_variant_whose_every_question_is_refused_fails() -> None:
+    async def refuse(_collection: str, _question: str, _limit: int) -> list[Any]:
+        raise search_server.SearchRefused("denied", "no grant")
+
+    async def nothing(_collection: str) -> None:
+        return None
+
+    ingest = _Ingest()
+    tools = rag_tuning.Tools(
+        ingest=ingest,  # type: ignore[arg-type]
+        grant=nothing,
+        purge=nothing,
+        search=refuse,
+        settle_seconds=0,
+    )
+    variant = {"key": "v1", "words": 100, "overlap": 0, "status": "settling",
+               "sandbox_id": "abc", "ready_at": 0, "granted": True, "metrics": None}
+    session = {"status": "running", "job_id": "docs", "k": 5, "variants": [variant],
+               "questions": [{"question": "q?", "expected": ["a.pdf"]}]}
+
+    await rag_tuning.step(session, tools)
+
+    assert variant["status"] == "failed"
+    assert "denied" in variant["error"]
+    assert variant["metrics"] is None
+    assert rag_tuning.ranked(session) == []
+    assert ingest.deleted == ["abc"]
+    assert session["status"] == "done"

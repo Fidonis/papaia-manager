@@ -92,12 +92,18 @@ def _defaults(service: JobsService, job_id: str) -> dict[str, Any]:
     }
 
 
-async def _data_class(store: CollectionStore, collection: str) -> str:
+async def _recorded_class(store: CollectionStore, collection: str) -> str | None:
+    """The data class recorded for the collection; None when it cannot be read."""
     try:
         info = await store.describe(collection)
-    except Exception:  # noqa: BLE001 - the default class stands in, as the search server does
-        info = None
-    return info.data_class if info is not None else "internal"
+    except Exception:  # noqa: BLE001 - unreadable is answered by the caller
+        return None
+    return info.data_class if info is not None else None
+
+
+async def _data_class(store: CollectionStore, collection: str) -> str:
+    """The class for the route of a search: a wrong guess only makes the server refuse."""
+    return await _recorded_class(store, collection) or "internal"
 
 
 def _tools(
@@ -329,7 +335,15 @@ async def propose(
     """Questions proposed by the model from a few chunks of sample files; nothing is stored."""
     verify_csrf(request)
     row = await _require(service, job_id)
-    data_class = await _data_class(store, row.collection)
+    # Document text goes to the model: without the recorded class nothing is sent.
+    data_class = await _recorded_class(store, row.collection)
+    if data_class is None:
+        raise HTTPException(
+            status_code=503,
+            detail=_(
+                "The data class of the collection cannot be read, so no text is sent to a model."
+            ),
+        )
     gate = model_client.gate(settings, data_class)
     if not gate.usable:
         raise HTTPException(status_code=409, detail=gate.reason)
