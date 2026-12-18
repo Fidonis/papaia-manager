@@ -12422,3 +12422,258 @@ msgstr "Der Ingester bedient diesen Ablageort noch nicht so, wie er festgelegt i
 
 msgid "More actions for location %(name)s"
 msgstr "Weitere Aktionen für Ablageort %(name)s"
+
+msgid "RAG overview"
+msgstr "RAG-Übersicht"
+
+msgid "Every collection with the state of the jobs writing into it, and the files that failed"
+msgstr "Jede Collection mit dem Stand der Jobs, die in sie schreiben, und die fehlgeschlagenen Dateien"
+
+msgid "Retry the failed files"
+msgstr "Fehlgeschlagene Dateien erneut versuchen"
+
+msgid "A run of the job tries the failed files again. The ingester only does that in a run that reads every file of the job again, so the run takes as long as the first one did."
+msgstr "Ein Lauf des Jobs versucht die fehlgeschlagenen Dateien erneut. Das tut der Ingester nur in einem Lauf, der jede Datei des Jobs neu liest; der Lauf dauert deshalb so lange wie der erste."
+
+msgid "Job:"
+msgstr "Job:"
+
+msgid "Run of {id} started"
+msgstr "Lauf von {id} gestartet"
+
+msgid "Last run failed"
+msgstr "Letzter Lauf fehlgeschlagen"
+
+msgid "A job writes into it, but the collection does not exist yet"
+msgstr "Ein Job schreibt hinein, aber die Collection gibt es noch nicht"
+
+msgid "Not created yet"
+msgstr "Noch nicht angelegt"
+
+msgid "No run"
+msgstr "Kein Lauf"
+
+#, python-format
+msgid "The collections cannot be read: %(reason)s"
+msgstr "Die Collections lassen sich nicht lesen: %(reason)s"
+
+#, python-format
+msgid "The ingester cannot be asked: %(reason)s"
+msgstr "Der Ingester ist nicht erreichbar: %(reason)s"
+
+msgid "Need attention"
+msgstr "Brauchen Aufmerksamkeit"
+
+msgid "Failed files"
+msgstr "Fehlgeschlagene Dateien"
+
+msgid "This connection has no collections and no job writes into it."
+msgstr "Diese Verbindung hat keine Collections, und kein Job schreibt in sie."
+
+msgid "Collections and their jobs"
+msgstr "Collections und ihre Jobs"
+
+msgid "Next run"
+msgstr "Nächster Lauf"
+
+msgid "No job writes into it"
+msgstr "Kein Job schreibt hinein"
+
+msgid "Failed files across all jobs"
+msgstr "Fehlgeschlagene Dateien aller Jobs"
+
+msgid "This ingester does not report what happened to each file. The counts above come from the last run of each job."
+msgstr "Dieser Ingester meldet nicht, was mit jeder Datei geschah. Die Zahlen oben stammen aus dem letzten Lauf jedes Jobs."
+
+msgid "No file failed."
+msgstr "Keine Datei ist fehlgeschlagen."
+
+msgid "When"
+msgstr "Wann"
+
+msgid "Retry"
+msgstr "Erneut versuchen"
+
+#, python-format
+msgid "%(count)s more failed file is listed on the Files tab of its job."
+msgid_plural "%(count)s more failed files are listed on the Files tab of their jobs."
+msgstr[0] "%(count)s weitere fehlgeschlagene Datei steht im Reiter Dateien ihres Jobs."
+msgstr[1] "%(count)s weitere fehlgeschlagene Dateien stehen im Reiter Dateien ihrer Jobs."
+
+#, python-format
+msgid "The files of %(job_id)s could not be read: %(reason)s"
+msgstr "Die Dateien von %(job_id)s ließen sich nicht lesen: %(reason)s"
+
+msgid "Search test"
+msgstr "Suchtest"
+
+msgid "The manager could not sign in to the search server for you. Keycloak has to allow the manager to exchange the sign-in of the signed-in person for the search server."
+msgstr "Der Manager konnte sich nicht für Sie am Suchserver anmelden. Keycloak muss dem Manager erlauben, die Anmeldung der angemeldeten Person für den Suchserver einzutauschen."
+
+#, python-format
+msgid "The search server is not reachable (%(detail)s)."
+msgstr "Der Suchserver ist nicht erreichbar (%(detail)s)."
+
+#, python-format
+msgid "The search server refused the sign-in (%(detail)s)."
+msgstr "Der Suchserver hat die Anmeldung abgelehnt (%(detail)s)."
+
+#, python-format
+msgid "The search server could not answer (%(detail)s)."
+msgstr "Der Suchserver konnte nicht antworten (%(detail)s)."
+
+msgid "The search server sent an answer the manager could not read."
+msgstr "Der Suchserver hat eine Antwort geschickt, die der Manager nicht lesen kann."
+
+msgid "This search server has no text search."
+msgstr "Dieser Suchserver bietet keine Textsuche."
+
+msgid "The search server refused the collection: its data class is above the route class of the request. The chat gets the same answer on a route of that class."
+msgstr "Der Suchserver hat die Collection abgelehnt: Ihre Datenklasse liegt über der Routenklasse der Anfrage. Der Chat erhält auf einer Route dieser Klasse dieselbe Antwort."
+
+msgid "The search server refused the search: you hold no grant on this collection."
+msgstr "Der Suchserver hat die Suche abgelehnt: Sie haben keine Freigabe für diese Collection."
+
+msgid "The search server does not know this collection."
+msgstr "Der Suchserver kennt diese Collection nicht."
+
+#, python-format
+msgid "The search server could not run the search: %(detail)s"
+msgstr "Der Suchserver konnte die Suche nicht ausführen: %(detail)s"
+
+msgid "Not a data class of the platform."
+msgstr "Keine Datenklasse der Plattform."
+
+msgid "The gold set has no questions yet."
+msgstr "Das Gold-Set enthält noch keine Fragen."
+
+msgid "No question of the gold set names an expected document."
+msgstr "Keine Frage des Gold-Sets nennt ein erwartetes Dokument."
+
+msgid "Every row needs a question."
+msgstr "Jede Zeile braucht eine Frage."
+
+#, python-format
+msgid "A question is at most %(max)s characters long."
+msgstr "Eine Frage ist höchstens %(max)s Zeichen lang."
+
+#, python-format
+msgid "A document name is at most %(max)s characters long."
+msgstr "Ein Dokumentname ist höchstens %(max)s Zeichen lang."
+
+#, python-format
+msgid "A question names at most %(max)s expected documents."
+msgstr "Eine Frage nennt höchstens %(max)s erwartete Dokumente."
+
+#, python-format
+msgid "A gold set holds at most %(max)s questions."
+msgstr "Ein Gold-Set enthält höchstens %(max)s Fragen."
+
+msgid "What a question finds in a collection, and how well the search answers a set of typical questions"
+msgstr "Was eine Frage in einer Collection findet und wie gut die Suche typische Fragen beantwortet"
+
+msgid "The default connection does not point at the integrated Qdrant. The search server reads only the integrated Qdrant, so the results may not match the collections listed here."
+msgstr "Die Standardverbindung zeigt nicht auf das integrierte Qdrant. Der Suchserver liest nur das integrierte Qdrant, daher passen die Ergebnisse womöglich nicht zu den hier gelisteten Collections."
+
+#, python-format
+msgid "The search server cannot be used: %(reason)s"
+msgstr "Der Suchserver kann nicht genutzt werden: %(reason)s"
+
+msgid "Route class of the request"
+msgstr "Routenklasse der Anfrage"
+
+msgid "As the chat sends it (none)"
+msgstr "Wie der Chat sie sendet (keine)"
+
+msgid "Data class of the collection:"
+msgstr "Datenklasse der Collection:"
+
+msgid "The search runs through the search server with your own rights, exactly as the chat searches for you. Searching as another role or group is not offered: the manager cannot sign in as another identity without impersonating it."
+msgstr "Die Suche läuft über den Suchserver mit Ihren eigenen Rechten, genau wie der Chat für Sie sucht. Eine Suche als andere Rolle oder Gruppe gibt es nicht: Der Manager kann sich nicht als andere Identität anmelden, ohne sich als diese auszugeben."
+
+msgid "Test search"
+msgstr "Testsuche"
+
+msgid "Question"
+msgstr "Frage"
+
+msgid "Hits"
+msgstr "Treffer"
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "No hit."
+msgstr "Kein Treffer."
+
+msgid "Typical questions with the document that answers them, named as the Files tab of the job shows it. A run asks every question and reports how often the document is among the first hits (Hit@k) and how high it comes on average (MRR)."
+msgstr "Typische Fragen mit dem Dokument, das sie beantwortet, benannt wie im Reiter Dateien des Jobs. Ein Durchlauf stellt jede Frage und meldet, wie oft das Dokument unter den ersten Treffern ist (Hit@k) und wie weit oben es im Mittel steht (MRR)."
+
+msgid "Questions of the gold set"
+msgstr "Fragen des Gold-Sets"
+
+msgid "Expected documents, one per line"
+msgstr "Erwartete Dokumente, eines pro Zeile"
+
+msgid "Last rank"
+msgstr "Letzter Rang"
+
+msgid "Add question"
+msgstr "Frage hinzufügen"
+
+msgid "Save gold set"
+msgstr "Gold-Set speichern"
+
+msgid "Hits counted (k)"
+msgstr "Gezählte Treffer (k)"
+
+msgid "Run gold set"
+msgstr "Gold-Set ausführen"
+
+msgid "Unsaved changes: a run uses the saved questions."
+msgstr "Ungespeicherte Änderungen: Ein Durchlauf nutzt die gespeicherten Fragen."
+
+msgid "Earlier runs of the gold set"
+msgstr "Frühere Durchläufe des Gold-Sets"
+
+msgid "Questions"
+msgstr "Fragen"
+
+msgid "Route class"
+msgstr "Routenklasse"
+
+msgid "None (as the chat)"
+msgstr "Keine (wie der Chat)"
+
+msgid "Page {page}"
+msgstr "Seite {page}"
+
+msgid "Pages {start} to {end}"
+msgstr "Seiten {start} bis {end}"
+
+msgid "Chunk {index}"
+msgstr "Abschnitt {index}"
+
+msgid "Score {score}"
+msgstr "Wert {score}"
+
+msgid "Reranked score {score}"
+msgstr "Wert nach Neusortierung {score}"
+
+msgid "Question {n}"
+msgstr "Frage {n}"
+
+msgid "Expected documents of question {n}"
+msgstr "Erwartete Dokumente zu Frage {n}"
+
+msgid "not found"
+msgstr "nicht gefunden"
+
+msgid "Gold set saved"
+msgstr "Gold-Set gespeichert"
+
+msgid "Gold set run: Hit@{k} {hit}, MRR {mrr}"
+msgstr "Gold-Set ausgeführt: Hit@{k} {hit}, MRR {mrr}"
+
+msgid "{value} (k = {k})"
+msgstr "{value} (k = {k})"

@@ -1,0 +1,33 @@
+{#
+  What the RAG overview, the search test and the tuning tab hand their page module
+  (static/js/pages/rag-quality.js): which page this is, its values, and the sentences of the page
+  in its language. A JSON data island, which the browser never executes (partials/_csp.html).
+  Every sentence is whole, `{name}` marks a value.
+#}
+{% from "partials/_csp.html" import data_island %}
+
+{% macro rag_module() -%}
+<script type="module" src="{{ asset_url('js/pages/rag-quality.js') }}"></script>
+{%- endmacro %}
+
+{% macro rag_island(page, values={}) -%}
+{{ data_island("rag-quality", {
+  "page": page,
+  "values": values,
+  "texts": {
+    "retryStarted": _("Run of {id} started"),
+    "noRouteClass": _("None (as the chat)"),
+    "page": _("Page {page}"),
+    "pages": _("Pages {start} to {end}"),
+    "chunk": _("Chunk {index}"),
+    "score": _("Score {score}"),
+    "rerankScore": _("Reranked score {score}"),
+    "questionLabel": _("Question {n}"),
+    "expectedLabel": _("Expected documents of question {n}"),
+    "notFound": _("not found"),
+    "goldSaved": _("Gold set saved"),
+    "goldRun": _("Gold set run: Hit@{k} {hit}, MRR {mrr}"),
+    "hitAt": _("{value} (k = {k})"),
+  },
+}) }}
+{%- endmacro %}

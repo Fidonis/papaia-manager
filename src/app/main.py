@@ -47,6 +47,7 @@ from app.routers import (
     api_modules,
     api_nodes,
     api_notifications,
+    api_rag_quality,
     api_roles,
     api_settings,
     api_stack,
@@ -68,6 +69,7 @@ from app.routers import (
     ui_nodes,
     ui_notifications,
     ui_person_requests,
+    ui_rag,
     ui_widgets,
 )
 from app.templating import templates
@@ -123,6 +125,7 @@ def create_app() -> FastAPI:
     app.include_router(ui_config.router)
     app.include_router(ui_knowledge_map.router)
     app.include_router(ui_ingest.router)
+    app.include_router(ui_rag.router)
     app.include_router(ui_mail.router)
     app.include_router(ui_models.router)
     app.include_router(ui_nodes.router)
@@ -150,6 +153,7 @@ def create_app() -> FastAPI:
     app.include_router(api_models.router)
     app.include_router(api_modules.router)
     app.include_router(api_nodes.router)
+    app.include_router(api_rag_quality.router)
     app.include_router(api_notifications.router)
     app.include_router(api_roles.router)
     app.include_router(api_settings.router)

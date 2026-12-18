@@ -184,9 +184,11 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
             (
                 "RAG",
                 [
+                    NavRow("/rag/overview", _("RAG overview"), ("/rag/overview",), "chart-line"),
                     NavRow("/connections", _("Vector databases"), ("/connections",), "database"),
                     NavRow("/collections", _("Collections"), ("/collections",), "folder"),
                     NavRow("/embedding", _("Embedding"), ("/embedding",), "table"),
+                    NavRow("/rag/search", _("Search test"), ("/rag/search",), "search"),
                     # Jobs, runs, credentials, leftovers and the catalog file are the tabs
                     # of one section under /ingest/.
                     NavRow("/ingest/jobs", _("Ingest Jobs"), ("/ingest/",), "upload"),
