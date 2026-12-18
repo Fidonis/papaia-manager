@@ -10,10 +10,12 @@ import {
   collectionRoles,
   classRank,
   createDeleteCollection,
+  createDocRights,
   createEditDataClass,
   createEditRoles,
   createNewCollection,
   createOperatorGrant,
+  holderRow,
   installCollectionListeners,
   showListError,
 } from "../../src/app/static/js/pages/collections.js";
@@ -32,6 +34,13 @@ const TEXTS = {
   points: "with its {points} points",
   classSaved: "Data class of {name} saved",
   classTitle: "Data class of {name}",
+  docRightsTitle: 'Document rights of <span class="font-mono">{name}</span>',
+  identityConfigured: "On: configured",
+  identityMarked: "On: marked",
+  identityOff: "Off",
+  identitySwitchOn: "Switch on",
+  identitySwitchOff: "Switch off",
+  identitySaved: "Identity filter of <b>{name}</b> saved",
 };
 
 function dialog() {
@@ -278,4 +287,44 @@ test("an unchanged class closes without a request and a refusal stays in the dia
   await dialog.submit();
   assert.equal(dialog.error, "Qdrant: down");
   assert.equal(dialog.$root.open, true);
+});
+
+test("a group or a person is stored with its prefix and read back without it", () => {
+  assert.deepEqual(holderRow({ role: "group:/staff/fin", access: "r" }), { type: "group", role: "/staff/fin", access: "r" });
+  assert.deepEqual(holderRow({ role: "user:abc", access: "rw" }), { type: "user", role: "abc", access: "rw" });
+  assert.deepEqual(holderRow({ role: "fin", access: "r" }), { type: "role", role: "fin", access: "r" });
+  assert.deepEqual(
+    collectionRoles([
+      { type: "group", role: " /staff/fin ", access: "r" },
+      { type: "user", role: "abc", access: "rw" },
+      { type: "group", role: "  ", access: "r" },
+    ]),
+    [{ role: "group:/staff/fin", access: "r" }, { role: "user:abc", access: "rw" }],
+  );
+});
+
+test("the document rights dialog loads the jobs' rights and switches the identity filter", async () => {
+  const { deps, requests, swaps, toasts } = world();
+  const rights = component(createDocRights, deps);
+  rights.open({ name: "kb", configured: false, marked: false });
+
+  assert.equal(rights.$root.open, true);
+  assert.equal(swaps[0].url, "/partials/ingest/collection-rights?collection=kb&connection=lab");
+  assert.equal(swaps[0].target, "#doc-rights-jobs");
+  assert.equal(rights.stateText(), "Off");
+  assert.equal(rights.switchLabel(), "Switch on");
+  await rights.toggle();
+  assert.deepEqual(requests[0], {
+    method: "PUT", url: "/api/v1/rag/collections/kb/identity-filter?connection=lab", body: { on: true },
+  });
+  assert.equal(rights.marked, true);
+  assert.equal(toasts[0].html, "Identity filter of <b>kb</b> saved");
+});
+
+test("a collection the configuration filters cannot be switched here", () => {
+  const { deps } = world();
+  const rights = component(createDocRights, deps);
+  rights.open({ name: "kb", configured: true, marked: false });
+  assert.equal(rights.canSwitch(), false);
+  assert.equal(rights.stateText(), "On: configured");
 });

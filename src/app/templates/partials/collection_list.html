@@ -34,10 +34,15 @@
 <div class="mb-3">
   <label class="label"><span class="label-text">{% trans %}Roles{% endtrans %}</span></label>
   <p class="mb-2 text-xs text-pk-text-muted">
-    {% trans %}Keycloak role names that may use this collection. They are not checked against Keycloak. <span class="font-mono">{{ operator_role }}</span> always has access and is not listed.{% endtrans %}
+    {% trans %}Who may use this collection: a Keycloak role by its name, a group by its full path, which starts with a slash, or a person by the id Keycloak gives the account. Not checked against Keycloak. {{ operator_role }} always has access and is not listed. Groups and persons need qdrant-mcp-rbac 0.7.0 or later; an older server skips their grants.{% endtrans %}
   </p>
   <template x-for="(row, i) in roles" :key="i">
     <div class="mb-2 flex items-center gap-2">
+      <select class="select select-bordered select-sm" x-model="row.type" aria-label="{{ _('Kind of holder') }}">
+        <option value="role">{% trans %}role{% endtrans %}</option>
+        <option value="group">{% trans %}group{% endtrans %}</option>
+        <option value="user">{% trans %}person{% endtrans %}</option>
+      </select>
       <input type="text" class="input input-bordered input-sm flex-1 font-mono"
              x-model="row.role" maxlength="255" placeholder="{{ _('role name') }}" aria-label="{{ _('Role name') }}">
       <select class="select select-bordered select-sm" x-model="row.access" aria-label="{{ _('Access level') }}">
@@ -163,6 +168,8 @@
                   @click='$dispatch("collection-roles", {{ {"name": c.name, "roles": c.roles_payload}|tojson }})'>{% trans %}Roles{% endtrans %}</button>
           <button type="button" class="btn btn-outline btn-xs"
                   @click='$dispatch("collection-class", {{ c.class_payload|tojson }})'>{% trans %}Data class{% endtrans %}</button>
+          <button type="button" class="btn btn-outline btn-xs"
+                  @click='$dispatch("collection-rights", {{ c.identity_payload|tojson }})'>{% trans %}Document rights{% endtrans %}</button>
           {% call overflow_menu(size='xs', label=_('More actions for collection %(name)s', name=c.name)) %}
             <li><a class="text-error"
                    @click='$dispatch("collection-delete", {{ {"name": c.name, "points": c.points}|tojson }})'>{% trans %}Delete{% endtrans %}</a></li>
@@ -173,8 +180,11 @@
       <div class="mt-1 flex flex-wrap items-center gap-1.5">
         {{ operator_chip(view.operator_role, 'manage') }}
         {% for g in c.grants %}
-        <span class="badge badge-outline badge-sm"><span class="font-mono">{{ g.role }}</span>&nbsp;· {{ _('read') if g.access == 'r' else _('read + write') }}</span>
+        <span class="badge badge-outline badge-sm">{% if g.holder_type == 'group' %}{% trans %}group{% endtrans %}&nbsp;{% elif g.holder_type == 'user' %}{% trans %}person{% endtrans %}&nbsp;{% endif %}<span class="font-mono">{{ g.role }}</span>&nbsp;· {{ _('read') if g.access == 'r' else _('read + write') }}</span>
         {% endfor %}
+        {% if c.identity_filtered %}
+        <span class="badge badge-info badge-sm" title="{{ _('The MCP server shows each caller only the documents their persons and groups may read') }}">{% trans %}identity filter{% endtrans %}</span>
+        {% endif %}
         {% if not c.grants %}
         <span class="text-xs text-pk-text-muted">{% trans %}No other roles{% endtrans %}</span>
         {% endif %}
@@ -220,6 +230,30 @@
         </button>
       </div>
     </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+</dialog>
+
+<!-- Document rights of a collection -->
+<dialog id="doc-rights-modal" class="modal" x-data="docRights()"
+        @collection-rights.window="open($event.detail)">
+  <div class="modal-box max-w-3xl">
+    <h3 class="mb-3 text-lg font-bold" x-effect="markTitle($el)"></h3>
+    <div class="mb-4 rounded-lg border border-base-300 p-3">
+      <p class="text-sm font-semibold">{% trans %}Identity filter{% endtrans %}</p>
+      <p class="text-sm" x-text="stateText()"></p>
+      <p class="mt-1 text-xs text-pk-text-muted">{% trans %}With the filter, the MCP server gives each caller only the documents whose persons or groups include them; the grants above decide who reaches the collection at all. Switching marks every grant of the collection; it needs qdrant-mcp-rbac 0.7.0 or later. A collection the MCP server's own configuration names is always filtered.{% endtrans %}</p>
+      <button type="button" class="btn btn-outline btn-xs mt-2" x-show="canSwitch()" :disabled="busy" @click="toggle()">
+        <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
+        <span x-text="switchLabel()"></span>
+      </button>
+      <p x-cloak x-show="error" class="mt-2 text-sm text-error" x-text="error"></p>
+    </div>
+    <p class="mb-2 text-sm font-semibold">{% trans %}Rights the jobs take from their sources{% endtrans %}</p>
+    <div id="doc-rights-jobs"><span class="loading loading-spinner loading-sm text-primary"></span></div>
+    <div class="modal-action">
+      <button type="button" class="btn" @click="$root.close()">{% trans %}Close{% endtrans %}</button>
+    </div>
   </div>
   <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
 </dialog>

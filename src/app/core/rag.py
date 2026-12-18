@@ -31,6 +31,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from app.core.envfile import load_env_file
@@ -126,6 +127,7 @@ DEFAULT_OPERATOR_ROLE = "qdrant-ingest-operator"
 _META_KEYS = ("EMBEDDING_META_COLLECTION", "QI_EMBED_META_COLLECTION")
 _ACL_KEYS = ("RBAC_ACL_COLLECTION", "QI_RBAC_ACL_COLLECTION")
 _OPERATOR_KEY = "QI_OIDC_OPERATOR_ROLE"
+_IDENTITY_KEY = "RBAC_IDENTITY_COLLECTIONS"
 _API_KEY = "QDRANT_JWT_SECRET"
 _CONNECTIONS_SECRET_KEY = "QI_CONNECTIONS_SECRET"
 _INGEST_TOKEN_KEY = "QI_API_TOKEN"
@@ -147,10 +149,17 @@ class RagBackend:
     # Findings the page shows as a banner, for example two names for one collection
     # that disagree. Never a secret.
     warnings: tuple[str, ...] = ()
+    # The MCP server's identity collections (`RBAC_IDENTITY_COLLECTIONS`): names or glob
+    # patterns of the collections it filters by the caller's persons and groups.
+    identity_collections: tuple[str, ...] = ()
 
     @property
     def system_collections(self) -> frozenset[str]:
         return frozenset({self.meta_collection, self.acl_collection})
+
+    def identity_configured(self, collection: str) -> bool:
+        """Whether the MCP server's configuration filters `collection` by identity."""
+        return any(fnmatchcase(collection, pattern) for pattern in self.identity_collections)
 
 
 def _first_set(
@@ -185,11 +194,17 @@ def rag_backend(config_dir: str) -> RagBackend:
     meta, meta_warning = _first_set(env, _META_KEYS, DEFAULT_META_COLLECTION)
     acl, acl_warning = _first_set(env, _ACL_KEYS, DEFAULT_ACL_COLLECTION)
     operator, _ = _first_set(env, (_OPERATOR_KEY,), DEFAULT_OPERATOR_ROLE)
+    identity = tuple(
+        part.strip()
+        for part in env.get(_IDENTITY_KEY, "").split(",")
+        if part.strip()
+    )
     return RagBackend(
         meta_collection=meta,
         acl_collection=acl,
         operator_role=operator,
         warnings=tuple(w for w in (meta_warning, acl_warning) if w),
+        identity_collections=identity,
     )
 
 
@@ -227,6 +242,13 @@ def ingest_timezone(config_dir: str) -> str:
     """
     env = load_env_file(Path(config_dir) / _MODULE_ENV)
     return env.get("QI_TIMEZONE", "").strip() or "UTC"
+
+
+def connect_service_account(config_dir: str) -> str:
+    """The service account the ingester reads its registry accounts with: `QI_CONNECT_CLIENT_ID`
+    of the RAG module's `.env`, else the ingester's default `svc-rag-ingest`."""
+    env = load_env_file(Path(config_dir) / _MODULE_ENV)
+    return env.get("QI_CONNECT_CLIENT_ID", "").strip() or "svc-rag-ingest"
 
 
 CREDENTIAL_PREFIX = "QI_SECRET_"

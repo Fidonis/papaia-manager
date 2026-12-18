@@ -90,6 +90,8 @@ EMBED_TEXT_KEYS = {
 COLLECTION_TEXT_KEYS = {
     "loadFailed", "unavailable", "reloadPage", "created", "rolesSaved", "deleted",
     "grantFailed", "rolesTitle", "deleteTitle", "points", "classSaved", "classTitle",
+    "docRightsTitle", "identityConfigured", "identityMarked", "identityOff", "identitySwitchOn",
+    "identitySwitchOff", "identitySaved",
 }  # fmt: skip
 EMBED_STATE_KEYS = {
     "collection", "points", "model", "supportsAdd", "ready", "otherJobs", "activeRun",

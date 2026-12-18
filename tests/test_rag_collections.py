@@ -1355,3 +1355,108 @@ def test_the_page_follows_a_changed_operator_role_without_a_restart(
 
     assert "rag-operators" in body
     assert re.search(r"rag-operators</span>\s*· manage", body)
+
+
+# ---------------------------------------------------------------------------
+# Groups and persons as holders, and the identity filter (qdrant-mcp-rbac 0.7.0)
+# ---------------------------------------------------------------------------
+
+
+async def test_a_group_grant_carries_the_holder_marker_the_mcp_server_expects(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+
+    await store.set_roles("finance", _grants(("group:/staff/finance", "r"), ("user:abc-1", "rw")))
+
+    payloads = {p["role"]: p for p in qdrant.payloads(_ACL).values() if p["role"] != _OPERATOR}
+    assert payloads["group:/staff/finance"]["doc_policy"] == {
+        "default": "allow", "conditions": [], "holder": "group",
+    }
+    assert payloads["user:abc-1"]["doc_policy"]["holder"] == "user"
+
+
+async def test_a_role_grant_keeps_its_exact_shape(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+
+    await store.set_roles("finance", _grants(("finance", "r")))
+
+    [payload] = [p for p in qdrant.payloads(_ACL).values() if p["role"] == "finance"]
+    assert payload["doc_policy"] is None
+
+
+@pytest.mark.parametrize("holder", ["Group:/x", "group:", "group: /x", "user: "])
+async def test_a_holder_the_mcp_server_would_refuse_is_refused(
+    store: CollectionStore, qdrant: FakeQdrant, holder: str
+) -> None:
+    qdrant.add("finance")
+
+    with pytest.raises(InvalidInput):
+        await store.set_roles("finance", _grants((holder, "r")))
+
+
+async def test_a_grant_whose_marker_does_not_fit_its_holder_is_not_shown(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    qdrant.grant("group:/x", "finance", "r")  # no holder marker: the server skips it
+
+    view = await store.snapshot()
+
+    [item] = [c for c in view.collections if c.name == "finance"]
+    assert item.grants == ()
+
+
+async def test_switching_the_identity_filter_marks_every_grant_and_back(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    await store.set_roles("finance", _grants(("finance", "r"), ("group:/staff", "r")))
+
+    before = await store.set_identity_filter("finance", True)
+
+    assert before is False
+    policies = {p["role"]: p["doc_policy"] for p in qdrant.payloads(_ACL).values()
+                if p["collection"] == "finance"}
+    assert policies["finance"] == {"default": "allow", "conditions": [], "identity_filter": "v1"}
+    assert policies["group:/staff"]["identity_filter"] == "v1"
+    assert policies["group:/staff"]["holder"] == "group"
+    [item] = [c for c in (await store.snapshot()).collections if c.name == "finance"]
+    assert item.identity_marked and item.identity_filtered
+
+    await store.set_identity_filter("finance", False)
+
+    policies = {p["role"]: p["doc_policy"] for p in qdrant.payloads(_ACL).values()
+                if p["collection"] == "finance"}
+    assert "identity_filter" not in policies["finance"]
+    assert policies["group:/staff"] == {"default": "allow", "conditions": [], "holder": "group"}
+
+
+async def test_a_new_grant_on_a_filtered_collection_is_marked_too(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    await store.set_roles("finance", _grants(("finance", "r")))
+    await store.set_identity_filter("finance", True)
+
+    await store.set_roles("finance", _grants(("finance", "r"), ("auditors", "r")))
+
+    [payload] = [p for p in qdrant.payloads(_ACL).values() if p["role"] == "auditors"]
+    assert payload["doc_policy"]["identity_filter"] == "v1"
+
+
+async def test_a_collection_the_configuration_filters_cannot_be_switched_off(
+    qdrant: FakeQdrant,
+) -> None:
+    qdrant.add("finance")
+    client = QdrantClient(_URL, _KEY, transport=qdrant.transport())
+    store = CollectionStore(client, _backend(identity_collections=("fin*",)))
+    try:
+        with pytest.raises(InvalidInput):
+            await store.set_identity_filter("finance", False)
+        [item] = [c for c in (await store.snapshot()).collections if c.name == "finance"]
+        assert item.identity_configured
+    finally:
+        await client.aclose()

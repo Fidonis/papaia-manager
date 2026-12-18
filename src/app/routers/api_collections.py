@@ -52,6 +52,12 @@ class RolesBody(BaseModel):
     roles: list[RoleBody]
 
 
+class IdentityBody(BaseModel):
+    # Filter the collection by the caller's persons and groups (the MCP server's marker on
+    # every grant of the collection).
+    on: bool
+
+
 class DataClassBody(BaseModel):
     data_class: str
     # A lower class lets the content reach callers it did not reach before, so it is
@@ -190,6 +196,30 @@ async def set_data_class(
             },
         )
     return {"name": name, "data_class": body.data_class, "previous": previous}
+
+
+@router.put("/{name}/identity-filter")
+async def set_identity_filter(
+    name: str,
+    request: Request,
+    body: IdentityBody,
+    user: RagAdmin,
+    settings: Annotated[Settings, Depends(get_settings)],
+    store: Annotated[CollectionStore, Depends(get_store)],
+) -> dict[str, Any]:
+    """Switch the identity filter of a collection by marking its grants (qdrant-mcp-rbac 0.7)."""
+    verify_csrf(request)
+    with _translated(name):
+        previous = await store.set_identity_filter(name, body.on)
+    if previous != body.on:
+        write_audit_entry(
+            settings.papaia_config_dir,
+            user=_user_id(user),
+            action="rag.collection.identity_filter.update",
+            target=name,
+            params={"connection": store.connection, "from": previous, "to": body.on},
+        )
+    return {"name": name, "on": body.on, "previous": previous}
 
 
 @router.delete("/{name}", status_code=status.HTTP_204_NO_CONTENT)

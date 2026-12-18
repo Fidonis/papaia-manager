@@ -200,15 +200,54 @@ def recorded_class(meta: dict[str, Any] | None) -> str:
     return str(value)
 
 
-def validate_role(role: str) -> str:
-    """A role name as the MCP server will match it: exactly, and case-sensitively.
+# Grant holders of qdrant-mcp-rbac 0.7.0 (`auth/holders.py`): a plain name is a role,
+# `group:<path>` a group of the groups claim, `user:<sub>` one person by the token's `sub`.
+GROUP_PREFIX = "group:"
+USER_PREFIX = "user:"
+HOLDER_TYPES = ("role", "group", "user")
+_HOLDER_PREFIXES = {GROUP_PREFIX: "group", USER_PREFIX: "user"}
+# The marker the MCP server keeps in the `doc_policy` of every grant on a collection filtered
+# by identity (`auth/identity.py`), and the policy it stores when a grant brings none.
+IDENTITY_MARKER = "v1"
+_DEFAULT_POLICY: dict[str, Any] = {"default": "allow", "conditions": []}
 
-    Not checked against Keycloak. `|` is refused because it separates role and
-    collection in the point id, so two different pairs could share one.
+
+def holder_type(holder: str) -> str:
+    """`group`, `user` or `role`, by the prefix of `holder`."""
+    for prefix, kind in _HOLDER_PREFIXES.items():
+        if holder.startswith(prefix):
+            return kind
+    return "role"
+
+
+def _holder_problem(holder: str) -> str | None:
+    """The MCP server's `holder_error`: a prefix in another case, an empty or padded name."""
+    for prefix in _HOLDER_PREFIXES:
+        head = holder[: len(prefix)]
+        if head.lower() == prefix and head != prefix:
+            return _("Write the prefix as %(prefix)r.") % {"prefix": prefix}
+        if head == prefix:
+            name = holder[len(prefix):]
+            if not name.strip():
+                return _("%(prefix)r needs a name after it.") % {"prefix": prefix}
+            if name != name.strip():
+                return _("A name after %(prefix)r has no blanks around it.") % {"prefix": prefix}
+    return None
+
+
+def validate_role(role: str) -> str:
+    """A grant holder as the MCP server will match it: exactly, and case-sensitively.
+
+    A role name, `group:<path>` or `user:<sub>`. Not checked against Keycloak here (the
+    API checks groups and persons when it can). `|` is refused because it separates holder
+    and collection in the point id, so two different pairs could share one.
     """
     value = role.strip()
     if not value:
         raise InvalidInput(_("A role name must not be empty."))
+    problem = _holder_problem(value)
+    if problem:
+        raise InvalidInput(problem)
     if len(value) > MAX_NAME_LENGTH:
         raise InvalidInput(_(
             "A role name is at most %(MAX_NAME_LENGTH)s characters."
@@ -222,6 +261,10 @@ def validate_role(role: str) -> str:
 class RoleGrant:
     role: str
     access: str  # "r" or "rw"
+
+    @property
+    def holder_type(self) -> str:
+        return holder_type(self.role)
 
 
 def normalise_grants(grants: Iterable[RoleGrant], operator_role: str) -> tuple[RoleGrant, ...]:
@@ -242,7 +285,7 @@ def normalise_grants(grants: Iterable[RoleGrant], operator_role: str) -> tuple[R
                 ) % {"role": role}
             )
         if role in seen:
-            raise InvalidInput(_("The role %(role)r is listed twice.") % {"role": role})
+            raise InvalidInput(_("%(role)r is listed twice.") % {"role": role})
         seen.add(role)
         result.append(RoleGrant(role, grant.access))
     return tuple(sorted(result, key=lambda grant: grant.role))
@@ -264,6 +307,15 @@ class CollectionInfo:
     has_meta: bool
     grants: tuple[RoleGrant, ...]
     data_class: str = data_classes.DEFAULT
+    # The identity filter: `configured` by RBAC_IDENTITY_COLLECTIONS of the MCP server, or
+    # `marked` on the grants of the collection (the server filters a marked grant whatever its
+    # configuration says).
+    identity_configured: bool = False
+    identity_marked: bool = False
+
+    @property
+    def identity_filtered(self) -> bool:
+        return self.identity_configured or self.identity_marked
 
     @property
     def data_class_known(self) -> bool:
@@ -281,7 +333,19 @@ class CollectionInfo:
     @property
     def roles_payload(self) -> list[dict[str, str]]:
         """The grants as the roles dialog edits them (a template cannot build this)."""
-        return [{"role": grant.role, "access": grant.access} for grant in self.grants]
+        return [
+            {"role": grant.role, "access": grant.access, "type": grant.holder_type}
+            for grant in self.grants
+        ]
+
+    @property
+    def identity_payload(self) -> dict[str, Any]:
+        """What the identity filter dialog starts from."""
+        return {
+            "name": self.name,
+            "configured": self.identity_configured,
+            "marked": self.identity_marked,
+        }
 
 
 @dataclass(frozen=True)
@@ -310,6 +374,12 @@ class _AclPoint:
     collection: str
     access: str
     doc_policy: Any
+
+    @property
+    def identity_marked(self) -> bool:
+        return isinstance(self.doc_policy, dict) and (
+            self.doc_policy.get("identity_filter") == IDENTITY_MARKER
+        )
 
 
 @dataclass(frozen=True)
@@ -353,10 +423,36 @@ def _parse_acl(points: Iterable[Any]) -> list[_AclPoint]:
             continue
         if access not in (*ACCESS_LEVELS, GLOBAL_ACCESS):
             continue
+        kind = holder_type(role)
+        policy = payload.get("doc_policy")
+        marker = policy.get("holder") if isinstance(policy, dict) else None
+        if (kind == "role" and marker is not None) or (kind != "role" and marker != kind):
+            # The MCP server skips a holder whose marker does not fit its prefix.
+            continue
         parsed.append(
             _AclPoint(str(point.get("id")), role, collection, access, payload.get("doc_policy"))
         )
     return parsed
+
+
+def grant_policy(role: str, policy: Any, *, identity: bool) -> Any:
+    """The `doc_policy` to store for a grant, with the markers the MCP server expects.
+
+    A group or person grant carries `holder`; every grant on a collection filtered by identity
+    carries `identity_filter`. A grant that needs a marker but has no policy gets the
+    default-allow policy, which admits what no policy admits. A role grant without either
+    keeps its exact stored shape (no policy at all), as the server's own writes do.
+    """
+    kind = holder_type(role)
+    out: dict[str, Any] | None = dict(policy) if isinstance(policy, dict) else None
+    if out is not None:
+        out.pop("holder", None)
+        out.pop("identity_filter", None)
+    if kind != "role":
+        out = {**(out if out is not None else _DEFAULT_POLICY), "holder": kind}
+    if identity:
+        out = {**(out if out is not None else _DEFAULT_POLICY), "identity_filter": IDENTITY_MARKER}
+    return out if out is not None else policy
 
 
 class CollectionStore:
@@ -426,9 +522,12 @@ class CollectionStore:
         )
 
         grants: dict[str, list[RoleGrant]] = {}
+        marked: set[str] = set()
         global_roles: set[str] = set()
         operator_granted = False
         for point in acl:
+            if point.access in ACCESS_LEVELS and point.identity_marked:
+                marked.add(point.collection)
             if point.access == GLOBAL_ACCESS:
                 if point.role == backend.operator_role:
                     operator_granted = True
@@ -453,6 +552,8 @@ class CollectionStore:
                     has_meta=recorded is not None,
                     grants=tuple(sorted(grants.get(name, []), key=lambda g: g.role)),
                     data_class=recorded_class(recorded),
+                    identity_configured=backend.identity_configured(name),
+                    identity_marked=name in marked,
                 )
             )
         return CollectionsView(
@@ -490,6 +591,7 @@ class CollectionStore:
             has_meta=recorded is not None,
             grants=(),
             data_class=recorded_class(recorded),
+            identity_configured=self._backend.identity_configured(name),
         )
 
     async def count_run_points(self, collection: str, run_id: str) -> int | None:
@@ -695,6 +797,48 @@ class CollectionStore:
         await self._merge_meta(name, {"data_class": level}, meta.get(meta_point_id(name)))
         return current
 
+    async def set_identity_filter(self, name: str, on: bool) -> bool:
+        """Mark or unmark every grant of a collection for the MCP server's identity filter.
+
+        The server filters a marked grant whatever its configuration says, so marking switches
+        the filter on for the collection. Unmarking switches it off only where the server's
+        configuration (`RBAC_IDENTITY_COLLECTIONS`) does not name the collection; that is
+        refused here, as it would change nothing. Returns whether the filter was on before.
+        """
+        self._require_usable()
+        backend = self._backend
+        name = _existing_name(name, backend.system_collections)
+        if not await self._exists(name):
+            raise CollectionNotFound(name)
+        if not on and backend.identity_configured(name):
+            raise InvalidInput(
+                _(
+                    "The MCP server filters %(name)r because its own configuration names it. "
+                    "Switch it off there."
+                )
+                % {"name": name}
+            )
+        await self._ensure_acl_collection()
+        acl = await self._read_acl()
+        mine = [
+            point for point in acl if point.collection == name and point.access in ACCESS_LEVELS
+        ]
+        before = backend.identity_configured(name) or any(p.identity_marked for p in mine)
+        upserts = [
+            self._acl_point(
+                point.role,
+                name,
+                point.access,
+                grant_policy(point.role, point.doc_policy, identity=on),
+                point.id,
+            )
+            for point in mine
+            if point.identity_marked != on
+        ]
+        if upserts:
+            await self._write_points(backend.acl_collection, upserts)
+        return before
+
     async def ensure_operator_grant(self) -> bool:
         """Write the operator's global grant if it is missing; True if it was written."""
         self._require_usable()
@@ -829,6 +973,11 @@ class CollectionStore:
             if point.collection == name and point.access in ACCESS_LEVELS and point.role != operator
         }
         wanted = {grant.role for grant in desired}
+        # A new grant on a filtered collection is marked like the ones already there, so the
+        # filter cannot be lifted by adding a grant.
+        identity = self._backend.identity_configured(name) or any(
+            point.identity_marked for point in acl if point.collection == name
+        )
 
         upserts = []
         for grant in desired:
@@ -840,7 +989,11 @@ class CollectionStore:
                     grant.role,
                     name,
                     grant.access,
-                    existing.doc_policy if existing else None,
+                    grant_policy(
+                        grant.role,
+                        existing.doc_policy if existing else None,
+                        identity=identity or bool(existing and existing.identity_marked),
+                    ),
                     existing.id if existing else None,
                 )
             )
