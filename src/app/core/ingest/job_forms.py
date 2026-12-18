@@ -15,6 +15,7 @@ Neither does any I/O.
 """
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Mapping
 from dataclasses import asdict
@@ -152,10 +153,18 @@ def source_title(source_type: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+# The editor's pseudo type for a reference to a named source (`source: {ref, path, label}`).
+REF_TYPE = "ref"
+
+
 def _bare(value: Any) -> Any:
-    """A `${env:NAME}` reference as `NAME`, for the editor's credential picker."""
+    """A `${env:NAME}` reference as `NAME` and `${connect:ID}` as `connect:ID`, for the
+    editor's credential picker."""
     name = jobspec.secret_name(value)
-    return name if name is not None else value
+    if name is not None:
+        return name
+    account = jobspec.connect_account(value)
+    return jobspec.CONNECT_PREFIX + account if account is not None else value
 
 
 def blank_state(defaults: Mapping[str, Any] | None, *, timezone: str) -> dict[str, Any]:
@@ -185,16 +194,7 @@ def form_state(
 
     source_in = raw.get("source")
     source = dict(source_in) if isinstance(source_in, Mapping) else {}
-    source_type = str(source.get("type") or "local")
-    source_state: dict[str, Any] = {
-        "type": source_type,
-        "label": source.get("label") or "",
-        "rclone_flags": list(source.get("rclone_flags") or []),
-    }
-    for key in jobspec.form_keys(source_type) if source_type in jobspec.SOURCE_FORMS else ():
-        value = _bare(source.get(key))
-        form = next(f for f in jobspec.SOURCE_FORMS[source_type].fields if f.key == key)
-        source_state[key] = form.default if value is None else value
+    source_state = _source_state(source)
 
     target_in = raw.get("target")
     target = target_in if isinstance(target_in, Mapping) else {}
@@ -254,6 +254,48 @@ def form_state(
         "source_template": raw.get("source_template") or jobspec.TOP_DEFAULTS["source_template"],
         "ingest_timezone": timezone,
     }
+
+
+def _source_state(source: Mapping[str, Any]) -> dict[str, Any]:
+    """The editor's state of a job's source: a definition, or a reference to a named one."""
+    if jobspec.is_source_ref(source):
+        return {
+            "type": REF_TYPE,
+            "ref": str(source.get("ref") or ""),
+            "path": str(source.get("path") or ""),
+            "label": str(source.get("label") or ""),
+            "rclone_flags": [],
+        }
+    source_type = str(source.get("type") or "local")
+    state: dict[str, Any] = {
+        "type": source_type,
+        "label": source.get("label") or "",
+        "rclone_flags": list(source.get("rclone_flags") or []),
+    }
+    if source_type not in jobspec.SOURCE_FORMS:
+        return state
+    for key in jobspec.form_keys(source_type):
+        value = _bare(source.get(key))
+        form = next(f for f in jobspec.SOURCE_FORMS[source_type].fields if f.key == key)
+        state[key] = form.default if value is None else value
+    # Settings the form has no input for (a webdav source's `rights`) are carried through
+    # unchanged, so saving the job keeps them.
+    hidden = jobspec.model_keys(source_type) - jobspec.form_keys(source_type) - {"rclone_flags"}
+    for key in sorted(hidden):
+        if key in source:
+            state[key] = copy.deepcopy(source[key])
+    return state
+
+
+def named_source_state(definition: Mapping[str, Any]) -> dict[str, Any]:
+    """The Sources page's state of a named source: its fields, credentials as bare names."""
+    state = _source_state({**definition, "label": ""})
+    state.pop("label", None)
+    state.pop("rclone_flags", None)
+    state["rclone_flags"] = list(definition.get("rclone_flags") or [])
+    rights = definition.get("rights")
+    state["rights"] = copy.deepcopy(rights) if isinstance(rights, Mapping) else None
+    return state
 
 
 def _list(value: Any) -> list[Any]:
@@ -328,18 +370,7 @@ def authored(
     job_id = state.get("id") if isinstance(state.get("id"), str) else None
 
     source_in = state.get("source")
-    source = dict(source_in) if isinstance(source_in, Mapping) else {}
-    source_type = str(source.get("type") or "")
-    if source_type in jobspec.SOURCE_FORMS:
-        for form in jobspec.SOURCE_FORMS[source_type].fields:
-            if form.kind == "integer" and form.key in source:
-                source[form.key] = _int_or_none(source[form.key])
-            if form.kind == "bool" and form.key in source:
-                source[form.key] = bool(source[form.key])
-    source["rclone_flags"] = _lines(source.get("rclone_flags"))
-    for key in ("label",):
-        if isinstance(source.get(key), str):
-            source[key] = source[key].strip()
+    source = authored_source(source_in if isinstance(source_in, Mapping) else {})
 
     target_in = state.get("target")
     target_state = target_in if isinstance(target_in, Mapping) else {}
@@ -433,6 +464,29 @@ def authored(
         "safety": {k: v for k, v in safety.items() if v is not None},
     }
     return jobspec.minimise(flat, defaults), issues
+
+
+def authored_source(source_in: Mapping[str, Any]) -> dict[str, Any]:
+    """A source of the editor's state in the form `minimise` takes: numbers and switches typed,
+    the rclone options as a list, a reference to a named source as `{ref, path, label}`."""
+    source = dict(source_in)
+    source_type = str(source.get("type") or "")
+    if source_type == REF_TYPE:
+        return {
+            "ref": str(source.get("ref") or "").strip(),
+            "path": str(source.get("path") or "").strip(),
+            "label": str(source.get("label") or "").strip(),
+        }
+    if source_type in jobspec.SOURCE_FORMS:
+        for form in jobspec.SOURCE_FORMS[source_type].fields:
+            if form.kind == "integer" and form.key in source:
+                source[form.key] = _int_or_none(source[form.key])
+            if form.kind == "bool" and form.key in source:
+                source[form.key] = bool(source[form.key])
+    source["rclone_flags"] = _lines(source.get("rclone_flags"))
+    if isinstance(source.get("label"), str):
+        source["label"] = source["label"].strip()
+    return source
 
 
 def _rules(value: Any) -> list[Any]:

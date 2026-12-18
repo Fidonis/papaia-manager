@@ -152,6 +152,11 @@ class JobRow:
     source_title: str
     source_label: str
     source_detail: str
+    # The named source the job reads from, empty for a source of its own.
+    source_ref: str
+    # Where the source's credentials come from: `local` (environment or store), `connect`
+    # (the connection registry), each at most once.
+    credential_origins: tuple[str, ...]
     connection: str
     collection: str
     mode: str
@@ -281,6 +286,16 @@ def _mapping(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def credential_origins(source: Mapping[str, Any]) -> tuple[str, ...]:
+    """Where the secret fields of a source definition are answered from, in a fixed order."""
+    found = {
+        origin
+        for key in jobspec.secret_keys_of(str(source.get("type") or ""))
+        if (origin := jobspec.credential_origin(source.get(key))) is not None
+    }
+    return tuple(origin for origin in ("local", "connect") if origin in found)
+
+
 def _user_of(user: str) -> str:
     return user or "manager"
 
@@ -319,6 +334,25 @@ class JobsService:
             secrets=None,
             system_collections=rag_backend(self._config_dir).system_collections,
         )
+
+    def rules(self) -> RuleContext:
+        """What the ingester checks a catalog against (see `_rules`)."""
+        return self._rules()
+
+    @property
+    def settings(self) -> Settings:
+        return self._settings
+
+    @property
+    def catalog_repo(self) -> catalog.JobsFileRepository:
+        return self._repo
+
+    @property
+    def client(self) -> IngestClient:
+        return self._client
+
+    def audit(self, user: str, action: str, target: str, **params: Any) -> None:
+        self._audit(user, action, target, **params)
 
     @staticmethod
     def _defaults(document: Mapping[str, Any]) -> dict[str, Any]:
@@ -438,6 +472,9 @@ class JobsService:
             else:
                 elsewhere.append(text)
 
+        named = (
+            jobspec.parse_sources(document)[0] if snapshot.structural_error is None else {}
+        )
         rows: list[JobRow] = []
         for raw in file_jobs:
             job_id = raw.get("id")
@@ -451,6 +488,7 @@ class JobsService:
                     by_job.get(job_id, []),
                     running.get(job_id),
                     state,
+                    named,
                 )
             )
         for job_id, summary in registry.items():
@@ -485,10 +523,16 @@ class JobsService:
         problems: list[dict[str, Any]],
         active: RunView | None,
         state: IngesterState,
+        named: Mapping[str, jobspec.NamedSource] | None = None,
     ) -> JobRow:
         job_id = str(raw.get("id"))
         merged = jobspec.effective(raw, defaults)
-        source = _mapping(raw.get("source"))
+        authored_source = _mapping(raw.get("source"))
+        # A job that references a named source is shown with what the reference stands for.
+        source_ref = str(authored_source.get("ref") or "") if jobspec.is_source_ref(
+            authored_source
+        ) else ""
+        source = _mapping(jobspec.resolve_source(raw, named)[0].get("source"))
         target = _mapping(raw.get("target"))
         mode = str(raw.get("mode") or "")
         problem_texts = tuple(f"{p.get('field')}: {p.get('message')}" for p in problems)
@@ -536,6 +580,8 @@ class JobsService:
             source_title=job_forms.source_title(str(source.get("type") or "")),
             source_label=str(source.get("label") or ""),
             source_detail=job_forms.source_detail(source),
+            source_ref=source_ref,
+            credential_origins=credential_origins(source),
             connection=str(target.get("connection") or ""),
             collection=str(target.get("collection") or ""),
             mode=mode,
@@ -581,6 +627,8 @@ class JobsService:
             source_title=job_forms.source_title(str(source.get("type") or "")),
             source_label=str(source.get("label") or ""),
             source_detail="",
+            source_ref="",
+            credential_origins=(),
             connection=str(summary.get("connection") or ""),
             collection=str(summary.get("collection") or ""),
             mode=mode,
@@ -696,7 +744,9 @@ class JobsService:
                         ),
                     )
                 )
-        spec, schema_issues = jobspec.parse_job(entry, defaults)
+        spec, schema_issues = jobspec.parse_job(
+            entry, defaults, sources=jobspec.parse_sources(document)[0]
+        )
         issues.extend(schema_issues)
         jobs = document.setdefault("jobs", [])
         for index, existing in enumerate(jobs):

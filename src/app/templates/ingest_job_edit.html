@@ -80,7 +80,29 @@
   <section class="card bg-base-100 border border-base-300">
     <div class="card-body gap-4 p-5">
       <h2 class="font-semibold">{% trans %}2 · Where do the files come from?{% endtrans %}</h2>
-      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div class="form-control" x-show="offersNamed()" x-cloak>
+        <label class="label py-1" for="field-source-ref"><span class="label-text">{% trans %}Location{% endtrans %}</span></label>
+        <select id="field-source-ref" class="select select-bordered select-sm font-mono"
+                x-effect="sync($el, sourceChoice(), named.length)" @change="chooseSource($event.target.value)"
+                :class="err('source.ref') ? 'select-error' : ''">
+          <option value="">{% trans %}None: define the source here{% endtrans %}</option>
+          <template x-for="n in named" :key="n.name">
+            <option :value="'ref:' + n.name" x-text="n.name + ' (' + n.title + ')'"></option>
+          </template>
+        </select>
+        <p class="mt-1 text-xs text-pk-text-muted">{% trans %}A location is defined once and shared by several jobs, credentials included.{% endtrans %} <a class="link" href="/ingest/sources" target="_blank" rel="noopener">{% trans %}Manage the locations{% endtrans %}</a></p>
+        <p class="mt-1 text-xs text-error" x-cloak x-show="err('source.ref')" x-text="err('source.ref')"></p>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2" x-show="isRef()" x-cloak>
+        <p class="text-xs text-pk-text-muted sm:col-span-2 font-mono" x-text="namedDetail()"></p>
+        <div class="sm:col-span-2" x-show="namedTakesPath()">
+          {% call field(_('Folder below the location'), 'source.path', _('Optional. Appended to the folder of the location.')) %}
+          <input id="field-source-path" type="text" class="input input-bordered input-sm w-full font-mono" x-model="job.source.path"
+                 :class="err('source.path') ? 'input-error' : ''" autocomplete="off">
+          {% endcall %}
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3" x-show="showsOwn()">
         <template x-for="src in sources" :key="src.type">
           <button type="button" class="rounded-lg border p-3 text-left transition-colors"
                   :class="job.source.type === src.type ? 'border-primary bg-primary/10' : 'border-base-300 hover:bg-base-200'"
@@ -154,11 +176,14 @@
         </template>
       </div>
 
-      <p class="text-xs text-pk-text-muted" x-show="form().remote" x-cloak>
+      <p class="text-xs text-pk-text-muted" x-show="remote() && registry.accounts.length" x-cloak>
+        {% trans %}Accounts of the connection registry are offered as well: the ingester reads their credential from there and nothing is kept locally.{% endtrans %}
+      </p>
+      <p class="text-xs text-pk-text-muted" x-show="remote()" x-cloak>
         {% trans %}Credentials are chosen, not typed: a typed value would end up in <span class="font-mono">jobs.yaml</span>. <b>New…</b> stores one encrypted. Manage them on the <a class="link" href="/ingest/secrets" target="_blank" rel="noopener">Credentials</a> page.{% endtrans %}
       </p>
 
-      <div x-show="form().remote" x-cloak>
+      <div x-show="remote()" x-cloak>
         <button type="button" class="link link-hover text-xs text-pk-text-muted" @click="toggleAdvancedSource()"
                 x-text="advancedLabel()"></button>
         <div x-show="advancedSource" x-cloak class="mt-2">

@@ -2,6 +2,7 @@
 
    While a run works the tab polls itself, by rendering its own trigger only then, so the
    polling ends with the run. #}
+{% from "partials/_ingest_rights.html" import rights_block %}
 {% from "partials/_ingest_macros.html" import state_badge, run_badge, progress %}
 
 <div class="flex flex-col gap-4"
@@ -79,6 +80,16 @@
     </div>
   </div>
 
+  {% if rights %}
+  {# ---- rights derived from the source ---- #}
+  <div class="card bg-base-100 border border-base-300">
+    <div class="card-body p-4">
+      <p class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Rights from the source{% endtrans %}</p>
+      {{ rights_block(rights, tz) }}
+    </div>
+  </div>
+  {% endif %}
+
   {# ---- what it does ---- #}
   <div class="card bg-base-100 border border-base-300">
     <div class="card-body p-4">
@@ -88,6 +99,11 @@
         <dd>
           {{ row.source_title }}
           <span class="block break-all font-mono text-xs text-pk-text-muted">{{ row.source_detail }}</span>
+          {% if row.source_ref %}<span class="block text-xs">{% trans %}Location:{% endtrans %} <a class="link font-mono" href="/ingest/sources#source-{{ row.source_ref }}">{{ row.source_ref }}</a></span>{% endif %}
+          {% for origin in row.credential_origins %}
+          {% if origin == 'connect' %}<span class="badge badge-info badge-xs">{% trans %}credential from the registry{% endtrans %}</span>
+          {% else %}<span class="badge badge-ghost badge-xs">{% trans %}local credential{% endtrans %}</span>{% endif %}
+          {% endfor %}
           <span class="block text-xs text-pk-text-muted">{% trans %}Shown in search results as{% endtrans %} <span class="font-mono">{{ row.source_label }}</span></span>
         </dd>
 

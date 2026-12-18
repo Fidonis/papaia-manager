@@ -39,7 +39,8 @@ def _fields(issues: list[Issue]) -> dict[str, str]:
 @pytest.mark.parametrize("source_type", jobspec.SOURCE_TYPES)
 def test_every_field_of_a_source_has_an_input_and_the_other_way_round(source_type: str) -> None:
     form = jobspec.form_keys(source_type)
-    model = jobspec.model_keys(source_type) - {"rclone_flags"}
+    # The rights provider of a WebDAV source is edited on the Sources page, not in the job form.
+    model = jobspec.model_keys(source_type) - {"rclone_flags", "rights"}
 
     assert form == model, (
         f"{source_type}: only in the form {form - model}, only in the schema {model - form}"

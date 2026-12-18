@@ -590,6 +590,18 @@ takes effect for the ingester only; changing them is not supported before it
 does. When Qdrant cannot be reached or refuses the key, the page says why instead
 of showing a list. Every change is audited (`rag.collection.*`).
 
+Besides roles, a grant can name a group of the identity provider (`group:<full path>`) or one
+person (`user:<the account's id>`), with *read* or *read + write*, as qdrant-mcp-rbac 0.7.0 reads
+them; such a grant carries the marker the server expects (`doc_policy.holder`), so an older
+server skips it instead of reading it as a role. *Document rights* shows and switches the
+**identity filter** of a collection: with it, the MCP server gives each caller only the
+documents whose persons or groups include them. The filter is on where the server's
+`RBAC_IDENTITY_COLLECTIONS` (read from `ai/rag/.env`) names the collection, which can only be
+changed there, or where the grants of the collection carry the marker
+`doc_policy.identity_filter: v1`, which the switch writes on every grant of the collection
+(and on every grant added later). The same dialog shows the rights the jobs writing into the
+collection derived from their sources at their last runs.
+
 **Embedding.** An admin-only page at `/embedding`, third under *RAG* and only
 while the `rag` profile is active, that puts files into a collection through the
 ingester, as a run in the background with its status on the page. A collection
@@ -642,8 +654,8 @@ what the ingester reads (a folder in the documents folder, S3, WebDAV, SFTP, SMB
 Azure Blob Storage or a web directory), which collection on which connection the
 result goes to, what a run does with files that are new, changed or gone, and when
 it runs. Jobs are kept in `ai/rag/catalog/jobs.yaml`, the file the ingester reads,
-and the page is one more editor of it. Five tabs run across the top: *Jobs*,
-*Runs*, *Credentials*, *Leftovers* and *Job file*.
+and the page is one more editor of it. Six tabs run across the top: *Jobs*,
+*Runs*, *Locations*, *Credentials*, *Leftovers* and *Job file*.
 
 The **job list** shows each job with its state (active, disabled, not loaded with
 the ingester's reason, or running its previous version while the ingester keeps an
@@ -706,6 +718,46 @@ a job still refers to cannot be deleted. This keeps a credential out of casual s
 (a copy of the file, a screenshot, a log); it does not protect it from someone who
 can read the file and the `.env` next to it, and a backup contains both. The page
 says so, and says when the ingester is too old to read the file.
+
+**Locations (named sources).** qdrant-ingest 1.3 reads a top-level `sources:` list in
+`jobs.yaml`: a source defined once with a name, which a job refers to with
+`source: {ref: <name>, path: <folder below it>}` instead of a definition of its own. The
+*Locations* tab lists them with their type, address, where each credential comes from and the
+jobs that use them, and creates, changes and deletes them; a location a job of the file still
+uses cannot be deleted. A change is checked against every job that uses it, with the manager's
+rules and the ingester's `validate`, and taken back if the ingester refuses it after the
+reload. *Test* says what it can check: the definition, the catalog as the ingester would load
+it, and whether the ingester serves the location. Reaching the server is not available: the
+ingester has no connection test and the manager holds neither the credential nor rclone, so the
+test names the jobs whose dry run shows it. The job editor offers the locations of the file as
+the first choice of its source section. Without the feature `named_sources` the tab says so and
+offers nothing to change.
+
+**Rights from Nextcloud.** A WebDAV location on Nextcloud can take the document rights from the
+shares (`rights: {provider: nextcloud, group_map, timeout_seconds}`, feature
+`rights_provider`): at every run the ingester reads who a folder is shared with and writes those
+persons and groups into the points. The location's dialog edits the group map (Nextcloud group
+to the full path of a group of the identity provider), fills it with the groups the last runs
+met (`GET /v1/jobs/{id}/rights`) and looks each path up in Keycloak (`group-by-path`, with the
+signed-in person's token; without the bundled Keycloak or the right to read groups only the
+form is checked). The overview of a job and the *Document rights* dialog of a collection show
+what the last runs derived: who reads the whole source, the folders with readers of their own
+and the Nextcloud groups the map does not translate.
+
+**Credentials from the connection registry.** With papaia Connect in the platform catalog
+(entry `connect`) and an ingester that reads from it (feature `connect_registry`), the secret
+fields of a source also offer the registry accounts owned by the ingester's service account
+(`QI_CONNECT_CLIENT_ID` of `ai/rag/.env`, default `svc-rag-ingest`) for the protocol of the
+source; the choice is written as `${connect:<account>}`. The list of jobs and of locations marks
+each credential as local or from the registry. *Move into the registry* on the
+credentials page moves a stored credential once: it adds the account (the value is decrypted in
+memory for that one call), rewrites every reference in jobs and locations, checks and reloads,
+and removes the stored value only after the ingester took the change; a failure removes the new
+account again. The manager calls `GET`, `POST` and `DELETE /api/v1/service-owned/accounts` and
+`GET /api/v1/targets` at `CONNECT_URL` (default `https://connect:8080`) over mutual TLS with the
+client certificate of `AUDIT_TLS_CERT_FILE`, with the person's token exchanged for the audience
+`papaia-connect`. Connect decides with the person's role `connect-admin`, and accepts the token
+only when the manager's client is on its `CONNECT_PERSON_CLIENTS`.
 
 **Leftovers and the catalog file.** What a deleted or renamed job embedded stays in
 its collection with the ingester's records of it; *Leftovers* lists those and
