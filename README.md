@@ -637,6 +637,28 @@ explains the ranking (sent metrics and parameters only) with the model `MANAGER_
 and the manager first checks that the platform catalog lists the alias with a `max_class` that
 reaches the class and not as a test backend. Without a key the wizard works without both.
 
+**Documents from other modules.** The manager offers the operation `rag.uploads/put_document@1`
+to the platform catalog (`catalog/exposes.yaml`; the core publishes it). A workflow puts one
+document into the folder of an ingest job and the job runs:
+`POST /api/v1/service/rag/uploads/documents` with `{collection, folder?, name, content_base64}`.
+The route takes a bearer token for the audience `MANAGER_API_AUDIENCE` (default
+`papaia-manager-api`) and nothing else, neither the session cookie nor a CSRF token. The token
+passes the kit's check chain: the realm keys (`OIDC_ISSUER_KC_CERTS`), the issuer of the platform
+catalog, the audience, and an `azp` the core's allow list `security/manager-api/azp-allowlist.json`
+releases with the effect `w` (written by the core from confirmed pairings; while it is missing
+every token is refused). Service tokens and delegated tokens of a person are admitted. Then the
+manager's own approval applies: on the job's Overview tab an admin lists the clients that may
+put documents into that job (`manager/rag-uploads/approvals.json`). Only an enabled job with a
+local source below the documents folder (not the Embedding page's staging area) and mode `append`
+or `upsert` can be approved; the folder of the request must lie in the job's folder, the name
+must pass the job's include and exclude filters, the type must be one of
+`RAG_SERVICE_UPLOAD_TYPES` and match the content, and the document must stay below
+`RAG_SERVICE_UPLOAD_MAX_MB` (default 25 MiB). A document with the same name replaces the earlier
+one. Each accepted document starts a run of the job; while a run works, the job is remembered
+(`manager/rag-uploads/pending.json`) and the ingest watcher starts one more run after it. Every
+upload and every refusal is audited (sizes and types, never a name or content). The revocation
+list of the platform is not checked yet: a token's short lifetime limits a revoked client.
+
 **Embedding.** An admin-only page at `/embedding`, fourth under *RAG* and only
 while the `rag` profile is active, that puts files into a collection through the
 ingester, as a run in the background with its status on the page. A collection
@@ -1691,6 +1713,11 @@ POST   /api/v1/rag/tuning/jobs/{id}/cancel # remove the session's sandboxes
 POST   /api/v1/rag/tuning/jobs/{id}/propose   # {count?} questions proposed by the model; stores nothing
 POST   /api/v1/rag/tuning/jobs/{id}/explain   # the model explains the ranking (metrics only)
 POST   /api/v1/rag/tuning/jobs/{id}/apply  # {variant, etag?} write its chunking into the job
+
+# Documents from other modules (rag.uploads/put_document@1)
+GET    /api/v1/rag/ingest/jobs/{id}/service-uploads  # the clients approved for the job, its folder and limits
+PUT    /api/v1/rag/ingest/jobs/{id}/service-uploads  # {clients} admin and CSRF; 409 for a job that cannot take documents
+POST   /api/v1/service/rag/uploads/documents  # bearer token only; {collection, folder?, name, content_base64} → 201 {job_id, path, run}
 
 GET  /api/v1/addons                        # each add-on with its status, its bundled `components`, its `requirements`
                                            #   (`requirements_met`, `requirements_enforced`) and `required_by`

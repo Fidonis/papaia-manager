@@ -12911,3 +12911,124 @@ msgstr "Die Datenklasse der Collection lässt sich nicht lesen, daher wird kein 
 #, python-format
 msgid "The search server refused every question (%(codes)s)."
 msgstr "Der Suchserver hat jede Frage abgelehnt (%(codes)s)."
+
+#, python-format
+msgid "The azp allow list of the manager cannot be read (%(error)s)."
+msgstr "Die azp-Freigabeliste des Managers lässt sich nicht lesen (%(error)s)."
+
+msgid "The platform catalog names no issuer, so no credential can be checked."
+msgstr "Der Plattformkatalog nennt keinen Aussteller, daher kann kein Berechtigungsnachweis geprüft werden."
+
+msgid "The request carries no credential of a service."
+msgstr "Die Anfrage trägt keinen Berechtigungsnachweis eines Dienstes."
+
+msgid "The credential is not accepted for this operation."
+msgstr "Der Berechtigungsnachweis wird für diese Operation nicht angenommen."
+
+msgid "The realm keys cannot be fetched."
+msgstr "Die Schlüssel des Realms lassen sich nicht abrufen."
+
+#, python-format
+msgid "%(client)r is not a client name of the platform."
+msgstr "%(client)r ist kein Client-Name der Plattform."
+
+#, python-format
+msgid "At most %(count)s clients can be approved for a job."
+msgstr "Für einen Job können höchstens %(count)s Clients freigegeben werden."
+
+msgid "The job does not exist."
+msgstr "Den Job gibt es nicht."
+
+msgid "The job is disabled."
+msgstr "Der Job ist deaktiviert."
+
+msgid "Only a job that reads a folder of the documents folder can take documents."
+msgstr "Dokumente nimmt nur ein Job an, der einen Ordner des Dokumentenordners liest."
+
+msgid "The staging area of the Embedding page is emptied after each run."
+msgstr "Der Zwischenbereich der Seite „Embedding“ wird nach jedem Lauf geleert."
+
+msgid "Only a job that adds or keeps in sync can take documents; a rebuild would replace the collection on every upload."
+msgstr "Dokumente nimmt nur ein Job an, der hinzufügt oder synchron hält; ein Neuaufbau würde die Collection bei jedem Upload ersetzen."
+
+msgid "The staging area of the Embedding page is not a target."
+msgstr "Der Zwischenbereich der Seite „Embedding“ ist kein Ziel."
+
+#, python-format
+msgid "No job approved for this client writes into %(collection)s from that folder."
+msgstr "Kein für diesen Client freigegebener Job schreibt aus diesem Ordner in %(collection)s."
+
+#, python-format
+msgid "Several approved jobs read that folder: %(jobs)s."
+msgstr "Mehrere freigegebene Jobs lesen diesen Ordner: %(jobs)s."
+
+msgid "The name is a file name; the folder is given separately."
+msgstr "Der Name ist ein Dateiname; der Ordner wird getrennt angegeben."
+
+msgid "The name needs an extension that says its type."
+msgstr "Der Name braucht eine Endung, die den Typ nennt."
+
+#, python-format
+msgid "The document is larger than the limit of %(mb)s MiB."
+msgstr "Das Dokument ist größer als das Limit von %(mb)s MiB."
+
+msgid "The content of the document cannot be decoded."
+msgstr "Der Inhalt des Dokuments lässt sich nicht dekodieren."
+
+msgid "The document is empty."
+msgstr "Das Dokument ist leer."
+
+#, python-format
+msgid "%(part)r is not a folder."
+msgstr "%(part)r ist kein Ordner."
+
+#, python-format
+msgid "%(name)r is a folder or a link, not a file."
+msgstr "%(name)r ist ein Ordner oder ein Link, keine Datei."
+
+#, python-format
+msgid "Documents of the type %(type)s are not accepted."
+msgstr "Dokumente vom Typ %(type)s werden nicht angenommen."
+
+#, python-format
+msgid "The job %(job)s does not read %(name)s: its filters leave it out."
+msgstr "Der Job %(job)s liest %(name)s nicht: Seine Filter lassen die Datei aus."
+
+#, python-format
+msgid "The content is not a document of the type %(type)s."
+msgstr "Der Inhalt ist kein Dokument vom Typ %(type)s."
+
+msgid "The folder of the job does not exist."
+msgstr "Der Ordner des Jobs existiert nicht."
+
+#, python-format
+msgid "The document could not be stored (%(error)s)."
+msgstr "Das Dokument konnte nicht gespeichert werden (%(error)s)."
+
+#, python-brace-format
+msgid "Approved clients of {id} saved"
+msgstr "Freigegebene Clients von {id} gespeichert"
+
+msgid "Documents from other modules"
+msgstr "Dokumente aus anderen Diensten"
+
+#, python-format
+msgid "Another service of the platform can put documents into the folder %(folder)s of this job when its client is listed here and the platform released that client for %(audience)s. Each document starts a run of this job; while one works, one more run follows."
+msgstr "Ein anderer Dienst der Plattform kann Dokumente in den Ordner %(folder)s dieses Jobs ablegen, wenn sein Client hier steht und die Plattform diesen Client für %(audience)s freigegeben hat. Jedes Dokument startet einen Lauf dieses Jobs; läuft gerade einer, folgt ein weiterer."
+
+#, python-format
+msgid "At most %(max_mb)s MiB per document, of the types %(types)s, and only names the job's file rules let in."
+msgstr "Höchstens %(max_mb)s MiB pro Dokument, vom Typ %(types)s, und nur Namen, die die Dateiregeln des Jobs zulassen."
+
+#, python-format
+msgid "Withdraw the approval of %(client)s"
+msgstr "Freigabe von %(client)s zurückziehen"
+
+msgid "No client is approved."
+msgstr "Kein Client ist freigegeben."
+
+msgid "Client to approve"
+msgstr "Freizugebender Client"
+
+msgid "Approve"
+msgstr "Freigeben"

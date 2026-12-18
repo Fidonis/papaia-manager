@@ -133,6 +133,20 @@ class Settings(BaseSettings):
     ingest_max_upload_mb: int = Field(default=200, ge=1, le=10_240)
     ingest_max_batch_mb: int = Field(default=2_048, ge=1, le=102_400)
 
+    # The operation `rag.uploads/put_document@1` (app/core/ingest/service_uploads.py): the
+    # audience the tokens of its callers carry, the largest document in MiB, and the file
+    # types it accepts (extensions, comma-separated; only types it can recognise by content).
+    # Who may call it is the azp allow list the core writes for the audience
+    # (`security/manager-api/azp-allowlist.json`) and, per job, the clients an administrator
+    # approved on the job's overview.
+    manager_api_audience: str = Field(
+        default="papaia-manager-api", min_length=1, max_length=67
+    )
+    rag_service_upload_max_mb: int = Field(default=25, ge=1, le=512)
+    rag_service_upload_types: str = Field(
+        default="pdf,docx,xlsx,pptx,odt,ods,odp,rtf,txt,md,html,csv", max_length=512
+    )
+
     # The interface language for an account that has not chosen one and whose browser asks for
     # none that is shipped (a directory under app/locale, or `en`). A value that names no
     # shipped language is the same as `en`.

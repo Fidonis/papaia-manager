@@ -74,6 +74,18 @@ export function createVerbs(env) {
       if (after) after();
     },
 
+    // The clients approved to put documents into a job (`rag.uploads/put_document@1`).
+    async uploadClients(id, clients, after) {
+      const res = await env.request("PUT", jobUrl(id) + "/service-uploads", { clients: clients });
+      if (res.handled) return;
+      if (!res.ok) {
+        env.toast("error", escapeHtml(res.error));
+        return;
+      }
+      env.toast("success", fmtHtml(texts.uploadsSaved, { id: id }));
+      if (after) after();
+    },
+
     async reloadCatalog(after) {
       const res = await env.request("POST", ING + "/reload");
       if (res.handled) return;

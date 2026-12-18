@@ -4,6 +4,7 @@
    polling ends with the run. #}
 {% from "partials/_ingest_rights.html" import rights_block %}
 {% from "partials/_ingest_macros.html" import state_badge, run_badge, progress %}
+{% set pk_lang = pk_frame_lang() %}{% import "pk/components.html" as kit with context %}
 
 <div class="flex flex-col gap-4"
      {% if active %}
@@ -139,4 +140,44 @@
       </dl>
     </div>
   </div>
+
+  {% if uploads and (not uploads.problem or uploads.clients) %}
+  {# ---- documents from other modules (rag.uploads/put_document@1) ---- #}
+  <div class="card bg-base-100 border border-base-300">
+    <div class="card-body p-4">
+      <p class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Documents from other modules{% endtrans %}</p>
+      <p class="text-sm">
+        {% trans folder=(uploads.folder or '/'), audience=uploads.audience %}Another service of the platform can put documents into the folder {{ folder }} of this job when its client is listed here and the platform released that client for {{ audience }}. Each document starts a run of this job; while one works, one more run follows.{% endtrans %}
+      </p>
+      <p class="text-xs text-pk-text-muted">
+        {% trans max_mb=uploads.max_mb, types=uploads.types %}At most {{ max_mb }} MiB per document, of the types {{ types }}, and only names the job's file rules let in.{% endtrans %}
+      </p>
+      {% if uploads.problem %}
+      {{ kit.alert(uploads.problem, tone="warning") }}
+      {% endif %}
+      <div class="flex flex-wrap items-center gap-1.5">
+        {% for client in uploads.clients %}
+        <span class="badge badge-outline gap-1" data-upload-client="{{ client }}">
+          <span class="font-mono">{{ client }}</span>
+          <button type="button" class="btn btn-ghost btn-xs btn-square" aria-label="{{ _('Withdraw the approval of %(client)s', client=client) }}"
+                  data-ingest-action="uploads-revoke" data-job-id="{{ row.id }}" data-client="{{ client }}" data-ingest-after="overview">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </span>
+        {% else %}
+        <span class="text-sm text-pk-text-muted">{% trans %}No client is approved.{% endtrans %}</span>
+        {% endfor %}
+      </div>
+      {% if not uploads.problem %}
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="uploads-client" type="text" class="input input-bordered input-sm w-64 font-mono" maxlength="64"
+               aria-label="{{ _('Client to approve') }}">
+        <button type="button" class="btn btn-sm" data-ingest-action="uploads-allow" data-job-id="{{ row.id }}" data-ingest-after="overview">{% trans %}Approve{% endtrans %}</button>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
 </div>

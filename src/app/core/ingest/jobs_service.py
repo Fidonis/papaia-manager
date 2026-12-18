@@ -652,6 +652,20 @@ class JobsService:
                 return row
         raise NotFound(job_id)
 
+    def effective_job(self, job_id: str) -> dict[str, Any] | None:
+        """A job of `jobs.yaml` as the ingester runs it: its named source resolved and the
+        catalog defaults merged under it; None when the file has no such job."""
+        snapshot = self._repo.snapshot()
+        if snapshot.structural_error is not None:
+            return None
+        document = snapshot.document
+        raw = self._find(document, job_id)
+        if raw is None:
+            return None
+        named = jobspec.parse_sources(document)[0]
+        resolved = jobspec.resolve_source(raw, named)[0]
+        return jobspec.effective(resolved, self._defaults(document))
+
     # ── opening a job ───────────────────────────────────────────────────────
 
     def editor(self, job_id: str | None) -> dict[str, Any]:

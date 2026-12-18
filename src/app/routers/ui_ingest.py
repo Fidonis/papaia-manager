@@ -13,11 +13,12 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 import yaml
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from app.config import Settings, get_settings
 from app.core import connect_registry
-from app.core.ingest import catalog, job_forms, jobspec
+from app.core.ingest import catalog, job_forms, jobspec, service_uploads
 from app.core.ingest.errors import CatalogRejected, IngestError, NotFound
 from app.core.ingest.jobs_service import (
     FEATURE_CHUNK_PREVIEW,
@@ -379,6 +380,21 @@ async def partial_sources(
     )
 
 
+def _service_uploads(settings: Settings, service: JobsService, job_id: str) -> dict[str, Any]:
+    """Documents from other modules: the approved clients, the job's folder and the limits."""
+    job = service.effective_job(job_id)
+    return {
+        "clients": service_uploads.clients_of(settings.papaia_config_dir, job_id),
+        "problem": service_uploads.target_problem(job),
+        "folder": (service_uploads.job_folder(job) if job is not None else None) or "",
+        "max_mb": settings.rag_service_upload_max_mb,
+        "types": ", ".join(
+            sorted(service_uploads.allowed_types(settings.rag_service_upload_types))
+        ),
+        "audience": settings.manager_api_audience,
+    }
+
+
 @router.get("/partials/ingest/jobs/{job_id}/{tab}", response_class=HTMLResponse)
 async def partial_job_tab(
     job_id: str,
@@ -386,6 +402,7 @@ async def partial_job_tab(
     request: Request,
     user: RagAdmin,
     service: JobsServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
     status: Annotated[str, Query(max_length=40)] = "",
     q: Annotated[str, Query(max_length=200)] = "",
     run: Annotated[str, Query(max_length=64)] = "",
@@ -430,6 +447,7 @@ async def partial_job_tab(
             ),
             active=row.active_run is not None,
             tz=tz,
+            uploads=_service_uploads(settings, service, job_id),
         )
     if tab == "runs":
         runs = await service.runs(job_id=job_id, limit=20)
