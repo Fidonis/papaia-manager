@@ -48,6 +48,7 @@ from app.routers import (
     api_nodes,
     api_notifications,
     api_rag_quality,
+    api_rag_tuning,
     api_roles,
     api_settings,
     api_stack,
@@ -154,6 +155,7 @@ def create_app() -> FastAPI:
     app.include_router(api_modules.router)
     app.include_router(api_nodes.router)
     app.include_router(api_rag_quality.router)
+    app.include_router(api_rag_tuning.router)
     app.include_router(api_notifications.router)
     app.include_router(api_roles.router)
     app.include_router(api_settings.router)

@@ -119,6 +119,12 @@ class Settings(BaseSettings):
     )
     rag_search_audience: str = Field(default="mcp-qdrant", min_length=1, max_length=128)
 
+    # The manager's own key for LiteLLM (a module key, never the master key) and the model
+    # alias it asks. The tuning wizard of a job uses them to propose test questions and to
+    # explain its result; without a key the wizard works without both.
+    manager_model_key: str = Field(default="", max_length=512, repr=False)
+    manager_model_alias: str = Field(default="papaia-chat-fast", min_length=1, max_length=128)
+
     # The Embedding page's upload area. An upload lives in a staging folder of its own that
     # is removed after a successful run; one that is left (a failed run, a forgotten upload)
     # is removed after this many hours. The sizes are per file and per upload, in MiB; the

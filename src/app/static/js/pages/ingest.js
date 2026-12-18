@@ -34,7 +34,7 @@ const LISTS = {
   orphans: { target: "#orphan-list", url: "/partials/ingest/orphans" },
   job: { target: "#job-tab" },
 };
-const TABS = ["overview", "runs", "files", "config"];
+const TABS = ["overview", "runs", "files", "config", "tuning"];
 
 // The dropdown menus of a row stay open while the focus rests in them; close on a choice.
 function closeMenu() {

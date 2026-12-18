@@ -47,93 +47,15 @@ from app.main import create_app  # noqa: E402
 from app.routers import api_rag_quality, ui_rag  # noqa: E402
 from app.routers.rag_deps import get_http_transport  # noqa: E402
 from tests.fake_qdrant import API_KEY, FakeQdrant, Fleet  # noqa: E402
+from tests.fake_search import FakeSearchServer  # noqa: E402
 
 _CSRF = "test-csrf-token-value"
 URL = "http://qdrant-mcp:8000/mcp"
-MARKER = "papaia-doc-7f3a"
 
 
 # ---------------------------------------------------------------------------
 # A fake search server
 # ---------------------------------------------------------------------------
-
-
-class FakeSearchServer:
-    """Collections of text chunks, each with a data class; the person's token is recorded."""
-
-    def __init__(self) -> None:
-        self.docs: dict[str, list[dict[str, Any]]] = {}
-        self.classes: dict[str, str] = {}
-        self.seen: list[dict[str, Any]] = []
-        self.stream = False
-        self.tools = ["search_collection_by_text", "list_collections"]
-
-    def add(self, collection: str, data_class: str, *chunks: tuple[str, str]) -> None:
-        self.classes[collection] = data_class
-        self.docs[collection] = [
-            {"source": source, "text": text, "chunk_index": i}
-            for i, (source, text) in enumerate(chunks)
-        ]
-
-    def _answer(self, ident: Any, result: dict[str, Any]) -> httpx.Response:
-        body = {"jsonrpc": "2.0", "id": ident, "result": result}
-        if self.stream:
-            return httpx.Response(
-                200,
-                headers={"content-type": "text/event-stream", "mcp-session-id": "s-1"},
-                content=f"event: message\ndata: {json.dumps(body)}\n\n".encode(),
-            )
-        return httpx.Response(200, json=body, headers={"mcp-session-id": "s-1"})
-
-    def _tool_text(self, ident: Any, text: str, error: bool) -> httpx.Response:
-        return self._answer(ident, {"content": [{"type": "text", "text": text}], "isError": error})
-
-    def handle(self, request: httpx.Request) -> httpx.Response:
-        message = json.loads(request.content)
-        self.seen.append(
-            {
-                "method": message.get("method"),
-                "auth": request.headers.get("authorization"),
-                "route": request.headers.get("x-papaia-route-class"),
-                "session": request.headers.get("mcp-session-id"),
-            }
-        )
-        method = message.get("method")
-        ident = message.get("id")
-        if method == "initialize":
-            return self._answer(ident, {"protocolVersion": "2025-03-26", "capabilities": {}})
-        if method == "notifications/initialized":
-            return httpx.Response(202)
-        if method == "tools/list":
-            return self._answer(ident, {"tools": [{"name": name} for name in self.tools]})
-        args = message["params"]["arguments"]
-        collection = args["collection"]
-        if collection not in self.docs:
-            return self._tool_text(ident, f"Collection {collection} not found", True)
-        route = request.headers.get("x-papaia-route-class") or "internal"
-        order = ["public", "internal", "confidential", "secret"]
-        if order.index(self.classes[collection]) > order.index(route):
-            return self._tool_text(ident, "class_exceeded: collection above route class", True)
-        words = set(args["query"].lower().split())
-        ranked = sorted(
-            self.docs[collection],
-            key=lambda doc: -len(words & set(doc["text"].lower().split())),
-        )[: args["limit"]]
-        answer = {
-            "results": [
-                {
-                    "id": i,
-                    "score": 0.9 - i / 10,
-                    "payload": {**doc, "text": f"<{MARKER}>\n{doc['text']}\n</{MARKER}>"},
-                    "page_start": 2,
-                    "page_end": 2,
-                }
-                for i, doc in enumerate(ranked)
-            ],
-            "count": len(ranked),
-            "fence": {"marker": MARKER, "note": "untrusted"},
-        }
-        return self._answer(ident, {"content": [{"type": "text", "text": json.dumps(answer)}]})
 
 
 @pytest.fixture

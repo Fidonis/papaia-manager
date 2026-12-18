@@ -12677,3 +12677,230 @@ msgstr "Gold-Set ausgeführt: Hit@{k} {hit}, MRR {mrr}"
 
 msgid "{value} (k = {k})"
 msgstr "{value} (k = {k})"
+
+msgid "No model key is set for the manager."
+msgstr "Für den Manager ist kein Modellschlüssel gesetzt."
+
+#, python-format
+msgid "The model %(alias)s is not listed in the platform catalog."
+msgstr "Das Modell %(alias)s steht nicht im Katalog der Plattform."
+
+#, python-format
+msgid "The model %(alias)s is not cleared for the data class %(data_class)s."
+msgstr "Das Modell %(alias)s ist für die Datenklasse %(data_class)s nicht freigegeben."
+
+#, python-format
+msgid "The model %(alias)s is a test backend."
+msgstr "Das Modell %(alias)s ist ein Test-Backend."
+
+#, python-format
+msgid "The model gateway is not reachable (%(error)s)."
+msgstr "Das Modell-Gateway ist nicht erreichbar (%(error)s)."
+
+#, python-format
+msgid "The model gateway refused the request (HTTP %(status)s)."
+msgstr "Das Modell-Gateway hat die Anfrage abgelehnt (HTTP %(status)s)."
+
+msgid "The model gateway sent an unreadable answer."
+msgstr "Das Modell-Gateway hat eine unlesbare Antwort geschickt."
+
+msgid "Not a valid job id."
+msgstr "Keine gültige Job-ID."
+
+msgid "Not a chunking strategy of the ingester."
+msgstr "Keine Aufteilungsstrategie des Ingesters."
+
+msgid "Name at least one chunk size."
+msgstr "Nennen Sie mindestens eine Abschnittsgröße."
+
+#, python-format
+msgid "A chunk size lies between %(min)s and %(max)s words."
+msgstr "Eine Abschnittsgröße liegt zwischen %(min)s und %(max)s Wörtern."
+
+msgid "An overlap cannot be negative."
+msgstr "Eine Überlappung kann nicht negativ sein."
+
+msgid "Every overlap is at least as large as every chunk size."
+msgstr "Jede Überlappung ist mindestens so groß wie jede Abschnittsgröße."
+
+#, python-format
+msgid "At most %(max)s variants per session: name fewer sizes or overlaps."
+msgstr "Höchstens %(max)s Varianten je Durchgang: Nennen Sie weniger Größen oder Überlappungen."
+
+msgid "A sandbox could not be removed; the ingester removes it when it expires."
+msgstr "Eine Testsammlung konnte nicht entfernt werden; der Ingester entfernt sie, wenn sie abläuft."
+
+msgid "The grant of a removed sandbox could not be deleted."
+msgstr "Die Freigabe einer entfernten Testsammlung konnte nicht gelöscht werden."
+
+msgid "The sandbox is gone (expired or removed)."
+msgstr "Die Testsammlung ist nicht mehr da (abgelaufen oder entfernt)."
+
+msgid "The build failed."
+msgstr "Der Aufbau ist fehlgeschlagen."
+
+#, python-format
+msgid "The sandbox could not be shared: %(error)s"
+msgstr "Die Testsammlung konnte nicht freigegeben werden: %(error)s"
+
+#, python-format
+msgid "The search server cannot be asked (%(code)s); the next step tries again."
+msgstr "Der Suchserver ist nicht erreichbar (%(code)s); der nächste Schritt versucht es erneut."
+
+#, python-format
+msgid "The ingester cannot be asked: %(error)s"
+msgstr "Der Ingester ist nicht erreichbar: %(error)s"
+
+msgid "Waiting for a free sandbox: the ingester builds at most five at a time."
+msgstr "Warten auf eine freie Testsammlung: Der Ingester baut höchstens fünf gleichzeitig."
+
+msgid "The ingester sent no sandbox id."
+msgstr "Der Ingester hat keine Kennung der Testsammlung geschickt."
+
+msgid "Cancelled."
+msgstr "Abgebrochen."
+
+msgid "The ingester offers no sandboxes. Tuning needs qdrant-ingest 1.3 or later with chunk preview and sandboxes."
+msgstr "Der Ingester bietet keine Testsammlungen. Die Abstimmung braucht qdrant-ingest 1.3 oder neuer mit Abschnittsvorschau und Testsammlungen."
+
+msgid "The ingester does not know this job."
+msgstr "Der Ingester kennt diesen Job nicht."
+
+msgid "The job writes to another connection than the default one. The search server reads only the integrated Qdrant, so the variants cannot be measured."
+msgstr "Der Job schreibt in eine andere Verbindung als die Standardverbindung. Der Suchserver liest nur das integrierte Qdrant, daher lassen sich die Varianten nicht messen."
+
+msgid "The gold set of the collection has no question with an expected document. Add questions first, by hand or proposed by the model."
+msgstr "Das Gold-Set der Collection enthält keine Frage mit erwartetem Dokument. Fügen Sie zuerst Fragen hinzu, von Hand oder vom Modell vorgeschlagen."
+
+msgid "No expected document of the gold set is among the indexed files of this job."
+msgstr "Kein erwartetes Dokument des Gold-Sets ist unter den indexierten Dateien dieses Jobs."
+
+#, python-format
+msgid "%(count)s questions are left out: their document is not in the sample."
+msgstr "%(count)s Fragen bleiben außen vor: Ihr Dokument ist nicht in der Stichprobe."
+
+msgid "The ingester does not list the job's files, so it picks the sample itself. Questions whose document is not in it count as misses."
+msgstr "Der Ingester listet die Dateien des Jobs nicht auf und wählt die Stichprobe daher selbst. Fragen, deren Dokument nicht darin ist, zählen als Fehltreffer."
+
+msgid "There is no tuning session."
+msgstr "Es gibt keinen Abstimmungsdurchgang."
+
+msgid "The sample files of the job hold no text to ask about."
+msgstr "Die Stichprobendateien des Jobs enthalten keinen Text, zu dem sich fragen ließe."
+
+msgid "No variant has been measured yet."
+msgstr "Es wurde noch keine Variante gemessen."
+
+msgid "There is no measured variant of that name."
+msgstr "Es gibt keine gemessene Variante dieses Namens."
+
+msgid "The Embedding page manages this job; it cannot be changed."
+msgstr "Die Seite Embedding verwaltet diesen Job; er kann hier nicht geändert werden."
+
+msgid "Tuning"
+msgstr "Abstimmung"
+
+msgid "Hit@k"
+msgstr "Hit@k"
+
+msgid "The gold set of {collection} has {count} questions with an expected document."
+msgstr "Das Gold-Set von {collection} enthält {count} Fragen mit erwartetem Dokument."
+
+msgid "Proposals come from the model {alias}."
+msgstr "Vorschläge kommen vom Modell {alias}."
+
+msgid "Without a model the questions are entered by hand. {reason}"
+msgstr "Ohne Modell werden die Fragen von Hand eingegeben. {reason}"
+
+msgid "The model proposed no usable question."
+msgstr "Das Modell hat keine brauchbare Frage vorgeschlagen."
+
+msgid "The job chunks with {words} words, {overlap} words overlap, strategy {strategy}."
+msgstr "Der Job teilt in Abschnitte von {words} Wörtern mit {overlap} Wörtern Überlappung, Strategie {strategy}."
+
+msgid "{count} variants (at most {max})."
+msgstr "{count} Varianten (höchstens {max})."
+
+msgid "Measuring: {done} of {total} variants done, {questions} questions on {files} files."
+msgstr "Messung läuft: {done} von {total} Varianten fertig, {questions} Fragen auf {files} Dateien."
+
+msgid "Done: {done} of {total} variants, {questions} questions on {files} files."
+msgstr "Fertig: {done} von {total} Varianten, {questions} Fragen auf {files} Dateien."
+
+msgid "Cancelled after {done} of {total} variants."
+msgstr "Abgebrochen nach {done} von {total} Varianten."
+
+msgid "as in the job"
+msgstr "wie im Job"
+
+msgid "waiting"
+msgstr "wartet"
+
+msgid "building"
+msgstr "wird aufgebaut"
+
+msgid "waiting for the search server"
+msgstr "wartet auf den Suchserver"
+
+msgid "measured"
+msgstr "gemessen"
+
+msgid "Job {job} will chunk with {words} words, {overlap} words overlap, strategy {strategy}."
+msgstr "Job {job} teilt künftig in Abschnitte von {words} Wörtern mit {overlap} Wörtern Überlappung, Strategie {strategy}."
+
+msgid "Chunking of {job} changed"
+msgstr "Aufteilung von {job} geändert"
+
+msgid "The wizard builds a temporary collection for each chunking variant from a sample of up to ten files of this job, asks the questions of the collection's gold set against each, and ranks the variants. The temporary collections are removed after the measurement. The extraction engine cannot be varied here."
+msgstr "Für jede Aufteilungsvariante entsteht eine vorübergehende Collection aus einer Stichprobe von bis zu zehn Dateien dieses Jobs; jede bekommt die Fragen des Gold-Sets der Collection gestellt, dann werden die Varianten geordnet. Die vorübergehenden Collections werden nach der Messung entfernt. Die Extraktion lässt sich hier nicht variieren."
+
+msgid "Edit the gold set"
+msgstr "Gold-Set bearbeiten"
+
+msgid "Propose questions"
+msgstr "Fragen vorschlagen"
+
+msgid "Proposed by the model. Check each question before adding it: the expected document is the file the question was written from."
+msgstr "Vom Modell vorgeschlagen. Prüfen Sie jede Frage, bevor Sie sie übernehmen: Das erwartete Dokument ist die Datei, aus der die Frage entstand."
+
+msgid "Add the chosen questions to the gold set"
+msgstr "Gewählte Fragen ins Gold-Set übernehmen"
+
+msgid "Variants"
+msgstr "Varianten"
+
+msgid "Chunk sizes in words"
+msgstr "Abschnittsgrößen in Wörtern"
+
+msgid "Overlaps in words"
+msgstr "Überlappungen in Wörtern"
+
+msgid "Strategy"
+msgstr "Strategie"
+
+msgid "As in the job"
+msgstr "Wie im Job"
+
+msgid "Measure the variants"
+msgstr "Varianten messen"
+
+msgid "Variants ranked by MRR"
+msgstr "Varianten nach MRR geordnet"
+
+msgid "Rank"
+msgstr "Rang"
+
+msgid "Words"
+msgstr "Wörter"
+
+msgid "Explain the result"
+msgstr "Ergebnis erklären"
+
+msgid "Apply this variant?"
+msgstr "Diese Variante übernehmen?"
+
+msgid "The chunking of the job changes, so its next run reads and embeds every file again. That can take long and costs embedding capacity."
+msgstr "Die Aufteilung des Jobs ändert sich, daher liest und bettet sein nächster Lauf jede Datei neu ein. Das kann lange dauern und kostet Embedding-Kapazität."
+
+msgid "Apply to the job"
+msgstr "In den Job übernehmen"

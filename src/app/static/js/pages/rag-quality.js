@@ -7,7 +7,7 @@
 // in rag-quality-components.js, where node tests it.
 import { readIsland } from "../core/islands.js";
 import { actions, toaster } from "../core/runtime.js";
-import { createQuality, createRetryDialog, fmt } from "./rag-quality-components.js";
+import { createQuality, createRetryDialog, createTuning, fmt } from "./rag-quality-components.js";
 
 const island = readIsland("rag-quality");
 const page = island.page;
@@ -46,4 +46,5 @@ document.addEventListener("alpine:init", () => {
   const Alpine = window.Alpine;
   Alpine.data("ragRetry", () => createRetryDialog(env));
   if (page === "search") Alpine.data("ragQuality", () => createQuality(env, env.values));
+  if (page === "tuning") Alpine.data("ragTuning", () => createTuning(env, env.values));
 });

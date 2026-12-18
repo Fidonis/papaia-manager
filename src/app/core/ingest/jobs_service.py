@@ -102,6 +102,8 @@ FEATURE_DOCUMENTS = "documents"
 FEATURE_VALIDATE = "validate"
 FEATURE_SECRETS = "secret_store"
 FEATURE_DELETE_RUNS = "delete_runs"
+FEATURE_CHUNK_PREVIEW = "chunk_preview"
+FEATURE_SANDBOX = "sandbox"
 
 
 # ---------------------------------------------------------------------------

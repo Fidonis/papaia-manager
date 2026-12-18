@@ -145,3 +145,59 @@ test("a gold set run records the ranks and adds the run to the history", async (
   quality.rows[0].question = "changed";
   assert.equal(quality.dirty(), true);
 });
+
+test("the tuning grid counts the variants and a running session is polled", async () => {
+  const { createTuning, numbers } = await import("../../src/app/static/js/pages/rag-quality-components.js");
+  assert.deepEqual(numbers("200, 400;x 0"), [200, 400, 0]);
+  const scheduled = [];
+  const timers = { schedule: (fn) => { scheduled.push(fn); return scheduled.length; }, cancel: () => {} };
+  const session = {
+    status: "running",
+    variants: [
+      { key: "v1", words: 100, overlap: 0, status: "building", metrics: null },
+      { key: "v2", words: 400, overlap: 0, status: "pending", metrics: null },
+    ],
+    ranking: [],
+    questions: [{}],
+    files: ["a"],
+  };
+  const done = Object.assign({}, session, {
+    status: "done",
+    ranking: ["v2", "v1"],
+    variants: [
+      { key: "v1", words: 100, overlap: 0, status: "evaluated", chunks: 9, metrics: { k: 5, hit_at_k: 0.5, mrr: 0.5 } },
+      { key: "v2", words: 400, overlap: 0, status: "evaluated", chunks: 3, metrics: { k: 5, hit_at_k: 1, mrr: 1 } },
+    ],
+  });
+  const { env, calls } = makeEnv([
+    {
+      ok: true,
+      data: {
+        available: true,
+        collection: "kb",
+        chunking: { words: 300, overlap: 30, editable: true },
+        model: { usable: true, alias: "m" },
+        gold: { items: [] },
+        limits: { variants: 9, strategies: ["auto"] },
+        session: session,
+      },
+    },
+    { ok: true, data: { session: done } },
+  ]);
+  Object.assign(env.texts, { gridCount: "{count} variants (at most {max})", hitAt: "{value} (k = {k})" });
+  const tuning = createTuning(env, { job: "docs" }, timers);
+  await tuning.init();
+  assert.equal(tuning.sizes, "150, 300, 600");
+  assert.equal(tuning.overlaps, "0, 30");
+  assert.equal(tuning.gridText(), "6 variants (at most 9)");
+  assert.equal(tuning.canStart(), false);
+  assert.equal(scheduled.length, 1);
+  await scheduled[0]();
+  assert.equal(calls[1].url, "/api/v1/rag/tuning/jobs/docs/step");
+  assert.deepEqual(tuning.rows().map((v) => v.key), ["v2", "v1"]);
+  assert.equal(tuning.rankOf(tuning.rows()[0]), "1");
+  assert.equal(tuning.mrrText(tuning.rows()[0]), "1.000");
+  assert.equal(tuning.canApply(tuning.rows()[0]), true);
+  assert.equal(tuning.canExplain(), true);
+  assert.equal(tuning.canStart(), true);
+});

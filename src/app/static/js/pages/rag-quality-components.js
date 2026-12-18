@@ -278,4 +278,333 @@ export function createQuality(env, values) {
   };
 }
 
+// -- the tuning tab of a job (partials/ingest_job_tuning.html) ------------------------------------
+
+const TUNING = RAG + "/tuning/jobs/";
+// How often a running session is moved on.
+export const STEP_MS = 5000;
+
+// Whole numbers of a comma separated field; anything else is left out.
+export function numbers(text) {
+  return String(text || "")
+    .split(/[\s,;]+/)
+    .map((part) => part.trim())
+    .filter((part) => /^\d+$/.test(part))
+    .map((part) => Number(part));
+}
+
+// `schedule(fn, ms)` returns a handle for `cancel(handle)`; node tests hand in their own.
+export function createTuning(env, values, timers) {
+  const texts = env.texts;
+  const clock = timers || { schedule: (fn, ms) => setTimeout(fn, ms), cancel: (h) => clearTimeout(h) };
+  const base = TUNING + encodeURIComponent(values.job || "");
+  let proposalKeys = 0;
+  return {
+    job: values.job || "",
+    loading: true,
+    loadError: "",
+    available: false,
+    reason: "",
+    collection: "",
+    managed: false,
+    chunking: {},
+    model: { usable: false, alias: "", reason: "" },
+    gold: [],
+    session: null,
+    strategies: [],
+    maxVariants: 9,
+    sizes: "",
+    overlaps: "",
+    strategy: "",
+    proposals: [],
+    proposing: false,
+    saving: false,
+    questionError: "",
+    startError: "",
+    resultError: "",
+    explaining: false,
+    chosen: null,
+    applying: false,
+    applyError: "",
+    timer: null,
+
+    async init() {
+      await this.load();
+    },
+    destroy() {
+      this.stopPolling();
+    },
+    async load() {
+      this.loading = true;
+      const res = await env.request("GET", base);
+      this.loading = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        this.loadError = res.error || "";
+        return;
+      }
+      const data = res.data;
+      this.available = !!data.available;
+      this.reason = data.reason || "";
+      this.collection = data.collection || "";
+      this.managed = !!data.managed;
+      this.chunking = data.chunking || {};
+      this.model = data.model || this.model;
+      this.gold = (data.gold && data.gold.items) || [];
+      this.strategies = (data.limits && data.limits.strategies) || [];
+      this.maxVariants = (data.limits && data.limits.variants) || 9;
+      if (!this.sizes) this.sizes = this.suggestedSizes();
+      if (!this.overlaps) this.overlaps = this.suggestedOverlaps();
+      this.setSession(data.session);
+    },
+    suggestedSizes() {
+      const words = Number(this.chunking.words) || 300;
+      const sizes = [Math.max(50, Math.round(words / 2)), words, words * 2];
+      return Array.from(new Set(sizes)).join(", ");
+    },
+    suggestedOverlaps() {
+      const overlap = Number(this.chunking.overlap);
+      return Array.from(new Set([0, overlap > 0 ? overlap : 30])).join(", ");
+    },
+    setSession(session) {
+      this.session = session || null;
+      if (this.running()) this.poll();
+      else this.stopPolling();
+    },
+    unavailable() {
+      return !this.loading && !this.loadError && !this.available;
+    },
+    ready() {
+      return !this.loading && this.available;
+    },
+
+    // -- questions
+    questionsText() {
+      const asked = this.gold.filter((item) => item.expected && item.expected.length).length;
+      return env.fmt(texts.goldCount, { count: asked, collection: this.collection });
+    },
+    searchHref() {
+      return "/rag/search?collection=" + encodeURIComponent(this.collection);
+    },
+    modelText() {
+      return env.fmt(texts.modelUsed, { alias: this.model.alias });
+    },
+    noModelText() {
+      return env.fmt(texts.noModel, { reason: this.model.reason });
+    },
+    async propose() {
+      this.proposing = true;
+      this.questionError = "";
+      const res = await env.request("POST", base + "/propose", { count: 5 });
+      this.proposing = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        this.questionError = res.error || "";
+        return;
+      }
+      this.proposals = (res.data.items || []).map((item) => {
+        proposalKeys += 1;
+        return { key: "p" + proposalKeys, question: item.question, file: item.expected[0], take: true };
+      });
+      if (!this.proposals.length) this.questionError = texts.noProposals;
+    },
+    async addProposals() {
+      const chosen = this.proposals.filter((item) => item.take);
+      if (!chosen.length) {
+        this.proposals = [];
+        return;
+      }
+      const items = this.gold.concat(chosen.map((item) => ({ question: item.question, expected: [item.file] })));
+      this.saving = true;
+      const res = await env.request("PUT", RAG + "/quality/gold/" + encodeURIComponent(this.collection), { items: items });
+      this.saving = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        this.questionError = res.error || "";
+        return;
+      }
+      this.gold = res.data.items || [];
+      this.proposals = [];
+      env.toast("success", escapeHtml(texts.goldSaved));
+    },
+
+    // -- the variants
+    currentText() {
+      return env.fmt(texts.current, {
+        words: this.chunking.words || "–",
+        overlap: this.chunking.overlap === null || this.chunking.overlap === undefined ? "–" : this.chunking.overlap,
+        strategy: this.chunking.strategy || "auto",
+      });
+    },
+    grid() {
+      const sizes = Array.from(new Set(numbers(this.sizes)));
+      const overlaps = Array.from(new Set(numbers(this.overlaps)));
+      if (!overlaps.length) overlaps.push(0);
+      let count = 0;
+      for (const size of sizes) for (const overlap of overlaps) if (overlap < size) count += 1;
+      return { sizes: sizes, overlaps: overlaps, count: count };
+    },
+    gridText() {
+      return env.fmt(texts.gridCount, { count: this.grid().count, max: this.maxVariants });
+    },
+    running() {
+      return !!this.session && this.session.status === "running";
+    },
+    hasSession() {
+      return !!this.session;
+    },
+    canStart() {
+      const count = this.grid().count;
+      return !this.running() && count > 0 && count <= this.maxVariants;
+    },
+    async start() {
+      if (!this.canStart()) return;
+      this.startError = "";
+      const grid = this.grid();
+      const res = await env.request("POST", base + "/start", {
+        sizes: grid.sizes,
+        overlaps: grid.overlaps,
+        strategy: this.strategy || null,
+      });
+      if (res.handled) return;
+      if (!res.ok) {
+        this.startError = res.error || "";
+        return;
+      }
+      this.setSession(res.data.session);
+    },
+    async cancel() {
+      const res = await env.request("POST", base + "/cancel", {});
+      if (res.handled) return;
+      if (res.ok) this.setSession(res.data.session);
+    },
+    poll() {
+      if (this.timer !== null) return;
+      this.timer = clock.schedule(() => {
+        this.timer = null;
+        this.step();
+      }, STEP_MS);
+    },
+    stopPolling() {
+      if (this.timer !== null) clock.cancel(this.timer);
+      this.timer = null;
+    },
+    async step() {
+      const res = await env.request("POST", base + "/step", {});
+      if (res.handled) return;
+      if (!res.ok) {
+        this.resultError = res.error || "";
+        this.poll();
+        return;
+      }
+      this.resultError = "";
+      this.setSession(res.data.session);
+    },
+
+    // -- the result
+    sessionText() {
+      const s = this.session;
+      if (!s) return "";
+      const done = s.variants.filter((v) => v.status === "evaluated" || v.status === "failed").length;
+      const key = s.status === "running" ? "sessionRunning" : s.status === "cancelled" ? "sessionCancelled" : "sessionDone";
+      return env.fmt(texts[key], {
+        done: done,
+        total: s.variants.length,
+        questions: (s.questions || []).length,
+        files: (s.files || []).length,
+      });
+    },
+    warnings() {
+      return (this.session && this.session.warnings) || [];
+    },
+    note() {
+      return (this.session && this.session.note) || "";
+    },
+    rows() {
+      if (!this.session) return [];
+      const order = this.session.ranking || [];
+      const variants = this.session.variants.slice();
+      variants.sort((a, b) => {
+        const ia = order.indexOf(a.key);
+        const ib = order.indexOf(b.key);
+        return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+      });
+      return variants;
+    },
+    rankOf(variant) {
+      const index = this.session ? (this.session.ranking || []).indexOf(variant.key) : -1;
+      return index === -1 ? "–" : String(index + 1);
+    },
+    strategyText(variant) {
+      return variant.strategy || texts.asJob;
+    },
+    chunksText(variant) {
+      return variant.chunks === null || variant.chunks === undefined ? "–" : String(variant.chunks);
+    },
+    hitText(variant) {
+      return variant.metrics ? env.fmt(texts.hitAt, { k: variant.metrics.k, value: percent(variant.metrics.hit_at_k) }) : "–";
+    },
+    mrrText(variant) {
+      return variant.metrics ? decimal(variant.metrics.mrr) : "–";
+    },
+    stateText(variant) {
+      const text = texts["state_" + variant.status] || variant.status;
+      return variant.error ? text + ": " + variant.error : text;
+    },
+    canApply(variant) {
+      return !!variant.metrics && !this.managed && !!this.chunking.editable;
+    },
+    canExplain() {
+      return this.model.usable && !!this.session && (this.session.ranking || []).length > 0 && !this.running();
+    },
+    explanation() {
+      return (this.session && this.session.explanation) || "";
+    },
+    async explain() {
+      this.explaining = true;
+      this.resultError = "";
+      const res = await env.request("POST", base + "/explain", {});
+      this.explaining = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        this.resultError = res.error || "";
+        return;
+      }
+      this.setSession(res.data.session);
+    },
+    askApply(variant) {
+      this.chosen = variant;
+      this.applyError = "";
+      if (this.$refs && this.$refs.apply && this.$refs.apply.showModal) this.$refs.apply.showModal();
+    },
+    closeApply() {
+      if (this.$refs && this.$refs.apply && this.$refs.apply.close) this.$refs.apply.close();
+    },
+    applyText() {
+      if (!this.chosen) return "";
+      return env.fmt(texts.applyWhat, {
+        words: this.chosen.words,
+        overlap: this.chosen.overlap,
+        strategy: this.chosen.strategy || texts.asJob,
+        job: this.job,
+      });
+    },
+    async apply() {
+      if (!this.chosen) return;
+      this.applying = true;
+      this.applyError = "";
+      const res = await env.request("POST", base + "/apply", { variant: this.chosen.key, etag: this.chunking.etag || null });
+      this.applying = false;
+      if (res.handled) return;
+      if (!res.ok) {
+        this.applyError = res.error || "";
+        return;
+      }
+      this.closeApply();
+      env.toast("success", escapeHtml(env.fmt(texts.applied, { job: this.job })));
+      await this.load();
+    },
+  };
+}
+
 export { escapeHtml };

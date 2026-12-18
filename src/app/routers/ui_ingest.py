@@ -20,9 +20,11 @@ from app.core import connect_registry
 from app.core.ingest import catalog, job_forms, jobspec
 from app.core.ingest.errors import CatalogRejected, IngestError, NotFound
 from app.core.ingest.jobs_service import (
+    FEATURE_CHUNK_PREVIEW,
     FEATURE_DELETE_RUNS,
     FEATURE_DOCUMENTS,
     FEATURE_PROGRESS,
+    FEATURE_SANDBOX,
     FEATURE_SECRETS,
     FEATURE_VALIDATE,
     JobRow,
@@ -215,6 +217,9 @@ async def job_page(
         view=view,
         run_dialog=_run_dialog_payload(row, list(view.jobs)) if row else None,
         can_delete_runs=view.ingester.has(FEATURE_DELETE_RUNS),
+        tuning=bool(row)
+        and view.ingester.has(FEATURE_CHUNK_PREVIEW)
+        and view.ingester.has(FEATURE_SANDBOX),
         tz=service.timezone(),
     )
 
@@ -387,7 +392,8 @@ async def partial_job_tab(
     offset: Annotated[int, Query(ge=0)] = 0,
     rows: Annotated[bool, Query()] = False,
 ) -> HTMLResponse:
-    """One tab of a job: overview, runs, files (what happened to each) and configuration."""
+    """One tab of a job: overview, runs, files (what happened to each), configuration and the
+    tuning wizard (whose content the browser loads from the tuning API)."""
     tz = service.timezone()
     try:
         row = await service.job_row(job_id)
@@ -484,6 +490,8 @@ async def partial_job_tab(
             defaults_text=_dump(inherited),
             tz=tz,
         )
+    if tab == "tuning":
+        return _partial(request, user, "partials/ingest_job_tuning.html", row=row, tz=tz)
     return _partial(request, user, "partials/ingest_job_gone.html", job_id=job_id)
 
 

@@ -527,7 +527,7 @@ ingest features need `qdrant-ingest` 1.0.0 or newer, the first release that repo
 the features the Embedding and Ingest Jobs pages adapt to (see the end of *Ingest
 jobs*); an older ingester keeps working, with the parts it lacks left out.
 
-**Vector databases.** An admin-only page at `/connections`, first under *RAG* in the
+**Vector databases.** An admin-only page at `/connections`, second under *RAG* in the
 sidebar and only while the `rag` profile is active, for the vector databases the
 RAG system works with. A connection is a name, a type and the values that type
 needs; Qdrant, the only type so far, takes an address and an optional api-key.
@@ -558,7 +558,7 @@ itself reaches the integrated Qdrant (default `http://qdrant:6333`); it replaces
 the stored address of a connection to the integrated Qdrant when connecting, and
 is never written to the file.
 
-**Collections.** An admin-only page at `/collections`, second under *RAG* in the
+**Collections.** An admin-only page at `/collections`, third under *RAG* in the
 sidebar and only while the `rag` profile is active, for the Qdrant collections of
 the RAG system and the Keycloak roles that may use them. It works on one
 connection at a time, chosen above the list and defaulting to the default
@@ -602,7 +602,42 @@ changed there, or where the grants of the collection carry the marker
 (and on every grant added later). The same dialog shows the rights the jobs writing into the
 collection derived from their sources at their last runs.
 
-**Embedding.** An admin-only page at `/embedding`, third under *RAG* and only
+**RAG overview.** An admin-only page at `/rag/overview`, first under *RAG*: one row per
+collection of the selected connection with the jobs that write into it, the last run, the next
+schedule, the number of failed files and a state (the worst wins: failed, attention, running,
+ok, idle, missing). Below it the files that failed across all jobs (`failed_extract`,
+`failed_embed`, at most 25 per job) with their error and a **Retry**, which starts a forced run
+of the job: the ingester skips an unchanged file whatever its last state, so only a forced run
+reads a failed file again.
+
+**Search test.** An admin-only page at `/rag/search`, fifth under *RAG*, that asks the search server
+(`qdrant-mcp-rbac`, `RAG_SEARCH_URL`, default `http://qdrant-mcp:8000/mcp`) over MCP with the
+signed-in person's own token, exchanged in Keycloak for the audience `RAG_SEARCH_AUDIENCE`
+(default `mcp-qdrant`). The person's grants, the identity filter and the data class apply
+exactly as in the chat. The page sends no route class by default, like the chat; a route class
+can be chosen to see what a route of that class gets. Searching as another role or group is not
+offered: the manager cannot obtain a token of another identity without impersonating it. A
+**gold set** per collection (questions with the documents that answer them) is stored under
+`$PAPAIA_CONFIG_DIR/manager/rag-eval/<collection>.json`; a run reports Hit@k and MRR (over the
+first ten hits) and keeps the last 50 runs, ranks only, never a hit's text.
+
+**Tuning.** A tab of a job, shown when the ingester announces `chunk_preview` and `sandbox`
+(qdrant-ingest 1.3), for jobs on the default connection. It builds a temporary collection
+`_tune_<id>` per chunking variant (sizes × overlaps, at most nine) from the same sample of up to
+ten files (the files the gold set expects first), at most four at a time. The admin role gets
+read access on each sandbox; after the search server's grant cache (65 s) the gold set is asked
+with the route class set to the collection's data class, the sandbox and its grant are removed,
+and the variants are ranked by MRR, then Hit@k. **Apply** writes the chosen chunking into the job
+(the next run embeds every file again); it is hidden for jobs of the Embedding page. The
+extraction engine cannot be varied: the ingester's sandbox takes chunking only. Sessions live in
+`$PAPAIA_CONFIG_DIR/manager/rag-tuning/<job>.json`. With `MANAGER_MODEL_KEY` (a LiteLLM module
+key, never the master key) the wizard proposes questions from a few chunks of sample files and
+explains the ranking (sent metrics and parameters only) with the model `MANAGER_MODEL_ALIAS`
+(default `papaia-chat-fast`); each call names the collection's class in `x-papaia-data-class`,
+and the manager first checks that the platform catalog lists the alias with a `max_class` that
+reaches the class and not as a test backend. Without a key the wizard works without both.
+
+**Embedding.** An admin-only page at `/embedding`, fourth under *RAG* and only
 while the `rag` profile is active, that puts files into a collection through the
 ingester, as a run in the background with its status on the page. A collection
 has an *Embed files* link on the Collections page. Files come from two places.
@@ -647,7 +682,7 @@ says so. The limits are `INGEST_MAX_UPLOAD_MB` per file (200) and
 contains an upload that is still staged while it runs. Uploads and runs are audited
 (`rag.ingest.upload.*`, `rag.ingest.run.start`) with counts and ids, never file names.
 
-**Ingest jobs.** Admin-only pages under `/ingest/`, fourth under *RAG*
+**Ingest jobs.** Admin-only pages under `/ingest/`, sixth under *RAG*
 (*Ingest Jobs*) and only while the `rag` profile is active, that
 take over from the web interface `qdrant-ingest` had up to 0.3.0. A **job** says
 what the ingester reads (a folder in the documents folder, S3, WebDAV, SFTP, SMB, FTP, Google Drive,
@@ -1641,6 +1676,21 @@ POST   /api/v1/rag/ingest/catalog/validate # {text} → {issues}
 PUT    /api/v1/rag/ingest/catalog/raw      # {text, revision}
 GET    /api/v1/rag/ingest/catalog/defaults # the defaults every job inherits
 PUT    /api/v1/rag/ingest/catalog/defaults # {defaults}
+
+# Search test and gold sets (through the search server, with the person's own token)
+POST   /api/v1/rag/quality/search          # {collection, query, limit?, route_class?} → {hits} or {refusal}
+GET    /api/v1/rag/quality/gold/{collection}   # questions, expected documents, run history
+PUT    /api/v1/rag/quality/gold/{collection}   # {items: [{question, expected: [..]}]}
+POST   /api/v1/rag/quality/gold/{collection}/run  # {k?, route_class?} → Hit@k, MRR, rank per question
+
+# Tuning wizard of a job (ingester features chunk_preview and sandbox)
+GET    /api/v1/rag/tuning/jobs/{id}        # available?, chunking, model gate, gold set, last session
+POST   /api/v1/rag/tuning/jobs/{id}/start  # {sizes, overlaps?, strategy?, k?} a grid of variants
+POST   /api/v1/rag/tuning/jobs/{id}/step   # move the session on (the page calls it every 5 s)
+POST   /api/v1/rag/tuning/jobs/{id}/cancel # remove the session's sandboxes
+POST   /api/v1/rag/tuning/jobs/{id}/propose   # {count?} questions proposed by the model; stores nothing
+POST   /api/v1/rag/tuning/jobs/{id}/explain   # the model explains the ranking (metrics only)
+POST   /api/v1/rag/tuning/jobs/{id}/apply  # {variant, etag?} write its chunking into the job
 
 GET  /api/v1/addons                        # each add-on with its status, its bundled `components`, its `requirements`
                                            #   (`requirements_met`, `requirements_enforced`) and `required_by`
