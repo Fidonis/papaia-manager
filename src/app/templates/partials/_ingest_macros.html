@@ -10,6 +10,7 @@
 <nav class="tabs tabs-bordered mb-4 gap-2 overflow-x-auto overflow-y-hidden" aria-label="{{ _('Ingest') }}">
   <a href="/ingest/jobs" class="tab whitespace-nowrap {{ 'tab-active font-semibold' if active == 'jobs' else '' }}">{% trans %}Jobs{% endtrans %}</a>
   <a href="/ingest/runs" class="tab whitespace-nowrap {{ 'tab-active font-semibold' if active == 'runs' else '' }}">{% trans %}Runs{% endtrans %}</a>
+  <a href="/ingest/sources" class="tab whitespace-nowrap {{ 'tab-active font-semibold' if active == 'sources' else '' }}">{% trans %}Locations{% endtrans %}</a>
   <a href="/ingest/secrets" class="tab whitespace-nowrap {{ 'tab-active font-semibold' if active == 'secrets' else '' }}">{% trans %}Credentials{% endtrans %}</a>
   <a href="/ingest/orphans" class="tab whitespace-nowrap {{ 'tab-active font-semibold' if active == 'orphans' else '' }}">{% trans %}Leftovers{% endtrans %}</a>
   <a href="/ingest/catalog" class="tab whitespace-nowrap {{ 'tab-active font-semibold' if active == 'catalog' else '' }}">{% trans %}Job file{% endtrans %}</a>

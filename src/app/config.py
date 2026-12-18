@@ -168,6 +168,13 @@ class Settings(BaseSettings):
         default="https://papaia-audit:8443", min_length=1, max_length=2048
     )
 
+    # The connection registry papaia Connect (core profile `connect`), base URL without a path;
+    # only https. The ingest pages list and add the accounts the ingester owns there
+    # (app/core/connect_registry.py), with the signed-in person's token exchanged for the
+    # audience `papaia-connect` and the client certificate configured above for papaia-audit.
+    # Asked only while the platform catalog lists `connect`.
+    connect_url: str = Field(default="https://connect:8080", min_length=1, max_length=2048)
+
     # The inventory of work objects (governance GV-17): where this process reaches each
     # module's `GET /internal/inventory`, as `module=https://host:port` pairs separated by
     # commas (modules: studio, flow, data, assist). The call uses the client certificate of
@@ -203,6 +210,21 @@ class Settings(BaseSettings):
             or parts.fragment
         ):
             raise ValueError("AUDIT_READ_URL must be https://host[:port] without a path")
+        return v.rstrip("/")
+
+    @field_validator("connect_url")
+    @classmethod
+    def _connect_base(cls, v: str) -> str:
+        parts = urlsplit(v)
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or "@" in parts.netloc
+            or parts.path.strip("/")
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("CONNECT_URL must be https://host[:port] without a path")
         return v.rstrip("/")
 
     @field_validator("prefs_url")

@@ -145,6 +145,12 @@ pages:
     needs_neighbours: true
     person: anna
   - module: manager
+    path: /ingest/sources
+    title_key: manager.ingest_sources
+    kinds: [tabelle, formular]
+    needs_neighbours: true
+    person: anna
+  - module: manager
     path: /ingest/secrets
     title_key: manager.ingest_secrets
     kinds: [tabelle, formular]

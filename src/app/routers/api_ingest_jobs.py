@@ -168,6 +168,8 @@ def row_payload(row: JobRow) -> dict[str, Any]:
         "source_title": row.source_title,
         "source_label": row.source_label,
         "source_detail": row.source_detail,
+        "source_ref": row.source_ref,
+        "credential_origins": list(row.credential_origins),
         "connection": row.connection,
         "collection": row.collection,
         "mode": row.mode,

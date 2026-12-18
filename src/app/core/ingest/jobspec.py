@@ -30,14 +30,18 @@ from __future__ import annotations
 import copy
 import posixpath
 import re
+import unicodedata
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, ClassVar, Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StringConstraints,
+    TypeAdapter,
     ValidationError,
     field_validator,
     model_validator,
@@ -55,12 +59,28 @@ _SLUG_RE = re.compile(SLUG_PATTERN)
 SECRET_PREFIX = "QI_SECRET_"
 _REF_RE = re.compile(r"^\$\{env:(QI_SECRET_[A-Z0-9_]+)\}$")
 _NAME_RE = re.compile(r"^QI_SECRET_[A-Z0-9_]+$")
+# An account of the connection registry (qdrant-ingest 1.3, `catalog/connect.py`): the
+# ingester fetches it at every run with its own service identity. The editor holds it as
+# `connect:<account>`, the file as `${connect:<account>}`.
+CONNECT_PREFIX = "connect:"
+ACCOUNT_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._@-]{0,127}"
+_CONNECT_REF_RE = re.compile(rf"^\$\{{connect:({ACCOUNT_PATTERN})\}}$")
+_CONNECT_BARE_RE = re.compile(rf"^connect:({ACCOUNT_PATTERN})$")
 
 # Payload keys owned by the ingestion contract.
-RESERVED_PAYLOAD_KEYS = frozenset({"text", "source", "ingest_job", "ingest_run", "acl_tags"})
+RESERVED_PAYLOAD_KEYS = frozenset(
+    {"text", "source", "ingest_job", "ingest_run", "acl_tags", "acl_users", "acl_groups"}
+)
 
 # Sections of `defaults:` that are mixed under every job.
-DEFAULT_SECTIONS: tuple[str, ...] = ("embedding", "chunking", "filters", "schedule", "safety")
+DEFAULT_SECTIONS: tuple[str, ...] = (
+    "embedding",
+    "chunking",
+    "extraction",
+    "filters",
+    "schedule",
+    "safety",
+)
 
 LOCAL_ROOT = "/data/local"
 
@@ -70,6 +90,9 @@ MANAGED_PREFIX = "mgr-"
 
 MODES: tuple[str, ...] = ("append", "upsert", "full")
 CHUNK_STRATEGIES: tuple[str, ...] = ("auto", "markdown", "paragraph", "sheet_rows", "slide")
+EXTRACTION_ENGINES: tuple[str, ...] = ("tika", "docling")
+# The smallest hard cap per chunk the ingester accepts (`chunking.max_chars`).
+MIN_MAX_CHARS = 200
 
 
 def secret_ref(name: str) -> str:
@@ -85,8 +108,30 @@ def secret_name(value: Any) -> str | None:
     return match.group(1) if match else None
 
 
+def connect_ref(account: str) -> str:
+    """The authored form of a reference to an account of the connection registry."""
+    return f"${{connect:{account}}}"
+
+
+def connect_account(value: Any) -> str | None:
+    """The registry account inside a `${connect:<account>}` reference, or None."""
+    if not isinstance(value, str):
+        return None
+    match = _CONNECT_REF_RE.match(value.strip())
+    return match.group(1) if match else None
+
+
+def credential_origin(value: Any) -> str | None:
+    """`local` for a `${env:...}` reference, `connect` for a registry account, else None."""
+    if secret_name(value) is not None:
+        return "local"
+    if connect_account(value) is not None:
+        return "connect"
+    return None
+
+
 def _check_secret(value: str) -> str:
-    if _REF_RE.match(value.strip()) is None:
+    if _REF_RE.match(value.strip()) is None and _CONNECT_REF_RE.match(value.strip()) is None:
         raise ValueError(
             gettext(
                 "choose a stored credential; a value typed here would end up in jobs.yaml "
@@ -101,6 +146,13 @@ SecretRef = Annotated[str, AfterValidator(_check_secret)]
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+# A person or group as the consumer compares it: exactly, so stray blanks would silently
+# match nobody. The ingester strips them and refuses an empty name.
+AclName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+# A key of a group map: the Nextcloud group, which may contain blanks but is never empty.
+AclKey = Annotated[str, StringConstraints(min_length=1)]
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +186,35 @@ class S3Source(_Source):
     secret_access_key: SecretRef | None = None
 
 
+def nextcloud_problem(url: str, user: str) -> str | None:
+    """Why a WebDAV URL cannot carry a Nextcloud rights provider, or None.
+
+    The ingester splits the URL into server, user and folder (`nextcloud_location`): it has to
+    be `.../remote.php/dav/files/<user>/...`, or the older `.../remote.php/webdav/...` with a
+    user name set.
+    """
+    path = urlsplit(url).path
+    if "/remote.php/dav/files/" in path:
+        dav_user = path.split("/remote.php/dav/files/", 1)[1].partition("/")[0]
+        if dav_user:
+            return None
+    elif "/remote.php/webdav" in path and user:
+        return None
+    return gettext(
+        "rights from Nextcloud need the WebDAV address of a user's files on the Nextcloud server"
+    )
+
+
+class NextcloudRights(_Strict):
+    """Rights derived from Nextcloud at every run (qdrant-ingest 1.3, `rights.nextcloud`)."""
+
+    provider: Literal["nextcloud"]
+    # Nextcloud group -> group of the identity provider. A group that grants reading and is
+    # missing here makes its folders readable by nobody.
+    group_map: dict[AclKey, AclName] = Field(default_factory=dict)
+    timeout_seconds: float = Field(default=30.0, gt=0)
+
+
 class WebdavSource(_Source):
     secret_keys = frozenset({"pass"})
 
@@ -142,6 +223,19 @@ class WebdavSource(_Source):
     vendor: str = "other"
     user: str = ""
     password: SecretRef | None = Field(default=None, alias="pass")
+    # A folder below the URL; a job that references a named source appends its own path.
+    path: str = ""
+    rights: NextcloudRights | None = None
+
+    @model_validator(mode="after")
+    def _rights_need_nextcloud(self) -> WebdavSource:
+        if self.rights is not None:
+            if self.vendor != "nextcloud":
+                raise ValueError(gettext("rights from Nextcloud need the server type nextcloud"))
+            problem = nextcloud_problem(self.url, self.user)
+            if problem:
+                raise ValueError(problem)
+        return self
 
 
 class SftpSource(_Source):
@@ -259,11 +353,49 @@ class FiltersSpec(_Strict):
     max_file_bytes: int | None = Field(default=None, ge=1)
 
 
+class AclRule(_Strict):
+    """Who may read the files below one folder of the source (`target.acl_rules`)."""
+
+    prefix: str = Field(min_length=1)
+    users: list[AclName] = Field(default_factory=list)
+    groups: list[AclName] = Field(default_factory=list)
+
+    @field_validator("prefix")
+    @classmethod
+    def _normalized_prefix(cls, value: str) -> str:
+        # The ingester's own normalisation: no slashes at either end, composed form (an
+        # umlaut stored as letter plus accent still matches), plain segments only.
+        prefix = unicodedata.normalize("NFC", value.strip("/"))
+        if not prefix:
+            raise ValueError(gettext("name a folder or file below the source root"))
+        if any(part in ("", ".", "..") for part in prefix.split("/")):
+            raise ValueError(gettext("use a plain relative path without '.' or '..'"))
+        return prefix
+
+
 class TargetSpec(_Strict):
     collection: str = Field(pattern=COLLECTION_PATTERN)
     connection: str = Field(pattern=SLUG_PATTERN)
     acl_tags: list[str] = Field(default_factory=list)
+    # Persons and groups that may read every file of the job, unless a rule in acl_rules
+    # names the file's folder: the rule with the longest matching prefix replaces them.
+    acl_users: list[AclName] = Field(default_factory=list)
+    acl_groups: list[AclName] = Field(default_factory=list)
+    acl_rules: list[AclRule] = Field(default_factory=list)
     extra_payload: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("acl_rules")
+    @classmethod
+    def _unique_prefixes(cls, value: list[AclRule]) -> list[AclRule]:
+        seen: set[str] = set()
+        for rule in value:
+            if rule.prefix in seen:
+                raise ValueError(
+                    gettext("the folder '%(prefix)s' has two rules; give each folder one")
+                    % {"prefix": rule.prefix}
+                )
+            seen.add(rule.prefix)
+        return value
 
     @field_validator("extra_payload")
     @classmethod
@@ -302,12 +434,23 @@ class ChunkingSpec(_Strict):
     strategy: Literal["auto", "markdown", "paragraph", "sheet_rows", "slide"] = "auto"
     words: int = Field(default=400, ge=1)
     overlap: int = Field(default=50, ge=0)
+    # Hard upper bound per chunk in characters; None keeps the chunks as the words make them.
+    max_chars: int | None = Field(default=None, ge=MIN_MAX_CHARS)
 
     @model_validator(mode="after")
     def _overlap_below_words(self) -> ChunkingSpec:
         if self.overlap >= self.words:
             raise ValueError(gettext("the overlap must be smaller than the chunk size"))
         return self
+
+
+class ExtractionSpec(_Strict):
+    # tika reads every binary format; docling (docling-serve, `QI_DOCLING_URL` in the
+    # ingester) reads documents, spreadsheets, presentations, HTML and images and keeps
+    # headings and tables. Mail and the formats read directly are unaffected.
+    engine: Literal["tika", "docling"] = "tika"
+    # On a docling failure, extract the same file with Tika instead of failing it.
+    fallback: bool = True
 
 
 class EmbeddingSpec(_Strict):
@@ -332,6 +475,7 @@ class JobSpec(_Strict):
     append_probe: Literal["auto", "state", "qdrant"] = "auto"
     schedule: ScheduleSpec = Field(default_factory=ScheduleSpec)
     chunking: ChunkingSpec = Field(default_factory=ChunkingSpec)
+    extraction: ExtractionSpec = Field(default_factory=ExtractionSpec)
     embedding: EmbeddingSpec = Field(default_factory=EmbeddingSpec)
     safety: SafetySpec = Field(default_factory=SafetySpec)
     mcp_allow_full: bool = False
@@ -346,10 +490,193 @@ class JobSpec(_Strict):
         return value
 
 
+# ---------------------------------------------------------------------------
+# Named sources (qdrant-ingest 1.3, `catalog/named_sources.py`)
+# ---------------------------------------------------------------------------
+
+# The field of each source type that a job's `path` is appended to; the others take none.
+PATH_FIELDS: dict[str, str] = {
+    "s3": "prefix",
+    "azureblob": "prefix",
+    "webdav": "path",
+    "sftp": "path",
+    "smb": "path",
+    "ftp": "path",
+    "local": "path",
+}
+
+
+class SourceRef(_Strict):
+    """A job's reference to a named source: `source: {ref, path?, label?}`."""
+
+    ref: str = Field(pattern=SLUG_PATTERN)
+    # Below the named source's own folder.
+    path: str = ""
+    # Defaults to the job id: the label names the job's cache directory and is never shared.
+    label: str | None = Field(default=None, pattern=SLUG_PATTERN)
+
+    @field_validator("path")
+    @classmethod
+    def _plain_relative(cls, value: str) -> str:
+        path = value.strip("/")
+        if path and any(part in ("", ".", "..") for part in path.split("/")):
+            raise ValueError(gettext("use a plain relative path without '.' or '..'"))
+        return path
+
+
+_SOURCE_ADAPTER: TypeAdapter[Any] = TypeAdapter(SourceSpec)
+
+
+@dataclass(frozen=True)
+class NamedSource:
+    """A named source as the catalog declares it: its name and its definition as written."""
+
+    name: str
+    # Everything but `name`, with the secret references unresolved.
+    definition: dict[str, Any]
+
+    @property
+    def type(self) -> str:
+        return str(self.definition.get("type") or "")
+
+
+def is_source_ref(source: Any) -> bool:
+    """Whether a job's `source` is a reference to a named source rather than a definition."""
+    return isinstance(source, Mapping) and "ref" in source
+
+
+def parse_sources(document: Mapping[str, Any]) -> tuple[dict[str, NamedSource], list[Issue]]:
+    """The valid named sources of a catalog, and the problems of the others.
+
+    A source that fails is left out, so every job that references it fails as well, as in the
+    ingester. Problems carry no job and a field below `sources.<name>`.
+    """
+    raw = document.get("sources")
+    sources: dict[str, NamedSource] = {}
+    issues: list[Issue] = []
+    if raw is None:
+        return sources, issues
+    if not isinstance(raw, list):
+        return sources, [Issue(None, "sources", gettext("sources must be a list"))]
+    for index, entry in enumerate(raw):
+        where = f"sources[{index}]"
+        if not isinstance(entry, Mapping):
+            issues.append(Issue(None, where, gettext("a named source must be a mapping")))
+            continue
+        name = entry.get("name")
+        if isinstance(name, str):
+            where = f"sources.{name}"
+        if not isinstance(name, str) or not _SLUG_RE.fullmatch(name):
+            issues.append(
+                Issue(
+                    None,
+                    f"{where}.name",
+                    gettext(
+                        "use lowercase letters, digits, '-' and '_' (up to 64, starting with a "
+                        "letter or a digit)"
+                    ),
+                )
+            )
+            continue
+        if name in sources or any(issue.field.startswith(where + ".") for issue in issues):
+            issues.append(
+                Issue(None, f"{where}.name", gettext("the source '%(name)s' is declared twice")
+                      % {"name": name})
+            )
+            continue
+        if "label" in entry:
+            issues.append(
+                Issue(
+                    None,
+                    f"{where}.label",
+                    gettext("a named source has no label; each job that uses it sets its own"),
+                )
+            )
+            continue
+        definition = {str(key): value for key, value in entry.items() if key != "name"}
+        try:
+            _SOURCE_ADAPTER.validate_python({**definition, "label": name})
+        except ValidationError as exc:
+            for error in exc.errors():
+                issue = _issue_from(None, {**error, "loc": ("source", *error["loc"])})
+                field_name = issue.field.removeprefix("source").lstrip(".")
+                issues.append(
+                    Issue(None, f"{where}.{field_name}" if field_name else where, issue.message)
+                )
+            continue
+        sources[name] = NamedSource(name=name, definition=copy.deepcopy(definition))
+    return sources, issues
+
+
+def _join(base: Any, sub: str) -> str:
+    base_text = base if isinstance(base, str) else ""
+    if not sub:
+        return base_text
+    if not base_text:
+        return sub
+    return base_text.rstrip("/") + "/" + sub
+
+
+def resolve_source(
+    raw_job: Mapping[str, Any], sources: Mapping[str, NamedSource] | None
+) -> tuple[dict[str, Any], list[Issue]]:
+    """The job with a `source: {ref: ...}` replaced by the definition it stands for.
+
+    A job with an inline source is returned unchanged. The label defaults to the job id and
+    the path is appended to the type's folder field, exactly as the ingester's loader does.
+    """
+    source = raw_job.get("source")
+    if not is_source_ref(source):
+        return dict(raw_job), []
+    raw_id = raw_job.get("id")
+    job_id = raw_id if isinstance(raw_id, str) and raw_id else None
+    try:
+        ref = SourceRef.model_validate(source)
+    except ValidationError as exc:
+        return dict(raw_job), [
+            _issue_from(job_id, {**error, "loc": ("source", *error["loc"])})
+            for error in exc.errors()
+        ]
+    named = (sources or {}).get(ref.ref)
+    if named is None:
+        return dict(raw_job), [
+            Issue(
+                job_id,
+                "source.ref",
+                gettext("unknown or invalid source '%(name)s'; declare it under Sources")
+                % {"name": ref.ref},
+            )
+        ]
+    definition = copy.deepcopy(named.definition)
+    if ref.path:
+        path_field = PATH_FIELDS.get(named.type)
+        if path_field is None:
+            return dict(raw_job), [
+                Issue(
+                    job_id,
+                    "source.path",
+                    gettext("a %(type)s source takes no path") % {"type": named.type},
+                )
+            ]
+        definition[path_field] = _join(definition.get(path_field), ref.path)
+    resolved = dict(raw_job)
+    resolved["source"] = {**definition, "label": ref.label or job_id}
+    return resolved, []
+
+
+def named_source_problems(
+    name: str, definition: Mapping[str, Any]
+) -> list[Issue]:
+    """What is wrong with one named source on its own (for the Sources page)."""
+    _, issues = parse_sources({"sources": [{"name": name, **definition}]})
+    return issues
+
+
 _SECTION_MODELS: dict[str, type[_Strict]] = {
     "filters": FiltersSpec,
     "schedule": ScheduleSpec,
     "chunking": ChunkingSpec,
+    "extraction": ExtractionSpec,
     "embedding": EmbeddingSpec,
     "safety": SafetySpec,
 }
@@ -465,13 +792,24 @@ def effective(raw: Mapping[str, Any], defaults: Mapping[str, Any] | None) -> dic
 
 
 def parse_job(
-    raw: Mapping[str, Any], defaults: Mapping[str, Any] | None = None, *, label: str | None = None
+    raw: Mapping[str, Any],
+    defaults: Mapping[str, Any] | None = None,
+    *,
+    label: str | None = None,
+    sources: Mapping[str, NamedSource] | None = None,
 ) -> tuple[JobSpec | None, list[Issue]]:
-    """Validate an authored job against the schema, with the catalog defaults merged in."""
+    """Validate an authored job against the schema, with the catalog defaults merged in.
+
+    A reference to a named source is resolved against `sources` first, as the ingester's
+    loader does; without them such a job is refused as naming an unknown source.
+    """
     raw_id = raw.get("id")
     job_id = raw_id if isinstance(raw_id, str) and raw_id else label
+    resolved, problems = resolve_source(raw, sources)
+    if problems:
+        return None, [replace(issue, job_id=issue.job_id or job_id) for issue in problems]
     try:
-        spec = JobSpec.model_validate(effective(raw, defaults))
+        spec = JobSpec.model_validate(effective(resolved, defaults))
     except ValidationError as exc:
         return None, [_issue_from(job_id, error) for error in exc.errors()]
     return spec, []
@@ -509,7 +847,11 @@ def minimise(job: Mapping[str, Any], defaults: Mapping[str, Any] | None = None) 
         out["description"] = description
 
     source_in = job.get("source")
-    out["source"] = _minimise_source(source_in if isinstance(source_in, Mapping) else {})
+    if is_source_ref(source_in):
+        assert isinstance(source_in, Mapping)
+        out["source"] = _minimise_ref(source_in)
+    else:
+        out["source"] = _minimise_source(source_in if isinstance(source_in, Mapping) else {})
 
     target_in = job.get("target")
     target = target_in if isinstance(target_in, Mapping) else {}
@@ -521,6 +863,13 @@ def minimise(job: Mapping[str, Any], defaults: Mapping[str, Any] | None = None) 
         tags = [str(tag).strip() for tag in target["acl_tags"] if str(tag).strip()]
         if tags:
             out_target["acl_tags"] = tags
+    for key in ("acl_users", "acl_groups"):
+        names = _names(target.get(key))
+        if names:
+            out_target[key] = names
+    rules_in = target.get("acl_rules")
+    if isinstance(rules_in, list) and rules_in:
+        out_target["acl_rules"] = [_minimise_rule(rule) for rule in rules_in]
     if target.get("extra_payload"):
         out_target["extra_payload"] = copy.deepcopy(dict(target["extra_payload"]))
     out["target"] = out_target
@@ -554,15 +903,85 @@ def minimise(job: Mapping[str, Any], defaults: Mapping[str, Any] | None = None) 
     return out
 
 
+def _names(value: Any) -> list[str]:
+    """A list of persons or groups as written: trimmed, without blank entries."""
+    if not isinstance(value, list):
+        return []
+    return [str(name).strip() for name in value if str(name).strip()]
+
+
+def _minimise_rule(rule: Any) -> Any:
+    """One entry of `acl_rules`, with an empty list left out.
+
+    A rule naming nobody makes its folder readable by no one, so it is never dropped and
+    keeps both lists, empty, to say so. Anything that is not a mapping is passed on for the
+    schema to refuse.
+    """
+    if not isinstance(rule, Mapping):
+        return rule
+    out: dict[str, Any] = {"prefix": rule.get("prefix")}
+    users, groups = _names(rule.get("users")), _names(rule.get("groups"))
+    if users:
+        out["users"] = users
+    if groups:
+        out["groups"] = groups
+    if not users and not groups:
+        out["users"], out["groups"] = [], []
+    return out
+
+
 def _as_reference(value: str) -> str:
-    """`QI_SECRET_X` becomes `${env:QI_SECRET_X}`; a reference stays one.
+    """`QI_SECRET_X` becomes `${env:QI_SECRET_X}`, `connect:<account>` becomes
+    `${connect:<account>}`; a reference stays one.
 
     Anything else is returned as typed, so the schema check can refuse it by name instead of
     the page silently rewriting it into something that looks valid.
     """
-    if secret_name(value) is not None:
+    if secret_name(value) is not None or connect_account(value) is not None:
         return value
+    bare = _CONNECT_BARE_RE.match(value)
+    if bare is not None:
+        return connect_ref(bare.group(1))
     return secret_ref(value) if _NAME_RE.match(value) else value
+
+
+def _minimise_ref(source: Mapping[str, Any]) -> dict[str, Any]:
+    """A reference to a named source: the name, and path and label only when set."""
+    out: dict[str, Any] = {"ref": source.get("ref")}
+    path = source.get("path")
+    if isinstance(path, str) and path.strip("/").strip():
+        out["path"] = path.strip().strip("/")
+    elif path not in (None, ""):
+        out["path"] = path
+    label = source.get("label")
+    if isinstance(label, str) and label.strip():
+        out["label"] = label.strip()
+    elif label not in (None, ""):
+        out["label"] = label
+    return out
+
+
+def minimise_named_source(source: Mapping[str, Any]) -> dict[str, Any]:
+    """The definition of a named source to write: the type's fields that are set, no label."""
+    minimal = _minimise_source({**source, "label": None})
+    minimal.pop("label", None)
+    return minimal
+
+
+def _minimise_rights(rights: Mapping[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {"provider": rights.get("provider")}
+    group_map = rights.get("group_map")
+    if isinstance(group_map, Mapping) and group_map:
+        out["group_map"] = {
+            str(key): str(value).strip() if isinstance(value, str) else value
+            for key, value in group_map.items()
+        }
+    elif group_map not in (None, {}):
+        out["group_map"] = group_map
+    timeout = rights.get("timeout_seconds")
+    if timeout not in (None, "", 30, 30.0):
+        out["timeout_seconds"] = timeout
+    return out
 
 
 def _minimise_source(source: Mapping[str, Any]) -> dict[str, Any]:
@@ -583,6 +1002,9 @@ def _minimise_source(source: Mapping[str, Any]) -> dict[str, Any]:
             continue
         if key in secrets and isinstance(value, str) and value.strip():
             out[key] = _as_reference(value.strip())
+            continue
+        if key == "rights" and isinstance(value, Mapping):
+            out[key] = _minimise_rights(value)
             continue
         if key in required:
             out[key] = value
@@ -652,6 +1074,30 @@ def check_job(job_id: str, spec: JobSpec, ctx: RuleContext) -> list[Issue]:
                         ) % {"name": name},
                     )
                 )
+    if isinstance(spec.source, WebdavSource) and spec.source.rights is not None:
+        # The ingester's `JobConfig._rights_provider_rules`.
+        if spec.target.acl_rules:
+            issues.append(
+                Issue(
+                    job_id,
+                    "target.acl_rules",
+                    gettext(
+                        "folder rules and rights from Nextcloud exclude each other; Nextcloud "
+                        "provides the rights per folder"
+                    ),
+                )
+            )
+        if spec.mode == "append":
+            issues.append(
+                Issue(
+                    job_id,
+                    "mode",
+                    gettext(
+                        "rights from Nextcloud need the mode Keep in sync or Rebuild: adding "
+                        "new files only never refreshes the rights of indexed documents"
+                    ),
+                )
+            )
     if isinstance(spec.source, LocalSource):
         problem = _local_path_problem(spec.source.path, ctx.local_root)
         if problem:
@@ -786,6 +1232,8 @@ def check_catalog(document: Mapping[str, Any], ctx: RuleContext) -> list[Issue]:
                 % {"sections": ", ".join(sorted(unknown))},
             )
         )
+    sources, source_issues = parse_sources(document)
+    issues.extend(source_issues)
     jobs = document.get("jobs") or []
     if not isinstance(jobs, list):
         return [*issues, Issue(None, "jobs", gettext("jobs must be a list"))]
@@ -794,7 +1242,7 @@ def check_catalog(document: Mapping[str, Any], ctx: RuleContext) -> list[Issue]:
         if not isinstance(raw, Mapping):
             issues.append(Issue(None, f"jobs[{index}]", gettext("job must be a mapping")))
             continue
-        spec, problems = parse_job(raw, defaults, label=f"jobs[{index}]")
+        spec, problems = parse_job(raw, defaults, label=f"jobs[{index}]", sources=sources)
         issues.extend(problems)
         if spec is None:
             continue
@@ -913,6 +1361,8 @@ SOURCE_FORMS: dict[str, SourceForm] = {
             FieldForm("vendor", N_("Server type"), "select", default="other", options=_VENDORS),
             FieldForm("user", N_("User name"), "text"),
             FieldForm("pass", N_("Password"), "secret"),
+            FieldForm("path", N_("Folder below the URL"), "text",
+                      help=N_("Optional. Needs qdrant-ingest 1.3 or later.")),
         ),
     ),
     "sftp": SourceForm(

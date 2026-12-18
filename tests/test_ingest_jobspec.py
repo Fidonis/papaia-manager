@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from app.core.ingest import jobspec
+from app.core.ingest import job_forms, jobspec
 from app.core.ingest.jobspec import Issue, RuleContext
 
 CTX = RuleContext(
@@ -39,7 +39,8 @@ def _fields(issues: list[Issue]) -> dict[str, str]:
 @pytest.mark.parametrize("source_type", jobspec.SOURCE_TYPES)
 def test_every_field_of_a_source_has_an_input_and_the_other_way_round(source_type: str) -> None:
     form = jobspec.form_keys(source_type)
-    model = jobspec.model_keys(source_type) - {"rclone_flags"}
+    # The rights provider of a WebDAV source is edited on the Sources page, not in the job form.
+    model = jobspec.model_keys(source_type) - {"rclone_flags", "rights"}
 
     assert form == model, (
         f"{source_type}: only in the form {form - model}, only in the schema {model - form}"
@@ -139,12 +140,81 @@ def test_a_credential_typed_into_the_file_is_refused_with_a_way_out() -> None:
         ({"filters": {"max_file_bytes": 0}}, "filters.max_file_bytes"),
         ({"safety": {"max_delete_ratio": 2}}, "safety.max_delete_ratio"),
         ({"source_template": "{label}"}, "source_template"),
+        ({"chunking": {"max_chars": 199}}, "chunking.max_chars"),
+        ({"extraction": {"engine": "unstructured"}}, "extraction.engine"),
+        ({"extraction": {"engine": "docling", "ocr": True}}, "extraction.ocr"),
+        (
+            {"target": {"collection": "kb", "connection": "default", "acl_users": [" "]}},
+            "target.acl_users.0",
+        ),
+        (
+            {"target": {"collection": "kb", "connection": "default", "acl_groups": "/team"}},
+            "target.acl_groups",
+        ),
+        (
+            {
+                "target": {
+                    "collection": "kb",
+                    "connection": "default",
+                    "extra_payload": {"acl_groups": ["/x"]},
+                }
+            },
+            "target.extra_payload",
+        ),
+        (
+            {"target": {"collection": "kb", "connection": "default",
+                        "acl_rules": [{"prefix": "a/../b", "users": ["x"]}]}},
+            "target.acl_rules.0.prefix",
+        ),
+        (
+            {"target": {"collection": "kb", "connection": "default",
+                        "acl_rules": [{"prefix": "/"}]}},
+            "target.acl_rules.0.prefix",
+        ),
+        (
+            {"target": {"collection": "kb", "connection": "default",
+                        "acl_rules": [{"prefix": "hr", "users": ["x"], "roles": ["y"]}]}},
+            "target.acl_rules.0.roles",
+        ),
+        (
+            {"target": {"collection": "kb", "connection": "default",
+                        "acl_rules": [{"prefix": "hr/"}, {"prefix": "hr", "users": ["x"]}]}},
+            "target.acl_rules",
+        ),
     ],
 )
 def test_the_rules_of_the_schema_are_applied(override: dict[str, Any], field: str) -> None:
     _, issues = jobspec.parse_job(_local(**override))
 
     assert field in {issue.field for issue in issues}, issues
+
+
+def test_rights_are_normalised_as_the_ingester_normalises_them() -> None:
+    target = {
+        "collection": "kb",
+        "connection": "default",
+        "acl_users": [" jdoe "],
+        "acl_rules": [{"prefix": "/Gescha\u0308ftsfu\u0308hrung/", "groups": [" /gf "]}],
+    }
+
+    spec, issues = jobspec.parse_job(_local(target=target))
+
+    assert issues == [] and spec is not None
+    assert spec.target.acl_users == ["jdoe"]
+    [rule] = spec.target.acl_rules
+    # Slashes at either end go, and an umlaut written as letter plus accent is composed.
+    assert rule.prefix == "Gesch\u00e4ftsf\u00fchrung"
+    assert rule.groups == ["/gf"] and rule.users == []
+
+
+def test_extraction_is_a_section_of_the_catalog_defaults() -> None:
+    job = _local()
+    spec, issues = jobspec.parse_job(job, {"extraction": {"engine": "docling", "fallback": False}})
+
+    assert issues == [] and spec is not None
+    assert (spec.extraction.engine, spec.extraction.fallback) == ("docling", False)
+    assert jobspec.section_defaults("extraction") == {"engine": "tika", "fallback": True}
+    assert jobspec.section_defaults("chunking")["max_chars"] is None
 
 
 def test_the_catalog_defaults_are_part_of_the_job() -> None:
@@ -192,11 +262,15 @@ def test_a_job_that_keeps_every_default_is_written_short() -> None:
         "source_template": "{scheme}://{label}/{rel_path}",
         "filters": {"include": [], "exclude": [], "max_file_bytes": None},
         "schedule": {"jitter_seconds": 30, "run_on_startup": "if_missed", "timezone": None},
-        "chunking": {"strategy": "auto", "words": 400, "overlap": 50},
+        "chunking": {"strategy": "auto", "words": 400, "overlap": 50, "max_chars": None},
+        "extraction": {"engine": "tika", "fallback": True},
         "embedding": {"model": "nomic-embed-text", "batch_size": None},
         "safety": {"max_delete_ratio": 0.25, "empty_source_guard": True},
     }
 
+    # No `extraction` and no `max_chars`: a job that keeps them keeps the parameter hash of
+    # earlier releases of the ingester and is not embedded again, and an ingester before 1.2
+    # would refuse the keys.
     assert jobspec.minimise(form_state) == _local()
 
 
@@ -438,3 +512,133 @@ def test_the_id_of_a_new_job(value: str, problem: str | None) -> None:
         assert result is None
     else:
         assert result is not None and problem in result
+
+
+# ---------------------------------------------------------------------------
+# Document rights and extraction through the editor
+# ---------------------------------------------------------------------------
+
+# The example of the ingester's documentation (docs/jobs-yaml.md, "Access fields").
+_RIGHTS = {
+    "collection": "team-files",
+    "connection": "default",
+    "acl_groups": ["/team"],
+    "acl_rules": [
+        {"prefix": "management", "groups": ["/management"]},
+        {"prefix": "management/personnel", "users": ["jdoe"], "groups": []},
+    ],
+}
+
+
+def _rights_job(**overrides: Any) -> dict[str, Any]:
+    return _local(target=copy.deepcopy(_RIGHTS), **overrides)
+
+
+def test_a_job_with_rights_is_written_without_losing_any() -> None:
+    raw = _rights_job()
+
+    out = jobspec.minimise(copy.deepcopy(raw))
+
+    assert out["target"]["acl_groups"] == ["/team"]
+    assert out["target"]["acl_rules"] == [
+        {"prefix": "management", "groups": ["/management"]},
+        {"prefix": "management/personnel", "users": ["jdoe"]},
+    ]
+    before, _ = jobspec.parse_job(raw)
+    after, _ = jobspec.parse_job(out)
+    assert before is not None and after is not None
+    assert after.target == before.target
+    assert jobspec.minimise(copy.deepcopy(out)) == out
+
+
+def test_a_rule_that_names_nobody_is_kept_as_one() -> None:
+    raw = _local(
+        target={
+            "collection": "kb",
+            "connection": "default",
+            "acl_groups": ["/team"],
+            "acl_rules": [{"prefix": "secret"}],
+        }
+    )
+
+    out = jobspec.minimise(raw)
+
+    # Dropping it would open the folder to the job-wide groups.
+    assert out["target"]["acl_rules"] == [{"prefix": "secret", "users": [], "groups": []}]
+    spec, issues = jobspec.parse_job(out)
+    assert issues == [] and spec is not None
+    assert spec.target.acl_rules[0].users == [] and spec.target.acl_rules[0].groups == []
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        _rights_job(),
+        _rights_job(
+            extraction={"engine": "docling", "fallback": False},
+            chunking={"max_chars": 2000},
+        ),
+        _local(extraction={"engine": "docling"}),
+        _local(chunking={"words": 300, "overlap": 30, "max_chars": 1500}),
+    ],
+    ids=["rights", "rights-docling-cap", "docling", "cap"],
+)
+def test_a_job_round_trips_through_the_editor(raw: dict[str, Any]) -> None:
+    state = job_forms.form_state(copy.deepcopy(raw), None)
+
+    entry, issues = job_forms.authored(state, None)
+
+    assert issues == []
+    before, _ = jobspec.parse_job(raw)
+    after, problems = jobspec.parse_job(entry)
+    assert problems == [] and before is not None and after is not None
+    assert after.model_dump() == before.model_dump()
+    assert entry.get("extraction") == raw.get("extraction")
+    assert entry.get("chunking", {}).get("max_chars") == raw.get("chunking", {}).get("max_chars")
+
+
+def test_the_editor_shows_the_rights_and_the_extraction_a_job_inherits() -> None:
+    defaults = {"extraction": {"engine": "docling"}, "chunking": {"max_chars": 1200}}
+
+    state = job_forms.form_state(_rights_job(), defaults)
+
+    assert state["target"]["acl_groups"] == ["/team"]
+    assert state["target"]["acl_users"] == []
+    assert state["target"]["acl_rules"] == [
+        {"prefix": "management", "users": [], "groups": ["/management"]},
+        {"prefix": "management/personnel", "users": ["jdoe"], "groups": []},
+    ]
+    assert state["extraction"] == {"engine": "docling", "fallback": True}
+    assert state["chunking"]["max_chars"] == 1200
+    # Inherited and unchanged, so nothing of it is written into the job.
+    entry, _ = job_forms.authored(state, defaults)
+    assert "extraction" not in entry and "max_chars" not in entry.get("chunking", {})
+
+
+def test_the_rule_rows_of_the_editor_become_rules() -> None:
+    state = job_forms.form_state(_local(), None)
+    state["target"]["acl_users"] = "jdoe\n\n  asmith \n"
+    state["target"]["acl_rules"] = [
+        {"prefix": "hr", "users": "", "groups": "/hr\n/gf"},
+        {"prefix": "", "users": "", "groups": ""},  # an empty row the person added
+        {"prefix": "closed", "users": "", "groups": ""},
+    ]
+
+    entry, issues = job_forms.authored(state, None)
+
+    assert issues == []
+    assert entry["target"]["acl_users"] == ["jdoe", "asmith"]
+    assert entry["target"]["acl_rules"] == [
+        {"prefix": "hr", "groups": ["/hr", "/gf"]},
+        {"prefix": "closed", "users": [], "groups": []},
+    ]
+
+
+def test_a_rule_row_without_a_folder_is_refused_by_name() -> None:
+    state = job_forms.form_state(_local(), None)
+    state["target"]["acl_rules"] = [{"prefix": "", "users": "jdoe", "groups": ""}]
+
+    entry, _ = job_forms.authored(state, None)
+    _, issues = jobspec.parse_job(entry)
+
+    assert "target.acl_rules.0.prefix" in _fields(issues)

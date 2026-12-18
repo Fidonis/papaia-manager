@@ -102,6 +102,8 @@ class FakeIngest:
         self.error_status: int | None = None
         # The queries of the run-deletion calls, in order.
         self.delete_runs_calls: list[dict[str, str]] = []
+        # What a rights provider derived at a job's last run (`GET /v1/jobs/{id}/rights`).
+        self.rights: dict[str, dict[str, Any]] = {}
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -234,6 +236,12 @@ class FakeIngest:
         if path == "/v1/config/validate" and method == "POST":
             return self._validate(body)
         parts = path.split("/")[2:]
+        if parts == ["sources"] and method == "GET":
+            return self._sources()
+        if parts[:1] == ["jobs"] and parts[2:] == ["rights"] and method == "GET":
+            if "rights_provider" not in self.features or parts[1] not in self.rights:
+                return _detail(404, "no rights derived")
+            return _json(200, self.rights[parts[1]])
         if parts == ["jobs"] and method == "GET":
             return _json(200, [self._summary(job) for job in self.jobs.values()])
         if parts[:1] == ["jobs"] and len(parts) == 2 and method == "GET":
@@ -319,6 +327,22 @@ class FakeIngest:
                 200, {"total": len(rows), "counts": counts, "items": rows[offset : offset + limit]}
             )
         return _detail(404, "Not Found")
+
+    def _sources(self) -> httpx.Response:
+        """The named sources of the file as the ingester lists them (qdrant-ingest 1.3)."""
+        if "named_sources" not in self.features:
+            return _detail(404, "Not Found")
+        document = (
+            yaml.safe_load(self.jobs_file.read_text(encoding="utf-8")) or {}
+            if self.jobs_file.exists()
+            else {}
+        )
+        rows = []
+        for entry in document.get("sources") or []:
+            definition = {k: v for k, v in entry.items() if k != "name"}
+            rows.append({"name": entry["name"], "type": entry.get("type"),
+                         "definition": definition, "credentials": {}, "jobs": []})
+        return _json(200, rows)
 
     def _validate(self, body: Any) -> httpx.Response:
         if "validate" not in self.features:
