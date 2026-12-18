@@ -4916,8 +4916,8 @@ msgstr "Zusatzfelder an jedem Punkt"
 msgid "Extra payload (JSON)"
 msgstr "Zusätzliche Nutzdaten (JSON)"
 
-msgid "A JSON object added to the payload of every point, for filters of your own. Not text, source, ingest_job, ingest_run or acl_tags."
-msgstr "Ein JSON-Objekt, das den Nutzdaten jedes Punkts hinzugefügt wird, für eigene Filter. Nicht text, source, ingest_job, ingest_run oder acl_tags."
+msgid "A JSON object added to the payload of every point, for filters of your own. It may not use the fields the ingester writes itself."
+msgstr "Ein JSON-Objekt, das den Nutzdaten jedes Punkts hinzugefügt wird, für eigene Filter. Die Felder, die der Ingester selbst schreibt, sind nicht erlaubt."
 
 #, python-brace-format
 msgid "{\"origin\": \"nextcloud\"}"
@@ -7440,8 +7440,8 @@ msgstr "Vektorgröße und Distanz"
 msgid "Embedding model recorded in the meta collection"
 msgstr "In der Meta-Collection verzeichnetes Embedding-Modell"
 
-msgid "No record in the meta collection: the MCP server cannot embed a text query for this collection until the ingester has run or a model is recorded"
-msgstr "Kein Eintrag in der Meta-Collection: Der MCP-Server kann für diese Collection keine Textanfrage einbetten, bis der Ingester gelaufen ist oder ein Modell verzeichnet wird"
+msgid "No embedding model in the meta collection: the search server cannot embed a text query for this collection until the ingester has run or a model is recorded"
+msgstr "Kein Embedding-Modell in der Meta-Collection: Der Suchserver kann für diese Collection keine Textanfrage einbetten, bis der Ingester gelaufen ist oder ein Modell verzeichnet wird"
 
 msgid "no embedding model"
 msgstr "kein Embedding-Modell"
@@ -11838,3 +11838,140 @@ msgstr "Der Kern meldet fehlschlagende Prüfungen per Mail an die Adresse dieser
 
 msgid "This variable of the .env switches single checks off:"
 msgstr "Diese Variable der .env schaltet einzelne Prüfungen ab:"
+
+msgid "%(value)r is not a data class; use one of %(classes)s."
+msgstr "%(value)r ist keine Datenklasse; zulässig sind %(classes)s."
+
+msgid "Tika (every format, as before)"
+msgstr "Tika (jedes Format, wie bisher)"
+
+msgid "Docling (keeps headings and tables)"
+msgstr "Docling (erhält Überschriften und Tabellen)"
+
+msgid "name a folder or file below the source root"
+msgstr "einen Ordner oder eine Datei unterhalb der Quelle angeben"
+
+msgid "use a plain relative path without '.' or '..'"
+msgstr "einen einfachen relativen Pfad ohne '.' oder '..' angeben"
+
+msgid "the folder '%(prefix)s' has two rules; give each folder one"
+msgstr "der Ordner '%(prefix)s' hat zwei Regeln; jeder Ordner darf nur eine haben"
+
+msgid "lowering the data class of %(name)r from %(current)s to %(wanted)s has to be confirmed"
+msgstr "das Herabsetzen der Datenklasse von %(name)r von %(current)s auf %(wanted)s muss bestätigt werden"
+
+msgid "Data class of {name} saved"
+msgstr "Datenklasse von {name} gespeichert"
+
+msgid "Data class of {name}"
+msgstr "Datenklasse von {name}"
+
+msgid "Longest chunk (characters)"
+msgstr "Längster Chunk (Zeichen)"
+
+msgid "no cap"
+msgstr "keine Grenze"
+
+msgid "At least %(min)s. Empty: no cap."
+msgstr "Mindestens %(min)s. Leer: keine Grenze."
+
+msgid "How text is read from files"
+msgstr "Wie Text aus Dateien gelesen wird"
+
+msgid "If Docling fails"
+msgstr "Wenn Docling scheitert"
+
+msgid "Read the file with Tika"
+msgstr "Datei mit Tika lesen"
+
+msgid "Fail the file"
+msgstr "Datei als fehlgeschlagen werten"
+
+msgid "Docling needs its service set up in the ingester. A changed extraction or longest chunk re-embeds the documents of every job that inherits it, on its next run that keeps the collection in sync or rebuilds it."
+msgstr "Docling braucht seinen Dienst in der Einrichtung des Ingesters. Eine geänderte Extraktion oder ein geänderter längster Chunk bettet die Dokumente jedes Jobs, der den Wert erbt, bei seinem nächsten Lauf neu ein, der die Collection synchron hält oder neu aufbaut."
+
+msgid "Who may read the documents"
+msgstr "Wer die Dokumente lesen darf"
+
+msgid "Written on every point as the persons and groups that may read it. Whether a search is narrowed to them is up to the server that answers it. Names are compared exactly: write them as Keycloak does (user names in lower case, groups with their full path, starting with a slash). Leave both empty to write no rights."
+msgstr "Wird an jedem Punkt als die Personen und Gruppen gespeichert, die ihn lesen dürfen. Ob eine Suche darauf eingeschränkt wird, entscheidet der Server, der sie beantwortet. Namen werden exakt verglichen: so schreiben, wie Keycloak sie führt (Benutzernamen klein, Gruppen mit ihrem vollen Pfad, beginnend mit einem Schrägstrich). Beide Felder leer lassen, um keine Rechte zu schreiben."
+
+msgid "Persons"
+msgstr "Personen"
+
+msgid "One user name per line."
+msgstr "Ein Benutzername pro Zeile."
+
+msgid "jdoe"
+msgstr "jdoe"
+
+msgid "One group per line."
+msgstr "Eine Gruppe pro Zeile."
+
+msgid "Folders with rights of their own"
+msgstr "Ordner mit eigenen Rechten"
+
+msgid "A rule applies to its folder and everything below it, relative to the source. The rule with the longest matching folder replaces the persons and groups above; it does not add to them. A rule that names nobody makes its folder readable by no one."
+msgstr "Eine Regel gilt für ihren Ordner und alles darunter, relativ zur Quelle. Die Regel mit dem längsten passenden Ordner ersetzt die Personen und Gruppen oben; sie ergänzt sie nicht. Eine Regel ohne Personen und Gruppen macht ihren Ordner für niemanden lesbar."
+
+msgid "management/personnel"
+msgstr "management/personnel"
+
+msgid "Persons, one per line"
+msgstr "Personen, eine pro Zeile"
+
+msgid "Groups, one per line"
+msgstr "Gruppen, eine pro Zeile"
+
+msgid "Remove rule"
+msgstr "Regel entfernen"
+
+msgid "Add folder rule"
+msgstr "Ordnerregel hinzufügen"
+
+msgid "A hard cap per chunk, at least %(min)s. Empty: no cap, the chunks are as long as the words make them."
+msgstr "Feste Obergrenze je Chunk, mindestens %(min)s. Leer: keine Grenze, die Chunks sind so lang, wie die Wörter sie machen."
+
+msgid "Docling needs its service set up in the ingester. Mail and plain text, Markdown, CSV and data files are always read directly."
+msgstr "Docling braucht seinen Dienst in der Einrichtung des Ingesters. E-Mails sowie Text-, Markdown-, CSV- und Datendateien werden immer direkt gelesen."
+
+msgid "If Docling fails on a file, read it with Tika"
+msgstr "Scheitert Docling an einer Datei, sie mit Tika lesen"
+
+msgid "The extraction or the longest chunk changed. The next run that keeps the collection in sync or rebuilds it embeds every document of this job again."
+msgstr "Die Extraktion oder der längste Chunk hat sich geändert. Der nächste Lauf, der die Collection synchron hält oder neu aufbaut, bettet jedes Dokument dieses Jobs neu ein."
+
+msgid "Data class"
+msgstr "Datenklasse"
+
+msgid "The most sensitive content the collection holds. The search server gives its content only to a caller whose route allows at least this class."
+msgstr "Der empfindlichste Inhalt der Collection. Der Suchserver gibt ihren Inhalt nur an Aufrufer, deren Route mindestens diese Klasse zulässt."
+
+msgid "Data class: callers whose route allows a lower class get nothing from this collection"
+msgstr "Datenklasse: Aufrufer, deren Route nur eine niedrigere Klasse zulässt, erhalten nichts aus dieser Collection"
+
+msgid "The meta collection records a value that is not on the scale of data classes"
+msgstr "Die Meta-Collection verzeichnet einen Wert, der nicht auf der Skala der Datenklassen steht"
+
+msgid "unknown data class %(value)s"
+msgstr "unbekannte Datenklasse %(value)s"
+
+msgid "This lowers the data class. Content of this collection can then reach callers and models approved only for the lower class. Lower it?"
+msgstr "Damit wird die Datenklasse herabgesetzt. Inhalte dieser Collection können dann Aufrufer und Modelle erreichen, die nur für die niedrigere Klasse zugelassen sind. Herabsetzen?"
+
+msgid "Lower the class"
+msgstr "Klasse herabsetzen"
+
+msgid "Readable by the persons: %(acl_users)s"
+msgstr "Lesbar für die Personen: %(acl_users)s"
+
+msgid "Readable by the groups: %(acl_groups)s"
+msgstr "Lesbar für die Gruppen: %(acl_groups)s"
+
+msgid "Text extracted with Docling"
+msgstr "Text mit Docling gelesen"
+
+msgid "%(count)s folder with rights of its own"
+msgid_plural "%(count)s folders with rights of their own"
+msgstr[0] "%(count)s Ordner mit eigenen Rechten"
+msgstr[1] "%(count)s Ordner mit eigenen Rechten"

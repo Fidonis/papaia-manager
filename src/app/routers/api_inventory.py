@@ -14,8 +14,6 @@ import csv
 import io
 import json
 from datetime import UTC, datetime
-from functools import cache
-from importlib import resources
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -26,7 +24,7 @@ from app.auth.deps import AuditorUser, get_current_user
 from app.auth.oidc import OIDCClaims
 from app.auth.roles import is_admin, is_auditor
 from app.config import Settings, get_settings
-from app.core import work_inventory
+from app.core import data_classes, work_inventory
 from app.core.audit import csv_safe, write_audit_entry
 from app.core.module_catalog import localized, read_catalog
 from app.i18n import gettext as _
@@ -90,14 +88,8 @@ async def _collect(settings: Settings, fetch: work_inventory.Fetch) -> dict[str,
     )
 
 
-@cache
 def _data_classes() -> dict[str, dict[str, str]]:
-    raw = (
-        resources.files("papaia_kit")
-        .joinpath("_data/schemas/data-classes.json")
-        .read_text(encoding="utf-8")
-    )
-    return {c["id"]: dict(c["title"]) for c in json.loads(raw)["classes"]}
+    return data_classes.titles()
 
 
 def _title(module: str) -> str:

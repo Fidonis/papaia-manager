@@ -165,7 +165,16 @@ def test_the_job_has_the_same_fields_and_the_same_defaults(ingester: Any) -> Non
     assert set(real.model_fields) == set(ours.model_fields)
     for name, info in real.model_fields.items():
         mine = ours.model_fields[name]
-        if name in ("source", "filters", "target", "schedule", "chunking", "embedding", "safety"):
+        if name in (
+            "source",
+            "filters",
+            "target",
+            "schedule",
+            "chunking",
+            "extraction",
+            "embedding",
+            "safety",
+        ):
             continue
         assert mine.get_default(call_default_factory=True) == info.get_default(
             call_default_factory=True
@@ -177,6 +186,7 @@ def test_each_section_has_the_same_fields_and_defaults(ingester: Any, section: s
     real = {
         "embedding": ingester.schema.EmbeddingConfig,
         "chunking": ingester.schema.ChunkingConfig,
+        "extraction": ingester.schema.ExtractionConfig,
         "filters": ingester.schema.FiltersConfig,
         "schedule": ingester.schema.ScheduleConfig,
         "safety": ingester.schema.SafetyConfig,
@@ -187,6 +197,7 @@ def test_each_section_has_the_same_fields_and_defaults(ingester: Any, section: s
 
 def test_the_target_has_the_same_fields(ingester: Any) -> None:
     assert set(ingester.schema.TargetConfig.model_fields) == set(jobspec.TargetSpec.model_fields)
+    assert set(ingester.schema.AclRule.model_fields) == set(jobspec.AclRule.model_fields)
 
 
 def test_the_nine_source_types_have_the_same_fields_and_defaults(ingester: Any) -> None:
@@ -441,6 +452,28 @@ _BAD: list[tuple[str, dict[str, Any]]] = [
     ("unknown connection", _job(target={"collection": "c", "connection": "nowhere"})),
     ("no model", {k: v for k, v in _job().items() if k != "embedding"}),
     ("system collection", _job(target={"collection": "_rbac_acl", "connection": "default"})),
+    ("max chars", _job(chunking={"max_chars": 199})),
+    ("engine", _job(extraction={"engine": "unstructured"})),
+    ("blank person", _job(target={"collection": "c", "connection": "default", "acl_users": [" "]})),
+    (
+        "rights in the payload",
+        _job(target={"collection": "c", "connection": "default",
+                     "extra_payload": {"acl_users": ["x"]}}),
+    ),
+    (
+        "dotted prefix",
+        _job(target={"collection": "c", "connection": "default",
+                     "acl_rules": [{"prefix": "a/../b", "users": ["x"]}]}),
+    ),
+    (
+        "root prefix",
+        _job(target={"collection": "c", "connection": "default", "acl_rules": [{"prefix": "//"}]}),
+    ),
+    (
+        "twice the same folder",
+        _job(target={"collection": "c", "connection": "default",
+                     "acl_rules": [{"prefix": "hr/"}, {"prefix": "hr", "users": ["x"]}]}),
+    ),
 ]
 
 
@@ -462,6 +495,48 @@ def test_a_job_the_ingester_refuses_is_refused_here_too(
 
     assert theirs.errors, f"{name}: the ingester accepted it"
     assert ours, f"{name}: the manager accepted what the ingester refuses"
+
+
+def test_rights_and_extraction_from_the_editor_load_as_written(
+    ingester: Any, tmp_path: Path
+) -> None:
+    raw = _job(
+        target={
+            "collection": "team-files",
+            "connection": "default",
+            "acl_groups": ["/team"],
+            "acl_rules": [
+                {"prefix": "management", "groups": ["/management"]},
+                {"prefix": "management/personnel", "users": ["jdoe"], "groups": []},
+                {"prefix": "closed"},
+            ],
+        },
+        extraction={"engine": "docling", "fallback": False},
+        chunking={"max_chars": 2000},
+    )
+    entry, issues = job_forms.authored(job_forms.form_state(raw, None), None)
+    assert issues == []
+    path = tmp_path / "jobs.yaml"
+    path.write_bytes(catalog_io.dump_document({"version": 1, "jobs": [entry]}).encode("utf-8"))
+
+    result = ingester.loader.load_catalog(
+        path,
+        ingester.Settings(local_dir="/data/local", docling_url="http://docling:5001"),
+        ENV,
+        known_connections={"default"},
+    )
+
+    assert result.errors == [], [str(e) for e in result.errors]
+    [job] = result.jobs
+    original = ingester.schema.TargetConfig.model_validate(raw["target"])
+    assert job.target.model_dump() == original.model_dump()
+    assert job.target.access_payload("management/personnel/a.pdf") == {
+        "acl_users": ["jdoe"],
+        "acl_groups": [],
+    }
+    assert job.target.access_payload("closed/x.pdf") == {"acl_users": [], "acl_groups": []}
+    assert (job.extraction.engine, job.extraction.fallback) == ("docling", False)
+    assert job.chunking.max_chars == 2000
 
 
 def test_the_cross_job_rules_agree(ingester: Any, tmp_path: Path) -> None:

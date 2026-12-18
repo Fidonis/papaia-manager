@@ -55,6 +55,7 @@ from app.core.rag_collections import (  # noqa: E402
     CollectionNotFound,
     CollectionStore,
     InvalidInput,
+    LoweringNotConfirmed,
     RoleGrant,
     acl_point_id,
     meta_point_id,
@@ -133,7 +134,7 @@ async def test_a_grant_has_exactly_the_payload_the_mcp_server_parses(
     assert point["vector"] == [0.0]
 
 
-async def test_the_meta_point_has_exactly_the_payload_the_ingester_writes(
+async def test_the_meta_point_has_the_payload_the_ingester_writes_and_the_data_class(
     store: CollectionStore, qdrant: FakeQdrant
 ) -> None:
     await store.create("finance", 1024, "bge-m3", [])
@@ -143,6 +144,7 @@ async def test_the_meta_point_has_exactly_the_payload_the_ingester_writes(
         "collection": "finance",
         "embedding_model": "bge-m3",
         "vector_dimension": 1024,
+        "data_class": "internal",
     }
     assert point["vector"] == [0.0]
 
@@ -175,6 +177,8 @@ async def test_a_collection_is_created_like_the_ingester_would(
         "ingest_job",
         "ingest_run",
         "acl_tags",
+        "acl_users",
+        "acl_groups",
     ]
     assert {schema for _, schema in created["indexes"]} == {"keyword"}
 
@@ -187,6 +191,27 @@ async def test_without_a_model_no_meta_point_is_written(
     # The ingester records model and dimension on its first run.
     assert qdrant.payloads(_META) == {}
     assert _META not in qdrant.collections
+
+
+async def test_a_class_above_internal_is_recorded_even_without_a_model(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    await store.create("hr", 4, None, [], data_class="employee")
+
+    # Model and dimension stay the ingester's to record on its first run.
+    assert qdrant.payloads(_META) == {
+        meta_point_id("hr"): {"collection": "hr", "data_class": "employee"}
+    }
+
+
+@pytest.mark.parametrize("value", ["Internal", " internal", "secret", ""])
+async def test_a_data_class_off_the_scale_is_refused_before_anything_is_written(
+    store: CollectionStore, qdrant: FakeQdrant, value: str
+) -> None:
+    with pytest.raises(InvalidInput):
+        await store.create("finance", 4, "bge-m3", [], data_class=value)
+
+    assert qdrant.wrote() == []
 
 
 async def test_the_operator_gets_a_global_manage_grant_with_every_collection(
@@ -448,6 +473,111 @@ async def test_the_system_collections_cannot_be_deleted(
 # ---------------------------------------------------------------------------
 # Reading
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# The data class
+# ---------------------------------------------------------------------------
+
+
+async def test_raising_the_class_keeps_what_the_ingester_recorded(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    qdrant.add(_META, size=1)
+    qdrant.put(
+        _META,
+        meta_point_id("finance"),
+        {"collection": "finance", "embedding_model": "bge-m3", "vector_dimension": 4},
+    )
+
+    previous = await store.set_data_class("finance", "confidential")
+
+    assert previous == "internal"
+    assert qdrant.payloads(_META)[meta_point_id("finance")] == {
+        "collection": "finance",
+        "embedding_model": "bge-m3",
+        "vector_dimension": 4,
+        "data_class": "confidential",
+    }
+
+
+async def test_a_class_is_recorded_for_a_collection_the_ingester_has_not_run_on(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+
+    await store.set_data_class("finance", "personal")
+
+    assert qdrant.payloads(_META) == {
+        meta_point_id("finance"): {"collection": "finance", "data_class": "personal"}
+    }
+
+
+async def test_lowering_the_class_needs_a_confirmation(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    qdrant.add(_META, size=1)
+    qdrant.put(_META, meta_point_id("finance"), {"collection": "finance", "data_class": "special"})
+
+    with pytest.raises(LoweringNotConfirmed) as refused:
+        await store.set_data_class("finance", "personal")
+    untouched = qdrant.payloads(_META)[meta_point_id("finance")]["data_class"]
+    previous = await store.set_data_class("finance", "personal", confirm_lower=True)
+
+    assert (refused.value.current, refused.value.wanted) == ("special", "personal")
+    assert untouched == "special"
+    assert previous == "special"
+    assert qdrant.payloads(_META)[meta_point_id("finance")]["data_class"] == "personal"
+
+
+async def test_a_recorded_value_off_the_scale_counts_as_the_highest(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    qdrant.add(_META, size=1)
+    qdrant.put(_META, meta_point_id("finance"), {"collection": "finance", "data_class": "Secret"})
+
+    with pytest.raises(LoweringNotConfirmed):
+        await store.set_data_class("finance", "professional_secret")
+
+
+async def test_the_same_class_again_writes_nothing(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    before = len(qdrant.wrote())
+
+    assert await store.set_data_class("finance", "internal") == "internal"
+    assert qdrant.wrote()[before:] == []
+
+
+async def test_the_class_of_a_collection_that_does_not_exist_is_refused(
+    store: CollectionStore,
+) -> None:
+    with pytest.raises(CollectionNotFound):
+        await store.set_data_class("ghost", "public")
+
+
+async def test_the_list_shows_the_recorded_class_and_internal_without_one(
+    store: CollectionStore, qdrant: FakeQdrant
+) -> None:
+    for name in ("a", "b", "c"):
+        qdrant.add(name)
+    qdrant.add(_META, size=1)
+    qdrant.put(_META, meta_point_id("a"), {"collection": "a", "data_class": "employee"})
+    qdrant.put(_META, meta_point_id("c"), {"collection": "c", "data_class": "Secret"})
+
+    view = await store.snapshot()
+    by_name = {c.name: c for c in view.collections}
+
+    assert by_name["a"].data_class == "employee" and by_name["a"].data_class_known
+    assert by_name["b"].data_class == "internal" and by_name["b"].data_class_known
+    # Shown as it is, not quietly treated as a lower class.
+    assert by_name["c"].data_class == "Secret" and not by_name["c"].data_class_known
+    described = await store.describe("a")
+    assert described is not None and described.data_class == "employee"
 
 
 async def test_the_list_groups_roles_by_collection_and_hides_the_system_collections(
@@ -786,6 +916,7 @@ _PAGES = ["/collections", "/partials/collections"]
 _WRITES = [
     ("POST", "/api/v1/rag/collections", {"name": "x", "vector_size": 4}),
     ("PUT", "/api/v1/rag/collections/x/roles", {"roles": []}),
+    ("PUT", "/api/v1/rag/collections/x/data-class", {"data_class": "public"}),
     ("DELETE", "/api/v1/rag/collections/x", None),
     ("POST", "/api/v1/rag/collections/operator-grant", None),
 ]
@@ -848,6 +979,7 @@ def test_the_list_shows_collections_with_their_roles(
     assert "1024 · Cosine" in body
     assert "auditors" in body and "read + write" in body
     assert "no embedding model" in body
+    assert "Internal" in body  # the class of a collection that records none
     assert _OPERATOR in body
     assert "Create grant" not in body
     assert "create-collection-modal" in body
@@ -927,6 +1059,7 @@ def test_a_collection_is_created_and_audited(
         "tester",
     )
     assert entry["params"]["vector_size"] == 1024
+    assert entry["params"]["data_class"] == "internal"
     assert entry["params"]["roles"] == [
         {"role": "finance", "access": "rw"},
         {"role": "auditors", "access": "r"},
@@ -943,6 +1076,7 @@ def test_a_collection_is_created_and_audited(
         {"name": "finance", "vector_size": 4, "roles": [{"role": _OPERATOR}]},
         {"name": "finance", "vector_size": 4, "roles": [{"role": "x", "access": "m"}]},
         {"name": "finance"},
+        {"name": "finance", "vector_size": 4, "data_class": "secret"},
     ],
 )
 def test_an_invalid_collection_is_a_422_and_writes_nothing(
@@ -1001,6 +1135,139 @@ def test_roles_are_replaced_and_audited(
         "connection": "default",
         "roles": [{"role": "new", "access": "rw"}],
     }
+
+
+def test_a_collection_is_created_with_a_class_and_the_list_shows_it(
+    client: TestClient, config_dir: Path, qdrant: FakeQdrant
+) -> None:
+    admin = _admin(client)
+
+    response = admin.post(
+        "/api/v1/rag/collections",
+        headers=_CSRF_HEADER,
+        json={"name": "hr", "vector_size": 4, "embedding_model": "m", "data_class": "employee"},
+    )
+    body = admin.get("/partials/collections").text
+
+    assert response.status_code == 201, response.text
+    assert qdrant.payloads(_META)[meta_point_id("hr")]["data_class"] == "employee"
+    assert _audit(config_dir)[-1]["params"]["data_class"] == "employee"
+    assert "Employee data" in body
+
+
+def test_raising_the_class_is_written_and_audited_like_a_grant(
+    client: TestClient, config_dir: Path, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+
+    response = _admin(client).put(
+        "/api/v1/rag/collections/finance/data-class",
+        headers=_CSRF_HEADER,
+        json={"data_class": "confidential"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "name": "finance",
+        "data_class": "confidential",
+        "previous": "internal",
+    }
+    entry = _audit(config_dir)[-1]
+    assert (entry["action"], entry["target"], entry["user"]) == (
+        "rag.collection.data_class.update",
+        "finance",
+        "tester",
+    )
+    assert entry["params"] == {
+        "connection": "default",
+        "from": "internal",
+        "to": "confidential",
+        "lowered": False,
+    }
+
+
+def test_lowering_the_class_without_confirming_is_a_409_and_changes_nothing(
+    client: TestClient, config_dir: Path, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    qdrant.add(_META, size=1)
+    qdrant.put(_META, meta_point_id("finance"), {"collection": "finance", "data_class": "special"})
+    admin = _admin(client)
+
+    refused = admin.put(
+        "/api/v1/rag/collections/finance/data-class",
+        headers=_CSRF_HEADER,
+        json={"data_class": "public"},
+    )
+    unchanged = qdrant.payloads(_META)[meta_point_id("finance")]["data_class"]
+    audited_before = len(_audit(config_dir))
+    confirmed = admin.put(
+        "/api/v1/rag/collections/finance/data-class",
+        headers=_CSRF_HEADER,
+        json={"data_class": "public", "confirm_lower": True},
+    )
+
+    assert refused.status_code == 409
+    assert "confirmed" in refused.json()["detail"]
+    assert unchanged == "special" and audited_before == 0
+    assert confirmed.status_code == 200, confirmed.text
+    assert qdrant.payloads(_META)[meta_point_id("finance")]["data_class"] == "public"
+    entry = _audit(config_dir)[-1]
+    assert entry["params"]["from"] == "special" and entry["params"]["lowered"] is True
+
+
+def test_an_unchanged_class_writes_no_audit_entry(
+    client: TestClient, config_dir: Path, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+
+    response = _admin(client).put(
+        "/api/v1/rag/collections/finance/data-class",
+        headers=_CSRF_HEADER,
+        json={"data_class": "internal"},
+    )
+
+    assert response.status_code == 200
+    assert _audit(config_dir) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "status"), [("ghost", "public", 404), ("finance", "Public", 422)]
+)
+def test_the_class_of_an_unknown_collection_or_off_the_scale_is_refused(
+    client: TestClient, qdrant: FakeQdrant, name: str, value: str, status: int
+) -> None:
+    qdrant.add("finance")
+
+    response = _admin(client).put(
+        f"/api/v1/rag/collections/{name}/data-class",
+        headers=_CSRF_HEADER,
+        json={"data_class": value},
+    )
+
+    assert response.status_code == status
+
+
+def test_the_list_offers_the_class_dialog_with_the_scale_in_order(
+    client: TestClient, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    qdrant.add(_META, size=1)
+    qdrant.put(_META, meta_point_id("finance"), {"collection": "finance", "data_class": "Secret"})
+
+    body = _admin(client).get("/partials/collections").text
+
+    assert 'id="class-modal"' in body
+    assert "collection-class" in body
+    scale = re.search(r'data-scale="([^"]*)"', body)
+    assert scale is not None
+    assert json.loads(scale.group(1).replace("&#34;", '"').replace("&quot;", '"')) == [
+        "public", "internal", "partner_contact", "personal", "employee", "confidential",
+        "special", "professional_secret",
+    ]  # fmt: skip
+    assert "Professional secrecy" in body
+    assert "unknown data class Secret" in body
+    assert "This lowers the data class" in body
 
 
 def test_roles_of_an_unknown_collection_are_a_404(client: TestClient, qdrant: FakeQdrant) -> None:

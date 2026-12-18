@@ -96,6 +96,10 @@
           {% trans collection=row.collection, connection=row.connection %}<span class="font-mono">{{ collection }}</span> on <span class="font-mono">{{ connection }}</span>{% endtrans %}
           {% if model %}<span class="block text-xs text-pk-text-muted">{% trans %}Embedded with <span class="font-mono">{{ model }}</span>{% endtrans %}</span>{% endif %}
           {% if acl_tags %}<span class="block text-xs text-pk-text-muted">{% trans acl_tags=(acl_tags | join(', ')) %}Access tags: {{ acl_tags }}{% endtrans %}</span>{% endif %}
+          {% if acl_users %}<span class="block text-xs text-pk-text-muted">{% trans acl_users=(acl_users | join(', ')) %}Readable by the persons: {{ acl_users }}{% endtrans %}</span>{% endif %}
+          {% if acl_groups %}<span class="block text-xs text-pk-text-muted">{% trans acl_groups=(acl_groups | join(', ')) %}Readable by the groups: {{ acl_groups }}{% endtrans %}</span>{% endif %}
+          {% if acl_rule_count %}<span class="block text-xs text-pk-text-muted">{% trans count=acl_rule_count %}{{ count }} folder with rights of its own{% pluralize %}{{ count }} folders with rights of their own{% endtrans %}</span>{% endif %}
+          {% if engine == 'docling' %}<span class="block text-xs text-pk-text-muted">{% trans %}Text extracted with Docling{% endtrans %}</span>{% endif %}
         </dd>
 
         <dt class="text-pk-text-muted">{% trans %}Each run{% endtrans %}</dt>

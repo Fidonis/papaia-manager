@@ -1,8 +1,8 @@
 // Collections (collections.html with partials/collection_list.html).
 //
-// The three dialogs of the list are Alpine components: `newCollection`, `editRoles` and
-// `deleteCollection`. A row reaches the dialog of its collection through the window events
-// `collection-roles` and `collection-delete`. Every change names the connection of the list
+// The four dialogs of the list are Alpine components: `newCollection`, `editRoles`,
+// `editDataClass` and `deleteCollection`. A row reaches the dialog of its collection through the
+// window events `collection-roles`, `collection-class` and `collection-delete`. Every change names the connection of the list
 // it was made on (the list's marker element, `data-connection`), not whatever the selector
 // shows by then. The page's sentences come from the data island `collections-texts`.
 //
@@ -16,6 +16,17 @@ import { fillMarked } from "../core/marked.js";
 import { pageCore } from "../core/page.js";
 
 export const TEXTS_ISLAND = "collections-texts";
+
+// The class a collection gets when nobody chooses one, and the one a collection without a
+// recorded class counts as.
+export const DEFAULT_CLASS = "internal";
+
+// The position of a class on the scale (the dialog's `data-scale`, least sensitive first). A
+// value that is not on it ranks above every class, so changing it away counts as lowering.
+export function classRank(scale, name) {
+  const at = scale.indexOf(name);
+  return at === -1 ? scale.length : at;
+}
 
 // The connection the list on screen belongs to. The partial carries it on a marker element;
 // before that has loaded, whatever the selector shows.
@@ -67,10 +78,10 @@ export function showListError(detail, texts) {
 export function createNewCollection(deps) {
   const { texts, doc, htmx, ragRequest, showToast } = deps;
   return {
-    name: "", vectorSize: "", model: "", roles: [], busy: false, error: "",
+    name: "", vectorSize: "", model: "", dataClass: DEFAULT_CLASS, roles: [], busy: false, error: "",
     addRole() { this.roles.push({ role: "", access: "r" }); },
     removeRole(i) { this.roles.splice(i, 1); },
-    reset() { this.name = ""; this.vectorSize = ""; this.model = ""; this.roles = []; this.error = ""; },
+    reset() { this.name = ""; this.vectorSize = ""; this.model = ""; this.dataClass = DEFAULT_CLASS; this.roles = []; this.error = ""; },
     close() { this.$root.close(); },
     async submit() {
       this.error = "";
@@ -81,6 +92,7 @@ export function createNewCollection(deps) {
         vector_size: Number(this.vectorSize),
         embedding_model: this.model.trim() || null,
         roles: collectionRoles(this.roles),
+        data_class: this.dataClass,
       });
       this.busy = false;
       if (res.handled) return;
@@ -119,6 +131,53 @@ export function createEditRoles(deps) {
       if (!res.ok) { this.error = res.error; return; }
       this.$root.close();
       showToast("success", fmtHtml(texts.rolesSaved, { name: this.name }));
+      reloadCollections(doc, htmx);
+    },
+  };
+}
+
+// The data class of one collection. Lowering it takes a second click on a button that says so;
+// the server refuses a lower class that does not come with `confirm_lower`.
+export function createEditDataClass(deps) {
+  const { texts, doc, htmx, ragRequest, showToast } = deps;
+  return {
+    name: "", current: DEFAULT_CLASS, wanted: DEFAULT_CLASS, confirming: false, busy: false, error: "",
+    // A different choice after the warning asks again.
+    init() { this.$watch("wanted", () => { this.confirming = false; }); },
+    scale() {
+      try { return JSON.parse(this.$root.dataset.scale || "[]"); } catch { return []; }
+    },
+    open(detail) {
+      this.name = detail.name;
+      this.current = detail.data_class || DEFAULT_CLASS;
+      this.wanted = this.current;
+      this.confirming = false;
+      this.error = "";
+      this.$root.showModal();
+    },
+    close() { this.$root.close(); },
+    markTitle(el) {
+      fillMarked(el, texts.classTitle, { name: this.name });
+    },
+    lowers() {
+      const scale = this.scale();
+      return classRank(scale, this.wanted) < classRank(scale, this.current);
+    },
+    async submit() {
+      this.error = "";
+      if (this.wanted === this.current) { this.$root.close(); return; }
+      const lowering = this.lowers();
+      if (lowering && !this.confirming) { this.confirming = true; return; }
+      this.busy = true;
+      const res = await ragRequest(
+        "PUT", collectionUrl(doc, "/" + encodeURIComponent(this.name) + "/data-class"),
+        { data_class: this.wanted, confirm_lower: lowering });
+      this.busy = false;
+      if (res.handled) return;
+      if (!res.ok) { this.error = res.error; return; }
+      this.confirming = false;
+      this.$root.close();
+      showToast("success", fmtHtml(texts.classSaved, { name: this.name }));
       reloadCollections(doc, htmx);
     },
   };
@@ -210,6 +269,7 @@ export function installCollections(win, doc) {
   doc.addEventListener("alpine:init", () => {
     win.Alpine.data("newCollection", () => createNewCollection(deps));
     win.Alpine.data("editRoles", () => createEditRoles(deps));
+    win.Alpine.data("editDataClass", () => createEditDataClass(deps));
     win.Alpine.data("deleteCollection", () => createDeleteCollection(deps));
   });
 }
