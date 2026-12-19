@@ -162,8 +162,13 @@ def test_the_job_has_the_same_fields_and_the_same_defaults(ingester: Any) -> Non
     real = ingester.schema.JobConfig
     ours = jobspec.JobSpec
 
-    assert set(real.model_fields) == set(ours.model_fields)
+    # `source_ref` is set by the ingester's loader when `source` names a location; a catalog
+    # file never carries it, the manager writes the reference into `source` instead.
+    internal = {"source_ref"}
+    assert set(real.model_fields) - internal == set(ours.model_fields)
     for name, info in real.model_fields.items():
+        if name in internal:
+            continue
         mine = ours.model_fields[name]
         if name in (
             "source",

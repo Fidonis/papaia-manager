@@ -221,6 +221,7 @@ def form_state(
             "extra_payload": json.dumps(target.get("extra_payload"), indent=2)
             if target.get("extra_payload")
             else "",
+            "hybrid": target.get("hybrid") is True,
         },
         "mode": raw.get("mode") or "upsert",
         "full_scope": raw.get("full_scope") or "job",
@@ -236,6 +237,8 @@ def form_state(
             "words": chunking.get("words"),
             "overlap": chunking.get("overlap"),
             "max_chars": chunking.get("max_chars"),
+            # Not edited here; kept as written so a save does not drop it.
+            "table": chunking.get("table"),
         },
         "extraction": {
             "engine": extraction.get("engine"),
@@ -252,6 +255,8 @@ def form_state(
         "mcp_allow_full": bool(raw.get("mcp_allow_full", False)),
         "expand_embedded": bool(raw.get("expand_embedded", False)),
         "source_template": raw.get("source_template") or jobspec.TOP_DEFAULTS["source_template"],
+        "document_metadata": list(raw.get("document_metadata") or []),
+        "review": raw.get("review") or "off",
         "ingest_timezone": timezone,
     }
 
@@ -398,6 +403,7 @@ def authored(
         "acl_groups": _lines(target_state.get("acl_groups")),
         "acl_rules": _rules(target_state.get("acl_rules")),
         "extra_payload": extra,
+        "hybrid": target_state.get("hybrid", False),
     }
 
     filters_in = state.get("filters")
@@ -424,6 +430,7 @@ def authored(
         "words": _int_or_none(chunking_state.get("words")),
         "overlap": _int_or_none(chunking_state.get("overlap")),
         "max_chars": _int_or_none(chunking_state.get("max_chars")),
+        "table": chunking_state.get("table") or None,
     }
     extraction_in = state.get("extraction")
     extraction_state = extraction_in if isinstance(extraction_in, Mapping) else {}
@@ -456,6 +463,8 @@ def authored(
         "mcp_allow_full": bool(state.get("mcp_allow_full", False)),
         "expand_embedded": bool(state.get("expand_embedded", False)),
         "source_template": state.get("source_template"),
+        "document_metadata": _lines(state.get("document_metadata")),
+        "review": state.get("review") or "off",
         "filters": filters,
         "schedule": schedule,
         "chunking": {k: v for k, v in chunking.items() if v is not None},

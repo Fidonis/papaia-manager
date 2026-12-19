@@ -642,3 +642,98 @@ def test_a_rule_row_without_a_folder_is_refused_by_name() -> None:
     _, issues = jobspec.parse_job(entry)
 
     assert "target.acl_rules.0.prefix" in _fields(issues)
+
+
+# ---------------------------------------------------------------------------
+# Fields of qdrant-ingest 1.3: keyword search, tables, document properties, review
+# ---------------------------------------------------------------------------
+
+
+def _with_13_fields() -> dict[str, Any]:
+    return _local(
+        target={"collection": "kb", "connection": "default", "hybrid": True},
+        chunking={"table": {"header": "first_row", "unit": "group", "group_by": "order"}},
+        document_metadata=["date", "author"],
+        review="flagged",
+    )
+
+
+def test_the_fields_of_ingest_1_3_are_valid_and_kept_when_written() -> None:
+    job = _with_13_fields()
+
+    jobspec.JobSpec.model_validate(job)
+    written = jobspec.minimise(job, None)
+
+    assert written["target"]["hybrid"] is True
+    assert written["chunking"]["table"] == {
+        "header": "first_row",
+        "unit": "group",
+        "group_by": "order",
+    }
+    assert written["document_metadata"] == ["date", "author"]
+    assert written["review"] == "flagged"
+
+
+def test_a_job_without_the_fields_of_ingest_1_3_is_written_without_them() -> None:
+    written = jobspec.minimise(
+        _local(target={"collection": "kb", "connection": "default", "hybrid": False},
+               document_metadata=[], review="off"),
+        None,
+    )
+
+    assert "hybrid" not in written["target"]
+    assert "document_metadata" not in written
+    assert "review" not in written
+
+
+def test_the_editor_keeps_the_fields_of_ingest_1_3_through_a_save() -> None:
+    job = _with_13_fields()
+
+    state = job_forms.form_state(job, None)
+    again, issues = job_forms.authored(copy.deepcopy(state), None)
+
+    assert issues == []
+    assert again["target"]["hybrid"] is True
+    assert again["chunking"]["table"] == job["chunking"]["table"]
+    assert again["document_metadata"] == ["date", "author"]
+    assert again["review"] == "flagged"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"review": "sometimes"},
+        {"document_metadata": ["date", "date"]},
+        {"chunking": {"table": {"unit": "group"}}},
+    ],
+)
+def test_wrong_values_of_the_fields_of_ingest_1_3_are_refused(change: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        jobspec.JobSpec.model_validate(_local(**change))
+
+
+def test_extra_payload_may_not_set_a_field_the_job_writes_itself() -> None:
+    job = _local(
+        target={
+            "collection": "kb",
+            "connection": "default",
+            "extra_payload": {"document_date": "x"},
+        },
+        document_metadata=["date"],
+    )
+
+    with pytest.raises(ValueError, match="document_date"):
+        jobspec.JobSpec.model_validate(job)
+
+
+def test_the_jobs_of_a_collection_must_agree_on_keyword_search() -> None:
+    first = _local()
+    second = _local(
+        id="second",
+        source={"type": "local", "label": "second", "path": "/data/local/second"},
+        target={"collection": "kb", "connection": "default", "hybrid": True},
+    )
+
+    issues = jobspec.check_catalog({"version": 1, "jobs": [first, second]}, CTX)
+
+    assert ("second", "target.hybrid") in {(i.job_id, i.field) for i in issues}
