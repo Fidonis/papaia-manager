@@ -193,7 +193,7 @@ groups:
       - W1 i18n/export/en.json#text.d37a58e4144821c3 LLM
       - W1 i18n/export/en.json#text.dee850b9bab3a6d2 LLM
       - W1 i18n/export/en.json#text.fca87a2bfe5aed57 LLM
-      - W1 src/app/templates/knowledge_map.html:598 LLM
+      - W1 src/app/templates/knowledge_map.html:607 LLM
       - W1 src/app/templates/models.html:11 LLM
       - W1 src/app/templates/models.html:4 LLM
       - W1 src/app/templates/partials/_group_controls.html:111 LLM
@@ -561,9 +561,6 @@ groups:
       - W5 i18n/export/de.json#text.447a734675bff2c0 >
       - W5 i18n/export/de.json#text.45334ae12fdbb6fa <
       - W5 i18n/export/de.json#text.45334ae12fdbb6fa >
-      - W5 i18n/export/de.json#text.45859f45c0e270af <
-      - W5 i18n/export/de.json#text.45859f45c0e270af >
-      - W5 i18n/export/de.json#text.45859f45c0e270af s="
       - W5 i18n/export/de.json#text.47fa5f239d7517c8 <
       - W5 i18n/export/de.json#text.47fa5f239d7517c8 >
       - W5 i18n/export/de.json#text.47fa5f239d7517c8 f="
@@ -986,9 +983,6 @@ groups:
       - W5 i18n/export/en.json#text.447a734675bff2c0 >
       - W5 i18n/export/en.json#text.45334ae12fdbb6fa <
       - W5 i18n/export/en.json#text.45334ae12fdbb6fa >
-      - W5 i18n/export/en.json#text.45859f45c0e270af <
-      - W5 i18n/export/en.json#text.45859f45c0e270af >
-      - W5 i18n/export/en.json#text.45859f45c0e270af s="
       - W5 i18n/export/en.json#text.47fa5f239d7517c8 <
       - W5 i18n/export/en.json#text.47fa5f239d7517c8 >
       - W5 i18n/export/en.json#text.47fa5f239d7517c8 f="
@@ -1336,9 +1330,6 @@ groups:
       - W5 i18n/export/de.json#text.8a2a4bf7ef6d1d16 PAPAIA_BACKUP_DIR
       - W5 i18n/export/de.json#text.96e14eea948bc84f governance.yaml
       - W5 i18n/export/de.json#text.9e15ffb458691860 example.org
-      - W5 i18n/export/de.json#text.9fe7a36827d86cef acl_tags
-      - W5 i18n/export/de.json#text.9fe7a36827d86cef ingest_job
-      - W5 i18n/export/de.json#text.9fe7a36827d86cef ingest_run
       - W5 i18n/export/de.json#text.a01fbf5b658922f6 DS_Store
       - W5 i18n/export/de.json#text.a43ab1d9ce42f958 jobs.yaml
       - W5 i18n/export/de.json#text.a5fd6ed59a34553e QI_CONNECTIONS_SECRET
@@ -1506,9 +1497,6 @@ groups:
       - W5 i18n/export/en.json#text.9c59f33fccda2a02 e.g
       - W5 i18n/export/en.json#text.9d4a9510be733b71 e.g
       - W5 i18n/export/en.json#text.9e15ffb458691860 example.org
-      - W5 i18n/export/en.json#text.9fe7a36827d86cef acl_tags
-      - W5 i18n/export/en.json#text.9fe7a36827d86cef ingest_job
-      - W5 i18n/export/en.json#text.9fe7a36827d86cef ingest_run
       - W5 i18n/export/en.json#text.a01fbf5b658922f6 DS_Store
       - W5 i18n/export/en.json#text.a43ab1d9ce42f958 jobs.yaml
       - W5 i18n/export/en.json#text.a5fd6ed59a34553e QI_CONNECTIONS_SECRET
@@ -1710,7 +1698,6 @@ groups:
     findings:
       - W5 i18n/export/de.json#text.6c3539003fb35a5b MCP-S
       - W5 i18n/export/de.json#text.7702f14c3d5fe3b8 MCP-S
-      - W5 i18n/export/de.json#text.78bfea13f93d0f1e MCP-S
       - W5 i18n/export/de.json#text.86dcf3959a48466f MCP-S
       - W5 i18n/export/de.json#text.8820ace4c0354dc6 MCP-S
       - W5 i18n/export/de.json#text.c8abe22ebaae2b9b UTF-8

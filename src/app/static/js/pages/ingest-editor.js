@@ -1,5 +1,5 @@
-// The page module of the job editor (ingest_job_edit.html: /ingest/new, /ingest/jobs/{id}/edit)
-// and the Credentials page (ingest_secrets.html), loaded in base.html's block `page_modules`,
+// The page module of the job editor (ingest_job_edit.html: /ingest/new, /ingest/jobs/{id}/edit),
+// the Credentials page (ingest_secrets.html) and the Sources page (ingest_sources.html), loaded in base.html's block `page_modules`,
 // before Alpine starts.
 //
 // The page tells which one it is, and hands its values and sentences over, in the data island
@@ -16,12 +16,19 @@ import {
   createDeleteCredential,
   createJobEditor,
 } from "./ingest-editor-components.js";
+import {
+  createDeleteSource,
+  createMoveCredential,
+  createSourceEditor,
+  createSourceTest,
+} from "./ingest-sources-components.js";
 
 const island = readIsland("ingest-editor");
 const page = island.page;
 const values = island.values || {};
 
 const SECRETS = { target: "#secret-list", url: "/partials/ingest/secrets" };
+const SOURCES = { target: "#source-list", url: "/partials/ingest/sources" };
 
 function announce(name, detail) {
   window.dispatchEvent(new CustomEvent(name, { detail: detail }));
@@ -29,6 +36,18 @@ function announce(name, detail) {
 
 function reloadSecrets() {
   window.htmx.ajax("GET", SECRETS.url, { target: SECRETS.target, swap: "innerHTML" });
+}
+
+function reloadSources() {
+  window.htmx.ajax("GET", SOURCES.url, { target: SOURCES.target, swap: "innerHTML" });
+}
+
+// The list a page shows and reloads: the credentials or the named sources.
+const LIST = page === "sources" ? SOURCES : SECRETS;
+
+function reloadList() {
+  if (page === "sources") reloadSources();
+  else reloadSecrets();
 }
 
 const env = {
@@ -54,6 +73,8 @@ const env = {
   askForCredential: () => announce("credential-new", {}),
   credentialSaved: (name) => announce("credential-saved", { name: name }),
   credentialDeleted: () => reloadSecrets(),
+  credentialsChanged: () => reloadSecrets(),
+  sourcesChanged: () => reloadSources(),
 };
 
 // -- the verbs of the buttons ---------------------------------------------------------------------
@@ -61,8 +82,9 @@ const env = {
 const VERBS = {
   // The header's Save only asks the form to save; the form's own buttons are its component's.
   save: () => announce("ingest-save", { run: false }),
-  refresh: () => reloadSecrets(),
+  refresh: () => reloadList(),
   "credential-new": () => announce("credential-new", {}),
+  "source-new": () => announce("source-open", {}),
 };
 
 document.addEventListener("click", (event) => {
@@ -83,7 +105,7 @@ window.addEventListener("credential-saved", () => {
 // page's <template id="ingest-failure">; the reason goes in as text.
 document.addEventListener("htmx:responseError", (event) => {
   const detail = event.detail || {};
-  if (page !== "secrets" || !detail.target || "#" + detail.target.id !== SECRETS.target) return;
+  if ((page !== "secrets" && page !== "sources") || !detail.target || "#" + detail.target.id !== LIST.target) return;
   if (detail.xhr && detail.xhr.status === 401) return;
   const template = document.getElementById("ingest-failure");
   if (!template) return;
@@ -105,4 +127,10 @@ document.addEventListener("alpine:init", () => {
   if (page === "editor") Alpine.data("jobEditor", () => createJobEditor(env, values));
   Alpine.data("credentialDialog", () => createCredentialDialog(env));
   Alpine.data("deleteCredential", () => createDeleteCredential(env));
+  Alpine.data("moveCredential", () => createMoveCredential(env));
+  if (page === "sources") {
+    Alpine.data("sourceEditor", () => createSourceEditor(env, values));
+    Alpine.data("sourceTest", () => createSourceTest(env));
+    Alpine.data("deleteSource", () => createDeleteSource(env));
+  }
 });

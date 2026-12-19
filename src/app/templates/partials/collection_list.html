@@ -4,7 +4,7 @@
    The dialogs are part of this partial and only rendered while Qdrant can be
    used. The page does not poll, and every change reloads the partial, so a dialog
    is never torn down while somebody is typing in it. They talk to the rows through
-   window events (`collection-roles`, `collection-delete`): a row cannot reach the
+   window events (`collection-roles`, `collection-class`, `collection-delete`): a row cannot reach the
    scope of a dialog that is not its parent.
 
    `{{ view.operator_role }}` is shown as a locked chip wherever roles are listed.
@@ -34,10 +34,15 @@
 <div class="mb-3">
   <label class="label"><span class="label-text">{% trans %}Roles{% endtrans %}</span></label>
   <p class="mb-2 text-xs text-pk-text-muted">
-    {% trans %}Keycloak role names that may use this collection. They are not checked against Keycloak. <span class="font-mono">{{ operator_role }}</span> always has access and is not listed.{% endtrans %}
+    {% trans %}Who may use this collection: a Keycloak role by its name, a group by its full path, which starts with a slash, or a person by the id Keycloak gives the account. Not checked against Keycloak. {{ operator_role }} always has access and is not listed. Groups and persons need qdrant-mcp-rbac 0.7.0 or later; an older server skips their grants.{% endtrans %}
   </p>
   <template x-for="(row, i) in roles" :key="i">
     <div class="mb-2 flex items-center gap-2">
+      <select class="select select-bordered select-sm" x-model="row.type" aria-label="{{ _('Kind of holder') }}">
+        <option value="role">{% trans %}role{% endtrans %}</option>
+        <option value="group">{% trans %}group{% endtrans %}</option>
+        <option value="user">{% trans %}person{% endtrans %}</option>
+      </select>
       <input type="text" class="input input-bordered input-sm flex-1 font-mono"
              x-model="row.role" maxlength="255" placeholder="{{ _('role name') }}" aria-label="{{ _('Role name') }}">
       <select class="select select-bordered select-sm" x-model="row.access" aria-label="{{ _('Access level') }}">
@@ -53,6 +58,18 @@
   </template>
   <button type="button" class="btn btn-outline btn-xs" @click="addRole()">{% trans %}Add role{% endtrans %}</button>
   <p class="mt-2 text-xs text-pk-text-muted">{% trans %}A change reaches the MCP server within about a minute, the length of its access cache.{% endtrans %}</p>
+</div>
+{% endmacro %}
+
+{# The data class select of the create and the data class dialogs; `model` is the field of
+   the dialog's Alpine scope it edits. #}
+{% macro class_select(id, model) %}
+<div class="form-control mb-3">
+  <label class="label" for="{{ id }}"><span class="label-text">{% trans %}Data class{% endtrans %}</span></label>
+  <select id="{{ id }}" class="select select-bordered" x-model="{{ model }}">
+    {% for item in data_classes %}<option value="{{ item.value }}">{{ item.title }}</option>{% endfor %}
+  </select>
+  <p class="mt-1 text-xs text-pk-text-muted">{% trans %}The most sensitive content the collection holds. The search server gives its content only to a caller whose route allows at least this class.{% endtrans %}</p>
 </div>
 {% endmacro %}
 
@@ -127,9 +144,14 @@
           {% endif %}
           {% if c.embedding_model %}
           <span class="badge badge-outline badge-sm" title="{{ _('Embedding model recorded in the meta collection') }}">{{ c.embedding_model }}</span>
-          {% elif not c.has_meta %}
+          {% else %}
           <span class="badge badge-warning badge-outline badge-sm"
-                title="{{ _('No record in the meta collection: the MCP server cannot embed a text query for this collection until the ingester has run or a model is recorded') }}">{% trans %}no embedding model{% endtrans %}</span>
+                title="{{ _('No embedding model in the meta collection: the search server cannot embed a text query for this collection until the ingester has run or a model is recorded') }}">{% trans %}no embedding model{% endtrans %}</span>
+          {% endif %}
+          {% if c.data_class_known %}
+          <span class="badge badge-outline badge-sm" title="{{ _('Data class: callers whose route allows a lower class get nothing from this collection') }}">{{ c.data_class_title }}</span>
+          {% else %}
+          <span class="badge badge-warning badge-sm" title="{{ _('The meta collection records a value that is not on the scale of data classes') }}">{% trans value=c.data_class %}unknown data class {{ value }}{% endtrans %}</span>
           {% endif %}
           {% if c.status and c.status != 'green' %}
           <span class="badge badge-warning badge-sm">{{ c.status }}</span>
@@ -144,7 +166,14 @@
              href="/embedding?connection={{ view.connection | urlencode }}&collection={{ c.name | urlencode }}">{% trans %}Embed files{% endtrans %}</a>
           <button type="button" class="btn btn-outline btn-xs"
                   @click='$dispatch("collection-roles", {{ {"name": c.name, "roles": c.roles_payload}|tojson }})'>{% trans %}Roles{% endtrans %}</button>
+          <button type="button" class="btn btn-outline btn-xs"
+                  @click='$dispatch("collection-class", {{ c.class_payload|tojson }})'>{% trans %}Data class{% endtrans %}</button>
+          <button type="button" class="btn btn-outline btn-xs"
+                  @click='$dispatch("collection-rights", {{ c.identity_payload|tojson }})'>{% trans %}Document rights{% endtrans %}</button>
           {% call overflow_menu(size='xs', label=_('More actions for collection %(name)s', name=c.name)) %}
+            {% if view.connection == 'default' %}
+            <li><a href="/knowledge-map?draft_collection={{ c.name | urlencode }}">{% trans %}Draft an AI map entry{% endtrans %}</a></li>
+            {% endif %}
             <li><a class="text-error"
                    @click='$dispatch("collection-delete", {{ {"name": c.name, "points": c.points}|tojson }})'>{% trans %}Delete{% endtrans %}</a></li>
           {% endcall %}
@@ -154,8 +183,11 @@
       <div class="mt-1 flex flex-wrap items-center gap-1.5">
         {{ operator_chip(view.operator_role, 'manage') }}
         {% for g in c.grants %}
-        <span class="badge badge-outline badge-sm"><span class="font-mono">{{ g.role }}</span>&nbsp;· {{ _('read') if g.access == 'r' else _('read + write') }}</span>
+        <span class="badge badge-outline badge-sm">{% if g.holder_type == 'group' %}{% trans %}group{% endtrans %}&nbsp;{% elif g.holder_type == 'user' %}{% trans %}person{% endtrans %}&nbsp;{% endif %}<span class="font-mono">{{ g.role }}</span>&nbsp;· {{ _('read') if g.access == 'r' else _('read + write') }}</span>
         {% endfor %}
+        {% if c.identity_filtered %}
+        <span class="badge badge-info badge-sm" title="{{ _('The MCP server shows each caller only the documents their persons and groups may read') }}">{% trans %}identity filter{% endtrans %}</span>
+        {% endif %}
         {% if not c.grants %}
         <span class="text-xs text-pk-text-muted">{% trans %}No other roles{% endtrans %}</span>
         {% endif %}
@@ -190,6 +222,7 @@
           {% trans %}Recorded in the meta collection, so the MCP server can embed text queries. Leave it empty and the ingester records it on its first run. An ingest job must use the same model, or its run is refused.{% endtrans %}
         </p>
       </div>
+      {{ class_select("create-collection-class", "dataClass") }}
       {{ roles_editor(view.operator_role) }}
       <p x-cloak x-show="error" class="mb-2 text-sm text-error" x-text="error"></p>
       <div class="modal-action">
@@ -200,6 +233,30 @@
         </button>
       </div>
     </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+</dialog>
+
+<!-- Document rights of a collection -->
+<dialog id="doc-rights-modal" class="modal" x-data="docRights()"
+        @collection-rights.window="open($event.detail)">
+  <div class="modal-box max-w-3xl">
+    <h3 class="mb-3 text-lg font-bold" x-effect="markTitle($el)"></h3>
+    <div class="mb-4 rounded-lg border border-base-300 p-3">
+      <p class="text-sm font-semibold">{% trans %}Identity filter{% endtrans %}</p>
+      <p class="text-sm" x-text="stateText()"></p>
+      <p class="mt-1 text-xs text-pk-text-muted">{% trans %}With the filter, the MCP server gives each caller only the documents whose persons or groups include them; the grants above decide who reaches the collection at all. Switching marks every grant of the collection; it needs qdrant-mcp-rbac 0.7.0 or later. A collection the MCP server's own configuration names is always filtered.{% endtrans %}</p>
+      <button type="button" class="btn btn-outline btn-xs mt-2" x-show="canSwitch()" :disabled="busy" @click="toggle()">
+        <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
+        <span x-text="switchLabel()"></span>
+      </button>
+      <p x-cloak x-show="error" class="mt-2 text-sm text-error" x-text="error"></p>
+    </div>
+    <p class="mb-2 text-sm font-semibold">{% trans %}Rights the jobs take from their sources{% endtrans %}</p>
+    <div id="doc-rights-jobs"><span class="loading loading-spinner loading-sm text-primary"></span></div>
+    <div class="modal-action">
+      <button type="button" class="btn" @click="$root.close()">{% trans %}Close{% endtrans %}</button>
+    </div>
   </div>
   <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
 </dialog>
@@ -217,6 +274,33 @@
         <button type="submit" class="btn btn-primary" :disabled="busy">
           <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
           {% trans %}Save{% endtrans %}
+        </button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+</dialog>
+
+<!-- Data class of a collection; lowering it asks once more before anything is written -->
+<dialog id="class-modal" class="modal" x-data="editDataClass()" data-scale="{{ data_classes | map(attribute='value') | list | tojson | forceescape }}"
+        @collection-class.window="open($event.detail)">
+  <div class="modal-box max-w-xl">
+    <h3 class="mb-4 text-lg font-bold"><span x-effect="markTitle($el)"></span></h3>
+    <form @submit.prevent="submit()">
+      {{ class_select("collection-class", "wanted") }}
+      <div class="alert alert-warning mb-3 text-sm" role="alert" x-cloak x-show="confirming">
+        <span>{% trans %}This lowers the data class. Content of this collection can then reach callers and models approved only for the lower class. Lower it?{% endtrans %}</span>
+      </div>
+      <p x-cloak x-show="error" class="mb-2 text-sm text-error" x-text="error"></p>
+      <div class="modal-action">
+        <button type="button" class="btn btn-ghost" @click="close()">{% trans %}Cancel{% endtrans %}</button>
+        <button type="submit" class="btn btn-primary" :disabled="busy" x-show="!confirming">
+          <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
+          {% trans %}Save{% endtrans %}
+        </button>
+        <button type="submit" class="btn btn-warning" :disabled="busy" x-show="confirming" x-cloak>
+          <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
+          {% trans %}Lower the class{% endtrans %}
         </button>
       </div>
     </form>

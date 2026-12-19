@@ -2,9 +2,10 @@
 {% from "partials/_actions.html" import overflow_menu %}
 {% from "partials/_ingest_macros.html" import tabs, state_badge %}
 {% from "partials/_ingest_texts.html" import failure_panel, ingest_island, ingest_module %}
+{% from "partials/_rag_texts.html" import rag_island, rag_module %}
 
 {% set breadcrumb = [{"label": _("Ingest Jobs"), "href": "/ingest/jobs"}] %}
-{% block page_modules %}{{ ingest_module() }}{% endblock %}
+{% block page_modules %}{{ ingest_module() }}{% if tuning %}{{ rag_module() }}{% endif %}{% endblock %}
 {% block page_title %}<span class="font-mono">{{ job_id }}</span>{% endblock %}
 {% block page_subtitle %}{% if row and row.description %}<p class="mt-0.5 text-sm text-pk-text-muted">{{ row.description }}</p>{% endif %}{% endblock %}
 
@@ -78,6 +79,7 @@
   <button type="button" role="tab" class="tab whitespace-nowrap" data-tab="runs" data-ingest-action="tab" data-tab-name="runs">{% trans %}Runs{% endtrans %}</button>
   <button type="button" role="tab" class="tab whitespace-nowrap" data-tab="files" data-ingest-action="tab" data-tab-name="files">{% trans %}Files{% endtrans %}</button>
   <button type="button" role="tab" class="tab whitespace-nowrap" data-tab="config" data-ingest-action="tab" data-tab-name="config">{% trans %}Configuration{% endtrans %}</button>
+  {% if tuning %}<button type="button" role="tab" class="tab whitespace-nowrap" data-tab="tuning" data-ingest-action="tab" data-tab-name="tuning">{% trans %}Tuning{% endtrans %}</button>{% endif %}
 </div>
 
 <div id="job-tab">
@@ -88,5 +90,6 @@
 {{ failure_panel(_('This tab could not be loaded.'), pad="py-16") }}
 {% endif %}
 {#- Without a job there are no tabs to load. #}
+{% if row and tuning %}{{ rag_island("tuning", {"job": row.id}) }}{% endif %}
 {% if row %}{{ ingest_island("job", {"job": row.id}) }}{% else %}{{ ingest_island("missing", {"job": job_id}) }}{% endif %}
 {% endblock %}

@@ -39,8 +39,10 @@ SERVICES: dict[str, tuple[str, str]] = {
     "KNOWLEDGE_MAP_URL": ("http", ""),
     "LITELLM_URL": ("http", ""),
     "PREFS_URL": ("http", ""),
+    "RAG_SEARCH_URL": ("http", "/mcp"),
     "AUDIT_INGEST_URL": ("https", "/v1/ingest"),
     "AUDIT_READ_URL": ("https", ""),
+    "CONNECT_URL": ("https", ""),
     "OIDC_ISSUER_KC_TOKEN": ("https", "/realms/papaia/protocol/openid-connect/token"),
     "OIDC_ISSUER_KC_CERTS": ("https", "/certs"),
     # A template, not a base URL: the module's name replaces `{name}` where a module is fetched.
