@@ -722,6 +722,23 @@ def test_a_copy_starts_without_an_id_a_label_or_an_etag(
     assert boot["state"]["description"] == "Docs"
 
 
+def test_the_settings_of_ingest_1_3_are_offered_only_by_an_ingester_that_reads_them(
+    client: TestClient, deployment: Deployment
+) -> None:
+    deployment.write_catalog(
+        _job(target={"collection": "kb", "connection": "default", "hybrid": True}, review="new")
+    )
+
+    older = _boot(_body(client, "/ingest/jobs/handbook/edit"))
+    deployment.ingest.features = [*deployment.ingest.features, "hybrid", "tables"]
+    newer = _boot(_body(client, "/ingest/jobs/handbook/edit"))
+
+    assert older["hybrid"] is False and older["metadata"] is False
+    assert newer["hybrid"] is True and newer["metadata"] is True
+    # The job keeps what it has either way, so a save does not drop it.
+    assert older["state"]["target"]["hybrid"] is True and older["state"]["review"] == "new"
+
+
 def test_a_job_of_the_embedding_page_is_never_edited(
     client: TestClient, deployment: Deployment
 ) -> None:

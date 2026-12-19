@@ -480,7 +480,7 @@
         <label class="flex items-start gap-3 self-end pb-1"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.extraction.fallback" :disabled="!usesDocling()"><span class="text-sm">{% trans %}If Docling fails on a file, read it with Tika{% endtrans %}</span></label>
       </div>
       <div class="alert alert-warning text-sm" role="status" x-cloak x-show="reembedWarning()">
-        <span>{% trans %}The extraction or the longest chunk changed. The next run that keeps the collection in sync or rebuilds it embeds every document of this job again.{% endtrans %}</span>
+        <span>{% trans %}The extraction, the longest chunk, the keyword search or the stored document properties changed. The next run that keeps the collection in sync or rebuilds it embeds every document of this job again.{% endtrans %}</span>
       </div>
       <div class="grid gap-4 sm:grid-cols-3">
         {% call field(_('Files per embedding request'), 'embedding.batch_size', _('Empty uses the ingester\'s setting.')) %}
@@ -493,6 +493,20 @@
       <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.safety.empty_source_guard"><span class="text-sm">{% trans %}Stop a run that finds the source empty, instead of removing everything{% endtrans %}</span></label>
       <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.mcp_allow_full"><span class="text-sm">{% trans %}An assistant may start a full rebuild of this job{% endtrans %}</span></label>
       <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.expand_embedded"><span class="text-sm">{% trans %}Index attachments of e-mails as documents of their own{% endtrans %}</span></label>
+      <template x-if="hybridOffered">
+        <div class="flex flex-col gap-1">
+          <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.target.hybrid"><span class="text-sm">{% trans %}Also index the exact words of each chunk for keyword search (all jobs of the collection must agree; turning it on or off for an existing collection, also an empty one created on the Collections page, needs a full run that rebuilds the collection){% endtrans %}</span></label>
+          <p class="text-xs text-error" x-show="err('target.hybrid')" x-text="err('target.hybrid')"></p>
+        </div>
+      </template>
+      <template x-if="metadataOffered">
+        <fieldset class="flex flex-col gap-1">
+          <legend class="label-text text-sm pb-1">{% trans %}Document properties to store with each chunk{% endtrans %}</legend>
+          <label class="flex items-center gap-3"><input type="checkbox" class="checkbox checkbox-sm" value="date" x-model="job.document_metadata"><span class="text-sm">{% trans %}Date of the document{% endtrans %}</span></label>
+          <label class="flex items-center gap-3"><input type="checkbox" class="checkbox checkbox-sm" value="author" x-model="job.document_metadata"><span class="text-sm">{% trans %}Author, or the sender of an e-mail{% endtrans %}</span></label>
+          <p class="text-xs text-error" x-show="err('document_metadata')" x-text="err('document_metadata')"></p>
+        </fieldset>
+      </template>
       {% call field(_('Address pattern of results'), 'source_template', _('How the source address of a point is built. It must contain {label} and {rel_path}.')) %}
       <input id="field-source-template" type="text" class="input input-bordered input-sm font-mono" x-model="job.source_template" spellcheck="false">
       {% endcall %}

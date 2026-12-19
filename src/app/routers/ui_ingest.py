@@ -22,8 +22,10 @@ from app.core.ingest.errors import CatalogRejected, IngestError, NotFound
 from app.core.ingest.jobs_service import (
     FEATURE_DELETE_RUNS,
     FEATURE_DOCUMENTS,
+    FEATURE_HYBRID,
     FEATURE_PROGRESS,
     FEATURE_SECRETS,
+    FEATURE_TABLES,
     FEATURE_VALIDATE,
     JobRow,
     JobsService,
@@ -57,11 +59,15 @@ FILE_STATUS_TEXT: dict[str, str] = {
     "skipped_unsupported": N_("Not a supported type"),
     "failed_extract": N_("Could not be read"),
     "failed_embed": N_("Could not be embedded"),
+    "pending_review": N_("Waiting for review"),
 }
 FILE_STATUS_HELP: dict[str, str] = {
     "skipped_no_text": N_("No text could be read: a scan, an image or an empty file."),
     "skipped_too_large": N_("Larger than the size limit, so it was left out."),
     "skipped_unsupported": N_("The ingester does not read this type of file."),
+    "pending_review": N_(
+        "Read and checked, but not searchable until an administrator approves it."
+    ),
 }
 FILES_PAGE = 50
 
@@ -127,7 +133,8 @@ async def new_job_page(
     duplicate: Annotated[str, Query(max_length=64)] = "",
 ) -> HTMLResponse:
     """A blank editor, or a copy of a job (its id and source label cleared)."""
-    return _editor(request, user, service, None, duplicate)
+    state, _ = await service.ingester()
+    return _editor(request, user, service, None, duplicate, state.features)
 
 
 @router.get("/ingest/jobs/{job_id}/edit", response_class=HTMLResponse, response_model=None)
@@ -137,11 +144,17 @@ async def edit_job_page(
     if catalog.is_managed(job_id):
         # Their next run overwrites a change; the page for a job shows what they are.
         return RedirectResponse(f"/ingest/jobs/{job_id}", status_code=303)
-    return _editor(request, user, service, job_id, "")
+    state, _ = await service.ingester()
+    return _editor(request, user, service, job_id, "", state.features)
 
 
 def _editor(
-    request: Request, user: Any, service: JobsService, job_id: str | None, duplicate: str
+    request: Request,
+    user: Any,
+    service: JobsService,
+    job_id: str | None,
+    duplicate: str,
+    features: frozenset[str] = frozenset(),
 ) -> HTMLResponse:
     problem = ""
     editor: dict[str, Any] = {}
@@ -174,6 +187,10 @@ def _editor(
         "strategies": job_forms.translated_texts(job_forms.STRATEGY_TEXT),
         "engines": job_forms.translated_texts(job_forms.EXTRACTION_TEXT),
         "minMaxChars": jobspec.MIN_MAX_CHARS,
+        # Settings of qdrant-ingest 1.3, offered only to an ingester that reads them: an older
+        # one refuses a catalog with keys it does not know. A job keeps them either way.
+        "hybrid": FEATURE_HYBRID in features,
+        "metadata": FEATURE_TABLES in features,
         "startups": job_forms.translated_texts(job_forms.STARTUP_TEXT),
         "presets": [{**p, "title": gettext(p["title"])} for p in job_forms.FILTER_PRESETS],
         "timezones": list(COMMON_TIMEZONES),

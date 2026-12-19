@@ -102,6 +102,9 @@ FEATURE_DOCUMENTS = "documents"
 FEATURE_VALIDATE = "validate"
 FEATURE_SECRETS = "secret_store"
 FEATURE_DELETE_RUNS = "delete_runs"
+# qdrant-ingest 1.3: keyword search per collection, and tables and document properties.
+FEATURE_HYBRID = "hybrid"
+FEATURE_TABLES = "tables"
 
 
 # ---------------------------------------------------------------------------

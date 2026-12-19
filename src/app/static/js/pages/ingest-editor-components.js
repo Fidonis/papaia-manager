@@ -25,7 +25,12 @@ export function rulesText(rules) {
 // What decides the text a document is embedded from: a change means re-embedding it.
 function embeddingInputs(job) {
   const cap = (job.chunking || {}).max_chars;
-  return { engine: (job.extraction || {}).engine, maxChars: cap === "" || cap === undefined || cap === null ? null : Number(cap) };
+  return {
+    engine: (job.extraction || {}).engine,
+    maxChars: cap === "" || cap === undefined || cap === null ? null : Number(cap),
+    hybrid: (job.target || {}).hybrid === true,
+    metadata: [...(job.document_metadata || [])].sort().join(","),
+  };
 }
 
 // The buttons of the schedule, in their order; the labels come from the island.
@@ -42,6 +47,7 @@ export function createJobEditor(env, boot) {
     job: boot.state, etag: boot.etag, isNew: boot.isNew, originalId: boot.originalId,
     sources: boot.sources, credentials: boot.credentials, connections: boot.connections,
     modes: boot.modes, strategies: boot.strategies, engines: boot.engines, minMaxChars: boot.minMaxChars,
+    hybridOffered: boot.hybrid === true, metadataOffered: boot.metadata === true,
     startups: boot.startups, presets: boot.presets, loaded: embeddingInputs(boot.state),
     timezones: boot.timezones, weekdays: boot.weekdays, defaults: boot.defaults, inherited: boot.inherited,
     ingestTz: boot.timezone, scheduleModes: scheduleModes(texts),
@@ -218,7 +224,8 @@ export function createJobEditor(env, boot) {
     reembedWarning() {
       if (this.isNew) return false;
       const now = embeddingInputs(this.job);
-      return now.engine !== this.loaded.engine || now.maxChars !== this.loaded.maxChars;
+      return now.engine !== this.loaded.engine || now.maxChars !== this.loaded.maxChars || now.hybrid !== this.loaded.hybrid
+        || now.metadata !== this.loaded.metadata;
     },
     modelLocked() { const c = this.currentCollection(); return !!(c && c.embedding_model); },
     syncModel() { const c = this.currentCollection(); if (c && c.embedding_model && this.job.embedding.model !== c.embedding_model) this.job.embedding.model = c.embedding_model; },

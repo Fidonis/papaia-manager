@@ -72,6 +72,10 @@ RESERVED_PAYLOAD_KEYS = frozenset(
     {"text", "source", "ingest_job", "ingest_run", "acl_tags", "acl_users", "acl_groups"}
 )
 
+# Payload fields a job writes itself when it reads tables or document properties.
+TABLE_PAYLOAD_KEYS = frozenset({"table_sheet", "table_row", "table_group"})
+METADATA_PAYLOAD_KEYS: dict[str, str] = {"date": "document_date", "author": "document_author"}
+
 # Sections of `defaults:` that are mixed under every job.
 DEFAULT_SECTIONS: tuple[str, ...] = (
     "embedding",
@@ -383,6 +387,9 @@ class TargetSpec(_Strict):
     acl_groups: list[AclName] = Field(default_factory=list)
     acl_rules: list[AclRule] = Field(default_factory=list)
     extra_payload: dict[str, Any] = Field(default_factory=dict)
+    # A second, sparse vector per chunk for keyword search (qdrant-ingest 1.3). A property
+    # of the collection: every enabled job of a collection sets the same value.
+    hybrid: bool = False
 
     @field_validator("acl_rules")
     @classmethod
@@ -430,12 +437,29 @@ class ScheduleSpec(_Strict):
         return self
 
 
+class TableSpec(_Strict):
+    # How rows of a spreadsheet or CSV become chunks (qdrant-ingest 1.3). Absent, tables are
+    # chunked as before: fixed row groups under the first line.
+    header: Literal["auto", "first_row", "none"] = "auto"
+    unit: Literal["row", "group", "sheet"] = "row"
+    group_by: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _group_needs_key(self) -> TableSpec:
+        if self.unit == "group" and self.group_by is None:
+            raise ValueError(gettext("a table grouped by rows needs the key column"))
+        if self.unit != "group" and self.group_by is not None:
+            raise ValueError(gettext("the key column applies to a table grouped by rows only"))
+        return self
+
+
 class ChunkingSpec(_Strict):
     strategy: Literal["auto", "markdown", "paragraph", "sheet_rows", "slide"] = "auto"
     words: int = Field(default=400, ge=1)
     overlap: int = Field(default=50, ge=0)
     # Hard upper bound per chunk in characters; None keeps the chunks as the words make them.
     max_chars: int | None = Field(default=None, ge=MIN_MAX_CHARS)
+    table: TableSpec | None = None
 
     @model_validator(mode="after")
     def _overlap_below_words(self) -> ChunkingSpec:
@@ -481,6 +505,31 @@ class JobSpec(_Strict):
     mcp_allow_full: bool = False
     expand_embedded: bool = False
     source_template: str = "{scheme}://{label}/{rel_path}"
+    # Document properties written as payload fields (`document_date`, `document_author`).
+    document_metadata: list[Literal["date", "author"]] = Field(default_factory=list)
+    # off: index what is extracted. new: a document never indexed waits for approval.
+    # flagged: only such a document with a quality flag waits.
+    review: Literal["off", "new", "flagged"] = "off"
+
+    @field_validator("document_metadata")
+    @classmethod
+    def _unique_metadata(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError(gettext("a document property is named twice"))
+        return value
+
+    @model_validator(mode="after")
+    def _optional_fields_free(self) -> JobSpec:
+        taken = set(self.target.extra_payload)
+        clashes = {METADATA_PAYLOAD_KEYS[name] for name in self.document_metadata} & taken
+        if self.chunking.table is not None:
+            clashes |= TABLE_PAYLOAD_KEYS & taken
+        if clashes:
+            raise ValueError(
+                gettext("extra payload may not set fields this job writes itself: %(keys)s")
+                % {"keys": ", ".join(sorted(clashes))}
+            )
+        return self
 
     @field_validator("source_template")
     @classmethod
@@ -690,6 +739,8 @@ TOP_DEFAULTS: dict[str, Any] = {
     "mcp_allow_full": False,
     "expand_embedded": False,
     "source_template": "{scheme}://{label}/{rel_path}",
+    "document_metadata": [],
+    "review": "off",
 }
 
 
@@ -872,6 +923,8 @@ def minimise(job: Mapping[str, Any], defaults: Mapping[str, Any] | None = None) 
         out_target["acl_rules"] = [_minimise_rule(rule) for rule in rules_in]
     if target.get("extra_payload"):
         out_target["extra_payload"] = copy.deepcopy(dict(target["extra_payload"]))
+    if target.get("hybrid") not in (None, False):
+        out_target["hybrid"] = target.get("hybrid")
     out["target"] = out_target
 
     out["mode"] = job.get("mode")
@@ -1208,6 +1261,30 @@ def _cross_job(specs: Iterable[tuple[str, JobSpec]], ctx: RuleContext) -> list[I
             )
         elif seen_connection is None:
             connections[spec.target.collection] = (connection, job_id)
+
+    # Hybrid retrieval is a property of the collection (its sparse vector is declared when
+    # the collection is created), so its jobs must agree on it.
+    hybrids: dict[str, tuple[bool, str]] = {}
+    for job_id, spec in enabled:
+        seen_hybrid = hybrids.get(spec.target.collection)
+        if seen_hybrid is not None and seen_hybrid[0] != spec.target.hybrid:
+            issues.append(
+                Issue(
+                    job_id,
+                    "target.hybrid",
+                    gettext(
+                        "the collection '%(collection)s' is served with keyword search "
+                        "%(value)s by the job '%(value2)s'; every job of a collection must "
+                        "set the same"
+                    ) % {
+                        "collection": spec.target.collection,
+                        "value": gettext("on") if seen_hybrid[0] else gettext("off"),
+                        "value2": seen_hybrid[1],
+                    },
+                )
+            )
+        elif seen_hybrid is None:
+            hybrids[spec.target.collection] = (spec.target.hybrid, job_id)
     return issues
 
 
