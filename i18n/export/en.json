@@ -2244,6 +2244,7 @@
 {"key": "text.94dd00c96bf4a22e", "text": "No widget matches.", "kind": "text"},
 {"key": "text.94e871502b11fe17", "text": "Your own settings on top of the stack's configuration. They survive every upgrade.", "kind": "text"},
 {"key": "text.94ff41525e5b7dfd", "text": "started %(started_at)s UTC", "kind": "text"},
+{"key": "text.94ff8ca80b24b6cb", "text": "The search server filters the sandbox collections (%(prefix)s*) by identity, so the administrator does not see their content and the variants cannot be measured.", "kind": "text"},
 {"key": "text.94ffa71f9ca684f5", "text": "The widget has nothing to show.", "kind": "text"},
 {"key": "text.950ddd282d36694d", "text": "Action needed: medium", "kind": "text"},
 {"key": "text.95269d0ff651cce6", "text": "An override must not change the id (%(id)s).", "kind": "text"},

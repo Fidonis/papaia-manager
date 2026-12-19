@@ -641,3 +641,23 @@ def test_the_background_sweep_removes_the_grants_of_an_aborted_session(
         ("rag.tuning.grant.remove", "_tune_stray", {"reason": "unowned"}),
         ("rag.tuning.abandon", "docs", {"after_seconds": int(rag_tuning.ABANDONED_SECONDS)}),
     ]
+
+
+def test_the_tab_refuses_sandboxes_behind_the_identity_filter(
+    client: TestClient, deployment: Deployment
+) -> None:
+    """The search server would hide the sandbox points from the administrator (#330 + #98)."""
+    env = deployment.config_dir / "ai" / "rag" / ".env"
+    env.write_text(env.read_text() + "RBAC_IDENTITY_COLLECTIONS=*\n", encoding="utf-8")
+    admin = _as(client, "admin")
+    state = admin.get("/api/v1/rag/tuning/jobs/docs").json()
+    assert state["available"] is False
+    assert "by identity" in state["reason"]
+    started = admin.post(
+        "/api/v1/rag/tuning/jobs/docs/start", json={"sizes": [100]}, headers=_HEADERS
+    )
+    assert started.status_code == 409
+    assert deployment.ingest.sandbox_bodies == []
+
+    env.write_text(env.read_text().replace("=*\n", "=kb,docs-*\n"), encoding="utf-8")
+    assert admin.get("/api/v1/rag/tuning/jobs/docs").json()["available"] is True

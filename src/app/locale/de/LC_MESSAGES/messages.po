@@ -12763,6 +12763,9 @@ msgstr "Abgebrochen."
 msgid "The ingester offers no sandboxes. Tuning needs qdrant-ingest 1.3 or later with chunk preview and sandboxes."
 msgstr "Der Ingester bietet keine Testsammlungen. Die Abstimmung braucht qdrant-ingest 1.3 oder neuer mit Abschnittsvorschau und Testsammlungen."
 
+msgid "The search server filters the sandbox collections (%(prefix)s*) by identity, so the administrator does not see their content and the variants cannot be measured."
+msgstr "Der Suchserver filtert die Testsammlungen (%(prefix)s*) nach Identität. Administratoren sehen ihren Inhalt daher nicht, und die Varianten lassen sich nicht messen."
+
 msgid "The ingester does not know this job."
 msgstr "Der Ingester kennt diesen Job nicht."
 

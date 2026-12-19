@@ -26,6 +26,7 @@ from app.core.ingest.jobs_service import (
     JobRow,
     JobsService,
 )
+from app.core.rag import rag_backend
 from app.core.rag_collections import CollectionStore, RoleGrant
 from app.core.search_server import Searcher, SearchUnavailable
 from app.core.vectordb.service import DEFAULT_NAME as DEFAULT_CONNECTION
@@ -38,6 +39,8 @@ from app.routers.rag_deps import JobsServiceDep, RagAdmin, get_store, translated
 router = APIRouter(prefix="/api/v1/rag/tuning")
 
 PROPOSAL_FILES = 3
+# A sandbox name of the ingester's form, matched against the identity patterns.
+_PROBE_SANDBOX = "0" * 12
 PROPOSAL_CHUNKS = 4
 PROPOSAL_CHARS = 1500
 
@@ -61,6 +64,15 @@ async def tuning_reason(service: JobsService, row: JobRow | None) -> str:
             "The job writes to another connection than the default one. The search server "
             "reads only the integrated Qdrant, so the variants cannot be measured."
         )
+    backend = rag_backend(service.settings.papaia_config_dir)
+    if backend.identity_configured(rag_tuning.sandbox_collection(_PROBE_SANDBOX)):
+        # The search server would let the administrator see only the sandbox points that list
+        # the administrator, and the ingester writes the points of a job with a rights
+        # provider for nobody: every variant would score zero and look like a result.
+        return _(
+            "The search server filters the sandbox collections (%(prefix)s*) by identity, so "
+            "the administrator does not see their content and the variants cannot be measured."
+        ) % {"prefix": rag_tuning.SANDBOX_PREFIX}
     return ""
 
 
