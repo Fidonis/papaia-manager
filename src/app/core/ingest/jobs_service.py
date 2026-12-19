@@ -106,6 +106,9 @@ FEATURE_CHUNK_PREVIEW = "chunk_preview"
 FEATURE_SANDBOX = "sandbox"
 # The sandbox takes explicit readers (qdrant-ingest#103); an older one refuses the field.
 FEATURE_SANDBOX_READERS = "sandbox_readers"
+# qdrant-ingest 1.3: keyword search per collection, and tables and document properties.
+FEATURE_HYBRID = "hybrid"
+FEATURE_TABLES = "tables"
 
 
 # ---------------------------------------------------------------------------

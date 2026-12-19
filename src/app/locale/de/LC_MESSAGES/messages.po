@@ -11930,8 +11930,8 @@ msgstr "Docling braucht seinen Dienst in der Einrichtung des Ingesters. E-Mails 
 msgid "If Docling fails on a file, read it with Tika"
 msgstr "Scheitert Docling an einer Datei, sie mit Tika lesen"
 
-msgid "The extraction or the longest chunk changed. The next run that keeps the collection in sync or rebuilds it embeds every document of this job again."
-msgstr "Die Extraktion oder der längste Chunk hat sich geändert. Der nächste Lauf, der die Collection synchron hält oder neu aufbaut, bettet jedes Dokument dieses Jobs neu ein."
+msgid "The extraction, the longest chunk, the keyword search or the stored document properties changed. The next run that keeps the collection in sync or rebuilds it embeds every document of this job again."
+msgstr "Die Extraktion, der längste Chunk, die Stichwortsuche oder die gespeicherten Dokumenteigenschaften haben sich geändert. Der nächste Lauf, der die Collection synchron hält oder neu aufbaut, bettet jedes Dokument dieses Jobs neu ein."
 
 msgid "Data class"
 msgstr "Datenklasse"
@@ -13065,3 +13065,41 @@ msgstr "Ich habe den Entwurf geprüft: Er beschreibt die Collection zutreffend u
 
 msgid "Draft an AI map entry"
 msgstr "Eintrag für die KI-Landkarte entwerfen"
+
+msgid "a table grouped by rows needs the key column"
+msgstr "eine nach Zeilen gruppierte Tabelle braucht die Schlüsselspalte"
+
+msgid "the key column applies to a table grouped by rows only"
+msgstr "die Schlüsselspalte gilt nur für eine nach Zeilen gruppierte Tabelle"
+
+msgid "a document property is named twice"
+msgstr "eine Dokumenteigenschaft ist doppelt genannt"
+
+#, python-format
+msgid "extra payload may not set fields this job writes itself: %(keys)s"
+msgstr "der zusätzliche Payload darf keine Felder setzen, die dieser Job selbst schreibt: %(keys)s"
+
+#, python-format
+msgid "the collection '%(collection)s' is served with keyword search %(value)s by the job '%(value2)s'; every job of a collection must set the same"
+msgstr "Die Collection „%(collection)s“ wird vom Job „%(value2)s“ mit Stichwortsuche %(value)s bedient; alle Jobs einer Collection müssen dasselbe einstellen"
+
+msgid "Waiting for review"
+msgstr "Wartet auf Freigabe"
+
+msgid "Read and checked, but not searchable until an administrator approves it."
+msgstr "Gelesen und geprüft, aber erst durchsuchbar, wenn ein Administrator es freigibt."
+
+msgid "Also index the exact words of each chunk for keyword search (all jobs of the collection must agree; turning it on or off for an existing collection, also an empty one created on the Collections page, needs a full run that rebuilds the collection)"
+msgstr "Auch die genauen Wörter jedes Chunks für die Stichwortsuche indexieren (alle Jobs der Collection müssen übereinstimmen; für eine bestehende Collection, auch eine leere von der Seite „Collections“, braucht das Ein- oder Ausschalten einen vollen Lauf, der die Collection neu aufbaut)"
+
+msgid "Document properties to store with each chunk"
+msgstr "Dokumenteigenschaften, die mit jedem Chunk gespeichert werden"
+
+msgid "Date of the document"
+msgstr "Datum des Dokuments"
+
+msgid "Author, or the sender of an e-mail"
+msgstr "Autor oder Absender einer E-Mail"
+
+msgid "The search server does not release its search to the manager's client. Name the manager's client with the effect r in the search server's client effects (RBAC_CLIENT_EFFECTS, for example papaia-manager=r)."
+msgstr "Der Suchserver gibt seine Suche für den Client des Managers nicht frei. Tragen Sie den Client des Managers mit dem Effekt r in die Client-Effekte des Suchservers ein (RBAC_CLIENT_EFFECTS, zum Beispiel papaia-manager=r)."
