@@ -18,6 +18,7 @@ from app.core import (
     addon_checks,
     backups,
     chat_history,
+    data_classes,
     docker_usage,
     host_health,
     images,
@@ -756,7 +757,16 @@ async def partial_collections(
     resp = _templates.TemplateResponse(
         request,
         "partials/collection_list.html",
-        _ctx(request, user, view=view),
+        _ctx(
+            request,
+            user,
+            view=view,
+            data_classes=[
+                {"value": name, "title": data_classes.title(name)}
+                for name in data_classes.scale()
+            ],
+            default_class=data_classes.DEFAULT,
+        ),
     )
     resp.headers["Cache-Control"] = "no-store"
     return resp

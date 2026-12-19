@@ -111,6 +111,20 @@ class Settings(BaseSettings):
     # browser's address for the link on that page.
     litellm_url: str = "http://litellm:4000"
 
+    # The search server of the RAG system (qdrant-mcp-rbac) and the audience its tokens carry.
+    # The search test and the gold-set runs call its tools with the signed-in person's token,
+    # exchanged for this audience, so the person's grants apply as in the chat.
+    rag_search_url: str = Field(
+        default="http://qdrant-mcp:8000/mcp", min_length=1, max_length=2048
+    )
+    rag_search_audience: str = Field(default="mcp-qdrant", min_length=1, max_length=128)
+
+    # The manager's own key for LiteLLM (a module key, never the master key) and the model
+    # alias it asks. The tuning wizard of a job uses them to propose test questions and to
+    # explain its result; without a key the wizard works without both.
+    manager_model_key: str = Field(default="", max_length=512, repr=False)
+    manager_model_alias: str = Field(default="papaia-chat-fast", min_length=1, max_length=128)
+
     # The Embedding page's upload area. An upload lives in a staging folder of its own that
     # is removed after a successful run; one that is left (a failed run, a forgotten upload)
     # is removed after this many hours. The sizes are per file and per upload, in MiB; the
@@ -168,6 +182,13 @@ class Settings(BaseSettings):
         default="https://papaia-audit:8443", min_length=1, max_length=2048
     )
 
+    # The connection registry papaia Connect (core profile `connect`), base URL without a path;
+    # only https. The ingest pages list and add the accounts the ingester owns there
+    # (app/core/connect_registry.py), with the signed-in person's token exchanged for the
+    # audience `papaia-connect` and the client certificate configured above for papaia-audit.
+    # Asked only while the platform catalog lists `connect`.
+    connect_url: str = Field(default="https://connect:8080", min_length=1, max_length=2048)
+
     # The inventory of work objects (governance GV-17): where this process reaches each
     # module's `GET /internal/inventory`, as `module=https://host:port` pairs separated by
     # commas (modules: studio, flow, data, assist). The call uses the client certificate of
@@ -204,6 +225,35 @@ class Settings(BaseSettings):
         ):
             raise ValueError("AUDIT_READ_URL must be https://host[:port] without a path")
         return v.rstrip("/")
+
+    @field_validator("connect_url")
+    @classmethod
+    def _connect_base(cls, v: str) -> str:
+        parts = urlsplit(v)
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or "@" in parts.netloc
+            or parts.path.strip("/")
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("CONNECT_URL must be https://host[:port] without a path")
+        return v.rstrip("/")
+
+    @field_validator("rag_search_url")
+    @classmethod
+    def _search_url(cls, v: str) -> str:
+        parts = urlsplit(v)
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.hostname
+            or "@" in parts.netloc
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("RAG_SEARCH_URL must be an http(s) URL without credentials")
+        return v
 
     @field_validator("prefs_url")
     @classmethod

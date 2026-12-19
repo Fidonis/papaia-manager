@@ -89,7 +89,9 @@ EMBED_TEXT_KEYS = {
 }  # fmt: skip
 COLLECTION_TEXT_KEYS = {
     "loadFailed", "unavailable", "reloadPage", "created", "rolesSaved", "deleted",
-    "grantFailed", "rolesTitle", "deleteTitle", "points",
+    "grantFailed", "rolesTitle", "deleteTitle", "points", "classSaved", "classTitle",
+    "docRightsTitle", "identityConfigured", "identityMarked", "identityOff", "identitySwitchOn",
+    "identitySwitchOff", "identitySaved",
 }  # fmt: skip
 EMBED_STATE_KEYS = {
     "collection", "points", "model", "supportsAdd", "ready", "otherJobs", "activeRun",
@@ -340,6 +342,7 @@ def test_the_collection_list_carries_no_script(client: TestClient) -> None:
     assert _executable_inline(markup) == []
     assert ("x-data", "newCollection()") in markup.attributes
     assert ("x-data", "editRoles()") in markup.attributes
+    assert ("x-data", "editDataClass()") in markup.attributes
     assert ("x-data", "deleteCollection()") in markup.attributes
     assert not [name for name, _ in markup.attributes if name == "x-html"]
 

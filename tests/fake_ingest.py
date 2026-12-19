@@ -102,6 +102,15 @@ class FakeIngest:
         self.error_status: int | None = None
         # The queries of the run-deletion calls, in order.
         self.delete_runs_calls: list[dict[str, str]] = []
+        # What a rights provider derived at a job's last run (`GET /v1/jobs/{id}/rights`).
+        self.rights: dict[str, dict[str, Any]] = {}
+        # The sandboxes of the tuning features (`chunk_preview`, `sandbox`, qdrant-ingest 1.3):
+        # a sandbox is `building` until its first read, then `ready`. `on_sandbox_ready` is
+        # called with the record then, so a test can make the collection exist elsewhere.
+        self.sandboxes: dict[str, dict[str, Any]] = {}
+        self.sandbox_bodies: list[dict[str, Any]] = []
+        self.on_sandbox_ready: Any = None
+        self.preview_chunks: dict[str, list[dict[str, Any]]] = {}
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -234,6 +243,16 @@ class FakeIngest:
         if path == "/v1/config/validate" and method == "POST":
             return self._validate(body)
         parts = path.split("/")[2:]
+        if parts[:1] == ["sandbox"]:
+            return self._sandbox(method, parts[1:], body)
+        if parts[:1] == ["jobs"] and parts[2:] == ["chunk-preview"] and method == "POST":
+            return self._chunk_preview(parts[1], body or {})
+        if parts == ["sources"] and method == "GET":
+            return self._sources()
+        if parts[:1] == ["jobs"] and parts[2:] == ["rights"] and method == "GET":
+            if "rights_provider" not in self.features or parts[1] not in self.rights:
+                return _detail(404, "no rights derived")
+            return _json(200, self.rights[parts[1]])
         if parts == ["jobs"] and method == "GET":
             return _json(200, [self._summary(job) for job in self.jobs.values()])
         if parts[:1] == ["jobs"] and len(parts) == 2 and method == "GET":
@@ -319,6 +338,70 @@ class FakeIngest:
                 200, {"total": len(rows), "counts": counts, "items": rows[offset : offset + limit]}
             )
         return _detail(404, "Not Found")
+
+    def _sandbox(self, method: str, rest: list[str], body: Any) -> httpx.Response:
+        if "sandbox" not in self.features:
+            return _detail(404, "Not Found")
+        if not rest and method == "GET":
+            return _json(200, list(self.sandboxes.values()))
+        if not rest and method == "POST":
+            if body.get("job_id") not in self.jobs:
+                return _detail(404, f"unknown job '{body.get('job_id')}'")
+            if len(self.sandboxes) >= 5:
+                return _detail(409, "at most 5 sandboxes at a time; delete one first")
+            self.sandbox_bodies.append(body)
+            sandbox_id = uuid.uuid4().hex[:12]
+            record = {
+                "id": sandbox_id,
+                "collection": f"_tune_{sandbox_id}",
+                "job_id": body["job_id"],
+                "status": "building",
+                "chunking": body.get("chunking") or {},
+                "files": body.get("files") or [],
+                "documents": 0,
+                "chunks": 0,
+                "error": None,
+            }
+            self.sandboxes[sandbox_id] = record
+            return _json(202, record)
+        record = self.sandboxes.get(rest[0]) if rest else None
+        if record is None:
+            return _detail(404, "unknown sandbox")
+        if method == "DELETE":
+            del self.sandboxes[rest[0]]
+            return _json(200, {"deleted": rest[0]})
+        if record["status"] == "building":
+            record.update(status="ready", documents=len(record["files"]), chunks=10)
+            if self.on_sandbox_ready is not None:
+                self.on_sandbox_ready(record)
+        return _json(200, record)
+
+    def _chunk_preview(self, job_id: str, body: dict[str, Any]) -> httpx.Response:
+        if "chunk_preview" not in self.features:
+            return _detail(404, "Not Found")
+        if job_id not in self.jobs:
+            return _detail(404, f"unknown job '{job_id}'")
+        files = [
+            {"rel_path": rel_path, "status": "ok", "chunks": chunks, "chunk_count": len(chunks)}
+            for rel_path, chunks in self.preview_chunks.items()
+        ]
+        return _json(200, {"job_id": job_id, "chunking": body.get("chunking"), "files": files})
+
+    def _sources(self) -> httpx.Response:
+        """The named sources of the file as the ingester lists them (qdrant-ingest 1.3)."""
+        if "named_sources" not in self.features:
+            return _detail(404, "Not Found")
+        document = (
+            yaml.safe_load(self.jobs_file.read_text(encoding="utf-8")) or {}
+            if self.jobs_file.exists()
+            else {}
+        )
+        rows = []
+        for entry in document.get("sources") or []:
+            definition = {k: v for k, v in entry.items() if k != "name"}
+            rows.append({"name": entry["name"], "type": entry.get("type"),
+                         "definition": definition, "credentials": {}, "jobs": []})
+        return _json(200, rows)
 
     def _validate(self, body: Any) -> httpx.Response:
         if "validate" not in self.features:

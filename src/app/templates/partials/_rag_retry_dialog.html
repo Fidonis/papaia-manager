@@ -1,0 +1,22 @@
+{# The retry of a failed file: a run of its job that reads every file again. The ingester skips a
+   file whose size, time and settings are unchanged, whatever happened to it last time, so only a
+   forced run tries a failed file again. Opened by the window event `rag-retry` with the job id
+   (static/js/pages/rag-quality.js). #}
+<dialog id="rag-retry" class="modal" x-data="ragRetry()" @rag-retry.window="open($event.detail)">
+  <div class="modal-box">
+    <h3 class="mb-2 text-lg font-bold">{% trans %}Retry the failed files{% endtrans %}</h3>
+    <p class="mb-2 text-sm">
+      {% trans %}A run of the job tries the failed files again. The ingester only does that in a run that reads every file of the job again, so the run takes as long as the first one did.{% endtrans %}
+    </p>
+    <p class="mb-3 text-sm">{% trans %}Job:{% endtrans %} <span class="font-mono" x-text="jobId"></span></p>
+    <p x-cloak x-show="error" class="mb-2 text-sm text-error" x-text="error"></p>
+    <div class="modal-action mt-1">
+      <button type="button" class="btn btn-ghost" @click="$root.close()">{% trans %}Cancel{% endtrans %}</button>
+      <button type="button" class="btn btn-success" :disabled="busy" @click="submit()">
+        <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
+        {% trans %}Start run{% endtrans %}
+      </button>
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+</dialog>

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "partials/_rag_texts.html" import rag_island, rag_module %}
+
+{% block page_title %}{% trans %}RAG overview{% endtrans %}{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 text-sm text-pk-text-muted">{% trans %}Every collection with the state of the jobs writing into it, and the files that failed{% endtrans %}</p>{% endblock %}
+
+{% block page_actions %}
+<button type="button"
+        class="btn btn-outline btn-sm"
+        hx-get="/partials/rag/overview"
+        hx-include="#rag-connection"
+        hx-target="#rag-overview"
+        hx-swap="innerHTML"
+        hx-disabled-elt="this">
+  {% trans %}Refresh{% endtrans %}
+</button>
+{% endblock %}
+
+{% block page_modules %}{{ rag_module() }}{% endblock %}
+
+{% block content %}
+<form id="rag-connection-form" class="mb-4 flex flex-wrap items-center gap-2"
+      hx-get="/partials/rag/overview"
+      hx-trigger="change"
+      hx-target="#rag-overview"
+      hx-swap="innerHTML">
+  <label class="text-sm text-pk-text-muted" for="rag-connection">{% trans %}Connection{% endtrans %}</label>
+  <select id="rag-connection" name="connection" class="select select-bordered select-sm font-mono">
+    {% for option in connection_options %}
+    <option value="{{ option }}"{% if option == selected_connection %} selected{% endif %}>{{ option }}{% if option == default_connection %} {% trans %}(default){% endtrans %}{% endif %}</option>
+    {% endfor %}
+  </select>
+</form>
+
+<div id="rag-overview"
+     hx-get="/partials/rag/overview"
+     hx-include="#rag-connection"
+     hx-trigger="load"
+     hx-swap="innerHTML">
+  <div class="flex justify-center py-20">
+    <span class="loading loading-spinner loading-lg text-primary"></span>
+  </div>
+</div>
+
+{% include "partials/_rag_retry_dialog.html" %}
+{{ rag_island("overview") }}
+{% endblock %}

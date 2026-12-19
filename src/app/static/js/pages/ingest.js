@@ -34,7 +34,7 @@ const LISTS = {
   orphans: { target: "#orphan-list", url: "/partials/ingest/orphans" },
   job: { target: "#job-tab" },
 };
-const TABS = ["overview", "runs", "files", "config"];
+const TABS = ["overview", "runs", "files", "config", "tuning"];
 
 // The dropdown menus of a row stay open while the focus rests in them; close on a choice.
 function closeMenu() {
@@ -90,7 +90,7 @@ const verbs = createVerbs(env);
 // -- one job: its tabs --------------------------------------------------------------------------
 
 function jobTab(name, query) {
-  if (TABS.indexOf(name) === -1) name = "overview";
+  if (TABS.indexOf(name) === -1 || !document.querySelector('#job-tabs [data-tab="' + name + '"]')) name = "overview";
   for (const tab of document.querySelectorAll("#job-tabs [data-tab]")) {
     tab.classList.toggle("tab-active", tab.dataset.tab === name);
     tab.setAttribute("aria-selected", tab.dataset.tab === name ? "true" : "false");

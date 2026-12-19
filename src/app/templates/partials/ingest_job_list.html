@@ -143,6 +143,11 @@
           <td class="align-top">
             <p class="text-sm">{{ row.source_title }}</p>
             <p class="max-w-[11rem] truncate font-mono text-xs text-pk-text-muted" title="{{ row.source_detail }}">{{ row.source_detail }}</p>
+            {% if row.source_ref %}<a class="badge badge-outline badge-xs font-mono" href="/ingest/sources#source-{{ row.source_ref }}" title="{{ _('Uses the location %(name)s', name=row.source_ref) }}">{{ row.source_ref }}</a>{% endif %}
+            {% for origin in row.credential_origins %}
+            {% if origin == 'connect' %}<span class="badge badge-info badge-xs" title="{{ _('The credential comes from the connection registry') }}">{% trans %}registry{% endtrans %}</span>
+            {% else %}<span class="badge badge-ghost badge-xs" title="{{ _('The credential is kept by the ingester itself') }}">{% trans %}local{% endtrans %}</span>{% endif %}
+            {% endfor %}
           </td>
           <td class="align-top">
             <p class="font-mono text-sm">{{ row.collection }}</p>

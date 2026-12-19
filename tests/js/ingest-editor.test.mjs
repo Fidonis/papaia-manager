@@ -8,6 +8,7 @@ import {
   createDeleteCredential,
   createJobEditor,
   linesOf,
+  rulesText,
   scheduleModes,
 } from "../../src/app/static/js/pages/ingest-editor-components.js";
 
@@ -428,4 +429,57 @@ test("the editor sends its start requests once and nothing more until the job ch
   ]);
   // The answers changed nothing a watcher looks at: no validation, no second preview.
   assert.equal(editor.dirty, false);
+});
+
+test("the rights of a job are edited as lines and sent as rules", () => {
+  const { env } = setup();
+  const state = boot().state;
+  state.target.acl_users = ["jdoe"];
+  state.target.acl_groups = ["/team", "/gf"];
+  state.target.acl_rules = [{ prefix: "hr", users: [], groups: ["/hr"] }];
+  const editor = component(createJobEditor(env, boot({ state })));
+  assert.equal(editor.text.users, "jdoe");
+  assert.equal(editor.text.groups, "/team\n/gf");
+  assert.deepEqual(editor.text.rules, [{ prefix: "hr", users: "", groups: "/hr" }]);
+  editor.addRule();
+  editor.text.rules[1].prefix = "closed";
+  editor.addRule();
+  editor.removeRule(2);
+  const job = editor.payload();
+  assert.equal(job.target.acl_users, "jdoe");
+  assert.equal(job.target.acl_groups, "/team\n/gf");
+  assert.deepEqual(job.target.acl_rules, [
+    { prefix: "hr", users: "", groups: "/hr" },
+    { prefix: "closed", users: "", groups: "" },
+  ]);
+  assert.deepEqual(rulesText(undefined), []);
+});
+
+test("a rule row shows the problem the check found in it", () => {
+  const { env } = setup();
+  const editor = component(createJobEditor(env, boot()));
+  editor.setIssues([{ field: "target.acl_rules.1.prefix", message: "use a plain relative path" }]);
+  assert.equal(editor.ruleError(1), "use a plain relative path");
+  assert.equal(editor.ruleError(0), "");
+});
+
+test("changing the extraction or the longest chunk of a saved job warns about re-embedding", () => {
+  const { env } = setup();
+  const state = boot().state;
+  state.chunking = { strategy: "auto", words: 400, overlap: 50, max_chars: null };
+  state.extraction = { engine: "tika", fallback: true };
+  const saved = component(createJobEditor(env, boot({ state, isNew: false, originalId: "kb" })));
+  assert.equal(saved.reembedWarning(), false);
+  assert.equal(saved.usesDocling(), false);
+  saved.job.extraction.engine = "docling";
+  assert.equal(saved.reembedWarning(), true);
+  assert.equal(saved.usesDocling(), true);
+  saved.job.extraction.engine = "tika";
+  saved.job.chunking.max_chars = "";
+  assert.equal(saved.reembedWarning(), false);
+  saved.job.chunking.max_chars = 2000;
+  assert.equal(saved.reembedWarning(), true);
+
+  const fresh = component(createJobEditor(env, boot({ state: { ...state, extraction: { engine: "docling" } } })));
+  assert.equal(fresh.reembedWarning(), false);
 });

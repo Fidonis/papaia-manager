@@ -145,14 +145,15 @@ def test_the_page_list_names_every_full_page_template() -> None:
         "job_log.html", "addons.html", "addon_detail.html", "addon_upgrade.html",
         "modules.html", "catalogs.html", "connections.html", "collections.html",
         "embedding.html", "ingest_jobs.html", "ingest_job_edit.html", "ingest_job.html",
-        "ingest_runs.html", "ingest_run.html", "ingest_secrets.html", "ingest_orphans.html",
+        "ingest_runs.html", "ingest_run.html", "ingest_secrets.html", "ingest_sources.html",
+        "ingest_orphans.html",
         "ingest_catalog.html", "knowledge_map.html", "backup.html", "upgrade.html",
         "users.html", "roles.html", "idp_console.html", "notifications.html", "mail.html",
         "nodes.html",
         "node_detail.html", "audit.html", "settings.html", "settings_installation.html",
         "settings_modules.html", "settings_overlay.html", "help.html", "me.html",
         "kit_specimen.html", "inventory.html", "person_requests.html",
-        "access_report.html", "audit_module.html",
+        "access_report.html", "audit_module.html", "rag_overview.html", "rag_search.html",
     }  # fmt: skip
     assert full == rendered
 

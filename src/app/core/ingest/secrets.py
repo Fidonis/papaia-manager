@@ -223,6 +223,21 @@ class SecretsRepository:
                 out[name] = False
         return out
 
+    def value(self, name: str) -> str:
+        """The decrypted value of a stored credential, for handing it over to the connection
+        registry. Kept in memory by the caller for that one call; raises `SecretProblem` when
+        it is not stored or cannot be decrypted."""
+        for entry in self.snapshot().entries:
+            if entry.get("name") == name:
+                try:
+                    return decrypt(str(entry.get("value")), self._key)
+                except SecretError:
+                    raise SecretProblem(
+                        gettext("The stored value of %(name)s cannot be decrypted.")
+                        % {"name": name}
+                    ) from None
+        raise SecretProblem(gettext("%(name)s is not stored.") % {"name": name})
+
     # ── writing ─────────────────────────────────────────────────────────────
 
     def set(self, name: str, value: str) -> bool:
@@ -332,6 +347,23 @@ def references(document: Mapping[str, Any]) -> dict[str, list[str]]:
     mistake that cannot be undone from the page.
     """
     used: dict[str, list[str]] = {}
+
+    def note(source: Mapping[str, Any], label: str) -> None:
+        for value in source.values():
+            if isinstance(value, str):
+                match = _REF_RE.match(value.strip())
+                if match:
+                    used.setdefault(match.group(1), [])
+                    if label not in used[match.group(1)]:
+                        used[match.group(1)].append(label)
+
+    # A named source is used by name ("source:<name>"), whether or not a job references it:
+    # deleting its credential would break every job that does, now or later.
+    named = document.get("sources")
+    for index, entry in enumerate(named if isinstance(named, list) else []):
+        if isinstance(entry, dict):
+            name = entry.get("name")
+            note(entry, f"source:{name}" if isinstance(name, str) and name else f"sources[{index}]")
     jobs = document.get("jobs")
     if not isinstance(jobs, list):
         return used
@@ -342,12 +374,5 @@ def references(document: Mapping[str, Any]) -> dict[str, list[str]]:
         if not isinstance(source, dict):
             continue
         job_id = job.get("id")
-        label = job_id if isinstance(job_id, str) and job_id else f"jobs[{index}]"
-        for value in source.values():
-            if isinstance(value, str):
-                match = _REF_RE.match(value.strip())
-                if match:
-                    used.setdefault(match.group(1), [])
-                    if label not in used[match.group(1)]:
-                        used[match.group(1)].append(label)
+        note(source, job_id if isinstance(job_id, str) and job_id else f"jobs[{index}]")
     return used

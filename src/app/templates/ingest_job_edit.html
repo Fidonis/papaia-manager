@@ -80,7 +80,29 @@
   <section class="card bg-base-100 border border-base-300">
     <div class="card-body gap-4 p-5">
       <h2 class="font-semibold">{% trans %}2 · Where do the files come from?{% endtrans %}</h2>
-      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div class="form-control" x-show="offersNamed()" x-cloak>
+        <label class="label py-1" for="field-source-ref"><span class="label-text">{% trans %}Location{% endtrans %}</span></label>
+        <select id="field-source-ref" class="select select-bordered select-sm font-mono"
+                x-effect="sync($el, sourceChoice(), named.length)" @change="chooseSource($event.target.value)"
+                :class="err('source.ref') ? 'select-error' : ''">
+          <option value="">{% trans %}None: define the source here{% endtrans %}</option>
+          <template x-for="n in named" :key="n.name">
+            <option :value="'ref:' + n.name" x-text="n.name + ' (' + n.title + ')'"></option>
+          </template>
+        </select>
+        <p class="mt-1 text-xs text-pk-text-muted">{% trans %}A location is defined once and shared by several jobs, credentials included.{% endtrans %} <a class="link" href="/ingest/sources" target="_blank" rel="noopener">{% trans %}Manage the locations{% endtrans %}</a></p>
+        <p class="mt-1 text-xs text-error" x-cloak x-show="err('source.ref')" x-text="err('source.ref')"></p>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2" x-show="isRef()" x-cloak>
+        <p class="text-xs text-pk-text-muted sm:col-span-2 font-mono" x-text="namedDetail()"></p>
+        <div class="sm:col-span-2" x-show="namedTakesPath()">
+          {% call field(_('Folder below the location'), 'source.path', _('Optional. Appended to the folder of the location.')) %}
+          <input id="field-source-path" type="text" class="input input-bordered input-sm w-full font-mono" x-model="job.source.path"
+                 :class="err('source.path') ? 'input-error' : ''" autocomplete="off">
+          {% endcall %}
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-3" x-show="showsOwn()">
         <template x-for="src in sources" :key="src.type">
           <button type="button" class="rounded-lg border p-3 text-left transition-colors"
                   :class="job.source.type === src.type ? 'border-primary bg-primary/10' : 'border-base-300 hover:bg-base-200'"
@@ -154,11 +176,14 @@
         </template>
       </div>
 
-      <p class="text-xs text-pk-text-muted" x-show="form().remote" x-cloak>
+      <p class="text-xs text-pk-text-muted" x-show="remote() && registry.accounts.length" x-cloak>
+        {% trans %}Accounts of the connection registry are offered as well: the ingester reads their credential from there and nothing is kept locally.{% endtrans %}
+      </p>
+      <p class="text-xs text-pk-text-muted" x-show="remote()" x-cloak>
         {% trans %}Credentials are chosen, not typed: a typed value would end up in <span class="font-mono">jobs.yaml</span>. <b>New…</b> stores one encrypted. Manage them on the <a class="link" href="/ingest/secrets" target="_blank" rel="noopener">Credentials</a> page.{% endtrans %}
       </p>
 
-      <div x-show="form().remote" x-cloak>
+      <div x-show="remote()" x-cloak>
         <button type="button" class="link link-hover text-xs text-pk-text-muted" @click="toggleAdvancedSource()"
                 x-text="advancedLabel()"></button>
         <div x-show="advancedSource" x-cloak class="mt-2">
@@ -208,10 +233,54 @@
       {% call field(_('Access tags'), 'target.acl_tags', _('One per line. Searches can be limited to the tags a person is allowed to see (for example dept:finance).')) %}
       <textarea id="field-target-acl-tags" rows="2" class="textarea textarea-bordered text-sm" x-model="text.acl" spellcheck="false" placeholder="{{ _('dept:finance') }}"></textarea>
       {% endcall %}
+      {# The document rights of the ingester (target.acl_users, acl_groups, acl_rules): the
+         payload fields a gateway compares with the person who searches. #}
+      <div class="flex flex-col gap-3 rounded-lg border border-base-300 p-4">
+        <div>
+          <h3 class="text-sm font-semibold">{% trans %}Who may read the documents{% endtrans %}</h3>
+          <p class="text-xs text-pk-text-muted">{% trans %}Written on every point as the persons and groups that may read it. Whether a search is narrowed to them is up to the server that answers it. Names are compared exactly: write them as Keycloak does (user names in lower case, groups with their full path, starting with a slash). Leave both empty to write no rights.{% endtrans %}</p>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          {% call field(_('Persons'), 'target.acl_users', _('One user name per line.')) %}
+          <textarea id="field-target-acl-users" rows="2" class="textarea textarea-bordered font-mono text-sm" x-model="text.users" spellcheck="false" placeholder="{{ _('jdoe') }}"></textarea>
+          {% endcall %}
+          {% call field(_('Groups'), 'target.acl_groups', _('One group per line.')) %}
+          <textarea id="field-target-acl-groups" rows="2" class="textarea textarea-bordered font-mono text-sm" x-model="text.groups" spellcheck="false"></textarea>
+          {% endcall %}
+        </div>
+        <div>
+          <p class="text-sm font-medium">{% trans %}Folders with rights of their own{% endtrans %}</p>
+          <p class="mb-2 text-xs text-pk-text-muted">{% trans %}A rule applies to its folder and everything below it, relative to the source. The rule with the longest matching folder replaces the persons and groups above; it does not add to them. A rule that names nobody makes its folder readable by no one.{% endtrans %}</p>
+          <template x-for="(rule, i) in text.rules" :key="i">
+            <div class="mb-2 grid gap-2 rounded-lg border border-base-300 p-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+              <label class="form-control">
+                <span class="label-text text-xs">{% trans %}Folder{% endtrans %}</span>
+                <input type="text" class="input input-bordered input-sm font-mono" x-model="rule.prefix" spellcheck="false" placeholder="{{ _('management/personnel') }}" :class="ruleError(i) ? 'input-error' : ''">
+              </label>
+              <label class="form-control">
+                <span class="label-text text-xs">{% trans %}Persons, one per line{% endtrans %}</span>
+                <textarea rows="1" class="textarea textarea-bordered font-mono text-xs" x-model="rule.users" spellcheck="false"></textarea>
+              </label>
+              <label class="form-control">
+                <span class="label-text text-xs">{% trans %}Groups, one per line{% endtrans %}</span>
+                <textarea rows="1" class="textarea textarea-bordered font-mono text-xs" x-model="rule.groups" spellcheck="false"></textarea>
+              </label>
+              <button type="button" class="btn btn-ghost btn-sm btn-square self-end" aria-label="{{ _('Remove rule') }}" @click="removeRule(i)">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+              <p class="text-xs text-error sm:col-span-4" x-cloak x-show="ruleError(i)" x-text="ruleError(i)"></p>
+            </div>
+          </template>
+          <p class="mb-2 text-xs text-error" x-cloak x-show="err('target.acl_rules')" x-text="err('target.acl_rules')"></p>
+          <button type="button" class="btn btn-outline btn-xs" @click="addRule()">{% trans %}Add folder rule{% endtrans %}</button>
+        </div>
+      </div>
       <details>
         <summary class="cursor-pointer text-xs text-pk-text-muted">{% trans %}Extra fields on every point{% endtrans %}</summary>
         <div class="mt-2">
-          {% call field(_('Extra payload (JSON)'), 'target.extra_payload', _('A JSON object added to the payload of every point, for filters of your own. Not text, source, ingest_job, ingest_run or acl_tags.')) %}
+          {% call field(_('Extra payload (JSON)'), 'target.extra_payload', _('A JSON object added to the payload of every point, for filters of your own. It may not use the fields the ingester writes itself.')) %}
           <textarea id="field-target-extra-payload" rows="3" class="textarea textarea-bordered font-mono text-xs" x-model="job.target.extra_payload" spellcheck="false" placeholder='{{ _("{\"origin\": \"nextcloud\"}") }}'></textarea>
           {% endcall %}
         </div>
@@ -398,6 +467,21 @@
         {% endcall %}
       </div>
       <p class="text-xs text-error" x-cloak x-show="err('chunking')" x-text="err('chunking')"></p>
+      <div class="grid gap-4 sm:grid-cols-3">
+        {% call field(_('Longest chunk (characters)'), 'chunking.max_chars', _('A hard cap per chunk, at least %(min)s. Empty: no cap, the chunks are as long as the words make them.', min=boot.minMaxChars)) %}
+        <input id="field-chunking-max-chars" type="number" :min="minMaxChars" class="input input-bordered input-sm" x-model.number="job.chunking.max_chars" :class="err('chunking.max_chars') ? 'input-error' : ''">
+        {% endcall %}
+        {% call field(_('How text is read from files'), 'extraction.engine', _('Docling needs its service set up in the ingester. Mail and plain text, Markdown, CSV and data files are always read directly.')) %}
+        <select id="field-extraction-engine" class="select select-bordered select-sm" x-model="job.extraction.engine"
+                x-effect="sync($el, job.extraction.engine)" :class="err('extraction.engine') ? 'select-error' : ''">
+          <template x-for="(text, value) in engines" :key="value"><option :value="value" x-text="text"></option></template>
+        </select>
+        {% endcall %}
+        <label class="flex items-start gap-3 self-end pb-1"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.extraction.fallback" :disabled="!usesDocling()"><span class="text-sm">{% trans %}If Docling fails on a file, read it with Tika{% endtrans %}</span></label>
+      </div>
+      <div class="alert alert-warning text-sm" role="status" x-cloak x-show="reembedWarning()">
+        <span>{% trans %}The extraction or the longest chunk changed. The next run that keeps the collection in sync or rebuilds it embeds every document of this job again.{% endtrans %}</span>
+      </div>
       <div class="grid gap-4 sm:grid-cols-3">
         {% call field(_('Files per embedding request'), 'embedding.batch_size', _('Empty uses the ingester\'s setting.')) %}
         <input id="field-embedding-batch-size" type="number" min="1" class="input input-bordered input-sm" x-model.number="job.embedding.batch_size">

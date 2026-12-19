@@ -17,6 +17,17 @@ export function linesOf(list) {
   return (list || []).join("\n");
 }
 
+// The folder rules of a job as the editor edits them: the lists as text, one name per line.
+export function rulesText(rules) {
+  return (rules || []).map((r) => ({ prefix: r.prefix || "", users: linesOf(r.users), groups: linesOf(r.groups) }));
+}
+
+// What decides the text a document is embedded from: a change means re-embedding it.
+function embeddingInputs(job) {
+  const cap = (job.chunking || {}).max_chars;
+  return { engine: (job.extraction || {}).engine, maxChars: cap === "" || cap === undefined || cap === null ? null : Number(cap) };
+}
+
 // The buttons of the schedule, in their order; the labels come from the island.
 export function scheduleModes(texts) {
   return texts.scheduleModes.map((mode) => ({ value: mode.value, label: mode.label }));
@@ -30,11 +41,19 @@ export function createJobEditor(env, boot) {
   return {
     job: boot.state, etag: boot.etag, isNew: boot.isNew, originalId: boot.originalId,
     sources: boot.sources, credentials: boot.credentials, connections: boot.connections,
-    modes: boot.modes, strategies: boot.strategies, startups: boot.startups, presets: boot.presets,
+    modes: boot.modes, strategies: boot.strategies, engines: boot.engines, minMaxChars: boot.minMaxChars,
+    startups: boot.startups, presets: boot.presets, loaded: embeddingInputs(boot.state),
     timezones: boot.timezones, weekdays: boot.weekdays, defaults: boot.defaults, inherited: boot.inherited,
     ingestTz: boot.timezone, scheduleModes: scheduleModes(texts),
-    text: { rclone: lines(boot.state.source.rclone_flags), acl: lines(boot.state.target.acl_tags), include: lines(boot.state.filters.include), exclude: lines(boot.state.filters.exclude) },
+    text: {
+      rclone: lines(boot.state.source.rclone_flags), acl: lines(boot.state.target.acl_tags),
+      users: lines(boot.state.target.acl_users), groups: lines(boot.state.target.acl_groups),
+      rules: rulesText(boot.state.target.acl_rules),
+      include: lines(boot.state.filters.include), exclude: lines(boot.state.filters.exclude),
+    },
     maxMb: boot.state.filters.max_file_bytes ? boot.state.filters.max_file_bytes / 1048576 : "",
+    named: boot.named || [], usesRegistry: !!boot.registry,
+    registry: { type: "", available: false, reason: "", accounts: [] },
     errors: {}, summary: [], busy: false, saveError: "", dirty: false, validating: false, saving: false,
     advancedSource: false, collections: [], collectionsReason: "", checkReason: "", preview: null, pendingKey: "",
     pick: { path: "", entries: [], loading: false, error: "" },
@@ -42,6 +61,7 @@ export function createJobEditor(env, boot) {
 
     init() {
       this.loadCollections();
+      this.loadRegistry();
       this.refreshPreview();
       this.syncModel();
       // A job that is already saved may have a problem the ingester refused it for; say so at once.
@@ -50,6 +70,7 @@ export function createJobEditor(env, boot) {
       this.$watch("text", () => { this.dirty = true; this.later("validate", 700, () => this.validate()); });
       this.$watch("maxMb", () => { this.dirty = true; this.later("validate", 700, () => this.validate()); });
       this.$watch("job.target.collection", () => this.syncModel());
+      this.$watch("job.source.type", () => this.loadRegistry());
       // A link that leaves the page asks in the app's own dialog. Only a reload, closing the tab, the
       // back button or a typed address still reach the browser's prompt, which a page cannot replace.
       env.watchLeaving(this);
@@ -83,10 +104,35 @@ export function createJobEditor(env, boot) {
 
     // -- source
     form() { return this.sources.find((s) => s.type === this.job.source.type) || this.sources[0]; },
-    fields() { return this.form().fields; },
+    fields() { return this.isRef() ? [] : this.form().fields; },
+    isRef() { return this.job.source.type === "ref"; },
+    showsOwn() { return !this.isRef(); },
+    remote() { return !this.isRef() && !!this.form().remote; },
+    // Named sources (qdrant-ingest 1.3): a job may refer to a shared definition by name.
+    offersNamed() { return this.isRef() || this.named.length > 0; },
+    namedItem() { return this.named.find((n) => n.name === this.job.source.ref) || null; },
+    namedTakesPath() { const item = this.namedItem(); return !item || !!item.takes_path; },
+    namedDetail() { const item = this.namedItem(); return item ? item.title + " · " + item.detail : ""; },
+    sourceChoice() { return this.isRef() ? "ref:" + (this.job.source.ref || "") : ""; },
+    chooseSource(value) {
+      if (value && value.indexOf("ref:") === 0) {
+        this.job.source = { type: "ref", ref: value.slice(4), path: this.job.source.path && this.isRef() ? this.job.source.path : "", label: this.job.source.label, rclone_flags: [] };
+        return;
+      }
+      if (this.isRef()) this.setType(this.sources[0].type);
+    },
+    // Registry accounts (papaia Connect) the ingester can read for this kind of source.
+    async loadRegistry() {
+      const type = this.isRef() ? "" : this.job.source.type;
+      if (!this.usesRegistry || !type || !this.form().remote || this.registry.type === type) return;
+      this.registry = { type: type, available: false, reason: "", accounts: [] };
+      const res = await env.request("GET", ING + "/registry/accounts?type=" + encodeURIComponent(type));
+      if (!res.ok || !res.data || this.registry.type !== type) return;
+      this.registry = { type: type, available: !!res.data.available, reason: res.data.reason || "", accounts: res.data.accounts || [] };
+    },
     setType(type) {
       const form = this.sources.find((s) => s.type === type);
-      const next = { type: type, label: this.job.source.label, rclone_flags: this.job.source.rclone_flags };
+      const next = { type: type, label: this.job.source.label, rclone_flags: this.isRef() ? [] : this.job.source.rclone_flags };
       form.fields.forEach((f) => { next[f.key] = f.default === undefined || f.default === null ? "" : f.default; });
       this.job.source = next;
     },
@@ -96,6 +142,8 @@ export function createJobEditor(env, boot) {
     labelFromId() { if (this.isNew && !this.job.source.label && this.job.id) this.job.source.label = this.job.id; },
     credentialOptions(key) {
       const out = this.credentials.map((c) => ({ name: c.name, label: fmt(c.origin === "store" ? texts.credentialFromStore : texts.credentialFromEnvironment, { name: c.name }) }));
+      // An account of the registry answers every secret field (an S3 access key id is its user name).
+      this.registry.accounts.forEach((a) => out.push({ name: "connect:" + a.id, label: fmt(texts.credentialFromRegistry, { name: a.label || a.id, host: a.host }) }));
       const current = this.job.source[key];
       if (current && !out.some((c) => c.name === current)) out.push({ name: current, label: fmt(texts.notFound, { name: current }) });
       return out;
@@ -156,6 +204,22 @@ export function createJobEditor(env, boot) {
       }
       return this.job.target.collection ? texts.collectionNew : texts.collectionChoose;
     },
+    // -- who may read
+    addRule() { this.text.rules.push({ prefix: "", users: "", groups: "" }); },
+    removeRule(i) { this.text.rules.splice(i, 1); },
+    ruleError(i) {
+      const at = "target.acl_rules." + i;
+      return this.err(at + ".prefix") || this.err(at + ".users") || this.err(at + ".groups") || this.err(at);
+    },
+
+    // -- processing
+    usesDocling() { return (this.job.extraction || {}).engine === "docling"; },
+    // A saved job whose extraction or longest chunk changed re-embeds its documents.
+    reembedWarning() {
+      if (this.isNew) return false;
+      const now = embeddingInputs(this.job);
+      return now.engine !== this.loaded.engine || now.maxChars !== this.loaded.maxChars;
+    },
     modelLocked() { const c = this.currentCollection(); return !!(c && c.embedding_model); },
     syncModel() { const c = this.currentCollection(); if (c && c.embedding_model && this.job.embedding.model !== c.embedding_model) this.job.embedding.model = c.embedding_model; },
 
@@ -195,6 +259,9 @@ export function createJobEditor(env, boot) {
       const job = JSON.parse(JSON.stringify(this.job));
       job.source.rclone_flags = this.text.rclone;
       job.target.acl_tags = this.text.acl;
+      job.target.acl_users = this.text.users;
+      job.target.acl_groups = this.text.groups;
+      job.target.acl_rules = this.text.rules.map((r) => ({ prefix: r.prefix, users: r.users, groups: r.groups }));
       job.filters.include = this.text.include;
       job.filters.exclude = this.text.exclude;
       job.filters.max_file_bytes = this.maxMb === "" || this.maxMb === null ? null : Math.round(Number(this.maxMb) * 1048576);

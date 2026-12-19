@@ -16,16 +16,24 @@ import yaml
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from app.core import connect_registry
 from app.core.ingest import catalog, job_forms, jobspec
 from app.core.ingest.errors import CatalogRejected, IngestError, NotFound
 from app.core.ingest.jobs_service import (
+    FEATURE_CHUNK_PREVIEW,
     FEATURE_DELETE_RUNS,
     FEATURE_DOCUMENTS,
     FEATURE_PROGRESS,
+    FEATURE_SANDBOX,
     FEATURE_SECRETS,
     FEATURE_VALIDATE,
     JobRow,
     JobsService,
+)
+from app.core.ingest.sources_service import (
+    FEATURE_CONNECT_REGISTRY,
+    FEATURE_RIGHTS_PROVIDER,
+    SourcesService,
 )
 from app.core.schedule import COMMON_TIMEZONES, WEEKDAY_LABELS
 from app.i18n import N_, gettext
@@ -159,9 +167,15 @@ def _editor(
         "inherited": editor.get("inherited", {}),
         "sources": jobspec.source_forms(),
         "credentials": service.credential_names(),
+        # The named sources of the file a job can refer to, and whether the editor asks the
+        # connection registry for accounts (the API says when the ingester cannot read them).
+        "named": SourcesService(service.settings, client=service.client).names(),
+        "registry": connect_registry.available(service.settings),
         "connections": service.connections(),
         "modes": job_forms.translated_modes(),
         "strategies": job_forms.translated_texts(job_forms.STRATEGY_TEXT),
+        "engines": job_forms.translated_texts(job_forms.EXTRACTION_TEXT),
+        "minMaxChars": jobspec.MIN_MAX_CHARS,
         "startups": job_forms.translated_texts(job_forms.STARTUP_TEXT),
         "presets": [{**p, "title": gettext(p["title"])} for p in job_forms.FILTER_PRESETS],
         "timezones": list(COMMON_TIMEZONES),
@@ -203,6 +217,9 @@ async def job_page(
         view=view,
         run_dialog=_run_dialog_payload(row, list(view.jobs)) if row else None,
         can_delete_runs=view.ingester.has(FEATURE_DELETE_RUNS),
+        tuning=bool(row)
+        and view.ingester.has(FEATURE_CHUNK_PREVIEW)
+        and view.ingester.has(FEATURE_SANDBOX),
         tz=service.timezone(),
     )
 
@@ -255,6 +272,8 @@ async def catalog_page(request: Request, user: RagAdmin, service: JobsServiceDep
         raw=service.raw(),
         defaults=service.defaults(),
         chunk_strategies=list(jobspec.CHUNK_STRATEGIES),
+        engines=job_forms.translated_texts(job_forms.EXTRACTION_TEXT),
+        min_max_chars=jobspec.MIN_MAX_CHARS,
         timezones=list(COMMON_TIMEZONES),
         tz=service.timezone(),
     )
@@ -290,6 +309,76 @@ async def partial_jobs(
     )
 
 
+async def _job_rights(service: JobsService, job_id: str) -> dict[str, Any] | None:
+    """What the job's rights provider derived at its last run; None without one or an answer."""
+    state, _ = await service.ingester()
+    if not (state.usable and state.has(FEATURE_RIGHTS_PROVIDER)):
+        return None
+    try:
+        return await service.client.job_rights(job_id)
+    except IngestError:
+        return None
+
+
+@router.get("/partials/ingest/collection-rights", response_class=HTMLResponse)
+async def partial_collection_rights(
+    request: Request,
+    user: RagAdmin,
+    service: JobsServiceDep,
+    collection: Annotated[str, Query(min_length=1, max_length=255)],
+    connection: Annotated[str, Query(max_length=128)] = "",
+) -> HTMLResponse:
+    """The document rights of the jobs writing into a collection (the Collections page)."""
+    state, _ = await service.ingester()
+    view = await service.overview()
+    jobs = [
+        row
+        for row in view.jobs
+        if row.collection == collection and (not connection or row.connection == connection)
+    ]
+    found = [(row, await _job_rights(service, row.id)) for row in jobs]
+    return _partial(
+        request,
+        user,
+        "partials/ingest_collection_rights.html",
+        collection=collection,
+        jobs=found,
+        supported=(state.usable and state.has(FEATURE_RIGHTS_PROVIDER))
+        if state.reachable
+        else None,
+        tz=service.timezone(),
+    )
+
+
+@router.get("/ingest/sources", response_class=HTMLResponse)
+async def sources_page(request: Request, user: RagAdmin, service: JobsServiceDep) -> HTMLResponse:
+    state, _ = await service.ingester()
+    boot = {
+        "forms": jobspec.source_forms(),
+        "credentials": service.credential_names(),
+        "rights": state.has(FEATURE_RIGHTS_PROVIDER),
+    }
+    return _page(request, user, "ingest_sources.html", boot=boot, tz=service.timezone())
+
+
+@router.get("/partials/ingest/sources", response_class=HTMLResponse)
+async def partial_sources(
+    request: Request,
+    user: RagAdmin,
+    service: JobsServiceDep,
+) -> HTMLResponse:
+    sources = SourcesService(service.settings, client=service.client)
+    view = await sources.overview()
+    return _partial(
+        request,
+        user,
+        "partials/ingest_source_list.html",
+        view=view,
+        rights_feature=view.ingester.has(FEATURE_RIGHTS_PROVIDER),
+        tz=service.timezone(),
+    )
+
+
 @router.get("/partials/ingest/jobs/{job_id}/{tab}", response_class=HTMLResponse)
 async def partial_job_tab(
     job_id: str,
@@ -303,7 +392,8 @@ async def partial_job_tab(
     offset: Annotated[int, Query(ge=0)] = 0,
     rows: Annotated[bool, Query()] = False,
 ) -> HTMLResponse:
-    """One tab of a job: overview, runs, files (what happened to each) and configuration."""
+    """One tab of a job: overview, runs, files (what happened to each), configuration and the
+    tuning wizard (whose content the browser loads from the tuning API)."""
     tz = service.timezone()
     try:
         row = await service.job_row(job_id)
@@ -318,13 +408,21 @@ async def partial_job_tab(
         target = _section(merged, "target")
         filters = _section(merged, "filters")
         embedding = _section(merged, "embedding")
+        extraction = _section(merged, "extraction")
+        rules = target.get("acl_rules")
+        rights = await _job_rights(service, job_id)
         return _partial(
             request,
             user,
             "partials/ingest_job_overview.html",
             row=row,
+            rights=rights,
             model=embedding.get("model") or "",
             acl_tags=list(target.get("acl_tags") or []),
+            acl_users=list(target.get("acl_users") or []),
+            acl_groups=list(target.get("acl_groups") or []),
+            acl_rule_count=len(rules) if isinstance(rules, list) else 0,
+            engine=str(extraction.get("engine") or "tika"),
             include=list(filters.get("include") or []),
             exclude=list(filters.get("exclude") or []),
             mode_text=next(
@@ -392,6 +490,8 @@ async def partial_job_tab(
             defaults_text=_dump(inherited),
             tz=tz,
         )
+    if tab == "tuning":
+        return _partial(request, user, "partials/ingest_job_tuning.html", row=row, tz=tz)
     return _partial(request, user, "partials/ingest_job_gone.html", job_id=job_id)
 
 
@@ -473,12 +573,15 @@ async def partial_run(
 async def partial_secrets(
     request: Request, user: RagAdmin, service: JobsServiceDep
 ) -> HTMLResponse:
+    view = await service.credentials()
     return _partial(
         request,
         user,
         "partials/ingest_secret_list.html",
-        view=await service.credentials(),
+        view=view,
         secrets_feature=FEATURE_SECRETS,
+        registry=connect_registry.available(service.settings)
+        and view.ingester.has(FEATURE_CONNECT_REGISTRY),
         tz=service.timezone(),
     )
 
