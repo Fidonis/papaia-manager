@@ -248,6 +248,52 @@ test("a draft for an entry the map has replaces only the drafted parts", async (
   assert.equal(map.saveBlocked(), true);
 });
 
+test("the page drafts once per click: it drops ?draft_collection= from the address", async () => {
+  const replaced = [];
+  const page = {
+    ...doc,
+    location: {
+      href: "https://manager.example/knowledge-map?tab=x&draft_collection=Contracts#top",
+      search: "?tab=x&draft_collection=Contracts",
+    },
+    defaultView: { history: { state: { kept: true }, replaceState: (...args) => replaced.push(args) } },
+  };
+  const drafts = [];
+  const map = createKnowledgeMap(DRAFT_T, {
+    doc: page,
+    fetchImpl: async (url, options) => {
+      if (url === "/api/v1/knowledge-map") return reply(200, { entries: [], findings: [], warnings: [], files: [] });
+      if (url === "/api/v1/knowledge-map/drafts/collection") drafts.push(JSON.parse(options.body));
+      return reply(409, { detail: "not now" });
+    },
+  });
+  map.$nextTick = () => {};
+  await map.start();
+  assert.deepEqual(replaced, [[{ kept: true }, "", "/knowledge-map?tab=x#top"]]);
+  assert.equal(drafts.length, 1);
+});
+
+test("without ?draft_collection= the page leaves the address alone and drafts nothing", async () => {
+  const replaced = [];
+  const page = {
+    ...doc,
+    location: { href: "https://manager.example/knowledge-map", search: "" },
+    defaultView: { history: { state: null, replaceState: (...args) => replaced.push(args) } },
+  };
+  const urls = [];
+  const map = createKnowledgeMap(DRAFT_T, {
+    doc: page,
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return reply(200, { entries: [], findings: [], warnings: [], files: [] });
+    },
+  });
+  map.$nextTick = () => {};
+  await map.start();
+  assert.deepEqual(replaced, []);
+  assert.ok(!urls.includes("/api/v1/knowledge-map/drafts/collection"));
+});
+
 test("a refused draft says why and opens nothing", async () => {
   const sent = [];
   const map = createKnowledgeMap(DRAFT_T, {

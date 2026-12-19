@@ -53,7 +53,16 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
       // The Collections page links here with ?draft_collection=<name>.
       let collection = "";
       try { collection = new URLSearchParams(doc.location.search).get("draft_collection") || ""; } catch (e) { /* no location */ }
-      if (collection) await this.draftFor(collection);
+      if (!collection) return;
+      // One draft per click: without the parameter in the address, a reload or a
+      // step back to this page shows the map and asks the model nothing.
+      try {
+        const url = new URL(doc.location.href);
+        url.searchParams.delete("draft_collection");
+        const history = doc.defaultView.history;
+        history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+      } catch (e) { /* no history */ }
+      await this.draftFor(collection);
     },
     async load() {
       const d = await api("GET", "");
