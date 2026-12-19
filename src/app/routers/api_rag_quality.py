@@ -45,9 +45,8 @@ REFUSAL_TEXT = {
     ),
     "denied": N_("The search server refused the search: you hold no grant on this collection."),
     "client_denied": N_(
-        "The search server does not release its search to the manager's client. Name the "
-        "manager's client with the effect r in the search server's client effects "
-        "(RBAC_CLIENT_EFFECTS, for example papaia-manager=r)."
+        "The search server does not release its search to the manager's client. Release the "
+        "client papaia-manager for reading in the search server's client effects."
     ),
     "not_found": N_("The search server does not know this collection."),
     "error": N_("The search server could not run the search: %(detail)s"),
