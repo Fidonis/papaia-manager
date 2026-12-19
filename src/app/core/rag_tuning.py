@@ -2,7 +2,10 @@
 
 A session tries a grid of chunk sizes and overlaps on a fixed sample of the job's files. Each
 variant is a sandbox of the ingester (`POST /v1/sandbox`): a temporary collection `_tune_<id>`
-built from the sample with the variant's chunking, the job's model and the job's access fields.
+built from the sample with the variant's chunking, the job's model and the job's access fields,
+or, where the ingester takes explicit readers (`sandbox_readers`), with the administrator
+running the session as the only reader. The search server may filter `_tune_*` by identity;
+the sandboxes are then readable by that administrator, and without readers the wizard refuses.
 The gold set of the job's collection (`app.core.rag_eval`) is asked against every sandbox
 through the search server, with the route class set to the data class of the collection, and
 the variants are ranked by MRR, then Hit@k.
@@ -241,6 +244,7 @@ def new_session(
     k: int,
     by: str,
     warnings: Sequence[str],
+    readers: Mapping[str, Sequence[str]] | None = None,
 ) -> dict[str, Any]:
     return {
         "version": FORMAT_VERSION,
@@ -254,6 +258,8 @@ def new_session(
         "files": list(files),
         "questions": [items[index].as_dict() for index in usable],
         "warnings": list(warnings),
+        # Who may read the sandboxes; None: the ingester writes the job's access fields.
+        "readers": {key: list(names) for key, names in readers.items()} if readers else None,
         "variants": variants,
         "note": "",
         "explanation": "",
@@ -416,6 +422,8 @@ async def _start_pending(tools: Tools, session: dict[str, Any]) -> None:
             "chunking": chunking,
             "ttl_seconds": SANDBOX_TTL_SECONDS,
         }
+        if session.get("readers"):
+            body["readers"] = session["readers"]
         try:
             record = await tools.ingest.create_sandbox(body)
         except IngestRejected as exc:

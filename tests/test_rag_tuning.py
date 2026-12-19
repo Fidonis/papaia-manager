@@ -661,3 +661,66 @@ def test_the_tab_refuses_sandboxes_behind_the_identity_filter(
 
     env.write_text(env.read_text().replace("=*\n", "=kb,docs-*\n"), encoding="utf-8")
     assert admin.get("/api/v1/rag/tuning/jobs/docs").json()["available"] is True
+
+
+def _with_gold(admin: TestClient) -> None:
+    admin.put(
+        "/api/v1/rag/quality/gold/kb",
+        json={"items": [{"question": "travel costs refunded", "expected": ["travel.pdf"]}]},
+        headers=_HEADERS,
+    )
+
+
+def test_sandboxes_list_the_administrator_as_reader_behind_the_identity_filter(
+    client: TestClient, deployment: Deployment
+) -> None:
+    """With qdrant-ingest#103 the sandboxes name the administrator, so the filter lets them in."""
+    env = deployment.config_dir / "ai" / "rag" / ".env"
+    env.write_text(env.read_text() + "RBAC_IDENTITY_COLLECTIONS=*\n", encoding="utf-8")
+    deployment.ingest.features = [*FEATURES, "sandbox_readers"]
+    admin = _as(client, "admin")
+    assert admin.get("/api/v1/rag/tuning/jobs/docs").json()["available"] is True
+    _with_gold(admin)
+    started = admin.post(
+        "/api/v1/rag/tuning/jobs/docs/start", json={"sizes": [100]}, headers=_HEADERS
+    )
+    assert started.status_code == 200, started.text
+    assert started.json()["session"]["readers"] == {"users": ["Tester"]}
+    assert [body["readers"] for body in deployment.ingest.sandbox_bodies] == [
+        {"users": ["Tester"]}
+    ]
+
+    # The search server matches persons by `sub`: the sandboxes name the subject.
+    env.write_text(env.read_text() + "RBAC_IDENTITY_USER_CLAIM=sub\n", encoding="utf-8")
+    admin.post("/api/v1/rag/tuning/jobs/docs/start", json={"sizes": [100]}, headers=_HEADERS)
+    assert deployment.ingest.sandbox_bodies[-1]["readers"] == {"users": ["u-1"]}
+
+
+def test_the_tab_refuses_the_identity_filter_where_readers_cannot_name_the_administrator(
+    client: TestClient, deployment: Deployment
+) -> None:
+    """The session holds no e-mail address, and readers land in `acl_users` only."""
+    env = deployment.config_dir / "ai" / "rag" / ".env"
+    base = env.read_text() + "RBAC_IDENTITY_COLLECTIONS=_tune_*\n"
+    deployment.ingest.features = [*FEATURES, "sandbox_readers"]
+    admin = _as(client, "admin")
+    for extra in ("RBAC_IDENTITY_USER_CLAIM=email\n", "RBAC_IDENTITY_USER_FIELD=readers\n"):
+        env.write_text(base + extra, encoding="utf-8")
+        state = admin.get("/api/v1/rag/tuning/jobs/docs").json()
+        assert state["available"] is False, extra
+        assert "by identity" in state["reason"]
+
+
+def test_an_ingester_without_readers_gets_no_readers(
+    client: TestClient, deployment: Deployment
+) -> None:
+    """An older ingester refuses the unknown field, so it is never sent there."""
+    admin = _as(client, "admin")
+    _with_gold(admin)
+    started = admin.post(
+        "/api/v1/rag/tuning/jobs/docs/start", json={"sizes": [100]}, headers=_HEADERS
+    )
+    assert started.status_code == 200, started.text
+    assert started.json()["session"]["readers"] is None
+    assert deployment.ingest.sandbox_bodies
+    assert all("readers" not in body for body in deployment.ingest.sandbox_bodies)

@@ -627,7 +627,11 @@ first ten hits) and keeps the last 50 runs, ranks only, never a hit's text.
 ten files (the files the gold set expects first), at most four at a time. The admin role gets
 read access on each sandbox; after the search server's grant cache (65 s) the gold set is asked
 with the route class set to the collection's data class, the sandbox and its grant are removed,
-and the variants are ranked by MRR, then Hit@k. **Apply** writes the chosen chunking into the job
+and the variants are ranked by MRR, then Hit@k. Where the ingester announces `sandbox_readers`
+(qdrant-ingest#103), each sandbox lists the administrator running the session as its only
+reader (by `RBAC_IDENTITY_USER_CLAIM`, `preferred_username` or `sub`), so the wizard also works
+when `RBAC_IDENTITY_COLLECTIONS` covers `_tune_*`; without that feature, or with the claim
+`email`, it refuses there instead of ranking variants that score zero. **Apply** writes the chosen chunking into the job
 (the next run embeds every file again); it is hidden for jobs of the Embedding page. The
 extraction engine cannot be varied: the ingester's sandbox takes chunking only. Sessions live in
 `$PAPAIA_CONFIG_DIR/manager/rag-tuning/<job>.json`. With `MANAGER_MODEL_KEY` (a LiteLLM module
