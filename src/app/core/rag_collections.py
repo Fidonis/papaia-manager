@@ -774,6 +774,30 @@ class CollectionStore:
         await self._apply_grants(name, roles, acl)
         await self._ensure_operator(acl)
 
+    async def granted_collections(self, prefix: str) -> set[str]:
+        """The collections starting with `prefix` that hold a per-collection grant.
+
+        Read from the ACL alone, so a grant whose collection is already gone is found too.
+        """
+        self._require_usable()
+        return {
+            point.collection
+            for point in await self._read_acl()
+            if point.access in ACCESS_LEVELS and point.collection.startswith(prefix)
+        }
+
+    async def revoke_grants(self, name: str) -> None:
+        """Remove every per-collection grant of a collection and leave the collection alone."""
+        self._require_usable()
+        name = _existing_name(name, self._backend.system_collections)
+        stale = [
+            point.id
+            for point in await self._read_acl()
+            if point.collection == name and point.access in ACCESS_LEVELS
+        ]
+        if stale:
+            await self._delete_points(self._backend.acl_collection, stale)
+
     async def set_data_class(
         self, name: str, data_class: str, *, confirm_lower: bool = False
     ) -> str:

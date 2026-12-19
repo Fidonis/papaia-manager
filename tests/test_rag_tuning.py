@@ -8,6 +8,7 @@ questions find something), with chunks that favour one variant.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
@@ -42,8 +43,15 @@ from fastapi.testclient import TestClient  # noqa: E402
 from itsdangerous import TimestampSigner  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
-from app.core import model_client, rag_eval, rag_tuning, search_server  # noqa: E402
+from app.core import (  # noqa: E402
+    model_client,
+    rag_eval,
+    rag_tuning,
+    rag_tuning_sweep,
+    search_server,
+)
 from app.core.ingest import catalog, runs  # noqa: E402
+from app.core.ingest.errors import IngestUnavailable  # noqa: E402
 from app.core.vectordb.ingest_file import CONNECTIONS_RELPATH  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.routers import api_rag_quality  # noqa: E402
@@ -439,3 +447,197 @@ async def test_a_variant_whose_every_question_is_refused_fails() -> None:
     assert rag_tuning.ranked(session) == []
     assert ingest.deleted == ["abc"]
     assert session["status"] == "done"
+
+
+# ---------------------------------------------------------------------------
+# Cleaning up after aborted sessions (#331)
+# ---------------------------------------------------------------------------
+
+
+class _Sandboxes:
+    """An ingester that lists the given sandboxes, or cannot be asked at all."""
+
+    def __init__(self, ids: list[str] | None) -> None:
+        self.ids = ids
+        self.deleted: list[str] = []
+
+    async def sandboxes(self) -> list[dict[str, Any]]:
+        if self.ids is None:
+            raise IngestUnavailable("down")
+        return [{"id": sandbox_id} for sandbox_id in self.ids]
+
+    async def delete_sandbox(self, sandbox_id: str) -> None:
+        self.deleted.append(sandbox_id)
+
+
+def _saved_session(config_dir: Path, job_id: str, stepped_at: float, *sandboxes: str) -> None:
+    variants = [
+        {"key": f"v{i}", "words": 100, "overlap": 0, "status": "settling",
+         "sandbox_id": sandbox_id, "ready_at": 0, "granted": True, "metrics": None}
+        for i, sandbox_id in enumerate(sandboxes, start=1)
+    ]
+    rag_tuning.save(str(config_dir), {
+        "version": rag_tuning.FORMAT_VERSION, "job_id": job_id, "status": "running",
+        "created_at": "2026-01-01T00:00:00+00:00", "stepped_at": stepped_at,
+        "variants": variants,
+    })
+
+
+async def _sweep(
+    config_dir: Path, ingest: _Sandboxes, granted: set[str], now: float = 10_000.0
+) -> tuple[rag_tuning.Swept, list[str], list[str]]:
+    revoked: list[str] = []
+    purged: list[str] = []
+
+    async def held() -> set[str]:
+        return set(granted)
+
+    async def revoke(collection: str) -> None:
+        revoked.append(collection)
+
+    async def purge(collection: str) -> None:
+        purged.append(collection)
+
+    tools = rag_tuning.Tools(
+        ingest=ingest,  # type: ignore[arg-type]
+        grant=purge,
+        purge=purge,
+        search=None,
+        clock=lambda: now,
+    )
+    swept = await rag_tuning.sweep(str(config_dir), tools, held, revoke)
+    return swept, revoked, purged
+
+
+async def test_a_sweep_removes_only_the_grants_nobody_uses(tmp_path: Path) -> None:
+    _saved_session(tmp_path, "docs", 9_990.0, "live", "gone")
+    granted = {"_tune_live", "_tune_gone", "_tune_stray", "kb"}
+
+    swept, revoked, purged = await _sweep(tmp_path, _Sandboxes(["live", "stray"]), granted)
+
+    assert swept.cancelled == []
+    assert sorted(swept.revoked) == [("_tune_gone", "expired"), ("_tune_stray", "unowned")]
+    assert sorted(revoked) == ["_tune_gone", "_tune_stray"]
+    assert purged == []
+    assert rag_tuning.load(str(tmp_path), "docs")["status"] == "running"  # type: ignore[index]
+
+
+async def test_without_the_ingester_a_sweep_keeps_what_a_session_holds(tmp_path: Path) -> None:
+    _saved_session(tmp_path, "docs", 9_990.0, "live")
+
+    swept, revoked, _purged = await _sweep(
+        tmp_path, _Sandboxes(None), {"_tune_live", "_tune_stray"}
+    )
+
+    assert swept.revoked == [("_tune_stray", "unowned")]
+    assert revoked == ["_tune_stray"]
+
+
+async def test_a_sweep_cancels_an_abandoned_session(tmp_path: Path) -> None:
+    now = 10_000.0
+    _saved_session(tmp_path, "docs", now - rag_tuning.ABANDONED_SECONDS - 1, "old")
+    ingest = _Sandboxes(["old"])
+
+    swept, revoked, purged = await _sweep(tmp_path, ingest, set(), now)
+
+    assert swept.cancelled == ["docs"]
+    assert ingest.deleted == ["old"]
+    assert purged == ["_tune_old"]
+    assert revoked == []
+    session = rag_tuning.load(str(tmp_path), "docs")
+    assert session is not None and session["status"] == "cancelled"
+    assert session["variants"][0]["granted"] is False
+
+
+async def test_a_step_records_when_it_ran() -> None:
+    async def nothing(_collection: str) -> None:
+        return None
+
+    session = {"status": "running", "job_id": "docs", "variants": []}
+    tools = rag_tuning.Tools(
+        ingest=_Sandboxes([]),  # type: ignore[arg-type]
+        grant=nothing,
+        purge=nothing,
+        search=None,
+        clock=lambda: 1234.0,
+    )
+    await rag_tuning.step(session, tools)
+    assert session["stepped_at"] == 1234.0
+    running = {"status": "running", "stepped_at": 1234.0}
+    assert not rag_tuning.abandoned(running, 1234.0 + rag_tuning.ABANDONED_SECONDS)
+    assert rag_tuning.abandoned(running, 1235.0 + rag_tuning.ABANDONED_SECONDS)
+    assert not rag_tuning.abandoned({**running, "status": "done"}, 1e12)
+
+
+def _audit_actions(config_dir: Path) -> list[tuple[str, str, dict[str, Any]]]:
+    path = config_dir / "manager" / "audit.log"
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return [
+        (row["action"], row["target"], row.get("params") or {})
+        for row in rows
+        if row["action"].startswith("rag.tuning.") and row["action"] != "rag.tuning.start"
+    ]
+
+
+def test_the_background_sweep_removes_the_grants_of_an_aborted_session(
+    client: TestClient, deployment: Deployment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The issue's case: the measurement stops half-way and the grants stay."""
+    settings = client.app.dependency_overrides[get_settings]()  # type: ignore[attr-defined]
+    monkeypatch.setattr(rag_tuning, "SETTLE_SECONDS", 3600.0)
+    admin = _as(client, "admin")
+    admin.put(
+        "/api/v1/rag/quality/gold/kb",
+        json={"items": [{"question": "travel costs refunded", "expected": ["travel.pdf"]}]},
+        headers=_HEADERS,
+    )
+    started = admin.post(
+        "/api/v1/rag/tuning/jobs/docs/start",
+        json={"sizes": [100, 400], "overlaps": [0]},
+        headers=_HEADERS,
+    )
+    assert started.status_code == 200, started.text
+    session = admin.post("/api/v1/rag/tuning/jobs/docs/step", headers=_HEADERS).json()["session"]
+    assert [v["status"] for v in session["variants"]] == ["settling", "settling"]
+    first, second = (v["sandbox_id"] for v in session["variants"])
+
+    def tune_grants() -> set[str]:
+        return {c for _r, c, _a in deployment.qdrant.grants() if c.startswith("_tune_")}
+
+    def sweep() -> rag_tuning.Swept:
+        return asyncio.run(
+            rag_tuning_sweep.sweep_once(settings, transport=deployment.fleet.transport())
+        )
+
+    deployment.qdrant.grant("readers", "kb", "r")
+    assert tune_grants() == {f"_tune_{first}", f"_tune_{second}"}
+    # A session that is being stepped keeps its grants.
+    assert sweep() == rag_tuning.Swept()
+    assert len(tune_grants()) == 2
+
+    # The ingester let one sandbox expire: its grant goes, the other stays.
+    del deployment.ingest.sandboxes[first]
+    assert sweep().revoked == [(f"_tune_{first}", "expired")]
+    assert tune_grants() == {f"_tune_{second}"}
+
+    # A grant that no session knows of, left by an older session, goes too.
+    deployment.qdrant.grant("admin", "_tune_stray", "r")
+    assert sweep().revoked == [("_tune_stray", "unowned")]
+
+    # The browser was closed: after a while the session is cancelled with its sandboxes.
+    path = rag_tuning.tuning_dir(str(deployment.config_dir)) / "docs.json"
+    data = json.loads(path.read_text())
+    data["stepped_at"] = time.time() - rag_tuning.ABANDONED_SECONDS - 5
+    path.write_text(json.dumps(data))
+    assert sweep().cancelled == ["docs"]
+    assert tune_grants() == set()
+    assert deployment.ingest.sandboxes == {}
+    assert rag_tuning.load(str(deployment.config_dir), "docs")["status"] == "cancelled"  # type: ignore[index]
+    # Grants on ordinary collections are never touched.
+    assert ("readers", "kb", "r") in deployment.qdrant.grants()
+
+    assert _audit_actions(deployment.config_dir) == [
+        ("rag.tuning.grant.remove", f"_tune_{first}", {"reason": "expired"}),
+        ("rag.tuning.grant.remove", "_tune_stray", {"reason": "unowned"}),
+        ("rag.tuning.abandon", "docs", {"after_seconds": int(rag_tuning.ABANDONED_SECONDS)}),
+    ]
