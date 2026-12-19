@@ -104,6 +104,8 @@ FEATURE_SECRETS = "secret_store"
 FEATURE_DELETE_RUNS = "delete_runs"
 FEATURE_CHUNK_PREVIEW = "chunk_preview"
 FEATURE_SANDBOX = "sandbox"
+# The sandbox takes explicit readers (qdrant-ingest#103); an older one refuses the field.
+FEATURE_SANDBOX_READERS = "sandbox_readers"
 
 
 # ---------------------------------------------------------------------------

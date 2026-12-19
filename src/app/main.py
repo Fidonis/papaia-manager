@@ -21,6 +21,7 @@ from app.core.ingest.watcher import IngestWatcher
 from app.core.jobs import JobQueue
 from app.core.notifications.service import NotificationService
 from app.core.papaia_lib import bootstrap
+from app.core.rag_tuning_sweep import TuningSweeper
 from app.core.scheduler import BackupScheduler
 from app.core.vectordb.service import ConnectionService
 from app.i18n import gettext as _
@@ -80,6 +81,7 @@ from app.templating import templates
 _job_queue: JobQueue | None = None
 _backup_scheduler: BackupScheduler | None = None
 _ingest_watcher: IngestWatcher | None = None
+_tuning_sweeper: TuningSweeper | None = None
 _notification_service: NotificationService | None = None
 _audit_delivery: kit_audit.Delivery | None = None
 _migrations_task: asyncio.Task[None] | None = None
@@ -220,7 +222,7 @@ def create_app() -> FastAPI:
     @app.on_event("startup")
     async def _startup() -> None:
         global _job_queue, _backup_scheduler, _ingest_watcher, _notification_service  # noqa: PLW0603
-        global _audit_delivery, _migrations_task  # noqa: PLW0603
+        global _audit_delivery, _migrations_task, _tuning_sweeper  # noqa: PLW0603
 
         logger = logging.getLogger(__name__)
 
@@ -271,6 +273,16 @@ def create_app() -> FastAPI:
             logger.exception("the embedding clean-up failed to start; continuing without it")
             _ingest_watcher = None
 
+        # Removes the grants of tuning sessions that were aborted (a closed browser, a restart
+        # of the manager): once now and then every few minutes. Same rules as the watcher.
+        try:
+            sweeper = TuningSweeper(settings)
+            sweeper.start()
+            _tuning_sweeper = sweeper
+        except Exception:
+            logger.exception("the tuning clean-up failed to start; continuing without it")
+            _tuning_sweeper = None
+
         # Tells the recipients of Mail > Notifications what happened. It listens to the job
         # queue for failed jobs and looks for the rest every few minutes, so it needs the
         # queue and the running event loop. A failure costs the notifications, not the manager.
@@ -300,6 +312,8 @@ def create_app() -> FastAPI:
             _notification_service.shutdown()
         if _ingest_watcher is not None:
             _ingest_watcher.shutdown()
+        if _tuning_sweeper is not None:
+            _tuning_sweeper.shutdown()
         if _backup_scheduler is not None:
             _backup_scheduler.shutdown()
         if _job_queue is not None:

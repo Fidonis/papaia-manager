@@ -2,7 +2,10 @@
 
 A session tries a grid of chunk sizes and overlaps on a fixed sample of the job's files. Each
 variant is a sandbox of the ingester (`POST /v1/sandbox`): a temporary collection `_tune_<id>`
-built from the sample with the variant's chunking, the job's model and the job's access fields.
+built from the sample with the variant's chunking, the job's model and the job's access fields,
+or, where the ingester takes explicit readers (`sandbox_readers`), with the administrator
+running the session as the only reader. The search server may filter `_tune_*` by identity;
+the sandboxes are then readable by that administrator, and without readers the wizard refuses.
 The gold set of the job's collection (`app.core.rag_eval`) is asked against every sandbox
 through the search server, with the route class set to the data class of the collection, and
 the variants are ranked by MRR, then Hit@k.
@@ -30,6 +33,16 @@ The extraction engine cannot be varied: the ingester's sandbox takes a chunking 
 
 Sessions live in `$PAPAIA_CONFIG_DIR/manager/rag-tuning/<job>.json`, one per job. They keep
 the metrics and ranks, never a hit's text.
+
+A session can be left behind with a grant: the browser is closed, or the manager restarts while
+a variant is settling. `sweep` cleans up after such sessions, at start and every few minutes
+(`app.core.rag_tuning_sweep`):
+
+* a running session that has not been stepped for `ABANDONED_SECONDS` is cancelled, which
+  removes its sandboxes and their grants;
+* a grant on a `_tune_*` collection is removed when no running session holds a building or
+  settling variant on it, or when the ingester no longer lists the sandbox (it expired or was
+  removed). Only the grant goes; the ingester removes its sandboxes itself.
 """
 from __future__ import annotations
 
@@ -60,6 +73,8 @@ MAX_VARIANTS = 9
 SANDBOX_TTL_SECONDS = 1800
 # The search server caches the grants of a collection for 60 seconds.
 SETTLE_SECONDS = 65.0
+# The browser steps a running session every few seconds; one left alone this long is abandoned.
+ABANDONED_SECONDS = 600.0
 STRATEGIES = ("auto", "markdown", "paragraph", "sheet_rows", "slide")
 MIN_WORDS, MAX_WORDS = 20, 4000
 
@@ -229,6 +244,7 @@ def new_session(
     k: int,
     by: str,
     warnings: Sequence[str],
+    readers: Mapping[str, Sequence[str]] | None = None,
 ) -> dict[str, Any]:
     return {
         "version": FORMAT_VERSION,
@@ -242,6 +258,8 @@ def new_session(
         "files": list(files),
         "questions": [items[index].as_dict() for index in usable],
         "warnings": list(warnings),
+        # Who may read the sandboxes; None: the ingester writes the job's access fields.
+        "readers": {key: list(names) for key, names in readers.items()} if readers else None,
         "variants": variants,
         "note": "",
         "explanation": "",
@@ -355,6 +373,7 @@ async def step(session: dict[str, Any], tools: Tools) -> dict[str, Any]:
         return session
     variants: list[dict[str, Any]] = session["variants"]
     session["note"] = ""
+    session["stepped_at"] = tools.clock()
     try:
         for variant in variants:
             if variant["status"] == "building":
@@ -403,6 +422,8 @@ async def _start_pending(tools: Tools, session: dict[str, Any]) -> None:
             "chunking": chunking,
             "ttl_seconds": SANDBOX_TTL_SECONDS,
         }
+        if session.get("readers"):
+            body["readers"] = session["readers"]
         try:
             record = await tools.ingest.create_sandbox(body)
         except IngestRejected as exc:
@@ -432,6 +453,112 @@ async def cancel(session: dict[str, Any], tools: Tools) -> dict[str, Any]:
             variant.update(status="failed", error=_("Cancelled."))
     session["status"] = "cancelled"
     return session
+
+
+# ---------------------------------------------------------------------------
+# Cleaning up after abandoned sessions
+# ---------------------------------------------------------------------------
+
+
+def sessions(config_dir: str) -> list[dict[str, Any]]:
+    """Every readable session, one per job."""
+    found: list[dict[str, Any]] = []
+    for path in sorted(tuning_dir(config_dir).glob("*.json")):
+        if not rag_eval.valid_name(path.stem):
+            continue
+        session = load(config_dir, path.stem)
+        if session is not None:
+            found.append(session)
+    return found
+
+
+def _last_step(session: Mapping[str, Any]) -> float:
+    stepped = session.get("stepped_at")
+    if isinstance(stepped, int | float):
+        return float(stepped)
+    try:
+        return datetime.fromisoformat(str(session.get("created_at"))).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def abandoned(session: Mapping[str, Any], now: float) -> bool:
+    """A running session that nobody has moved on for `ABANDONED_SECONDS`."""
+    return session.get("status") == "running" and now - _last_step(session) > ABANDONED_SECONDS
+
+
+def owned_collections(found: Sequence[Mapping[str, Any]], now: float) -> set[str]:
+    """The sandbox collections that a running session may still need a grant on.
+
+    A building variant counts as well as a settling one: its grant is written inside a step,
+    and the session is saved only when the step ends, so a sweep in between must not take it.
+    """
+    return {
+        sandbox_collection(str(variant["sandbox_id"]))
+        for session in found
+        if session.get("status") == "running" and not abandoned(session, now)
+        for variant in session.get("variants") or []
+        if variant.get("status") in LIVE and variant.get("sandbox_id")
+    }
+
+
+@dataclass
+class Swept:
+    """What one sweep did: the jobs whose session it cancelled, the grants it removed."""
+
+    cancelled: list[str] = field(default_factory=list)
+    # (collection, reason): "unowned" or "expired"
+    revoked: list[tuple[str, str]] = field(default_factory=list)
+
+
+async def sweep(
+    config_dir: str,
+    tools: Tools,
+    granted: Callable[[], Awaitable[set[str]]],
+    revoke: Callable[[str], Awaitable[None]],
+) -> Swept:
+    """Cancel abandoned sessions and remove the grants on sandboxes nobody uses any more.
+
+    `granted` lists the collections with a grant whose name starts with `SANDBOX_PREFIX`, and
+    `revoke` removes the grants of one. If the ingester cannot be asked, only the grants that no
+    running session holds are removed; the next sweep looks again.
+    """
+    swept = Swept()
+    for session in sessions(config_dir):
+        if not abandoned(session, tools.clock()):
+            continue
+        job_id = str(session["job_id"])
+        async with lock(job_id):
+            current = load(config_dir, job_id)
+            if current is None or not abandoned(current, tools.clock()):
+                continue
+            await cancel(current, tools)
+            save(config_dir, current)
+        swept.cancelled.append(job_id)
+
+    held = {name for name in await granted() if name.startswith(SANDBOX_PREFIX)}
+    if not held:
+        return swept
+    alive: set[str] | None
+    try:
+        alive = {
+            sandbox_collection(str(record["id"]))
+            for record in await tools.ingest.sandboxes()
+            if record.get("id")
+        }
+    except IngestError:
+        alive = None
+    owned = owned_collections(sessions(config_dir), tools.clock())
+    for collection in sorted(held):
+        if collection not in owned:
+            reason = "unowned"
+        elif alive is not None and collection not in alive:
+            reason = "expired"
+        else:
+            continue
+        await revoke(collection)
+        swept.revoked.append((collection, reason))
+    return swept
 
 
 # ---------------------------------------------------------------------------

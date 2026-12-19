@@ -128,6 +128,8 @@ _META_KEYS = ("EMBEDDING_META_COLLECTION", "QI_EMBED_META_COLLECTION")
 _ACL_KEYS = ("RBAC_ACL_COLLECTION", "QI_RBAC_ACL_COLLECTION")
 _OPERATOR_KEY = "QI_OIDC_OPERATOR_ROLE"
 _IDENTITY_KEY = "RBAC_IDENTITY_COLLECTIONS"
+_IDENTITY_USER_CLAIM_KEY = "RBAC_IDENTITY_USER_CLAIM"
+_IDENTITY_USER_FIELD_KEY = "RBAC_IDENTITY_USER_FIELD"
 _API_KEY = "QDRANT_JWT_SECRET"
 _CONNECTIONS_SECRET_KEY = "QI_CONNECTIONS_SECRET"
 _INGEST_TOKEN_KEY = "QI_API_TOKEN"
@@ -152,6 +154,10 @@ class RagBackend:
     # The MCP server's identity collections (`RBAC_IDENTITY_COLLECTIONS`): names or glob
     # patterns of the collections it filters by the caller's persons and groups.
     identity_collections: tuple[str, ...] = ()
+    # The token claim the MCP server matches against the payload field that lists a point's
+    # persons (`RBAC_IDENTITY_USER_CLAIM`, `RBAC_IDENTITY_USER_FIELD`).
+    identity_user_claim: str = "preferred_username"
+    identity_user_field: str = "acl_users"
 
     @property
     def system_collections(self) -> frozenset[str]:
@@ -199,12 +205,16 @@ def rag_backend(config_dir: str) -> RagBackend:
         for part in env.get(_IDENTITY_KEY, "").split(",")
         if part.strip()
     )
+    user_claim, _ = _first_set(env, (_IDENTITY_USER_CLAIM_KEY,), "preferred_username")
+    user_field, _ = _first_set(env, (_IDENTITY_USER_FIELD_KEY,), "acl_users")
     return RagBackend(
         meta_collection=meta,
         acl_collection=acl,
         operator_role=operator,
         warnings=tuple(w for w in (meta_warning, acl_warning) if w),
         identity_collections=identity,
+        identity_user_claim=user_claim,
+        identity_user_field=user_field,
     )
 
 

@@ -23,9 +23,11 @@ from app.core.ingest.jobs_service import (
     FEATURE_CHUNK_PREVIEW,
     FEATURE_DOCUMENTS,
     FEATURE_SANDBOX,
+    FEATURE_SANDBOX_READERS,
     JobRow,
     JobsService,
 )
+from app.core.rag import RagBackend, rag_backend
 from app.core.rag_collections import CollectionStore, RoleGrant
 from app.core.search_server import Searcher, SearchUnavailable
 from app.core.vectordb.service import DEFAULT_NAME as DEFAULT_CONNECTION
@@ -38,12 +40,37 @@ from app.routers.rag_deps import JobsServiceDep, RagAdmin, get_store, translated
 router = APIRouter(prefix="/api/v1/rag/tuning")
 
 PROPOSAL_FILES = 3
+# A sandbox name of the ingester's form, matched against the identity patterns.
+_PROBE_SANDBOX = "0" * 12
 PROPOSAL_CHUNKS = 4
 PROPOSAL_CHARS = 1500
 
 
 def _user_id(user: OIDCClaims) -> str:
     return user.preferred_username or user.sub
+
+
+# The claims of the manager's session that the search server can match a person by; it can
+# also match `email`, which the session does not hold.
+_READER_CLAIMS = ("preferred_username", "sub")
+
+
+def _readers_usable(backend: RagBackend) -> bool:
+    """Whether the sandbox points can name the administrator the way the search server
+    matches a person: the ingester writes readers into `acl_users`."""
+    return (
+        backend.identity_user_field == "acl_users"
+        and backend.identity_user_claim in _READER_CLAIMS
+    )
+
+
+def sandbox_readers(backend: RagBackend, user: OIDCClaims) -> dict[str, list[str]] | None:
+    """The administrator running the session as the only reader of its sandboxes, by the claim
+    the search server matches; None when the manager cannot name them that way."""
+    if not _readers_usable(backend):
+        return None
+    value = getattr(user, backend.identity_user_claim, "")
+    return {"users": [value]} if isinstance(value, str) and value else None
 
 
 async def tuning_reason(service: JobsService, row: JobRow | None) -> str:
@@ -61,6 +88,18 @@ async def tuning_reason(service: JobsService, row: JobRow | None) -> str:
             "The job writes to another connection than the default one. The search server "
             "reads only the integrated Qdrant, so the variants cannot be measured."
         )
+    backend = rag_backend(service.settings.papaia_config_dir)
+    if backend.identity_configured(rag_tuning.sandbox_collection(_PROBE_SANDBOX)) and not (
+        state.has(FEATURE_SANDBOX_READERS) and _readers_usable(backend)
+    ):
+        # The search server would let the administrator see only the sandbox points that list
+        # the administrator, and without explicit readers the ingester writes the points of a
+        # job with a rights provider for nobody: every variant would score zero and look like
+        # a result. With readers each sandbox lists exactly the administrator.
+        return _(
+            "The search server filters the sandbox collections (%(prefix)s*) by identity, so "
+            "the administrator does not see their content and the variants cannot be measured."
+        ) % {"prefix": rag_tuning.SANDBOX_PREFIX}
     return ""
 
 
@@ -240,6 +279,11 @@ async def start(
             with translated(job_id):
                 await rag_tuning.cancel(previous, _tools(settings, service, store, None))
         data_class = await _data_class(store, row.collection)
+        readers = (
+            sandbox_readers(rag_backend(settings.papaia_config_dir), user)
+            if state.has(FEATURE_SANDBOX_READERS)
+            else None
+        )
         session = rag_tuning.new_session(
             job_id=job_id,
             collection=row.collection,
@@ -251,6 +295,7 @@ async def start(
             k=body.k,
             by=_user_id(user),
             warnings=warnings,
+            readers=readers,
         )
         with translated(job_id):
             await rag_tuning.step(session, _tools(settings, service, store, None))
