@@ -869,6 +869,7 @@
 {"key": "text.3664895579f0a7e6", "text": "Export", "kind": "button"},
 {"key": "text.366928d6fd3131f3", "text": "Other jobs write to it and lose their content too: <span class=\"font-mono\">{siblings}</span>.", "kind": "text"},
 {"key": "text.3669789204c82678", "text": "is too small", "kind": "text"},
+{"key": "text.367b4805c4b0fe63", "text": "The search server does not release its search to the manager's client. Name the manager's client with the effect r in the search server's client effects (RBAC_CLIENT_EFFECTS, for example papaia-manager=r).", "kind": "text"},
 {"key": "text.368ae1ed711ad9c7", "text": "The address must not contain credentials. Use the api-key field.", "kind": "text"},
 {"key": "text.36adcd07b9bda0b9", "text": "Latest run", "kind": "text"},
 {"key": "text.36b1dd15e5c0737d", "text": "Receives a JSON post with event, severity, message, timestamp and details. The URL is stored and never shown again; leave the field empty when editing to keep it.", "kind": "text"},

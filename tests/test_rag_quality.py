@@ -136,6 +136,10 @@ def test_the_fence_comes_off_only_when_it_wraps_the_text() -> None:
         ("class_exceeded: above", "class_exceeded"),
         ("Collection x not found", "not_found"),
         ("Permission denied", "denied"),
+        (
+            "forbidden: the calling client 'papaia-manager' is not released for this tool",
+            "client_denied",
+        ),
         ("boom", "error"),
     ],
 )

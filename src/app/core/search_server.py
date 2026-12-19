@@ -179,6 +179,10 @@ def refusal_code(text: str) -> str:
         return "class_exceeded"
     if "not_found" in lowered or "not found" in lowered or "does not exist" in lowered:
         return "not_found"
+    # qdrant-mcp-rbac 0.7 refuses a calling client its pairing does not release for the
+    # tool's effect; that is the manager's client, not the person's grants.
+    if "calling client" in lowered:
+        return "client_denied"
     refusing = ("permission", "denied", "forbidden", "not allowed", "access")
     if any(word in lowered for word in refusing):
         return "denied"

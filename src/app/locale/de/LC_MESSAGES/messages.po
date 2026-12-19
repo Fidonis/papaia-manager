@@ -12949,3 +12949,6 @@ msgstr "Datum des Dokuments"
 
 msgid "Author, or the sender of an e-mail"
 msgstr "Autor oder Absender einer E-Mail"
+
+msgid "The search server does not release its search to the manager's client. Name the manager's client with the effect r in the search server's client effects (RBAC_CLIENT_EFFECTS, for example papaia-manager=r)."
+msgstr "Der Suchserver gibt seine Suche für den Client des Managers nicht frei. Tragen Sie den Client des Managers mit dem Effekt r in die Client-Effekte des Suchservers ein (RBAC_CLIENT_EFFECTS, zum Beispiel papaia-manager=r)."

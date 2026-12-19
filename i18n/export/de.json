@@ -869,6 +869,7 @@
 {"key": "text.3664895579f0a7e6", "text": "Exportieren", "kind": "button"},
 {"key": "text.366928d6fd3131f3", "text": "Andere Jobs schreiben hinein und verlieren ebenfalls ihren Inhalt: <span class=\"font-mono\">{siblings}</span>.", "kind": "text"},
 {"key": "text.3669789204c82678", "text": "ist zu klein", "kind": "text"},
+{"key": "text.367b4805c4b0fe63", "text": "Der Suchserver gibt seine Suche für den Client des Managers nicht frei. Tragen Sie den Client des Managers mit dem Effekt r in die Client-Effekte des Suchservers ein (RBAC_CLIENT_EFFECTS, zum Beispiel papaia-manager=r).", "kind": "text"},
 {"key": "text.368ae1ed711ad9c7", "text": "Die Adresse darf keine Zugangsdaten enthalten. Verwenden Sie das Feld „API-Key“.", "kind": "text"},
 {"key": "text.36adcd07b9bda0b9", "text": "Letzter Lauf", "kind": "text"},
 {"key": "text.36b1dd15e5c0737d", "text": "Erhält einen JSON-Post mit event, severity, message, timestamp und details. Die URL wird gespeichert und nie wieder angezeigt; lassen Sie das Feld beim Bearbeiten leer, um sie zu behalten.", "kind": "text"},

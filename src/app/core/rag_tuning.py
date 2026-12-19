@@ -29,7 +29,9 @@ Every variant uses the same explicit sample: the files the gold set expects, com
 job's indexed files up to the ingester's limit of ten. A question whose expected document is
 not in the sample is left out of the measurement and named in the session's warnings.
 
-The extraction engine cannot be varied: the ingester's sandbox takes a chunking variant only.
+Only the chunking is varied. The ingester's sandbox also takes an extraction (`engine`,
+`fallback`) and `chunking.max_chars` per variant (qdrant-ingest 1.3); the grid does not offer
+them yet.
 
 Sessions live in `$PAPAIA_CONFIG_DIR/manager/rag-tuning/<job>.json`, one per job. They keep
 the metrics and ranks, never a hit's text.
