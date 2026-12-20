@@ -547,8 +547,12 @@ class SourcesService:
         )
         return applied, True, note
 
-    async def delete(self, name: str, *, etag: str | None, user: str) -> None:
-        """Remove a named source no job of the file references."""
+    async def delete(self, name: str, *, etag: str | None, user: str) -> egress.Followed:
+        """Remove a named source no job of the file references.
+
+        Answers what became of the allow list of papaia-egress, which still names the source
+        until it is rendered again.
+        """
 
         def mutate(document: dict[str, Any]) -> None:
             sources = _sources_of(document)
@@ -581,12 +585,18 @@ class SourcesService:
 
         if _index_of(_sources_of(self._repo.snapshot().document), name) is None:
             raise NotFound(name)
-        self._repo.update(mutate)
+        written = self._repo.update(mutate)
         try:
             await self._client.reload()
         except IngestError as exc:
             log.info("reload after deleting source %s failed: %s", name, exc)
+        followed = (
+            await egress.follow_catalog(self._settings, removed=True)
+            if written.changed
+            else egress.Followed(None)
+        )
         self._audit(user, "rag.ingest.source.delete", name)
+        return followed
 
     # ── the connection test ─────────────────────────────────────────────────
 

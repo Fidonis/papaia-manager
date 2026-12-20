@@ -202,6 +202,25 @@ test("delete sends the version it saw and a refusal stays in the dialog", async 
   assert.deepEqual(told, []);
 });
 
+test("a deleted source is announced, with the operator's command when the allow list did not follow", async () => {
+  const { env, toasts, told } = setup({
+    [`DELETE ${ING}/sources/cloud`]: { ok: true, data: { name: "cloud", egress: true, egress_note: "" } },
+    [`DELETE ${ING}/sources/old`]: {
+      ok: true, data: { name: "old", egress: false, egress_note: "run <papaia-ctl rag egress>" },
+    },
+  });
+  const remove = component(createDeleteSource(env));
+  remove.open({ name: "cloud" });
+  await remove.submit();
+  remove.open({ name: "old" });
+  await remove.submit();
+  assert.deepEqual(toasts, [
+    ["success", "Source <b>cloud</b> deleted"],
+    ["warning", "Source <b>old</b> deleted run &lt;papaia-ctl rag egress&gt;"],
+  ]);
+  assert.deepEqual(told, ["sources", "sources"]);
+});
+
 test("the move plans first, proposes the target of the same server and moves", async () => {
   const { env, sent, toasts, told } = setup({
     [`GET ${ING}/secrets/QI_SECRET_DAV/move`]: {

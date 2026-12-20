@@ -226,9 +226,11 @@ export function createDeleteJobDialog(env) {
       }
       if (res.data.purged) text += "; " + fmt(texts.pointsRemoved, { count: res.data.deleted_points });
       if (res.data.note) text += ". " + escapeHtml(res.data.note);
+      // The allow list of papaia-egress: rendered again without the job, or the operator's command.
+      if (res.data.egress_note) text += (res.data.note ? " " : ". ") + escapeHtml(res.data.egress_note);
       // The job's page is gone, so the answer has to be read on the list; a toast does not survive
       // the navigation, so it waits in the session until the next page shows it.
-      const level = res.data.note ? "warning" : "success";
+      const level = res.data.note || res.data.egress === false ? "warning" : "success";
       try {
         env.store.setItem(WAITING_TOAST, JSON.stringify({ type: level, html: text }));
       } catch (_) {

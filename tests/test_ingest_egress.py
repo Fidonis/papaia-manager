@@ -123,6 +123,11 @@ async def test_a_render_that_fails_names_the_command(
     followed = await egress.follow_catalog(settings)
     assert followed.done is False
     assert egress.COMMAND in followed.note
+    # After a delete the list is wider than the catalog until the operator renders it.
+    removed = await egress.follow_catalog(settings, removed=True)
+    assert removed.done is False
+    assert egress.COMMAND in removed.note and "removed source" in removed.note
+    assert removed.note != followed.note
 
 
 async def test_an_older_core_without_the_command_needs_nothing(

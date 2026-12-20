@@ -5,9 +5,10 @@ through papaia-egress, which lets it reach the hosts the job catalog names. The 
 the catalog when the core renders it again (`papaia-ctl rag egress`, or the next `start`).
 
 - **After a write.** :func:`follow_catalog` asks the core to render the list again right
-  after this manager changed the catalog, through the allowlisted `rag-egress` command (no
-  argument, nothing restarts). When that cannot run, the answer names the command for the
-  operator. A core before 1.15 does not know the command and needs nothing.
+  after this manager changed the catalog (a source or job saved or deleted), through the
+  allowlisted `rag-egress` command (no argument, nothing restarts). When that cannot run,
+  the answer names the command for the operator: after a delete the list stays wider than
+  the catalog until then. A core before 1.15 does not know the command and needs nothing.
 - **A refused run.** The ingester (from 1.4.0) fails a run the proxy refused with
   ``egress_refused: <reason> <host>:<port>: ...``. :func:`refusal` reads it, so the run page
   can say what the operator does: render the list again, or open an internal address.
@@ -91,7 +92,12 @@ class Followed:
     note: str = ""
 
 
-def _manual() -> str:
+def _manual(removed: bool) -> str:
+    if removed:
+        return gettext(
+            "The allow list of papaia-egress still lets the ingester reach the removed source "
+            "until it is rendered again: run '%(command)s' on the host."
+        ) % {"command": COMMAND}
     return gettext(
         "The ingester may reach a new source only after the allow list of papaia-egress is "
         "rendered again: run '%(command)s' on the host."
@@ -104,8 +110,12 @@ def core_seals(settings: Settings) -> bool:
     return (lib / "rag_network.py").is_file()
 
 
-async def follow_catalog(settings: Settings) -> Followed:
-    """Render the ingester's allow list again after the catalog changed."""
+async def follow_catalog(settings: Settings, *, removed: bool = False) -> Followed:
+    """Render the ingester's allow list again after the catalog changed.
+
+    `removed`: a source or job was deleted, so the hint for the operator says that the list
+    still names it, not that a new source waits for it.
+    """
     if not core_seals(settings):
         return Followed(None)
     try:
@@ -115,12 +125,12 @@ async def follow_catalog(settings: Settings) -> Followed:
         )
     except ctl.CtlError as exc:
         log.warning("rag egress could not run: %s", exc)
-        return Followed(False, _manual())
+        return Followed(False, _manual(removed))
     if code == 2 and "invalid choice" in err:
         return Followed(None)  # a core without sealed RAG networks
     if code != 0:
         log.warning("rag egress refused (exit %s): %s", code, err.strip()[:500])
-        return Followed(False, _manual())
+        return Followed(False, _manual(removed))
     warnings = [
         line[len(_WARNING):].strip()
         for line in err.splitlines()

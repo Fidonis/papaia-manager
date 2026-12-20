@@ -2572,6 +2572,7 @@
 {"key": "text.a8c0ca6cdc2d3cee", "text": "Konfigurations-Datenträger", "kind": "text"},
 {"key": "text.a8c313720fddbafd", "text": "Hier läuft keine Verbindungsverwaltung.", "kind": "text"},
 {"key": "text.a8c5c07248a6e756", "text": "%(name)s ist aktiv; die Version konnte nicht gegen %(range)s geprüft werden", "kind": "text"},
+{"key": "text.a8fa625c689932d9", "text": "Die Erlaubnisliste von papaia-egress lässt den Ingester die entfernte Quelle noch erreichen, bis sie neu erzeugt ist: '%(command)s' auf dem Host ausführen.", "kind": "text"},
 {"key": "text.a91af2a1efd13b3a", "text": "Vorgaben speichern", "kind": "button"},
 {"key": "text.a92a377ee9b57bb1", "text": "wie mitgeliefert hinzugefügt:", "kind": "text"},
 {"key": "text.a937456deb15f233", "text": "({points} Punkte)", "kind": "text"},

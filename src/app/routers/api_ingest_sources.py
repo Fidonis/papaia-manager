@@ -237,18 +237,22 @@ async def update_source(
     }
 
 
-@router.delete("/sources/{name}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/sources/{name}")
 async def delete_source(
     name: str,
     request: Request,
     user: RagAdmin,
     service: SourcesServiceDep,
     etag: Annotated[str | None, Query(max_length=64)] = None,
-) -> None:
-    """Delete a named source; refused (409, `detail` names the jobs) while a job uses it."""
+) -> dict[str, Any]:
+    """Delete a named source; refused (409, `detail` names the jobs) while a job uses it.
+
+    `egress`/`egress_note`: the allow list of papaia-egress after the delete, as after a save.
+    """
     verify_csrf(request)
     with _translated(name):
-        await service.delete(name, etag=etag, user=_user_id(user))
+        followed = await service.delete(name, etag=etag, user=_user_id(user))
+    return {"name": name, "egress": followed.done, "egress_note": followed.note}
 
 
 @router.post("/sources/{name}/test")

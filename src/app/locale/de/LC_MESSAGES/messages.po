@@ -12976,3 +12976,6 @@ msgstr "papaia-egress kann den Hostnamen nicht auflösen. Den Namen in der Quell
 
 msgid "The source has an internal address, which papaia-egress refuses until the operator opens it. Open only the one address %(host)s resolves to for the source papaia-rag in %(file)s of the configuration directory, then render the allow list again on the host:"
 msgstr "Die Quelle hat eine interne Adresse, die papaia-egress ablehnt, bis der Betreiber sie freigibt. Nur die eine Adresse, zu der %(host)s auflöst, für die Quelle papaia-rag in %(file)s des Konfigurationsverzeichnisses freigeben, danach die Erlaubnisliste auf dem Host neu erzeugen:"
+
+msgid "The allow list of papaia-egress still lets the ingester reach the removed source until it is rendered again: run '%(command)s' on the host."
+msgstr "Die Erlaubnisliste von papaia-egress lässt den Ingester die entfernte Quelle noch erreichen, bis sie neu erzeugt ist: '%(command)s' auf dem Host ausführen."
