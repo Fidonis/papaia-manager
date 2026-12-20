@@ -326,7 +326,7 @@ groups:
       - W1 i18n/export/en.json#text.89f6afcbfa6dbfe7 tool
       - W1 i18n/export/en.json#text.a59cce747bc42bef tools
       - W1 i18n/export/en.json#text.d5fdb79451f3bb84 tool
-      - W1 src/app/templates/partials/ingest_run_detail.html:98 tool
+      - W1 src/app/templates/partials/ingest_run_detail.html:121 tool
   - ticket: MGR-014
     reason: Source / Quelle in the texts of the AI Map, where it names a knowledge source of the map;
       aligned with the vocabulary of the AI Map module.

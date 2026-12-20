@@ -334,6 +334,8 @@ def test_a_job_is_created_and_the_answer_says_it_is_active(
         "verified": True,
         "elsewhere": [],
         "note": "",
+        "egress": None,
+        "egress_note": "",
     }
     assert deployment.file_jobs() == [_authored()]
 
