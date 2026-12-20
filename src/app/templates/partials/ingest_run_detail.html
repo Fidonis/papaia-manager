@@ -57,8 +57,31 @@
     {% endif %}
 
     {% if view.error %}
+    {% set refused = view.egress_refusal %}
+    {% if refused %}
+    {# papaia-egress refused the source (ingester 1.4.0, core ADR 0048 decision 23): say why
+       and what the operator does on the host. #}
+    <p class="mt-2 text-sm text-error">{% trans target=refused.target %}papaia-egress refused the connection to {{ target }}, so nothing was read.{% endtrans %}</p>
+    {% if refused.reason == 'not_allowed' %}
+    <p class="mt-1 text-sm">{% trans %}The source is not on the ingester's allow list. The list follows the job catalog when it is rendered again: the manager does that when a source is saved, and the operator can do it on the host. Then run the job again.{% endtrans %}</p>
+    <pre class="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 text-xs"><code>papaia-ctl rag egress</code></pre>
+    {% elif refused.internal %}
+    <p class="mt-1 text-sm">{% trans file="security/egress-internal-targets.yaml" %}The source has an internal address, which papaia-egress refuses until the operator opens it. Open exactly this address for the source papaia-rag in {{ file }} of the configuration directory, then render the allow list again on the host:{% endtrans %}</p>
+    <pre class="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 text-xs"><code>- name: {{ view.job_id }}
+  ranges: [{{ refused.single_range }}]
+  addons: [papaia-rag]</code></pre>
+    <pre class="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 text-xs"><code>papaia-ctl rag egress</code></pre>
+    {% elif refused.reason == 'protected_host' %}
+    <p class="mt-1 text-sm">{% trans %}The operator protects this host: nothing in the stack reaches it, a source included.{% endtrans %}</p>
+    {% elif refused.reason == 'unresolvable' %}
+    <p class="mt-1 text-sm">{% trans %}papaia-egress cannot resolve the host name. Check the name in the source, or use the address.{% endtrans %}</p>
+    {% endif %}
+    <p class="mt-1 font-mono text-xs text-pk-text-muted">{{ view.error }}</p>
+    {% else %}
     <p class="mt-2 text-sm text-error">{{ view.error }}</p>
-    {% if view.sync_status == 'failed' %}
+    {% endif %}
+    {% if refused %}
+    {% elif view.sync_status == 'failed' %}
     <p class="mt-1 text-sm">{% trans %}The files could not be fetched from the source, so nothing was read. The output of the fetch is below; usually it is a wrong address, a credential that no longer works or a source the ingester cannot reach.{% endtrans %}</p>
     {% elif view.status == 'aborted_guard' %}
     <p class="mt-1 text-sm">{% trans %}A safety check stopped the run before it removed content: the source looked empty, or much smaller than before. If that is expected, run again with “Keep files that disappeared” or raise the safety limit of the job.{% endtrans %}</p>

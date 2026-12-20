@@ -12457,3 +12457,24 @@ msgstr "Datum des Dokuments"
 
 msgid "Author, or the sender of an e-mail"
 msgstr "Autor oder Absender einer E-Mail"
+
+msgid "The ingester may reach a new source only after the allow list of papaia-egress is rendered again: run '%(command)s' on the host."
+msgstr "Der Ingester erreicht eine neue Quelle erst, wenn die Erlaubnisliste von papaia-egress neu erzeugt ist: '%(command)s' auf dem Host ausführen."
+
+msgid "papaia-egress cannot let the ingester reach: %(sources)s"
+msgstr "papaia-egress kann den Ingester nicht durchlassen zu: %(sources)s"
+
+msgid "papaia-egress refused the connection to %(target)s, so nothing was read."
+msgstr "papaia-egress hat die Verbindung zu %(target)s abgelehnt, daher wurde nichts gelesen."
+
+msgid "The source is not on the ingester's allow list. The list follows the job catalog when it is rendered again: the manager does that when a source is saved, and the operator can do it on the host. Then run the job again."
+msgstr "Die Quelle steht nicht auf der Erlaubnisliste des Ingesters. Die Liste folgt dem Job-Katalog, wenn sie neu erzeugt wird: Der Manager tut das beim Speichern einer Quelle, der Betreiber kann es auf dem Host tun. Danach den Job erneut starten."
+
+msgid "The source has an internal address, which papaia-egress refuses until the operator opens it. Open exactly this address for the source papaia-rag in %(file)s of the configuration directory, then render the allow list again on the host:"
+msgstr "Die Quelle hat eine interne Adresse, die papaia-egress ablehnt, bis der Betreiber sie freigibt. Genau diese Adresse für die Quelle papaia-rag in %(file)s des Konfigurationsverzeichnisses freigeben, danach die Erlaubnisliste auf dem Host neu erzeugen:"
+
+msgid "The operator protects this host: nothing in the stack reaches it, a source included."
+msgstr "Der Betreiber schützt diesen Host: Nichts im Stack erreicht ihn, auch keine Quelle."
+
+msgid "papaia-egress cannot resolve the host name. Check the name in the source, or use the address."
+msgstr "papaia-egress kann den Hostnamen nicht auflösen. Den Namen in der Quelle prüfen oder die Adresse verwenden."

@@ -25,12 +25,12 @@ from __future__ import annotations
 import copy
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from app.config import Settings
 from app.core.audit import redact_params, write_audit_entry
-from app.core.ingest import catalog, job_forms, jobspec
+from app.core.ingest import catalog, egress, job_forms, jobspec
 from app.core.ingest.client import IngestClient
 from app.core.ingest.errors import (
     CatalogConflict,
@@ -115,6 +115,8 @@ class SourceSaved:
     applied: bool
     verified: bool
     note: str = ""
+    # The allow list of papaia-egress after the write (app.core.ingest.egress).
+    egress: egress.Followed = field(default_factory=lambda: egress.Followed(None))
 
 
 @dataclass(frozen=True)
@@ -482,6 +484,11 @@ class SourcesService:
 
         written = self._repo.update(mutate, rules)
         applied, verified, note = await self._after_write(written, name)
+        followed = (
+            await egress.follow_catalog(self._settings)
+            if written.changed
+            else egress.Followed(None)
+        )
         self._audit(
             user,
             "rag.ingest.source.create" if create else "rag.ingest.source.update",
@@ -491,7 +498,7 @@ class SourcesService:
             jobs=list(referencing_jobs(written.after.document, name)),
             applied=applied,
         )
-        return SourceSaved(name, create, applied, verified, note)
+        return SourceSaved(name, create, applied, verified, note, followed)
 
     async def _after_write(self, written: catalog.Written, name: str) -> tuple[bool, bool, str]:
         """Reload and check the ingester's verdict; roll the write back if it refuses."""

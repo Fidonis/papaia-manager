@@ -45,7 +45,7 @@ import yaml
 
 from app.config import Settings
 from app.core.audit import redact_params, write_audit_entry
-from app.core.ingest import catalog, display, job_forms, jobspec, schedules
+from app.core.ingest import catalog, display, egress, job_forms, jobspec, schedules
 from app.core.ingest import secrets as secrets_store
 from app.core.ingest.catalog_load import LoadOutcome, loaded_as_written, reload_and_verify
 from app.core.ingest.client import IngestClient
@@ -211,6 +211,8 @@ class SaveResult:
     # Why the change is saved but not active: problems elsewhere in the file, or no ingester.
     elsewhere: tuple[str, ...] = ()
     note: str = ""
+    # The allow list of papaia-egress after the write (app.core.ingest.egress).
+    egress: egress.Followed = field(default_factory=lambda: egress.Followed(None))
 
 
 @dataclass(frozen=True)
@@ -828,6 +830,11 @@ class JobsService:
             rules=lambda doc: [str(i) for i in jobspec.check_one(doc, job_id, context)],
         )
         outcome, note = await self._after_write(written, job_id, jobspec.effective(entry, defaults))
+        followed = (
+            await egress.follow_catalog(self._settings)
+            if written.changed
+            else egress.Followed(None)
+        )
         target = _mapping(entry.get("target"))
         self._audit(
             user,
@@ -845,6 +852,7 @@ class JobsService:
             verified=outcome is not None,
             elsewhere=outcome.elsewhere if outcome else (),
             note=note,
+            egress=followed,
         )
 
     async def _after_write(

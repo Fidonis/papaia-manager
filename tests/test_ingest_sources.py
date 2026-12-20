@@ -290,6 +290,28 @@ async def test_a_new_source_is_written_to_the_file_and_audited(env: Env) -> None
     assert VALUE not in env.audit_text()
 
 
+async def test_a_saved_source_renders_the_egress_allow_list_again(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.ingest import egress
+
+    calls: list[str] = []
+
+    async def follow(settings: object) -> egress.Followed:
+        calls.append("follow")
+        return egress.Followed(False, "run papaia-ctl rag egress")
+
+    monkeypatch.setattr(egress, "follow_catalog", follow)
+    saved = await env.sources.save("cloud", _state(), create=True, etag=None, user="admin")
+    assert calls == ["follow"]
+    assert saved.egress == egress.Followed(False, "run papaia-ctl rag egress")
+    # Nothing written, nothing to render.
+    again = await env.sources.save(
+        "cloud", _state(), create=False, etag=None, user="admin", original="cloud"
+    )
+    assert calls == ["follow"] and again.egress.done is None
+
+
 async def test_a_second_source_of_the_same_name_is_refused(env: Env) -> None:
     await env.sources.save("cloud", _state(), create=True, etag=None, user="admin")
 
