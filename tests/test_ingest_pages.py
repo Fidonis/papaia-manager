@@ -827,11 +827,18 @@ def test_a_run_papaia_egress_refused_names_the_operators_step(
     body = _body(client, f"/partials/ingest/runs/{blocked}")
     assert "papaia-egress refused the connection to 192.168.10.30:445" in body
     assert "ranges: [192.168.10.30/32]" in body and "addons: [papaia-rag]" in body
-    assert "papaia-ctl rag egress" in body
+    assert "name: rag-handbook" in body and "papaia-ctl rag egress" in body
     body = _body(client, f"/partials/ingest/runs/{missing}")
     assert "refused the connection to nas.firma.local:445" in body
     assert "allow list" in body and "papaia-ctl rag egress" in body
     assert "ranges:" not in body
+
+    named = deployment.ingest.start_run("handbook")
+    deployment.ingest.finish(named, "failed", error=(
+        "egress_refused: blocked_address nas.firma.local:445: the host has an internal address"))
+    body = _body(client, f"/partials/ingest/runs/{named}")
+    assert "Open only the one address nas.firma.local resolves to" in body
+    assert "ranges:" not in body and "papaia-ctl rag egress" in body
 
 
 def test_a_working_run_shows_progress_the_file_in_hand_and_an_abort(

@@ -39,7 +39,17 @@ def test_a_refused_run_names_reason_and_target() -> None:
     assert refused.target == "nas.firma.local:445" and not refused.internal
     blocked = egress.refusal(BLOCKED)
     assert blocked is not None and blocked.internal
-    assert blocked.single_range == "192.168.10.30/32"
+    assert blocked.single_range == "192.168.10.30/32" and blocked.address
+    named = egress.refusal(BLOCKED.replace("192.168.10.30", "nas.firma.local"))
+    assert named is not None and named.internal and not named.address
+
+
+def test_the_entry_name_is_one_the_core_accepts() -> None:
+    import re
+
+    core_name = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")  # lib/egress.py _NAME_RE
+    for job_id in ("fileserver", "Fileserver Team/2", "x" * 200, "--"):
+        assert core_name.match(egress.entry_name(job_id)), job_id
 
 
 def test_other_errors_are_no_refusal() -> None:
