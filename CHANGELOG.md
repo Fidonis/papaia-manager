@@ -12,6 +12,46 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.14.0] - 2026-12-20
+
+Manager 1.14.0 brings the RAG administration for qdrant-ingest 1.4.0 and qdrant-mcp-rbac 0.7.0.
+It follows 1.12.1; the version 1.13.0 was not released on its own and is part of it. Each feature
+appears only when its backend announces it.
+
+### Added
+- The job editor keeps and edits the document rights of the ingester (`acl_users`, `acl_groups`,
+  `acl_rules`, section "Who may read the documents") and the processing settings
+  `chunking.max_chars` and `extraction` (`engine: tika|docling`, `fallback`); a job that sets
+  neither is written without them (#316, #317).
+- Collections have a data class of the platform scale, stored as `data_class` in their
+  `_collection_meta` point: chosen when a collection is created (default `internal`), shown as a
+  badge and changed in a dialog; lowering it needs a confirmation and every change is audited as
+  `rag.collection.data_class.update` (Fidonis/qdrant-mcp-rbac#110).
+- Locations (named sources) on `/ingest/sources`, rights from Nextcloud with a group map,
+  grants for groups and persons (`group:<path>`, `user:<sub>`) with the identity filter per
+  collection, and credentials from the papaia Connect registry (#318, #319, #320, #321).
+- RAG overview, search test with gold sets (Hit@k, MRR) and a tuning tab per job that measures
+  chunking variants in sandbox collections and applies the best one (#322, #323, #324, #331).
+- The operation `rag.uploads/put_document@1`: another service puts a document into an ingest
+  job's folder with a bearer token and a per-job approval (#325).
+- A drafted knowledge-map entry per collection, sampled through the search server (#326, #333).
+- Runs refused by papaia-egress show the operator's step, and the egress allow list is
+  rendered again after a source or job is saved or deleted (papaia core 1.15).
+- The job editor keeps the newer job settings of the ingester (`target.hybrid`, `chunking.table`,
+  `document_metadata`, `review`) and offers keyword search and document properties; documents
+  held back for review show as "Waiting for review".
+
+### Changed
+- `DELETE` of a source answers 200 with `egress` / `egress_note` (was 204).
+
+### Notes
+- New settings: `CONNECT_URL`, `RAG_SEARCH_URL`, `RAG_SEARCH_AUDIENCE`, `MANAGER_MODEL_KEY`,
+  `MANAGER_MODEL_ALIAS`, `MANAGER_API_AUDIENCE`, `RAG_SERVICE_UPLOAD_MAX_MB`,
+  `RAG_SERVICE_UPLOAD_TYPES`; the README lists them with their defaults.
+- Keycloak: the manager client may exchange tokens for `mcp-qdrant` (for tuning the token must
+  carry `MANAGER_ADMIN_ROLE`) and for `papaia-connect`.
+- Approving documents held back by `review` is not in the manager yet (#334).
+
 ## [1.12.1] - 2026-12-17
 
 Manager 1.12.1 lets the page "Data subject requests" follow papaia-audit of papAIa core 1.14.0
