@@ -223,6 +223,8 @@ class DeleteResult:
     purged: bool = False
     note: str = ""
     deleted_runs: int = 0
+    # The allow list of papaia-egress after the job left the file (app.core.ingest.egress).
+    egress: egress.Followed = field(default_factory=lambda: egress.Followed(None))
 
 
 @dataclass(frozen=True)
@@ -966,6 +968,8 @@ class JobsService:
             notes.append(gettext(
                 "The job was removed from jobs.yaml, but cleaning up failed: %(exc)s"
             ) % {"exc": exc})
+        # The file changed whatever became of the ingester, so the list follows it anyway.
+        followed = await egress.follow_catalog(self._settings, removed=True)
         self._audit(
             user,
             "rag.ingest.job.delete",
@@ -975,7 +979,9 @@ class JobsService:
             deleted_rows=rows,
             deleted_runs=deleted_runs,
         )
-        return DeleteResult(job_id, points, rows, purged, " ".join(notes), deleted_runs)
+        return DeleteResult(
+            job_id, points, rows, purged, " ".join(notes), deleted_runs, followed
+        )
 
     async def _delete_history_of_removed(self, job_id: str, notes: list[str]) -> int:
         """Delete the runs of a job that was just removed from the file. Never raises."""

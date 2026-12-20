@@ -2476,6 +2476,7 @@
 {"key": "text.a8c0ca6cdc2d3cee", "text": "Config disk", "kind": "text"},
 {"key": "text.a8c313720fddbafd", "text": "No connection registry runs here.", "kind": "text"},
 {"key": "text.a8c5c07248a6e756", "text": "%(name)s is active; its version could not be checked against %(range)s", "kind": "text"},
+{"key": "text.a8fa625c689932d9", "text": "The allow list of papaia-egress still lets the ingester reach the removed source until it is rendered again: run '%(command)s' on the host.", "kind": "text"},
 {"key": "text.a91af2a1efd13b3a", "text": "Save defaults", "kind": "button"},
 {"key": "text.a92a377ee9b57bb1", "text": "added as shipped:", "kind": "text"},
 {"key": "text.a937456deb15f233", "text": "({points} points)", "kind": "text"},

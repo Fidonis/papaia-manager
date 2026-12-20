@@ -450,6 +450,8 @@ def test_disable_enable_and_delete(client: TestClient, deployment: Deployment) -
 
     gone = api.delete(f"{_BASE}/jobs/handbook", headers=_CSRF_HEADER)
     assert gone.status_code == 200 and gone.json()["job_id"] == "handbook"
+    # A core without the sealed RAG networks has no allow list to follow.
+    assert gone.json()["egress"] is None and gone.json()["egress_note"] == ""
     assert deployment.file_jobs() == []
     assert api.delete(f"{_BASE}/jobs/handbook", headers=_CSRF_HEADER).status_code == 404
 
