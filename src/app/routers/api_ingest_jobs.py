@@ -214,6 +214,8 @@ def save_payload(result: SaveResult) -> dict[str, Any]:
         "verified": result.verified,
         "elsewhere": list(result.elsewhere),
         "note": result.note,
+        "egress": result.egress.done,
+        "egress_note": result.egress.note,
     }
 
 

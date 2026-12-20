@@ -207,6 +207,8 @@ async def create_source(
         "applied": saved.applied,
         "verified": saved.verified,
         "note": saved.note,
+        "egress": saved.egress.done,
+        "egress_note": saved.egress.note,
     }
 
 
@@ -230,6 +232,8 @@ async def update_source(
         "applied": saved.applied,
         "verified": saved.verified,
         "note": saved.note,
+        "egress": saved.egress.done,
+        "egress_note": saved.egress.note,
     }
 
 

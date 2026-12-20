@@ -42,6 +42,11 @@ export function ingestOutcome(texts, result, what) {
       why: result.elsewhere.length ? escapeHtml(result.elsewhere.join("; ")) : texts.outcomeNotApplied,
     });
   }
+  // The allow list of papaia-egress: rendered again after the save, or the operator's command.
+  if (result.egress_note) {
+    text += " " + escapeHtml(result.egress_note);
+    if (result.egress === false) level = "warning";
+  }
   return { level: level, text: text };
 }
 

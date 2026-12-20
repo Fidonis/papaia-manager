@@ -175,8 +175,11 @@ export function createSourceEditor(env, boot) {
       if (res.handled) return;
       if (!res.ok) { this.error = res.error || ""; return; }
       if (this.$root && this.$root.close) this.$root.close();
-      const saved = fmtHtml(texts.sourceSaved, { name: res.data.name });
-      env.toast(res.data.applied ? "success" : "warning", res.data.note ? saved + " " + escapeHtml(res.data.note) : saved);
+      let saved = fmtHtml(texts.sourceSaved, { name: res.data.name });
+      if (res.data.note) saved += " " + escapeHtml(res.data.note);
+      // The allow list of papaia-egress: rendered again, or the operator's command.
+      if (res.data.egress_note) saved += " " + escapeHtml(res.data.egress_note);
+      env.toast(res.data.applied && res.data.egress !== false ? "success" : "warning", saved);
       env.sourcesChanged();
     },
   };

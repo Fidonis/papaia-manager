@@ -819,6 +819,28 @@ def test_a_dry_run_is_marked_in_the_list_and_on_its_page(
     assert "This was a dry run" in detail and "Would embed" in detail
 
 
+def test_a_run_papaia_egress_refused_names_the_operators_step(
+    client: TestClient, deployment: Deployment
+) -> None:
+    deployment.write_catalog(_job())
+    blocked = deployment.ingest.start_run("handbook")
+    deployment.ingest.finish(blocked, "failed", error=(
+        "egress_refused: blocked_address 192.168.10.30:445: the host has an internal address; "
+        "the operator opens it ..."))
+    missing = deployment.ingest.start_run("handbook")
+    deployment.ingest.finish(missing, "failed", error=(
+        "egress_refused: not_allowed nas.firma.local:445: the host is not on the list ..."))
+
+    body = _body(client, f"/partials/ingest/runs/{blocked}")
+    assert "papaia-egress refused the connection to 192.168.10.30:445" in body
+    assert "ranges: [192.168.10.30/32]" in body and "addons: [papaia-rag]" in body
+    assert "papaia-ctl rag egress" in body
+    body = _body(client, f"/partials/ingest/runs/{missing}")
+    assert "refused the connection to nas.firma.local:445" in body
+    assert "allow list" in body and "papaia-ctl rag egress" in body
+    assert "ranges:" not in body
+
+
 def test_a_working_run_shows_progress_the_file_in_hand_and_an_abort(
     client: TestClient, deployment: Deployment
 ) -> None:
