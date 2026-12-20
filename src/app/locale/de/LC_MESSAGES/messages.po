@@ -12973,3 +12973,6 @@ msgstr "Der Betreiber schützt diesen Host: Nichts im Stack erreicht ihn, auch k
 
 msgid "papaia-egress cannot resolve the host name. Check the name in the source, or use the address."
 msgstr "papaia-egress kann den Hostnamen nicht auflösen. Den Namen in der Quelle prüfen oder die Adresse verwenden."
+
+msgid "The source has an internal address, which papaia-egress refuses until the operator opens it. Open only the one address %(host)s resolves to for the source papaia-rag in %(file)s of the configuration directory, then render the allow list again on the host:"
+msgstr "Die Quelle hat eine interne Adresse, die papaia-egress ablehnt, bis der Betreiber sie freigibt. Nur die eine Adresse, zu der %(host)s auflöst, für die Quelle papaia-rag in %(file)s des Konfigurationsverzeichnisses freigeben, danach die Erlaubnisliste auf dem Host neu erzeugen:"

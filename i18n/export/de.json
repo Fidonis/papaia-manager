@@ -2259,6 +2259,7 @@
 {"key": "text.950ddd282d36694d", "text": "Handlungsbedarf mittel", "kind": "text"},
 {"key": "text.95269d0ff651cce6", "text": "Eine Anpassung darf die id nicht ändern (%(id)s).", "kind": "text"},
 {"key": "text.952f180543c9e4db", "text": "Jede Zeile braucht eine Frage.", "kind": "text"},
+{"key": "text.9578480c202e08d4", "text": "Die Quelle hat eine interne Adresse, die papaia-egress ablehnt, bis der Betreiber sie freigibt. Nur die eine Adresse, zu der %(host)s auflöst, für die Quelle papaia-rag in %(file)s des Konfigurationsverzeichnisses freigeben, danach die Erlaubnisliste auf dem Host neu erzeugen:", "kind": "text"},
 {"key": "text.957e5164ac885f9d", "text": "übersprungen, noch in Verwendung", "kind": "text"},
 {"key": "text.9599915bd8cd62b6", "text": "bestätigt", "kind": "text"},
 {"key": "text.95aefb081ecee7a8", "text": "Neu aufbauen", "kind": "text"},

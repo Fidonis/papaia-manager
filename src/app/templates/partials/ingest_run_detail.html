@@ -65,11 +65,14 @@
     {% if refused.reason == 'not_allowed' %}
     <p class="mt-1 text-sm">{% trans %}The source is not on the ingester's allow list. The list follows the job catalog when it is rendered again: the manager does that when a source is saved, and the operator can do it on the host. Then run the job again.{% endtrans %}</p>
     <pre class="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 text-xs"><code>papaia-ctl rag egress</code></pre>
-    {% elif refused.internal %}
+    {% elif refused.internal and refused.address %}
     <p class="mt-1 text-sm">{% trans file="security/egress-internal-targets.yaml" %}The source has an internal address, which papaia-egress refuses until the operator opens it. Open exactly this address for the source papaia-rag in {{ file }} of the configuration directory, then render the allow list again on the host:{% endtrans %}</p>
-    <pre class="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 text-xs"><code>- name: {{ view.job_id }}
+    <pre class="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 text-xs"><code>- name: {{ view.egress_entry_name }}
   ranges: [{{ refused.single_range }}]
   addons: [papaia-rag]</code></pre>
+    <pre class="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 text-xs"><code>papaia-ctl rag egress</code></pre>
+    {% elif refused.internal %}
+    <p class="mt-1 text-sm">{% trans file="security/egress-internal-targets.yaml", host=refused.host %}The source has an internal address, which papaia-egress refuses until the operator opens it. Open only the one address {{ host }} resolves to for the source papaia-rag in {{ file }} of the configuration directory, then render the allow list again on the host:{% endtrans %}</p>
     <pre class="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 text-xs"><code>papaia-ctl rag egress</code></pre>
     {% elif refused.reason == 'protected_host' %}
     <p class="mt-1 text-sm">{% trans %}The operator protects this host: nothing in the stack reaches it, a source included.{% endtrans %}</p>
