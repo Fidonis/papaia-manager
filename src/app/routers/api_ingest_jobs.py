@@ -421,6 +421,8 @@ async def delete_job(
         "deleted_rows": result.deleted_rows,
         "deleted_runs": result.deleted_runs,
         "note": result.note,
+        "egress": result.egress.done,
+        "egress_note": result.egress.note,
     }
 
 

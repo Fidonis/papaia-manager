@@ -234,6 +234,21 @@ test("the delete dialog shows its answer at once when storage is blocked", async
   assert.deepEqual(toasts, [["success", "Job <b>kb</b> deleted"]]);
 });
 
+test("a job delete the allow list could not follow says so and waits as a warning", async () => {
+  const { env, stored } = setup({
+    "DELETE /api/v1/rag/ingest/jobs/kb?purge=false&etag=": {
+      ok: true, data: { egress: false, egress_note: "run <papaia-ctl rag egress>" },
+    },
+  });
+  const dialog = component(createDeleteJobDialog(env));
+  dialog.open({ id: "kb", etag: "", collection: "kb", managed: false, can_delete_runs: false });
+  await dialog.submit();
+  assert.deepEqual(JSON.parse(stored[WAITING_TOAST]), {
+    type: "warning",
+    html: "Job <b>kb</b> deleted. run &lt;papaia-ctl rag egress&gt;",
+  });
+});
+
 test("keeping the last days ends the period that many days ago", () => {
   assert.equal(keepUntil(new Date(2026, 10, 23), 30), "2026-10-24");
   assert.equal(keepUntil(new Date(2026, 0, 5), 365), "2025-01-05");

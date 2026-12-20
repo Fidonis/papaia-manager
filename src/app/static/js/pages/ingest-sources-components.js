@@ -240,7 +240,11 @@ export function createDeleteSource(env) {
       if (res.handled) return;
       if (!res.ok) { this.error = res.error || ""; return; }
       if (this.$root && this.$root.close) this.$root.close();
-      env.toast("success", fmtHtml(texts.sourceDeleted, { name: this.name }));
+      let deleted = fmtHtml(texts.sourceDeleted, { name: this.name });
+      // The allow list of papaia-egress: rendered again without the source, or the operator's command.
+      const data = res.data || {};
+      if (data.egress_note) deleted += " " + escapeHtml(data.egress_note);
+      env.toast(data.egress === false ? "warning" : "success", deleted);
       env.sourcesChanged();
     },
   };

@@ -354,6 +354,48 @@ async def test_an_unused_source_is_deleted(env: Env) -> None:
     assert "rag.ingest.source.delete" in env.audit_text()
 
 
+async def test_a_deleted_source_renders_the_egress_allow_list_again(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.ingest import egress
+
+    calls: list[bool] = []
+
+    async def follow(settings: object, *, removed: bool = False) -> egress.Followed:
+        calls.append(removed)
+        return egress.Followed(False, "run papaia-ctl rag egress")
+
+    monkeypatch.setattr(egress, "follow_catalog", follow)
+    env.write(_catalog([_nextcloud()], []))
+
+    followed = await env.sources.delete("cloud", etag=None, user="admin")
+
+    assert calls == [True]
+    assert followed == egress.Followed(False, "run papaia-ctl rag egress")
+
+
+async def test_a_deleted_job_renders_the_egress_allow_list_again(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.ingest import egress
+
+    calls: list[bool] = []
+
+    async def follow(settings: object, *, removed: bool = False) -> egress.Followed:
+        calls.append(removed)
+        return egress.Followed(True)
+
+    monkeypatch.setattr(egress, "follow_catalog", follow)
+    inline = {k: v for k, v in _nextcloud().items() if k != "name"}
+    env.write(_catalog([], [_job("finance", inline)]))
+
+    result = await env.jobs.delete("finance", etag=None, purge=False, user="admin")
+
+    assert calls == [True]
+    assert result.egress == egress.Followed(True)
+    assert env.document()["jobs"] == []
+
+
 async def test_deleting_an_unknown_source_is_not_found(env: Env) -> None:
     with pytest.raises(NotFound):
         await env.sources.delete("nowhere", etag=None, user="admin")
