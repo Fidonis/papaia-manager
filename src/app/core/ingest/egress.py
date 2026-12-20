@@ -15,6 +15,7 @@ the catalog when the core renders it again (`papaia-ctl rag egress`, or the next
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import re
 from dataclasses import dataclass
@@ -50,9 +51,24 @@ class Refusal:
         return self.reason == "blocked_address"
 
     @property
+    def address(self) -> bool:
+        """The ingester named an address, not a host name (a range can be written for it)."""
+        try:
+            ipaddress.ip_address(self.host)
+        except ValueError:
+            return False
+        return True
+
+    @property
     def single_range(self) -> str:
         """The one address to open, as a range of the internal targets file."""
         return f"{self.host}/{128 if ':' in self.host else 32}"
+
+
+def entry_name(job_id: str) -> str:
+    """A name the core accepts for an entry of the internal targets file."""
+    slug = re.sub(r"[^a-z0-9_.-]+", "-", job_id.lower()).strip("-._")[:56]
+    return f"rag-{slug}" if slug else "rag-source"
 
 
 def refusal(error: str | None) -> Refusal | None:

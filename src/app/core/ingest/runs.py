@@ -48,7 +48,7 @@ from app.core.ingest import catalog, uploads
 from app.core.ingest.catalog_load import reload_and_verify
 from app.core.ingest.client import IngestClient
 from app.core.ingest.documents import Counts, Documents
-from app.core.ingest.egress import Refusal, refusal
+from app.core.ingest.egress import Refusal, entry_name, refusal
 from app.core.ingest.errors import (
     Conflict,
     IngestError,
@@ -229,6 +229,11 @@ class RunView:
     def egress_refusal(self) -> Refusal | None:
         """papaia-egress refused the source (ingester 1.4.0 and later), or None."""
         return refusal(self.error)
+
+    @property
+    def egress_entry_name(self) -> str:
+        """The name of this job's entry in the internal targets file of papaia-egress."""
+        return entry_name(self.job_id)
 
     @property
     def failed_documents(self) -> int:
