@@ -39,6 +39,7 @@ import contextlib
 import io
 import json
 import logging
+import lzma
 import os
 import re
 import secrets
@@ -331,7 +332,16 @@ def allowed_types(setting: str) -> frozenset[str]:
 
 
 # What reading a damaged, encrypted or unsupported archive raises.
-_BROKEN_ZIP = (zipfile.BadZipFile, ValueError, RuntimeError, NotImplementedError, zlib.error)
+_BROKEN_ZIP = (
+    zipfile.BadZipFile,
+    ValueError,
+    RuntimeError,
+    NotImplementedError,
+    OSError,
+    EOFError,
+    zlib.error,
+    lzma.LZMAError,
+)
 
 
 def _zip_names(content: bytes) -> list[str] | None:

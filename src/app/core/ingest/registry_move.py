@@ -45,6 +45,7 @@ from app.core.ingest.errors import (
 )
 from app.core.ingest.jobs_service import JobsService
 from app.core.ingest.jobspec import Issue
+from app.core.ingest.sources_service import referencing_jobs
 from app.core.rag import connect_service_account, environment_credentials, rag_secrets
 from app.core.vectordb import catalog_io
 from app.i18n import gettext
@@ -163,7 +164,17 @@ def rewrite(document: Mapping[str, Any], name: str, account: str) -> dict[str, A
     return out
 
 
-def _affected(issue: Issue, used_by: tuple[str, ...]) -> bool:
+def _referencing(document: Mapping[str, Any], used_by: tuple[str, ...]) -> tuple[str, ...]:
+    """The jobs that reference one of the named sources in `used_by`."""
+    return tuple(
+        job_id
+        for where in used_by
+        if where.startswith("source:")
+        for job_id in referencing_jobs(document, where.removeprefix("source:"))
+    )
+
+
+def _affected(issue: Issue, used_by: tuple[str, ...], referencing: tuple[str, ...]) -> bool:
     for where in used_by:
         if where.startswith("source:"):
             source = where.removeprefix("source:")
@@ -171,7 +182,11 @@ def _affected(issue: Issue, used_by: tuple[str, ...]) -> bool:
                 return True
         elif issue.job_id == where:
             return True
-    return False
+    # What is wrong with a location may be reported under a job that references it; only
+    # errors of the job's source count, not whatever else the job has.
+    return issue.job_id in referencing and (
+        issue.field == "source" or issue.field.startswith("source.")
+    )
 
 
 async def move(
@@ -255,10 +270,11 @@ async def move(
     written = None
     try:
         candidate = rewrite(snapshot.document, full, account.id)
+        referencing = _referencing(candidate, found.used_by)
         issues = [
             issue
             for issue in jobspec.check_catalog(candidate, service.rules())
-            if _affected(issue, found.used_by)
+            if _affected(issue, found.used_by, referencing)
         ]
         if not issues:
             try:
@@ -273,7 +289,7 @@ async def move(
                     str(item.get("field") or ""),
                     str(item.get("message") or ""),
                 )
-                if _affected(issue, found.used_by):
+                if _affected(issue, found.used_by, referencing):
                     issues.append(issue)
         if issues:
             raise InvalidJob(issues)
@@ -294,6 +310,7 @@ async def move(
                     "",
                 ),
                 found.used_by,
+                referencing,
             )
         ]
         if refused:
