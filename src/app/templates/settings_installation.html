@@ -24,6 +24,8 @@
      data-msg-contact="{{ _('Contact point saved') }}"
      data-msg-approvals="{{ _('Approvals saved') }}"
      data-msg-lifetime="{{ _('Delegation lifetime saved') }}"
+     data-msg-chat-tools="{{ _('Saved. The chat starts again with the new functions; new chats get them in about a minute.') }}"
+     data-msg-chat-tools-later="{{ _('Saved. New chats get the functions once the chat is switched on.') }}"
      data-msg-realm-later="{{ _('Saved. The sign-in service takes the new lifetime at the next start of the stack.') }}">
 
   <section id="installation-brand" class="card bg-base-100 border border-base-300">
@@ -123,6 +125,59 @@
       </label>
       {% if shown.four_eyes_fixed %}
       <p id="four-eyes-fixed" class="text-sm">{% trans profile=shown.security_profile %}Fixed by the security profile “{{ profile }}”: the four-eyes principle cannot be switched off.{% endtrans %}</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section id="installation-chat-tools" class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-4">
+      <div>
+        <h2 class="font-brand text-lg font-bold">{% trans %}Functions in new chats{% endtrans %}</h2>
+        <p class="text-sm text-pk-text-muted">{% trans %}Switched on in every new chat for every model, so nobody has to tick them. The model uses a function only when a question needs it. Chats begun earlier keep their functions.{% endtrans %}</p>
+      </div>
+      {% if shown.chat is none %}
+      <p class="text-sm">{% trans %}Needs papAIa 1.15.0 or newer.{% endtrans %}</p>
+      {% else %}
+      {% set chat_tools = shown.chat.tools %}
+      <form id="chat-tools-form" class="space-y-3">
+        <label class="flex items-center gap-3 text-sm cursor-pointer">
+          <input id="chat-tool-web-search" type="checkbox" class="checkbox checkbox-primary checkbox-sm"
+                 value="webSearch" {% if 'webSearch' in chat_tools %}checked{% endif %}>
+          <span><span class="font-medium">{% trans %}Web search{% endtrans %}</span>
+            <span class="text-pk-text-muted">{% trans %}with sources; only while web search is switched on under Modules{% endtrans %}</span></span>
+        </label>
+        <label class="flex items-center gap-3 text-sm cursor-pointer">
+          <input id="chat-tool-file-search" type="checkbox" class="checkbox checkbox-primary checkbox-sm"
+                 value="fileSearch" {% if 'fileSearch' in chat_tools %}checked{% endif %}>
+          <span><span class="font-medium">{% trans %}File search{% endtrans %}</span>
+            <span class="text-pk-text-muted">{% trans %}in the files attached to the chat{% endtrans %}</span></span>
+        </label>
+        {% if shown.chat.servers %}
+        <div class="divider my-0"></div>
+        <div>
+          <h3 class="text-sm font-semibold">{% trans %}MCP servers{% endtrans %}</h3>
+          <p class="text-sm text-pk-text-muted">{% trans %}The servers of the chat, including those of installed add-ons. A server is switched on only for the models allowed to receive its data class; for the others it stays off.{% endtrans %}</p>
+        </div>
+        <div id="chat-servers" class="space-y-3">
+          {% for server in shown.chat.servers %}
+          <label class="flex items-center gap-3 text-sm cursor-pointer">
+            <input type="checkbox" class="checkbox checkbox-primary checkbox-sm chat-server"
+                   value="{{ server.name }}" {% if server.name in shown.chat.chosen_servers %}checked{% endif %}>
+            <span><span class="font-medium">{{ server.title }}</span>
+              <span class="badge badge-ghost badge-sm">{{ class_title(server.data_class) }}</span>
+              {% if not server.described %}<span class="text-pk-text-muted">{% trans %}no data class declared, treated as the highest{% endtrans %}</span>{% endif %}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <span class="label-text-alt text-pk-text-muted">{% if shown.chat.default and shown.chat.servers_default %}{% trans %}The default is in effect.{% endtrans %}{% else %}{% trans %}Your own choice is in effect.{% endtrans %}{% endif %} {% trans %}Saving starts the chat again; open chats keep running.{% endtrans %}</span>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-primary btn-sm">{% trans %}Save{% endtrans %}</button>
+          {% if not (shown.chat.default and shown.chat.servers_default) %}
+          <button id="chat-tools-default" type="button" class="btn btn-ghost btn-sm">{% trans %}Back to the default{% endtrans %}</button>
+          {% endif %}
+        </div>
+      </form>
       {% endif %}
     </div>
   </section>

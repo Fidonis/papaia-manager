@@ -43,3 +43,4 @@ map:
   chat:
     - text.0df62a6b184af290  # Delete chats
     - title.clear-the-chats-of-span-class-font-mono-username-span  # Clear the chats of {username}
+    - title.functions-in-new-chats  # Functions in new chats (Settings > Installation)

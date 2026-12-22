@@ -145,7 +145,8 @@ async def installation_page(
             "settings_installation.html",
             _ctx(request, user, shown=shown, problem=problem,
                  name_max=installation.NAME_MAX, suffix_max=installation.SUFFIX_MAX,
-                 contact_max=installation.CONTACT_NAME_MAX, mail_max=installation.MAIL_MAX),
+                 contact_max=installation.CONTACT_NAME_MAX, mail_max=installation.MAIL_MAX,
+                 class_title=installation.class_title),
         )
     )
 
