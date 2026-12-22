@@ -801,6 +801,11 @@ def chat_tools_callback(*, user: str, workspace_dir: str, config_dir: str) -> Jo
     subject = "setting:chat.default_tools"
 
     async def _callback(ctx: JobContext) -> None:
+        # Asked again here: a job queued before this one may have switched the chat off, and
+        # `start` for its profile would bring it up again.
+        if CHAT_PROFILE not in modules.active(config_dir):
+            ctx.log("[info] the chat is switched off; it takes the functions at its next start")
+            return
         skipped: list[str] = []
         try:
             await _verb(

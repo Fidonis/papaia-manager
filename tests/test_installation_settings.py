@@ -11,6 +11,7 @@ core's real code.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -22,7 +23,8 @@ from collections.abc import AsyncGenerator, Iterator
 from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -48,6 +50,7 @@ from papaia_kit.catalog import MAX_AGE_SECONDS, ServicesReader  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.core import ctl, kit_audit, module_catalog  # noqa: E402
 from app.core.audit import audit_path  # noqa: E402
+from app.core.config import service  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 _CSRF = "test-csrf-token-value"
@@ -714,6 +717,25 @@ def test_saving_the_tools_stores_them_and_starts_the_chat_again(
     assert jobs.enqueued[0]["action"] == "config-chat-tools-apply"
     entry = [e for e in _log(config_dir) if e.get("action") == "settings.installation.chat_tools"]
     assert entry and entry[-1]["result"] == "ok"
+
+
+def test_a_chat_switched_off_before_the_job_runs_is_not_started(
+    config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _verb(*_: Any, **__: Any) -> None:
+        raise AssertionError("a switched-off chat must not be started")
+
+    monkeypatch.setattr(service, "_verb", _verb)
+    (config_dir / ".env").write_text("COMPOSE_PROFILES=keycloak\n", encoding="utf-8")
+    lines: list[str] = []
+    ctx = SimpleNamespace(log=lines.append, job=SimpleNamespace(id="job-1"))
+    callback = service.chat_tools_callback(
+        user="dora", workspace_dir=str(tmp_path), config_dir=str(config_dir)
+    )
+
+    asyncio.run(callback(cast(Any, ctx)))
+
+    assert any("switched off" in line for line in lines)
 
 
 def test_without_the_chat_the_tools_are_stored_and_nothing_starts(
