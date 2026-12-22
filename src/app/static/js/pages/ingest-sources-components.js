@@ -47,7 +47,7 @@ export function createSourceEditor(env, boot) {
     forms: boot.forms || [], credentials: boot.credentials || [], rightsFeature: !!boot.rights,
     name: "", isNew: true, etag: "", original: "", jobs: [], source: { type: "webdav" },
     rows: [], timeout: "", rclone: "", issues: [], error: "", busy: false, checking: false,
-    checkNote: "", loadingGroups: false, rightsOn: false,
+    checkNote: "", loadingGroups: false, rightsOn: false, kept: null,
 
     async openSource(detail) {
       this.reset();
@@ -65,7 +65,7 @@ export function createSourceEditor(env, boot) {
     },
     reset() {
       this.name = ""; this.isNew = true; this.etag = ""; this.original = ""; this.jobs = [];
-      this.source = { type: "webdav" }; this.rows = []; this.timeout = ""; this.rclone = "";
+      this.source = { type: "webdav" }; this.rows = []; this.timeout = ""; this.rclone = ""; this.kept = null;
       this.issues = []; this.error = ""; this.busy = false; this.checking = false; this.checkNote = "";
     },
     load(state) {
@@ -75,6 +75,7 @@ export function createSourceEditor(env, boot) {
       this.rclone = (state.rclone_flags || []).join("\n");
       delete source.rclone_flags;
       this.source = source;
+      this.kept = rights;
       this.rightsOn = !!rights;
       this.rows = mapRows(rights ? rights.group_map : {});
       this.timeout = rights && rights.timeout_seconds ? String(rights.timeout_seconds) : "";
@@ -87,6 +88,7 @@ export function createSourceEditor(env, boot) {
       const next = { type: type };
       (form ? form.fields : []).forEach((f) => { next[f.key] = f.default === undefined || f.default === null ? "" : f.default; });
       this.source = next;
+      this.kept = null;
     },
     // x-model fills a select before its x-for options exist; this puts the shown option right.
     sync(el, value) { this.$nextTick(() => { el.value = value === undefined || value === null ? "" : value; }); },
@@ -156,7 +158,9 @@ export function createSourceEditor(env, boot) {
         const timeout = String(this.timeout || "").trim();
         out.rights = { provider: "nextcloud", group_map: rowsMap(this.rows), timeout_seconds: timeout === "" ? null : Number(timeout) };
       } else {
-        out.rights = null;
+        // Without the feature (the ingester cannot be asked, or has no rights provider) the
+        // dialog shows no rights section: what the source has stays as it is.
+        out.rights = !this.rightsFeature && takesRights(this.source) ? this.kept : null;
       }
       return out;
     },

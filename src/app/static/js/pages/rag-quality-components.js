@@ -105,6 +105,8 @@ export function createQuality(env, values) {
     saving: false,
     running: false,
     goldError: "",
+    // The collection the rows belong to; empty while none is loaded.
+    goldFor: "",
 
     init() {
       if (this.collection) this.loadGold();
@@ -139,14 +141,15 @@ export function createQuality(env, values) {
       this.searchError = "";
       this.refusal = "";
       const limit = Math.max(1, Math.min(50, Number(this.limit) || 10));
+      const collection = this.collection;
       const res = await env.request("POST", QUALITY + "/search", {
-        collection: this.collection,
+        collection: collection,
         query: this.query.trim(),
         limit: limit,
         route_class: this.routeClass || null,
       });
       this.searching = false;
-      if (res.handled) return;
+      if (res.handled || collection !== this.collection) return;
       this.searched = true;
       if (!res.ok) {
         this.hits = [];
@@ -177,18 +180,21 @@ export function createQuality(env, values) {
     // -- gold set
     async loadGold() {
       this.goldError = "";
+      // The rows of the former collection must not be saved under the new one.
+      this.goldFor = "";
+      this.rows = [];
+      this.runs = [];
       this.ranks = [];
-      if (!this.collection) {
-        this.rows = [];
-        this.runs = [];
-        return;
-      }
-      const res = await env.request("GET", QUALITY + "/gold/" + encodeURIComponent(this.collection));
-      if (res.handled) return;
+      this.saved = "[]";
+      const collection = this.collection;
+      if (!collection) return;
+      const res = await env.request("GET", QUALITY + "/gold/" + encodeURIComponent(collection));
+      if (res.handled || collection !== this.collection) return;
       if (!res.ok) {
         this.goldError = res.error || "";
         return;
       }
+      this.goldFor = collection;
       this.applyGold(res.data);
     },
     applyGold(data) {
@@ -212,10 +218,10 @@ export function createQuality(env, values) {
       return JSON.stringify(goldItems(this.rows)) !== this.saved;
     },
     canSave() {
-      return !this.saving && !!this.collection;
+      return !this.saving && !!this.collection && this.goldFor === this.collection;
     },
     canRun() {
-      return this.available && !this.running && !!this.collection && this.saved !== "[]";
+      return this.available && !this.running && this.goldFor === this.collection && this.saved !== "[]";
     },
     questionLabel(index) {
       return env.fmt(texts.questionLabel, { n: index + 1 });
@@ -232,11 +238,12 @@ export function createQuality(env, values) {
       if (!this.canSave()) return;
       this.saving = true;
       this.goldError = "";
-      const res = await env.request("PUT", QUALITY + "/gold/" + encodeURIComponent(this.collection), {
+      const collection = this.collection;
+      const res = await env.request("PUT", QUALITY + "/gold/" + encodeURIComponent(collection), {
         items: goldItems(this.rows),
       });
       this.saving = false;
-      if (res.handled) return;
+      if (res.handled || collection !== this.collection) return;
       if (!res.ok) {
         this.goldError = res.error || "";
         return;
@@ -249,12 +256,13 @@ export function createQuality(env, values) {
       this.running = true;
       this.goldError = "";
       const k = Math.max(1, Math.min(this.maxK, Number(this.k) || 5));
-      const res = await env.request("POST", QUALITY + "/gold/" + encodeURIComponent(this.collection) + "/run", {
+      const collection = this.collection;
+      const res = await env.request("POST", QUALITY + "/gold/" + encodeURIComponent(collection) + "/run", {
         k: k,
         route_class: this.routeClass || null,
       });
       this.running = false;
-      if (res.handled) return;
+      if (res.handled || collection !== this.collection) return;
       if (!res.ok) {
         this.goldError = res.error || "";
         return;

@@ -265,3 +265,16 @@ test("a credential that cannot move, or a registry that cannot be used, offers n
   assert.equal(second.reason, "no role");
   assert.equal(second.canMove(), false);
 });
+
+test("saving without the rights feature keeps the rights the source has", async () => {
+  const rights = { provider: "nextcloud", group_map: { Finance: "/staff/finance" }, timeout_seconds: 30 };
+  const state = { type: "webdav", url: "https://c/remote.php/dav/files/u", vendor: "nextcloud", rclone_flags: [], rights: rights };
+  const { env } = setup({
+    [`GET ${ING}/sources/cloud/editor`]: { ok: true, data: { name: "cloud", etag: "e1", jobs: [], state: state } },
+  });
+  const editor = component(createSourceEditor(env, { forms: FORMS, credentials: [], rights: false }));
+  await editor.openSource({ name: "cloud" });
+  assert.deepEqual(editor.state().rights, rights);
+  editor.source.vendor = "other";
+  assert.equal(editor.state().rights, null, "a source that takes no rights loses them");
+});
