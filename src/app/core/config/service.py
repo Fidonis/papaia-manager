@@ -68,8 +68,12 @@ DISABLE_ACTION = "config-module-disable"
 APPLY_ACTION = "config-overlay-apply"
 DISCARD_ACTION = "config-overlay-discard"
 ROLLBACK_ACTION = "config-overlay-rollback"
+CHAT_TOOLS_ACTION = "config-chat-tools-apply"
 
-CONFIG_ACTIONS = (ENABLE_ACTION, DISABLE_ACTION, APPLY_ACTION, DISCARD_ACTION, ROLLBACK_ACTION)
+CONFIG_ACTIONS = (
+    ENABLE_ACTION, DISABLE_ACTION, APPLY_ACTION, DISCARD_ACTION, ROLLBACK_ACTION,
+    CHAT_TOOLS_ACTION,
+)
 
 # How long a recreated group gets to report healthy, and how often it is looked at.
 HEALTH_TIMEOUT_SECONDS = 90.0
@@ -773,6 +777,54 @@ def overlay_callback(
                     "The overlay is in place, but %(value)s%(value2)s The previous version is in "
                     "Versions if you want to go back."
                 ) % {"value": problem[0].lower(), "value2": problem[1:]},
+                skipped,
+            ))
+        if skipped:
+            raise hook_nodes_failed(skipped)
+        ctx.log("[info] done")
+
+    return _callback
+
+
+# ---------------------------------------------------------------------------
+# Tools of a new chat
+# ---------------------------------------------------------------------------
+
+CHAT_PROFILE = "librechat"
+
+
+def chat_tools_callback(*, user: str, workspace_dir: str, config_dir: str) -> JobCallback:
+    """The job that brings the installation setting `chat.default_tools` (stored by the core)
+    into LibreChat: `start` renders librechat.yaml with the tools and recreates LibreChat when
+    the rendered file changed. New chats start with the tools from then on."""
+    flag = f"--profiles={CHAT_PROFILE}"
+    subject = "setting:chat.default_tools"
+
+    async def _callback(ctx: JobContext) -> None:
+        skipped: list[str] = []
+        try:
+            await _verb(
+                ctx, "start", flag, workspace_dir=workspace_dir, config_dir=config_dir,
+                skipped=skipped,
+            )
+        except StepFailedError:
+            write_audit_entry(
+                config_dir, user=user, action="config.chat_tools.apply", target=subject,
+                params={}, job_id=ctx.job.id, result="error",
+            )
+            raise
+        problem = await wait_healthy(
+            ctx, CHAT_PROFILE, config_dir=config_dir, workspace_dir=workspace_dir
+        )
+        write_audit_entry(
+            config_dir, user=user, action="config.chat_tools.apply", target=subject,
+            params={}, job_id=ctx.job.id,
+            result="partial" if problem or skipped else "ok",
+        )
+        if problem:
+            raise NotHealthyError(with_retries(
+                _("The functions are stored, but %(value)s%(value2)s")
+                % {"value": problem[0].lower(), "value2": problem[1:]},
                 skipped,
             ))
         if skipped:

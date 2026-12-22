@@ -315,8 +315,12 @@ installation and every module, as the core keeps it (papAIa 1.10.0 and newer): t
 suffix and the logo (PNG, JPEG or WebP, up to 1 MiB) shown at the top of every module's
 sidebar, the contact point (a name, and a mail address or phone number) that every module
 names when someone has no access or a function is not allowed, the four-eyes principle for
-approvals (`approvals.four_eyes`) and how long a delegation lives (days without use and days in
-all, 1 to 365). The manager stores none of these values: each card hands its values to the
+approvals (`approvals.four_eyes`), how long a delegation lives (days without use and days in
+all, 1 to 365) and the functions every new chat in LibreChat starts with (web search, file
+search; `chat.default_tools`, papAIa 1.15.0 and newer). Saving the functions queues a job that
+starts LibreChat again with them, so new chats get them about a minute later; while the chat is
+switched off they wait for its next start. A function the core stored that the card does not
+offer (set with `papaia-ctl settings set`) is kept when the card saves. The manager stores none of these values: each card hands its values to the
 core's own commands (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`),
 which check them again, apply the security profile, write their own audit row and render the
 platform catalog. Every module reads the catalog at least once a minute and serves the logo

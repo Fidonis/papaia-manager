@@ -11838,3 +11838,48 @@ msgstr "Der Kern meldet fehlschlagende Prüfungen per Mail an die Adresse dieser
 
 msgid "This variable of the .env switches single checks off:"
 msgstr "Diese Variable der .env schaltet einzelne Prüfungen ab:"
+
+msgid "The functions are stored, but %(value)s%(value2)s"
+msgstr "Die Funktionen sind gespeichert, aber %(value)s%(value2)s"
+
+msgid "The core of this installation keeps no functions for new chats yet (papAIa 1.15.0 or newer)."
+msgstr "Der Core dieser Installation kennt noch keine Funktionen für neue Chats (papAIa 1.15.0 oder neuer)."
+
+msgid "Saved. The chat starts again with the new functions; new chats get them in about a minute."
+msgstr "Gespeichert. Der Chat startet mit den neuen Funktionen neu; neue Chats haben sie in etwa einer Minute."
+
+msgid "Saved. New chats get the functions once the chat is switched on."
+msgstr "Gespeichert. Neue Chats bekommen die Funktionen, sobald der Chat eingeschaltet ist."
+
+msgid "Functions in new chats"
+msgstr "Funktionen in neuen Chats"
+
+msgid "Switched on in every new chat for every model, so nobody has to tick them. The model uses a function only when a question needs it. Chats begun earlier keep their functions."
+msgstr "In jedem neuen Chat für jedes Modell eingeschaltet, sodass niemand sie anhaken muss. Das Modell nutzt eine Funktion nur, wenn eine Frage es braucht. Früher begonnene Chats behalten ihre Funktionen."
+
+msgid "Needs papAIa 1.15.0 or newer."
+msgstr "Braucht papAIa 1.15.0 oder neuer."
+
+msgid "Web search"
+msgstr "Websuche"
+
+msgid "with sources; only while web search is switched on under Modules"
+msgstr "mit Quellen; nur, solange die Websuche unter Module eingeschaltet ist"
+
+msgid "File search"
+msgstr "Dateisuche"
+
+msgid "in the files attached to the chat"
+msgstr "in den Dateien, die dem Chat beigefügt sind"
+
+msgid "The default is in effect."
+msgstr "Es gilt die Standardeinstellung."
+
+msgid "Your own choice is in effect."
+msgstr "Es gilt Ihre eigene Auswahl."
+
+msgid "Saving starts the chat again; open chats keep running."
+msgstr "Beim Speichern startet der Chat neu; offene Chats laufen weiter."
+
+msgid "Back to the default"
+msgstr "Zurück zur Standardeinstellung"

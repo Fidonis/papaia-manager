@@ -1,5 +1,6 @@
-"""The installation's name, suffix, logo and contact point, the four-eyes rule and the
-delegation lifetime, kept by the core and published in the platform catalog.
+"""The installation's name, suffix, logo and contact point, the four-eyes rule, the
+delegation lifetime and the tools of a new chat, kept by the core; all but the tools are
+published in the platform catalog.
 
 The manager stores none of them. Every change goes through the core's own commands
 (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`), which check the value
@@ -21,7 +22,7 @@ import os
 import re
 import tempfile
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,11 @@ PHONE_RE = re.compile(r"\+?[0-9 ()/-]{3,40}")
 # The core takes PNG, JPEG and WebP of at most 1 MiB; never SVG, which could carry script
 # into every module's origin.
 LOGO_MAX_BYTES = 1024 * 1024
+# The tools of a new chat the page offers (`chat.default_tools` of the core, papAIa 1.15.0
+# and newer). The core takes more (code execution, memory, artifacts); a stored one the page
+# does not offer is kept when the page saves.
+CHAT_TOOLS_KEY = "chat.default_tools"
+CHAT_TOOLS = ("webSearch", "fileSearch")
 # The longest answer of `settings-show` or `delegation-lifetime --show` that is read as JSON.
 MAX_SHOW_BYTES = 64 * 1024
 
@@ -189,6 +195,8 @@ async def show(paths: Paths) -> dict[str, Any]:
     branding = _part(shown, "branding")
     approvals = _part(shown, "approvals")
     contact = _part(shown, "contact") or None
+    chat = _part(shown, "chat")
+    tools = chat.get("default_tools")
     bound = _part(lifetime, "upper_bound")
     return {
         "security_profile": str(shown.get("security_profile") or "standard"),
@@ -200,6 +208,11 @@ async def show(paths: Paths) -> dict[str, Any]:
         "contact": contact,
         "four_eyes": approvals.get("four_eyes") == "on",
         "four_eyes_fixed": approvals.get("fixed") is True,
+        # None: the core is older than 1.15.0 and keeps no such setting.
+        "chat": None if not isinstance(tools, list) else {
+            "tools": [t for t in tools if isinstance(t, str)],
+            "default": chat.get("default") is True,
+        },
         "delegations": {
             "idle_days": lifetime.get("idle_days"),
             "max_days": lifetime.get("max_days"),
@@ -246,6 +259,14 @@ async def apply(paths: Paths, changes: list[tuple[str, str | None]]) -> list[str
     finally:
         _refreshed(paths)
     return [key for key, _value in changes]
+
+
+def chat_tools_value(stored: Sequence[str], chosen: Sequence[str]) -> str:
+    """The value for the core: the tools chosen on the page, after the stored ones the page
+    does not offer; `none` for no tool."""
+    kept = [t for t in stored if t not in CHAT_TOOLS]
+    tools = kept + [t for t in CHAT_TOOLS if t in chosen]
+    return ",".join(tools) or "none"
 
 
 async def set_logo(paths: Paths, data: bytes) -> None:
