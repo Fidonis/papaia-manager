@@ -673,6 +673,7 @@ def addon_projects(config_dir: str, workspace_dir: str) -> dict[str, list[Expect
     resolved against the workspace, the root the manifest is relative to.
     """
     deployment = load_deployment_yaml(config_dir)
+    core_profiles = active_profiles(config_dir)
     projects: dict[str, list[ExpectedService]] = {}
     for name, entry in deployment_addons_by_name(deployment).items():
         if not entry.get("active", False):
@@ -683,7 +684,9 @@ def addon_projects(config_dir: str, workspace_dir: str) -> dict[str, list[Expect
         path = Path(raw_path)
         if not path.is_absolute():
             path = Path(workspace_dir) / path
-        projects[addon_project(entry, name)] = addon_inventory(str(path), fallback_module=name)
+        projects[addon_project(entry, name)] = addon_inventory(
+            str(path), fallback_module=name, core_profiles=core_profiles
+        )
     return projects
 
 
