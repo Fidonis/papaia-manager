@@ -201,3 +201,30 @@ test("the tuning grid counts the variants and a running session is polled", asyn
   assert.equal(tuning.canExplain(), true);
   assert.equal(tuning.canStart(), true);
 });
+
+test("the gold set of a former collection is never saved under the next one", async () => {
+  const sent = [];
+  let fail = false;
+  const env = {
+    texts: {},
+    toast: () => {},
+    fmt: (text) => text,
+    request: async (method, url) => {
+      sent.push(method + " " + url);
+      if (fail) return { ok: false, error: "no" };
+      return { ok: true, data: { items: [{ question: "q of a", expected: ["a.pdf"] }] } };
+    },
+  };
+  const quality = createQuality(env, { collections: [], collection: "a", available: true });
+  await quality.loadGold();
+  assert.equal(quality.canSave(), true);
+  fail = true;
+  quality.collection = "b";
+  await quality.changeCollection();
+  await quality.loadGold();
+  assert.equal(quality.rows.length, 0);
+  assert.equal(quality.canSave(), false);
+  assert.equal(quality.canRun(), false);
+  await quality.saveGold();
+  assert.ok(!sent.some((line) => line.startsWith("PUT")));
+});
