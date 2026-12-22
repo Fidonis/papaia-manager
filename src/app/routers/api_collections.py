@@ -17,6 +17,8 @@ from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
 from app.core import data_classes
 from app.core.audit import redact_params, write_audit_entry
+from app.core.ingest.jobs_service import JobsService
+from app.core.ingest.sources_service import FEATURE_NAMED_SOURCES
 from app.core.qdrant import QdrantError, QdrantUnavailable
 from app.core.rag_collections import (
     CollectionExists,
@@ -27,7 +29,7 @@ from app.core.rag_collections import (
     RoleGrant,
 )
 from app.i18n import gettext as _
-from app.routers.rag_deps import RagAdmin, get_store
+from app.routers.rag_deps import JobsServiceDep, RagAdmin, get_store
 
 router = APIRouter(prefix="/api/v1/rag/collections")
 
@@ -109,6 +111,29 @@ def _translated(name: str = "") -> Iterator[None]:
         ) from exc
 
 
+async def _require_class_kept(service: JobsService, data_class: str) -> None:
+    """Refuse a class above the default when the ingester would drop it again.
+
+    qdrant-ingest before 1.4.0 rewrites a collection's `_collection_meta` point as a whole on
+    every run, without `data_class`; the collection would count as `internal` afterwards and
+    its text could go to a model cleared for less than it was recorded as. The ingester does
+    not report that ability by itself, so a feature of the same release stands for it.
+    """
+    if not data_classes.is_known(data_class):
+        return  # the store refuses it with its own message
+    if data_classes.rank(data_class) <= data_classes.rank(data_classes.DEFAULT):
+        return
+    state, _report = await service.ingester()
+    if not state.has(FEATURE_NAMED_SOURCES):
+        raise HTTPException(
+            status_code=409,
+            detail=_(
+                "A data class above internal needs qdrant-ingest 1.4.0 or later and a running "
+                "ingester; an older one removes the class at its next run."
+            ),
+        )
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_collection(
     request: Request,
@@ -116,8 +141,10 @@ async def create_collection(
     user: RagAdmin,
     settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[CollectionStore, Depends(get_store)],
+    jobs: JobsServiceDep,
 ) -> dict[str, Any]:
     verify_csrf(request)
+    await _require_class_kept(jobs, body.data_class)
     with _translated(body.name):
         await store.create(
             body.name,
@@ -176,8 +203,10 @@ async def set_data_class(
     user: RagAdmin,
     settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[CollectionStore, Depends(get_store)],
+    jobs: JobsServiceDep,
 ) -> dict[str, Any]:
     verify_csrf(request)
+    await _require_class_kept(jobs, body.data_class)
     with _translated(name):
         previous = await store.set_data_class(
             name, body.data_class, confirm_lower=body.confirm_lower

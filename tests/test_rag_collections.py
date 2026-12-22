@@ -17,6 +17,7 @@ from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 _CONFIG_DIR = tempfile.mkdtemp(prefix="papaia-collections-config-")
@@ -62,6 +63,7 @@ from app.core.rag_collections import (  # noqa: E402
 )
 from app.main import create_app  # noqa: E402
 from app.routers.rag_deps import get_http_transport  # noqa: E402
+from tests.fake_ingest import FakeIngest  # noqa: E402
 from tests.fake_qdrant import API_KEY, FakeQdrant  # noqa: E402
 
 _CSRF = "test-csrf-token-value"
@@ -867,7 +869,14 @@ def config_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def client(config_dir: Path, qdrant: FakeQdrant) -> Iterator[TestClient]:
+def ingest(config_dir: Path) -> FakeIngest:
+    fake = FakeIngest(config_dir)
+    fake.features = [*fake.features, "named_sources"]
+    return fake
+
+
+@pytest.fixture
+def client(config_dir: Path, qdrant: FakeQdrant, ingest: FakeIngest) -> Iterator[TestClient]:
     get_settings.cache_clear()
     settings = get_settings().model_copy(
         update={"papaia_config_dir": str(config_dir), "qdrant_url": _URL}
@@ -876,7 +885,9 @@ def client(config_dir: Path, qdrant: FakeQdrant) -> Iterator[TestClient]:
     app.dependency_overrides[get_settings] = lambda: settings
     # The real dependencies run: the connection is resolved from the files on disk, and
     # only the network is replaced.
-    app.dependency_overrides[get_http_transport] = lambda: qdrant.transport()
+    app.dependency_overrides[get_http_transport] = lambda: httpx.MockTransport(
+        lambda request: (ingest if request.url.host == "qdrant-ingest" else qdrant).handle(request)
+    )
     yield TestClient(app, follow_redirects=False)
     get_settings.cache_clear()
 
@@ -1153,6 +1164,48 @@ def test_a_collection_is_created_with_a_class_and_the_list_shows_it(
     assert qdrant.payloads(_META)[meta_point_id("hr")]["data_class"] == "employee"
     assert _audit(config_dir)[-1]["params"]["data_class"] == "employee"
     assert "Employee data" in body
+
+
+def test_a_class_above_internal_needs_an_ingester_that_keeps_it(
+    client: TestClient, config_dir: Path, qdrant: FakeQdrant, ingest: FakeIngest
+) -> None:
+    # qdrant-ingest before 1.4.0 rewrites the meta point without the class at its next run.
+    ingest.features = ["run_progress", "documents", "validate", "delete_runs"]
+    qdrant.add("finance")
+    admin = _admin(client)
+
+    raised = admin.put(
+        "/api/v1/rag/collections/finance/data-class",
+        headers=_CSRF_HEADER,
+        json={"data_class": "confidential"},
+    )
+    created = admin.post(
+        "/api/v1/rag/collections",
+        headers=_CSRF_HEADER,
+        json={"name": "hr", "vector_size": 4, "data_class": "employee"},
+    )
+    allowed = admin.put(
+        "/api/v1/rag/collections/finance/data-class",
+        headers=_CSRF_HEADER,
+        json={"data_class": "public", "confirm_lower": True},
+    )
+
+    assert raised.status_code == 409 and "1.4.0" in raised.json()["detail"]
+    assert created.status_code == 409
+    assert "hr" not in qdrant.collections
+    assert allowed.status_code == 200, allowed.text
+
+
+def test_the_identity_filter_needs_a_grant_to_mark(
+    client: TestClient, qdrant: FakeQdrant
+) -> None:
+    qdrant.add("finance")
+    response = _admin(client).put(
+        "/api/v1/rag/collections/finance/identity-filter",
+        headers=_CSRF_HEADER,
+        json={"on": True},
+    )
+    assert response.status_code == 422, response.text
 
 
 def test_raising_the_class_is_written_and_audited_like_a_grant(

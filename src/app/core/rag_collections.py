@@ -848,6 +848,15 @@ class CollectionStore:
             point for point in acl if point.collection == name and point.access in ACCESS_LEVELS
         ]
         before = backend.identity_configured(name) or any(p.identity_marked for p in mine)
+        if on and not mine and not before:
+            # The mark lives on grants: with none there is nothing to switch on.
+            raise InvalidInput(
+                _(
+                    "%(name)r has no grants of its own to mark. Grant access to the collection "
+                    "first, then switch the identity filter on."
+                )
+                % {"name": name}
+            )
         upserts = [
             self._acl_point(
                 point.role,

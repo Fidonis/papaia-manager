@@ -46,7 +46,7 @@ from app.core.vectordb.ingest_file import CONNECTIONS_RELPATH  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.routers import api_rag_quality  # noqa: E402
 from app.routers.rag_deps import get_http_transport  # noqa: E402
-from tests.fake_ingest import TOKEN  # noqa: E402
+from tests.fake_ingest import TOKEN, FakeIngest  # noqa: E402
 from tests.fake_qdrant import API_KEY, FakeQdrant, Fleet  # noqa: E402
 from tests.fake_search import FakeSearchServer  # noqa: E402
 
@@ -203,6 +203,9 @@ def client(deployment: Deployment, monkeypatch: pytest.MonkeyPatch) -> Iterator[
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_http_transport] = lambda: deployment.fleet.transport()
+    ingest = FakeIngest(deployment.config_dir)
+    ingest.features = [*ingest.features, "named_sources"]
+    deployment.fleet.add("qdrant-ingest", ingest)
     test_client = TestClient(app, follow_redirects=False)
     _admin(test_client)
     test_client.put(
@@ -270,6 +273,21 @@ def test_a_draft_samples_the_collection_through_the_search_server(
     assert entry["action"] == "knowledge_map.draft"
     assert entry["params"]["excerpts"] == 2
     assert "cleaning" not in json.dumps(entry)
+
+
+def test_a_collection_without_role_grants_is_drafted_for_the_operator_role(
+    client: TestClient,
+) -> None:
+    # Without `required_roles` the map would show the entry to everyone.
+    res = client.put(
+        "/api/v1/rag/collections/Contracts/roles",
+        json={"roles": [{"role": "group:/legal"}]},
+        headers=_HEADERS,
+    )
+    assert res.status_code == 200, res.text
+    fields = client.post(URL, json={"collection": "Contracts"}, headers=_HEADERS).json()["fields"]
+    assert len(fields["required_roles"]) == 1
+    assert fields["required_roles"] != ["purchasing"]
 
 
 def test_without_a_cleared_model_nothing_is_sampled(

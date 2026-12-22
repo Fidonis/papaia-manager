@@ -50,7 +50,7 @@ function makeEnv(answers) {
   return { env, calls, toasts, refreshed: () => refreshed };
 }
 
-test("the retry dialog starts a forced run and reloads the table", async () => {
+test("the retry dialog starts a plain run and reloads the table", async () => {
   const { env, calls, toasts, refreshed } = makeEnv([{ ok: true, data: { run_id: "r1" } }]);
   const dialog = createRetryDialog(env);
   dialog.$root = { showModal() {}, close() {} };
@@ -59,7 +59,7 @@ test("the retry dialog starts a forced run and reloads the table", async () => {
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, "POST");
   assert.match(calls[0].url, /\/jobs\/docs%3C1%3E\/run$/);
-  assert.deepEqual(calls[0].body, { force: true });
+  assert.deepEqual(calls[0].body, {});
   assert.equal(toasts[0].level, "success");
   assert.ok(toasts[0].html.includes("docs&lt;1&gt;"));
   assert.equal(refreshed(), 1);
