@@ -1882,7 +1882,7 @@ by at [fidonis.de](https://fidonis.de).
 ## License
 
 `papaia-manager` is released under the [MIT license](LICENSE) —
-*Copyright (c) 2026 Fidonis GmbH (in Gründung) and contributors.*
+*Copyright (c) 2026 Fidonis GmbH and contributors.*
 
 - See [`TRADEMARK.md`](TRADEMARK.md) for the trademark notice covering the
   name "Fidonis" and the project name `papaia-manager`.
