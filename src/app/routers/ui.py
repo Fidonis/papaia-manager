@@ -37,6 +37,8 @@ from app.core.addon_upgrades import (
     version_state,
 )
 from app.core.audit import AuditFilter, build_filter, query_entries
+from app.core.catalog_refresh import failing_catalogs
+from app.core.catalog_refresh import load_state as load_refresh_state
 from app.core.catalogs import catalog_scan_path, load_registry, scan_catalog_addons
 from app.core.components import components_for
 from app.core.ctl import CtlError
@@ -61,11 +63,15 @@ from app.core.services import (
     worst,
 )
 from app.core.settings_store import (
+    DEFAULT_CATALOG_HOURS,
     DEFAULT_NAME,
     DEFAULT_REFRESH_SECONDS,
     DEFAULT_TAGLINE,
+    MAX_CATALOG_HOURS,
     MAX_REFRESH_SECONDS,
+    MIN_CATALOG_HOURS,
     MIN_REFRESH_SECONDS,
+    catalog_settings,
     format_interval,
     load_settings,
     refresh_interval,
@@ -196,6 +202,12 @@ async def addons_page(
     request: Request,
     user: AdminUser,
 ) -> HTMLResponse:
+    # Catalogs last fetched over an hour ago are fetched in the background; the page does not
+    # wait for it and shows the catalogs as they are (app.core.catalog_refresh).
+    from app.main import _catalog_refresher  # noqa: PLC0415
+
+    if _catalog_refresher is not None:
+        _catalog_refresher.request_if_stale()
     return _templates.TemplateResponse(request, "addons.html", _ctx(request, user))
 
 
@@ -439,6 +451,9 @@ async def settings_page(
             refresh_min=MIN_REFRESH_SECONDS,
             refresh_max=MAX_REFRESH_SECONDS,
             refresh_default=DEFAULT_REFRESH_SECONDS,
+            catalog_hours_min=MIN_CATALOG_HOURS,
+            catalog_hours_max=MAX_CATALOG_HOURS,
+            catalog_hours_default=DEFAULT_CATALOG_HOURS,
         ),
     )
 
@@ -1099,8 +1114,11 @@ async def partial_addons(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
     addons = await _gather_addons(settings)
+    stale = failing_catalogs(settings.papaia_config_dir)
     resp = _templates.TemplateResponse(
-        request, "partials/addon_gallery.html", _ctx(request, user, addons=addons)
+        request,
+        "partials/addon_gallery.html",
+        _ctx(request, user, addons=addons, failing_catalogs=stale),
     )
     resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -1294,6 +1312,8 @@ async def partial_catalogs(
             catalogs=registry.catalogs,
             addon_counts=addon_counts,
             shadowed_counts=shadowed_counts,
+            refresh_states=load_refresh_state(settings.papaia_config_dir),
+            auto_refresh=catalog_settings(settings.papaia_config_dir),
         ),
     )
 

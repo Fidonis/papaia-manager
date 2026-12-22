@@ -1,6 +1,7 @@
 """REST API — catalog CRUD and refresh jobs."""
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -12,6 +13,7 @@ from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
 from app.core.addon_upgrades import invalidate_outdated_count
 from app.core.audit import redact_params, write_audit_entry
+from app.core.catalog_refresh import MANUAL, forget, record_result, short_error
 from app.core.catalogs import (
     Catalog,
     load_registry,
@@ -35,6 +37,7 @@ class CatalogCreateBody(BaseModel):
     path: str | None = None
     ref: str = "main"
     enabled: bool = True
+    auto_refresh: bool = True
     token: str | None = None
     token_env: str | None = None
     username: str = "x-access-token"
@@ -50,6 +53,7 @@ class CatalogUpdateBody(BaseModel):
     url: str | None = None
     ref: str | None = None
     enabled: bool | None = None
+    auto_refresh: bool | None = None
     token: str | None = None
     path: str | None = None
 
@@ -98,6 +102,7 @@ async def create_catalog(
         ref=body.ref,
         path=body.path,
         enabled=body.enabled,
+        auto_refresh=body.auto_refresh,
     )
     registry.catalogs.append(catalog)
     save_registry(settings.papaia_config_dir, registry)
@@ -112,6 +117,7 @@ async def create_catalog(
                 "url": body.url,
                 "ref": body.ref,
                 "enabled": body.enabled,
+                "auto_refresh": body.auto_refresh,
                 "path": body.path,
             }
         ),
@@ -137,6 +143,7 @@ async def update_catalog(
         )
 
     changed: dict[str, Any] = {}
+    source_before = (catalog.url, catalog.ref)
     if body.url is not None:
         validate_catalog_url(body.url)
         catalog.url = body.url
@@ -148,12 +155,18 @@ async def update_catalog(
     if body.enabled is not None:
         catalog.enabled = body.enabled
         changed["enabled"] = body.enabled
+    if body.auto_refresh is not None:
+        catalog.auto_refresh = body.auto_refresh
+        changed["auto_refresh"] = body.auto_refresh
     if body.path is not None:
         validate_local_path(body.path, settings.papaia_workspace_dir)
         catalog.path = body.path
         changed["path"] = body.path
 
     save_registry(settings.papaia_config_dir, registry)
+    if (catalog.url, catalog.ref) != source_before:
+        # The recorded fetch was of the former source.
+        forget(settings.papaia_config_dir, name)
     write_audit_entry(
         settings.papaia_config_dir,
         user=_user_id(user),
@@ -181,6 +194,7 @@ async def delete_catalog(
             detail=_("catalog %(name)r not found") % {"name": name},
         )
     save_registry(settings.papaia_config_dir, registry)
+    forget(settings.papaia_config_dir, name)
     write_audit_entry(
         settings.papaia_config_dir,
         user=_user_id(user),
@@ -218,7 +232,21 @@ async def refresh_catalog(
             ctx.log("[info] local catalog — no git refresh needed")
         else:
             ctx.log(f"[info] refreshing catalog {_catalog.name!r} from {_catalog.url}")
-            lines = await refresh_catalog_clone(_catalog, settings.papaia_workspace_dir)
+            try:
+                lines = await refresh_catalog_clone(_catalog, settings.papaia_workspace_dir)
+            except Exception as exc:
+                # Recorded for the Catalogs page; the job still fails, as before.
+                record_result(
+                    settings.papaia_config_dir,
+                    _catalog.name,
+                    trigger=MANUAL,
+                    at=datetime.now(UTC),
+                    error=short_error(exc),
+                )
+                raise
+            record_result(
+                settings.papaia_config_dir, _catalog.name, trigger=MANUAL, at=datetime.now(UTC)
+            )
             for line in lines:
                 ctx.log(line)
             invalidate_outdated_count()
@@ -250,6 +278,7 @@ def _catalog_summary(c: Catalog) -> dict[str, Any]:
     if c.type == "git":
         d["url"] = c.url
         d["ref"] = c.ref
+        d["auto_refresh"] = c.auto_refresh
         if c.auth:
             d["auth"] = {"token_env": c.auth.token_env, "username": c.auth.username}
     else:

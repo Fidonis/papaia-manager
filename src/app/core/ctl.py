@@ -177,11 +177,13 @@ INSTALLATION_KEYS: frozenset[str] = frozenset(
         "contact.mail",
         "contact.phone",
         "approvals.four_eyes",
+        "chat.default_tools",
+        "chat.default_mcp_servers",
     }
 )
 INSTALLATION_UNSET_KEYS: frozenset[str] = frozenset(
     {"branding.name", "branding.suffix", "branding.logo", "contact", "contact.mail",
-     "contact.phone"}
+     "contact.phone", "chat.default_tools", "chat.default_mcp_servers"}
 )
 # The bounds of a delegation lifetime in days, in every profile; the profile narrows them.
 LIFETIME_DAYS = (1, 365)

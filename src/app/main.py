@@ -17,6 +17,7 @@ from app.auth.csrf import get_csrf_token
 from app.auth.oidc import OIDCClaims
 from app.config import get_settings
 from app.core import installation, kit_audit, migrations, prefs
+from app.core.catalog_refresh import CatalogRefresher
 from app.core.ingest.watcher import IngestWatcher
 from app.core.jobs import JobQueue
 from app.core.notifications.service import NotificationService
@@ -83,6 +84,7 @@ _backup_scheduler: BackupScheduler | None = None
 _ingest_watcher: IngestWatcher | None = None
 _tuning_sweeper: TuningSweeper | None = None
 _notification_service: NotificationService | None = None
+_catalog_refresher: CatalogRefresher | None = None
 _audit_delivery: kit_audit.Delivery | None = None
 _migrations_task: asyncio.Task[None] | None = None
 
@@ -222,7 +224,7 @@ def create_app() -> FastAPI:
     @app.on_event("startup")
     async def _startup() -> None:
         global _job_queue, _backup_scheduler, _ingest_watcher, _notification_service  # noqa: PLW0603
-        global _audit_delivery, _migrations_task, _tuning_sweeper  # noqa: PLW0603
+        global _audit_delivery, _migrations_task, _tuning_sweeper, _catalog_refresher  # noqa: PLW0603
 
         logger = logging.getLogger(__name__)
 
@@ -295,6 +297,17 @@ def create_app() -> FastAPI:
             logger.exception("notifications failed to start; continuing without them")
             _notification_service = None
 
+        # Fetches the add-on catalogs every few hours and when the Add-ons page finds them old
+        # (app.core.catalog_refresh). It queues its passes, so it needs the queue and the
+        # running event loop. A failure costs the automatic refresh; the button still works.
+        try:
+            refresher = CatalogRefresher(settings, _job_queue)
+            refresher.start()
+            _catalog_refresher = refresher
+        except Exception:
+            logger.exception("the catalog refresh failed to start; continuing without it")
+            _catalog_refresher = None
+
         # The ingester needs a connection before anybody opens a page of the manager.
         # `ensure_default` never raises and does nothing without the RAG profile.
         try:
@@ -306,8 +319,12 @@ def create_app() -> FastAPI:
 
     @app.on_event("shutdown")
     async def _shutdown() -> None:
+        global _catalog_refresher  # noqa: PLW0603
         if _migrations_task is not None and not _migrations_task.done():
             _migrations_task.cancel()
+        if _catalog_refresher is not None:
+            _catalog_refresher.shutdown()
+            _catalog_refresher = None
         if _notification_service is not None:
             _notification_service.shutdown()
         if _ingest_watcher is not None:

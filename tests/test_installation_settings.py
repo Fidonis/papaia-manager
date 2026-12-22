@@ -11,6 +11,7 @@ core's real code.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -22,7 +23,8 @@ from collections.abc import AsyncGenerator, Iterator
 from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -48,6 +50,7 @@ from papaia_kit.catalog import MAX_AGE_SECONDS, ServicesReader  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.core import ctl, kit_audit, module_catalog  # noqa: E402
 from app.core.audit import audit_path  # noqa: E402
+from app.core.config import service  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 _CSRF = "test-csrf-token-value"
@@ -71,6 +74,13 @@ class FakeCore:
         self.logo_seen: bytes | None = None
         self.rows: list[dict[str, Any]] = []
         self.synced = 0
+        # chat.default_tools: None while the default applies; `chat_tools` False is a core
+        # older than 1.15.0, which shows and takes no such setting.
+        self.tools: list[str] | None = None
+        self.chat_tools = True
+        # chat.default_mcp_servers and the servers the chat defines (None: never rendered).
+        self.servers: list[str] | None = None
+        self.available: list[dict[str, Any]] | None = None
 
     # -- what the core keeps ----------------------------------------------------------------
 
@@ -126,11 +136,27 @@ class FakeCore:
                 "contact": self.overlay.get("contact"),
                 "approvals": {"four_eyes": self._in_effect(),
                               "fixed": self.profile == "kritis"},
+                **({"chat": {
+                    "default_tools": ["webSearch", "fileSearch"] if self.tools is None
+                    else self.tools,
+                    "default": self.tools is None,
+                    "default_mcp_servers": self.servers or [],
+                    "servers_default": self.servers is None,
+                    "available_mcp_servers": self.available,
+                }} if self.chat_tools else {}),
             }), ""
         if command == "settings-set":
             return self._set(flags["key"], flags["value"])
         if command == "settings-unset":
             key = flags["key"]
+            if key == "chat.default_tools":
+                self.tools = None
+                self._row("config_changed", key, "allowed")
+                return 0, "", ""
+            if key == "chat.default_mcp_servers":
+                self.servers = None
+                self._row("config_changed", key, "allowed")
+                return 0, "", ""
             if key == "branding.logo":
                 self.logo = None
             elif key == "contact":
@@ -168,6 +194,14 @@ class FakeCore:
         raise AssertionError(f"unexpected core command {command}")
 
     def _set(self, key: str, value: str) -> tuple[int, str, str]:
+        if key == "chat.default_mcp_servers":
+            self.servers = [] if value == "none" else value.split(",")
+            self._row("config_changed", key, "allowed")
+            return 0, "", ""
+        if key == "chat.default_tools":
+            self.tools = [] if value == "none" else value.split(",")
+            self._row("config_changed", key, "allowed")
+            return 0, "", ""
         if key == "branding.logo":
             self.logo = self.logo_seen = Path(value).read_bytes()
             self._row("config_changed", key, "allowed")
@@ -625,3 +659,225 @@ def test_the_page_shows_what_the_core_keeps(client: TestClient, core: FakeCore) 
     assert 'value="Beispiel GmbH"' in page.text
     assert 'value="IT-Service"' in page.text
     assert 'value="90"' in page.text and 'value="180"' in page.text
+
+
+# -- tools of a new chat ------------------------------------------------------------------
+
+
+class _Jobs:
+    def __init__(self) -> None:
+        self.enqueued: list[dict[str, Any]] = []
+
+    async def enqueue(self, **kwargs: Any) -> Any:
+        self.enqueued.append(kwargs)
+        return type("Job", (), {"id": f"job-{len(self.enqueued)}"})()
+
+
+@pytest.fixture
+def jobs(monkeypatch: pytest.MonkeyPatch) -> _Jobs:
+    from app.routers import api_installation
+
+    queue = _Jobs()
+    monkeypatch.setattr(api_installation, "_queue", lambda: queue)
+
+    async def idle() -> None:
+        return None
+
+    monkeypatch.setattr(api_installation, "require_idle_stack", idle)
+    return queue
+
+
+def _chat_on(config_dir: Path) -> None:
+    (config_dir / ".env").write_text("COMPOSE_PROFILES=keycloak,librechat\n", encoding="utf-8")
+
+
+def test_the_page_shows_the_tools_of_a_new_chat(client: TestClient, core: FakeCore) -> None:
+    shown = _dora(client).get(_BASE).json()
+
+    assert shown["chat"] == {
+        "tools": ["webSearch", "fileSearch"], "default": True,
+        "servers": None, "chosen_servers": [], "servers_default": True,
+    }
+    page = _dora(client).get("/settings/installation")
+    assert page.status_code == 200
+    assert 'id="chat-tool-web-search"' in page.text and "checked" in page.text
+
+
+def test_saving_the_tools_stores_them_and_starts_the_chat_again(
+    client: TestClient, core: FakeCore, config_dir: Path, jobs: _Jobs
+) -> None:
+    _chat_on(config_dir)
+
+    res = _put(client, "/chat-tools", {"tools": ["fileSearch"]})
+
+    assert res.status_code == 200, res.text
+    assert core.tools == ["fileSearch"]
+    assert (res.json()["chat"]["tools"], res.json()["chat"]["default"]) == (["fileSearch"], False)
+    assert res.json()["job_id"] == "job-1"
+    assert jobs.enqueued[0]["action"] == "config-chat-tools-apply"
+    entry = [e for e in _log(config_dir) if e.get("action") == "settings.installation.chat_tools"]
+    assert entry and entry[-1]["result"] == "ok"
+
+
+def test_a_chat_switched_off_before_the_job_runs_is_not_started(
+    config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _verb(*_: Any, **__: Any) -> None:
+        raise AssertionError("a switched-off chat must not be started")
+
+    monkeypatch.setattr(service, "_verb", _verb)
+    (config_dir / ".env").write_text("COMPOSE_PROFILES=keycloak\n", encoding="utf-8")
+    lines: list[str] = []
+    ctx = SimpleNamespace(log=lines.append, job=SimpleNamespace(id="job-1"))
+    callback = service.chat_tools_callback(
+        user="dora", workspace_dir=str(tmp_path), config_dir=str(config_dir)
+    )
+
+    asyncio.run(callback(cast(Any, ctx)))
+
+    assert any("switched off" in line for line in lines)
+
+
+def test_without_the_chat_the_tools_are_stored_and_nothing_starts(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    res = _put(client, "/chat-tools", {"tools": []})
+
+    assert res.status_code == 200, res.text
+    assert core.tools == []
+    assert res.json()["job_id"] is None
+    assert jobs.enqueued == []
+
+
+def test_a_stored_tool_the_page_does_not_offer_is_kept(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.tools = ["artifacts", "webSearch"]
+
+    assert _put(client, "/chat-tools", {"tools": ["fileSearch"]}).status_code == 200
+
+    assert core.tools == ["artifacts", "fileSearch"]
+
+
+def test_back_to_the_default_unsets_the_setting(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.tools = ["fileSearch"]
+
+    res = _put(client, "/chat-tools", {"default": True})
+
+    assert res.status_code == 200, res.text
+    assert core.tools is None
+    assert ["settings-unset", "--key=chat.default_tools"] in core.calls
+
+
+@pytest.mark.parametrize("body", [{"tools": ["codeRunner"]}, {"tools": "webSearch"},
+                                  {"tools": [], "extra": 1}])
+def test_a_tool_the_page_does_not_offer_is_refused(
+    client: TestClient, core: FakeCore, jobs: _Jobs, body: dict[str, Any]
+) -> None:
+    assert _put(client, "/chat-tools", body).status_code == 422
+    assert core.tools is None
+
+
+def test_an_older_core_has_no_tools_to_set(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.chat_tools = False
+
+    assert _dora(client).get(_BASE).json()["chat"] is None
+    assert _put(client, "/chat-tools", {"tools": ["webSearch"]}).status_code == 409
+    assert "Needs papAIa 1.15.0" in _dora(client).get("/settings/installation").text
+
+
+
+# -- tool servers of a new chat -----------------------------------------------------------
+
+_SERVERS = [
+    {"name": "mcp-wiki", "title": "Wiki", "data_class": "internal", "described": True},
+    {"name": "mcp-paperless", "title": "Paperless", "data_class": "professional_secret",
+     "described": True},
+    {"name": "MediaWiki", "title": "MediaWiki", "data_class": "professional_secret",
+     "described": False},
+]
+
+
+def test_the_page_lists_the_servers_with_their_class(client: TestClient, core: FakeCore) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-paperless"]
+
+    chat = _dora(client).get(_BASE).json()["chat"]
+    page = _dora(client).get("/settings/installation").text
+
+    assert [s["name"] for s in chat["servers"]] == ["mcp-wiki", "mcp-paperless", "MediaWiki"]
+    assert chat["chosen_servers"] == ["mcp-paperless"]
+    assert 'value="mcp-paperless" checked' in page
+    assert 'value="mcp-wiki" >' in page or 'value="mcp-wiki">' in page
+    assert "no data class declared" in page
+    assert 'id="chat-tools-default"' in page
+
+
+def test_saving_the_servers_keeps_one_whose_add_on_is_away(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-gone", "mcp-wiki"]
+
+    res = _put(client, "/chat-tools", {"tools": ["webSearch"], "servers": ["mcp-paperless"]})
+
+    assert res.status_code == 200, res.text
+    assert core.servers == ["mcp-gone", "mcp-paperless"]
+    assert core.tools == ["webSearch"]
+
+
+def test_choosing_no_server_returns_to_the_default(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-wiki"]
+
+    assert _put(client, "/chat-tools", {"tools": [], "servers": []}).status_code == 200
+
+    assert core.servers is None
+
+
+def test_without_servers_in_the_body_they_stay(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-wiki"]
+
+    assert _put(client, "/chat-tools", {"tools": []}).status_code == 200
+
+    assert core.servers == ["mcp-wiki"]
+
+
+def test_back_to_the_default_unsets_the_servers_too(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-wiki"]
+
+    assert _put(client, "/chat-tools", {"default": True}).status_code == 200
+
+    assert core.servers is None and core.tools is None
+
+
+@pytest.mark.parametrize("servers,status_code", [
+    (["mcp-unknown"], 422), (["-bad"], 422), ("mcp-wiki", 422),
+])
+def test_a_server_the_chat_does_not_have_is_refused(
+    client: TestClient, core: FakeCore, jobs: _Jobs, servers: Any, status_code: int
+) -> None:
+    core.available = _SERVERS
+
+    res = _put(client, "/chat-tools", {"tools": [], "servers": servers})
+
+    assert res.status_code == status_code
+    assert core.servers is None and core.tools is None
+
+
+def test_servers_need_a_rendered_chat(client: TestClient, core: FakeCore, jobs: _Jobs) -> None:
+    res = _put(client, "/chat-tools", {"tools": [], "servers": ["mcp-wiki"]})
+
+    assert res.status_code == 409
