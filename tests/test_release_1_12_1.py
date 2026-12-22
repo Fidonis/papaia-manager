@@ -2,7 +2,7 @@
 named twice confirm alone while `approvals.four_eyes` is off (#310).
 
 The version written in the package, the lock file and the German catalogue is the current
-release's, which `test_release_1_14_0.py` pins.
+release's, which `test_release_1_13_0.py` pins.
 """
 from __future__ import annotations
 
