@@ -12,11 +12,15 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
-## [1.14.0] - 2026-12-20
+## [1.13.0] - 2026-12-22
 
-Manager 1.14.0 brings the RAG administration for qdrant-ingest 1.4.0 and qdrant-mcp-rbac 0.7.0.
-It follows 1.12.1; the version 1.13.0 was not released on its own and is part of it. Each feature
-appears only when its backend announces it.
+Manager 1.13.0 brings the RAG administration, refreshes the add-on catalogs in the background and
+lets an administrator choose what new chats start with. It follows 1.12.1.
+
+The RAG administration needs qdrant-ingest 1.4.0 and qdrant-mcp-rbac 0.7.0. Not every part of it
+hides itself with an older backend: group and person grants and the identity filter are offered
+whatever the version of the search server is (see the notes). The functions and MCP servers of
+new chats need papAIa core 1.15.0.
 
 ### Added
 - The job editor keeps and edits the document rights of the ingester (`acl_users`, `acl_groups`,
@@ -40,9 +44,25 @@ appears only when its backend announces it.
 - The job editor keeps the newer job settings of the ingester (`target.hybrid`, `chunking.table`,
   `document_metadata`, `review`) and offers keyword search and document properties; documents
   held back for review show as "Waiting for review".
+- The add-on catalogs are fetched in the background: shortly after the start, then at the
+  interval of the new card *Add-on Catalogs* under Settings (default 6 hours, 1 to 168), and
+  when the Add-ons page is opened after more than an hour. A refresh only changes which versions
+  are offered; nothing is installed or upgraded. It can be switched off for all catalogs or for
+  one, each Git catalog shows its last successful refresh and its last error, and every fetch is
+  audited as `catalog-refresh` (#292, #297).
+- The Add-ons page says so while the last refresh of an enabled Git catalog failed (#298).
+- Settings > Installation has a card "Functions in new chats": web search, file search and the
+  MCP servers of the chat that new chats start with. The core stores and checks the choice
+  (`chat.default_tools`, `chat.default_mcp_servers`); LibreChat is started again while it is
+  switched on (papAIa core 1.15.0, #339, Fidonis/papaia#904, Fidonis/papaia#908).
 
 ### Changed
 - `DELETE` of a source answers 200 with `egress` / `egress_note` (was 204).
+
+### Fixed
+- The services page no longer reports the services of an add-on as missing whose profiles are
+  all switched off (#314, #315).
+- A changed address of an add-on catalog is fetched from then on; the former one was still read.
 
 ### Notes
 - New settings: `CONNECT_URL`, `RAG_SEARCH_URL`, `RAG_SEARCH_AUDIENCE`, `MANAGER_MODEL_KEY`,
@@ -56,6 +76,8 @@ appears only when its backend announces it.
   server skips every grant that carries their markers, so switching the identity filter on there
   takes every role's access to the collection away.
 - Approving documents held back by `review` is not in the manager yet (#334).
+- The background refresh of the add-on catalogs is on by default: the manager contacts the
+  catalog hosts on its own.
 
 ## [1.12.1] - 2026-12-17
 
