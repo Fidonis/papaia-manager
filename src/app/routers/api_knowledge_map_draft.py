@@ -102,7 +102,11 @@ async def draft_for_collection(
         raise HTTPException(
             status_code=502, detail=_("The model's answer holds no usable draft.")
         ) from None
+    # The map shows an entry without required roles to everyone, so a collection no role is
+    # granted on (only people or groups, or nobody) is drafted for the operator role.
     roles = sorted(g.role for g in info.grants if g.holder_type == "role")
+    if not roles and view.operator_role:
+        roles = [view.operator_role]
     fields = draft.entry_fields(info.name, drafted, roles)
     write_audit_entry(
         settings.papaia_config_dir,

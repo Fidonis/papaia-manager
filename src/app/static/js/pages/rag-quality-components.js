@@ -12,7 +12,8 @@ export { fmt };
 export const RAG = "/api/v1/rag";
 export const INGEST = RAG + "/ingest";
 
-// The retry of a job's failed files: a run that reads every file again (`force`).
+// The retry of a job's failed files: a plain run. `force` would not read any file again, it only
+// switches the ingester's deletion guards off.
 export function createRetryDialog(env) {
   return {
     jobId: "",
@@ -28,7 +29,7 @@ export function createRetryDialog(env) {
       if (!this.jobId || this.busy) return;
       this.busy = true;
       this.error = "";
-      const res = await env.request("POST", INGEST + "/jobs/" + encodeURIComponent(this.jobId) + "/run", { force: true });
+      const res = await env.request("POST", INGEST + "/jobs/" + encodeURIComponent(this.jobId) + "/run", {});
       this.busy = false;
       if (res.handled) return;
       if (!res.ok) {

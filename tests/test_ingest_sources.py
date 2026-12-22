@@ -40,7 +40,14 @@ from app.core.audit import audit_path  # noqa: E402
 from app.core.ingest import job_forms, jobspec, registry_move, runs  # noqa: E402
 from app.core.ingest import secrets as store  # noqa: E402
 from app.core.ingest.client import IngestClient  # noqa: E402
-from app.core.ingest.errors import Conflict, InvalidJob, InvalidRequest, NotFound  # noqa: E402
+from app.core.ingest.errors import (  # noqa: E402
+    CatalogRejected,
+    Conflict,
+    IngestRejected,
+    InvalidJob,
+    InvalidRequest,
+    NotFound,
+)
 from app.core.ingest.jobs_service import JobsService  # noqa: E402
 from app.core.ingest.jobspec import RuleContext  # noqa: E402
 from app.core.ingest.sources_service import REACH_NOT_AVAILABLE, SourcesService  # noqa: E402
@@ -533,6 +540,76 @@ async def test_a_move_the_ingester_refuses_removes_the_account_and_changes_nothi
 
     assert registry.deleted == ["acc1"] and registry.accounts == {}
     assert env.jobs_file.read_bytes() == before
+    assert "QI_SECRET_DAV" in store.SecretsRepository(env.config_dir, KEY).snapshot().names
+
+
+@pytest.mark.parametrize("call", ["reload", "config"])
+async def test_a_move_the_ingester_answers_with_an_error_leaves_no_dangling_reference(
+    env: Env, registry: FakeRegistry, monkeypatch: pytest.MonkeyPatch, call: str
+) -> None:
+    env.write(_catalog([_nextcloud()], [_job("finance", {"ref": "cloud"})]))
+    before = env.jobs_file.read_bytes()
+    original = getattr(env.jobs.client, call)
+    calls = 0
+
+    async def refuse() -> dict[str, Any]:
+        nonlocal calls
+        calls += 1
+        if env.jobs_file.read_bytes() != before:
+            raise IngestRejected(500, "broken")
+        return await original()
+
+    monkeypatch.setattr(env.jobs.client, call, refuse)
+
+    with pytest.raises(IngestRejected):
+        await registry_move.move(
+            env.jobs, env.jobs.settings, "QI_SECRET_DAV", target="t1", label="", username="",
+            path="", access_token="person", cid="cid-1", user="admin",
+        )
+
+    assert env.jobs_file.read_bytes() == before
+    assert registry.accounts == {}
+    assert "QI_SECRET_DAV" in store.SecretsRepository(env.config_dir, KEY).snapshot().names
+
+
+async def test_a_move_refused_for_a_job_that_references_the_location_is_rolled_back(
+    env: Env, registry: FakeRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env.write(_catalog([_nextcloud()], [_job("finance", {"ref": "cloud"})]))
+    before = env.jobs_file.read_bytes()
+
+    async def refused() -> dict[str, Any]:
+        error = {"job_id": "finance", "field": "source.pass", "message": "unknown account"}
+        return {"valid": False, "applied": True, "errors": [error]}
+
+    monkeypatch.setattr(env.jobs.client, "config", refused)
+
+    with pytest.raises(CatalogRejected):
+        await registry_move.move(
+            env.jobs, env.jobs.settings, "QI_SECRET_DAV", target="t1", label="", username="",
+            path="", access_token="person", cid="cid-1", user="admin",
+        )
+
+    assert env.jobs_file.read_bytes() == before
+    assert registry.accounts == {}
+    assert "QI_SECRET_DAV" in store.SecretsRepository(env.config_dir, KEY).snapshot().names
+
+
+async def test_a_move_the_ingester_did_not_apply_keeps_the_stored_value(
+    env: Env, registry: FakeRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env.write(_catalog([_nextcloud()], [_job("finance", {"ref": "cloud"})]))
+
+    async def stale() -> dict[str, Any]:
+        return {"valid": False, "applied": False, "errors": []}
+
+    monkeypatch.setattr(env.jobs.client, "config", stale)
+
+    await registry_move.move(
+        env.jobs, env.jobs.settings, "QI_SECRET_DAV", target="t1", label="", username="",
+        path="", access_token="person", cid="cid-1", user="admin",
+    )
+
     assert "QI_SECRET_DAV" in store.SecretsRepository(env.config_dir, KEY).snapshot().names
 
 

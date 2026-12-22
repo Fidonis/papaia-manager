@@ -50,6 +50,11 @@ appears only when its backend announces it.
   `RAG_SERVICE_UPLOAD_TYPES`; the README lists them with their defaults.
 - Keycloak: the manager client may exchange tokens for `mcp-qdrant` (for tuning the token must
   carry `MANAGER_ADMIN_ROLE`) and for `papaia-connect`.
+- A data class above `internal` is refused while the ingester is unreachable or older than
+  qdrant-ingest 1.4.0, which would drop it again at its next run.
+- Group and person grants and the identity filter need qdrant-mcp-rbac 0.7.0 or later: an older
+  server skips every grant that carries their markers, so switching the identity filter on there
+  takes every role's access to the collection away.
 - Approving documents held back by `review` is not in the manager yet (#334).
 
 ## [1.12.1] - 2026-12-17

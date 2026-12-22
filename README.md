@@ -602,13 +602,23 @@ changed there, or where the grants of the collection carry the marker
 (and on every grant added later). The same dialog shows the rights the jobs writing into the
 collection derived from their sources at their last runs.
 
+Group and person grants and the identity filter need qdrant-mcp-rbac 0.7.0 or later. An older
+server skips every grant that carries their markers, so switching the identity filter on there
+takes every role's access to the collection away.
+
+A data class above `internal` can only be recorded while the ingester runs as qdrant-ingest
+1.4.0 or later (recognised by its `named_sources` feature): an older one rewrites the
+collection's meta point at every run and drops the class.
+
 **RAG overview.** An admin-only page at `/rag/overview`, first under *RAG*: one row per
 collection of the selected connection with the jobs that write into it, the last run, the next
 schedule, the number of failed files and a state (the worst wins: failed, attention, running,
 ok, idle, missing). Below it the files that failed across all jobs (`failed_extract`,
-`failed_embed`, at most 25 per job) with their error and a **Retry**, which starts a forced run
-of the job: the ingester skips an unchanged file whatever its last state, so only a forced run
-reads a failed file again.
+`failed_embed`, at most 25 per job) with their error and a **Retry**, which starts a plain run
+of the job. The ingester skips an unchanged file whatever its last state, so a failed file is
+tried again once the file or the processing settings of the job have changed, or in a run that
+rebuilds the job. A forced run is not used: it reads no file again and only switches the
+ingester's deletion guards off.
 
 **Search test.** An admin-only page at `/rag/search`, fifth under *RAG*, that asks the search server
 (`qdrant-mcp-rbac`, `RAG_SEARCH_URL`, default `http://qdrant-mcp:8000/mcp`) over MCP with the
@@ -813,8 +823,8 @@ source; the choice is written as `${connect:<account>}`. The list of jobs and of
 each credential as local or from the registry. *Move into the registry* on the
 credentials page moves a stored credential once: it adds the account (the value is decrypted in
 memory for that one call), rewrites every reference in jobs and locations, checks and reloads,
-and removes the stored value only after the ingester took the change; a failure removes the new
-account again. The manager calls `GET`, `POST` and `DELETE /api/v1/service-owned/accounts` and
+and removes the stored value only after the ingester took the change; a failure restores the
+file and removes the new account again. The manager calls `GET`, `POST` and `DELETE /api/v1/service-owned/accounts` and
 `GET /api/v1/targets` at `CONNECT_URL` (default `https://connect:8080`) over mutual TLS with the
 client certificate of `AUDIT_TLS_CERT_FILE`, with the person's token exchanged for the audience
 `papaia-connect`. Connect decides with the person's role `connect-admin`, and accepts the token

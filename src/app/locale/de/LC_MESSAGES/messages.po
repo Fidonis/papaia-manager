@@ -12429,11 +12429,11 @@ msgstr "RAG-Übersicht"
 msgid "Every collection with the state of the jobs writing into it, and the files that failed"
 msgstr "Jede Collection mit dem Stand der Jobs, die in sie schreiben, und die fehlgeschlagenen Dateien"
 
-msgid "Retry the failed files"
-msgstr "Fehlgeschlagene Dateien erneut versuchen"
+msgid "Run the job again"
+msgstr "Job erneut ausführen"
 
-msgid "A run of the job tries the failed files again. The ingester only does that in a run that reads every file of the job again, so the run takes as long as the first one did."
-msgstr "Ein Lauf des Jobs versucht die fehlgeschlagenen Dateien erneut. Das tut der Ingester nur in einem Lauf, der jede Datei des Jobs neu liest; der Lauf dauert deshalb so lange wie der erste."
+msgid "A run takes up new and changed files. A failed file is tried again once the file or the processing settings of the job have changed; an unchanged one only in a run that rebuilds the job."
+msgstr "Ein Lauf nimmt neue und geänderte Dateien auf. Eine fehlgeschlagene Datei wird erneut versucht, wenn sich die Datei oder die Verarbeitungseinstellungen des Jobs geändert haben; eine unveränderte nur in einem Lauf, der den Job neu aufbaut."
 
 msgid "Job:"
 msgstr "Job:"
@@ -13130,3 +13130,10 @@ msgstr "Die Quelle hat eine interne Adresse, die papaia-egress ablehnt, bis der 
 
 msgid "The allow list of papaia-egress still lets the ingester reach the removed source until it is rendered again: run '%(command)s' on the host."
 msgstr "Die Erlaubnisliste von papaia-egress lässt den Ingester die entfernte Quelle noch erreichen, bis sie neu erzeugt ist: '%(command)s' auf dem Host ausführen."
+
+msgid "A data class above internal needs qdrant-ingest 1.4.0 or later and a running ingester; an older one removes the class at its next run."
+msgstr "Eine Datenklasse oberhalb von „intern“ braucht qdrant-ingest 1.4.0 oder neuer und einen laufenden Ingester; ein älterer entfernt die Klasse beim nächsten Lauf."
+
+#, python-format
+msgid "%(name)r has no grants of its own to mark. Grant access to the collection first, then switch the identity filter on."
+msgstr "%(name)r hat keine eigenen Freigaben, die markiert werden könnten. Geben Sie zuerst Zugriff auf die Collection frei und schalten Sie dann den Identitätsfilter ein."
