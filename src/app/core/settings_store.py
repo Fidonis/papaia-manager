@@ -1,6 +1,6 @@
 """Manager settings, stored in `$PAPAIA_CONFIG_DIR/manager/settings.yaml`.
 
-One document with one top-level section per topic (`branding` and `host` today,
+One document with one top-level section per topic (`branding`, `host` and `catalogs` today,
 further sections for the manager's own configuration later). Every section has
 defaults for all of its fields, so a missing file, a missing section or a section written by a newer
 release never stops the manager from rendering: unknown keys are ignored on
@@ -37,6 +37,13 @@ MAX_LOGO_BYTES = 512 * 1024
 MIN_REFRESH_SECONDS = 10
 MAX_REFRESH_SECONDS = 3600
 DEFAULT_REFRESH_SECONDS = 60
+
+# How often the add-on catalogs are fetched in the background (app.core.catalog_refresh). An
+# hour is the floor because each pass fetches every catalog from its remote, a week the
+# ceiling because a longer gap is not "automatic" any more.
+MIN_CATALOG_HOURS = 1
+MAX_CATALOG_HOURS = 168
+DEFAULT_CATALOG_HOURS = 6
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -106,11 +113,41 @@ class HostSettings(BaseModel):
         return min(max(seconds, MIN_REFRESH_SECONDS), MAX_REFRESH_SECONDS)
 
 
+class CatalogSettings(BaseModel):
+    """Background refresh of the add-on catalogs.
+
+    Clamped on read like `HostSettings`, for the same reason; the API refuses what this
+    clamps (`validate_catalog_hours`). Anything but an explicit `false` keeps it on.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    auto_refresh: bool = True
+    interval_hours: int = DEFAULT_CATALOG_HOURS
+
+    @field_validator("auto_refresh", mode="before")
+    @classmethod
+    def _on_unless_false(cls, value: Any) -> bool:
+        return value is not False
+
+    @field_validator("interval_hours", mode="before")
+    @classmethod
+    def _clamp(cls, value: Any) -> int:
+        if isinstance(value, bool):
+            return DEFAULT_CATALOG_HOURS
+        try:
+            hours = int(value)
+        except (TypeError, ValueError, OverflowError):
+            return DEFAULT_CATALOG_HOURS
+        return min(max(hours, MIN_CATALOG_HOURS), MAX_CATALOG_HOURS)
+
+
 class ManagerSettings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     branding: BrandingSettings = Field(default_factory=BrandingSettings)
     host: HostSettings = Field(default_factory=HostSettings)
+    catalogs: CatalogSettings = Field(default_factory=CatalogSettings)
 
 
 @dataclass(frozen=True)
@@ -196,6 +233,21 @@ def validate_refresh_seconds(value: int) -> int:
             ) % {"MIN_REFRESH_SECONDS": MIN_REFRESH_SECONDS, "value": MAX_REFRESH_SECONDS // 60}
         )
     return value
+
+
+def validate_catalog_hours(value: int) -> int:
+    """The catalog interval as submitted, or `SettingsError` when it is out of range."""
+    if not MIN_CATALOG_HOURS <= value <= MAX_CATALOG_HOURS:
+        raise SettingsError(
+            gettext("The catalog interval must be between %(min)s and %(max)s hours.")
+            % {"min": MIN_CATALOG_HOURS, "max": MAX_CATALOG_HOURS}
+        )
+    return value
+
+
+def catalog_settings(config_dir: str) -> CatalogSettings:
+    """The background refresh as configured now. Never raises."""
+    return load_settings(config_dir).catalogs
 
 
 def refresh_interval(config_dir: str) -> int:

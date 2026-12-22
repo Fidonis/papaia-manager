@@ -1,5 +1,14 @@
 {% from "partials/_addon_controls.html" import primary_action, overflow_actions, remove_modal, uninstall_modal, install_modal, requirements_list %}
 {% from "partials/_actions.html" import row_actions %}
+{#- Catalogs whose last refresh failed (app.core.catalog_refresh.failing_catalogs): the
+    versions below may be old, and a failed background refresh tells nobody else. The error
+    itself is on the catalog's row. Optional, so a render without it shows no notice. #}
+{% for c, st in failing_catalogs|default([]) %}
+<div role="status" class="alert alert-warning mb-4 text-sm">
+  <span>{% trans name=c.name, when=st.error_at.isoformat()|ingest_ago %}The catalog {{ name }} could not be refreshed ({{ when }}). The versions it offers may be out of date.{% endtrans %}</span>
+  <a href="/catalogs" class="btn btn-ghost btn-xs">{% trans %}Show catalogs{% endtrans %}</a>
+</div>
+{% endfor %}
 {% if not addons %}
 <div class="flex flex-col items-center py-24 gap-4 text-pk-text-muted">
   <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">

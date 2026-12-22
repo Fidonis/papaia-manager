@@ -86,6 +86,13 @@ def make_world(root: Path, *, rag_catalog: bool = False) -> tuple[Path, Path]:
         "      executor: local\n",
         encoding="utf-8",
     )
+    # The world stays off the network: without this the manager would fetch the default
+    # catalog from GitHub in the background (app.core.catalog_refresh), and the Add-ons page
+    # would show whatever that catalog holds today.
+    (config / "manager").mkdir(exist_ok=True)
+    (config / "manager" / "settings.yaml").write_text(
+        "catalogs:\n  auto_refresh: false\n", encoding="utf-8"
+    )
     if rag_catalog:
         (config / "ai" / "rag" / "catalog").mkdir(parents=True, exist_ok=True)
     return config, workspace

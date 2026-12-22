@@ -35,6 +35,8 @@ map:
     - title.edit-catalog
     - text.e751756eca3f3991  # Manage catalogs
     - text.e8155acc89e5ee3c  # Refresh catalogs
+    - title.add-on-catalogs  # Settings card of the background refresh
+    - text.ec2215f78b88d08c  # Show catalogs (notice of a failed refresh)
   pruefen:
     - text.6293da9979b07171  # Review upgrade
     - nav.group.review  # navigation group of auditors (inventory)
