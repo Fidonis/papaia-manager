@@ -356,8 +356,10 @@ async def refresh_catalog_clone(
     if not scratch.exists():
         return await clone_catalog_clone(catalog, workspace_dir, git_timeout=git_timeout)
     lines: list[str] = []
+    # By URL, not by `origin`: the working copy is kept under the catalog's name, so its remote
+    # is the former one after the URL was changed or the catalog deleted and created again.
     for cmd in (
-        ["git", "-C", str(scratch), "fetch", "--depth", "1", "origin", catalog.ref],
+        ["git", "-C", str(scratch), "fetch", "--depth", "1", catalog.url or "", catalog.ref],
         ["git", "-C", str(scratch), "reset", "--hard", "FETCH_HEAD"],
     ):
         returncode, output = await _run_in_scratch(cmd, git_timeout, scratch)

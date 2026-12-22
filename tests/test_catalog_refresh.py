@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
 import sys
 import time
 from collections.abc import Callable
@@ -545,3 +546,48 @@ def test_forgetting_a_catalog_drops_only_its_record(config_dir: Path) -> None:
     catalog_refresh.forget(str(config_dir), "acme")
 
     assert list(load_state(str(config_dir))) == ["other"]
+
+
+async def test_an_edited_url_is_what_gets_fetched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _repo(name: str) -> Path:
+        repo = tmp_path / name
+        repo.mkdir()
+        (repo / "marker").write_text(name, encoding="utf-8")
+        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", name]):
+            subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *args],
+                cwd=repo, check=True,
+            )
+        return repo
+
+    monkeypatch.setattr(catalogs, "_scratch_clone_dir", lambda name: tmp_path / "scratch")
+    workspace = tmp_path / "ws"
+    marker = workspace / "addons" / "_catalogs" / "acme" / "marker"
+    former, current = _repo("former"), _repo("current")
+
+    for source in (former, current):
+        catalog = Catalog(name="acme", type="git", url=source.as_uri())
+        await catalogs.refresh_catalog_clone(catalog, str(workspace))
+        assert marker.read_text(encoding="utf-8") == source.name
+
+
+async def test_a_catalog_edited_after_the_pass_was_queued_is_fetched_as_it_is_now(
+    settings: Settings, config_dir: Path, fetches: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[str | None] = []
+
+    async def _refresh(catalog: Catalog, workspace_dir: str, **_: Any) -> list[str]:
+        seen.append(catalog.url)
+        return []
+
+    monkeypatch.setattr(catalog_refresh, "refresh_catalog_clone", _refresh)
+    _registry(config_dir, _git("acme"))
+    queue = JobQueue(str(config_dir))
+    await _refresher(settings, queue).run_due(catalog_refresh.SCHEDULE)
+
+    _registry(config_dir, _git("acme", url="https://example.org/moved.git"))
+    await _drain(queue)
+
+    assert seen == ["https://example.org/moved.git"]

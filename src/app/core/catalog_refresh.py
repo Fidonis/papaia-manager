@@ -451,11 +451,12 @@ async def refresh_catalogs(
     """
     config_dir = settings.papaia_config_dir
     failed = 0
-    for catalog in catalogs:
-        # Deleted or switched off since the pass was queued: fetching it would publish its
-        # clone into the workspace again.
-        if catalog.name not in {c.name for c in auto_catalogs(config_dir)}:
-            log(f"[info] catalog {catalog.name!r} is no longer refreshed automatically")
+    for queued in catalogs:
+        # The entry as it is now: fetching one deleted or switched off since the pass was
+        # queued would publish its clone again, and an edited one has another source.
+        catalog = next((c for c in auto_catalogs(config_dir) if c.name == queued.name), None)
+        if catalog is None:
+            log(f"[info] catalog {queued.name!r} is no longer refreshed automatically")
             continue
         log(f"[info] refreshing catalog {catalog.name!r} from {catalog.url} ({trigger})")
         error: str | None = None
