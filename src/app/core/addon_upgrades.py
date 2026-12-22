@@ -218,7 +218,9 @@ async def stage_revision(
     path = managed_snapshot_path(workspace_dir, catalog.name, name, current)
     if not (path / "papaia-app.yaml").is_file():
         try:
-            await materialize_snapshot(catalog_clone=clone, addon_subdir=name, dest=path)
+            await materialize_snapshot(
+                catalog_clone=clone, addon_subdir=name, dest=path, commit=sha
+            )
         except (RuntimeError, OSError) as exc:
             raise _staging_failed(name, exc) from exc
         if not (path / "papaia-app.yaml").is_file():

@@ -76,25 +76,29 @@ export function installCatalogPage(doc, { texts, actions, fetchImpl, htmx, alert
     }
   }
 
-  function openEditCatalogModal(name, type, url, ref, path, enabled) {
+  function openEditCatalogModal(name, type, url, ref, path, enabled, autoRefresh) {
     el("edit-name").value = name;
     el("edit-type").value = type;
     el("edit-url").value = url || "";
     el("edit-ref").value = ref || "main";
     el("edit-path").value = path || "";
     el("edit-enabled").checked = !!enabled;
+    el("edit-auto-refresh").checked = !!autoRefresh;
 
     const urlField = el("edit-field-url");
     const refField = el("edit-field-ref");
     const pathField = el("edit-field-path");
+    const autoField = el("edit-field-auto-refresh");
     if (type === "local") {
       urlField.classList.add("hidden");
       refField.classList.add("hidden");
+      autoField.classList.add("hidden");
       pathField.classList.remove("hidden");
     } else {
       pathField.classList.add("hidden");
       urlField.classList.remove("hidden");
       refField.classList.remove("hidden");
+      autoField.classList.remove("hidden");
     }
 
     const form = el("edit-catalog-form");
@@ -112,6 +116,7 @@ export function installCatalogPage(doc, { texts, actions, fetchImpl, htmx, alert
     if (type === "git") {
       body.url = el("edit-url").value;
       body.ref = el("edit-ref").value;
+      body.auto_refresh = el("edit-auto-refresh").checked;
     } else {
       body.path = el("edit-path").value;
     }
@@ -162,7 +167,7 @@ export function catalogRow({ actions, confirm, openEdit }) {
     // The edit item carries the catalog's values (`item`, its data attributes).
     edit(item) {
       const d = item.dataset;
-      openEdit(d.name, d.type, d.url, d.ref, d.path, d.enabled === "true");
+      openEdit(d.name, d.type, d.url, d.ref, d.path, d.enabled === "true", d.autoRefresh !== "false");
     },
   };
 }

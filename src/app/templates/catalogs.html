@@ -104,6 +104,14 @@
           <span class="label-text">{% trans %}Enabled{% endtrans %}</span>
         </label>
       </div>
+      <div id="edit-field-auto-refresh" class="form-control mb-3">
+        <label class="label cursor-pointer justify-start gap-3">
+          <input id="edit-auto-refresh" name="auto_refresh" type="checkbox" class="checkbox"
+                 aria-describedby="edit-auto-refresh-hint">
+          <span class="label-text">{% trans %}Refresh automatically{% endtrans %}</span>
+        </label>
+        <span id="edit-auto-refresh-hint" class="label-text-alt text-pk-text-muted">{% trans %}Fetched in the background at the interval set under Settings. Nothing is installed or upgraded by it.{% endtrans %}</span>
+      </div>
       <div class="modal-action">
         <button type="button" class="btn btn-ghost"
                 data-dialog-close="edit-catalog-modal">{% trans %}Cancel{% endtrans %}</button>

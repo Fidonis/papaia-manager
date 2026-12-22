@@ -1,4 +1,8 @@
 {% from "partials/_actions.html" import row_actions, overflow_menu %}
+{#- refresh_states (app.core.catalog_refresh.load_state) and auto_refresh (the settings'
+    `catalogs` section) are optional: without them a row says no more than it used to. #}
+{% set refresh_states = refresh_states|default({}) %}
+{% set auto_refresh_on = auto_refresh is undefined or auto_refresh.auto_refresh %}
 {% if not catalogs %}
 <div class="flex flex-col items-center py-16 gap-3 text-pk-text-muted">
   <p class="text-lg font-medium">{% trans %}No catalogs configured{% endtrans %}</p>
@@ -54,7 +58,8 @@
             <li><a @click="edit($el)"
                    data-name="{{ c.name }}" data-type="{{ c.type }}"
                    data-url="{{ c.url or '' }}" data-ref="{{ c.ref or '' }}"
-                   data-path="{{ c.path or '' }}" data-enabled="{{ 'true' if c.enabled else 'false' }}">{% trans %}Edit{% endtrans %}</a></li>
+                   data-path="{{ c.path or '' }}" data-enabled="{{ 'true' if c.enabled else 'false' }}"
+                   data-auto-refresh="{{ 'false' if c.auto_refresh is sameas false else 'true' }}">{% trans %}Edit{% endtrans %}</a></li>
             <li><a class="text-error"
                    @click="remove('{{ c.name }}', {{ _('Delete catalog {{ c.name }}?')|tojson|forceescape }})">{% trans %}Delete{% endtrans %}</a></li>
           {% endcall %}
@@ -70,6 +75,28 @@
           <span class="font-mono">{{ c.path }}</span>
         {% endif %}
       </div>
+
+      {# When this catalog was last fetched, by the button or the background refresh
+         (app.core.catalog_refresh). Local catalogs are read from disk and have no such time. #}
+      {% if c.type == "git" %}
+      {% set st = refresh_states.get(c.name) %}
+      <div class="mt-1 flex flex-wrap items-center gap-2 text-xs">
+        {% if st and st.last_ok %}
+          <span class="text-pk-text-muted" title="{{ st.last_ok.isoformat() }}">{% trans when=st.last_ok.isoformat()|ingest_ago %}Refreshed {{ when }}{% endtrans %}</span>
+        {% else %}
+          <span class="text-pk-text-muted">{% trans %}No refresh recorded yet{% endtrans %}</span>
+        {% endif %}
+        {% if c.enabled and (not auto_refresh_on or c.auto_refresh is sameas false) %}
+          <span class="badge badge-ghost badge-xs">{% trans %}automatic refresh off{% endtrans %}</span>
+        {% endif %}
+      </div>
+      {% if st and st.failing %}
+      <div class="mt-1 text-xs text-error" role="status">
+        {% trans when=st.error_at.isoformat()|ingest_ago %}The last refresh failed ({{ when }}):{% endtrans %}
+        <span class="font-mono break-all">{{ st.error }}</span>
+      </div>
+      {% endif %}
+      {% endif %}
     </div>
   </div>
   {% endfor %}

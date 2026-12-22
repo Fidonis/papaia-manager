@@ -505,3 +505,77 @@ def test_resetting_the_branding_does_not_reset_the_interval(
 
     assert response.status_code == 200
     assert settings_store.refresh_interval(str(config_dir)) == 300
+
+
+# ---------------------------------------------------------------------------
+# Add-on catalogs (background refresh)
+# ---------------------------------------------------------------------------
+
+
+def _put_catalogs(client: TestClient, auto_refresh: Any, hours: Any) -> Any:
+    body = {"revision": _revision(client), "auto_refresh": auto_refresh, "interval_hours": hours}
+    return _admin(client).put("/api/v1/settings/catalogs", json=body, headers=_headers())
+
+
+def test_the_catalog_refresh_is_on_every_six_hours_by_default(client: TestClient) -> None:
+    document = _admin(client).get("/api/v1/settings").json()
+    assert document["catalogs"] == {"auto_refresh": True, "interval_hours": 6}
+
+
+def test_the_catalog_refresh_is_saved_persisted_and_audited(
+    client: TestClient, config_dir: Path
+) -> None:
+    assert _put_host(client, 300).status_code == 200
+
+    response = _put_catalogs(client, False, 24)
+
+    assert response.status_code == 200
+    assert response.json()["catalogs"] == {"auto_refresh": False, "interval_hours": 24}
+    stored = settings_store.catalog_settings(str(config_dir))
+    assert (stored.auto_refresh, stored.interval_hours) == (False, 24)
+    # The host section of the same file is untouched.
+    assert settings_store.refresh_interval(str(config_dir)) == 300
+    log = (config_dir / "manager" / "audit.log").read_text(encoding="utf-8")
+    assert "settings.catalogs.update" in log
+    assert '"interval_hours": 24' in log
+
+
+@pytest.mark.parametrize("hours", [0, -1, 169, 1000])
+def test_a_catalog_interval_outside_the_range_is_refused(
+    client: TestClient, config_dir: Path, hours: int
+) -> None:
+    response = _put_catalogs(client, True, hours)
+
+    assert response.status_code == 422
+    assert "between 1 and 168 hours" in response.json()["detail"]
+    assert not (config_dir / "manager" / "settings.yaml").exists()
+
+
+@pytest.mark.parametrize(
+    ("raw", "auto", "hours"),
+    [
+        ("catalogs: {interval_hours: 0}\n", True, 1),
+        ("catalogs: {interval_hours: 9999}\n", True, 168),
+        ("catalogs: {interval_hours: soon, auto_refresh: maybe}\n", True, 6),
+        ("catalogs: {auto_refresh: false}\n", False, 6),
+    ],
+)
+def test_a_hand_edited_catalog_section_is_clamped(
+    config_dir: Path, raw: str, auto: bool, hours: int
+) -> None:
+    (config_dir / "manager" / "settings.yaml").write_text(
+        "branding: {name: Acme}\n" + raw, encoding="utf-8"
+    )
+
+    stored = settings_store.load_settings(str(config_dir))
+
+    assert (stored.catalogs.auto_refresh, stored.catalogs.interval_hours) == (auto, hours)
+    assert stored.branding.name == "Acme"
+
+
+def test_the_settings_page_offers_the_catalog_refresh(client: TestClient) -> None:
+    page = _admin(client).get("/settings").text
+    assert 'id="catalog-refresh"' in page
+    assert 'id="catalogs-auto"' in page
+    assert 'id="catalogs-interval"' in page
+    assert "mgr-settings-catalogs" in page

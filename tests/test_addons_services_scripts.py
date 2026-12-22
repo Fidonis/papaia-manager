@@ -814,6 +814,7 @@ def test_the_paths_of_the_group_work_in_a_browser(served: tuple[str, Path, Path]
     for theme in ("light", "dark"):
         assert f"{theme}: no report of the content security policy" in names
         assert f"addons ({theme}): install sends the fields and the start choice" in names
+        assert f"catalogs ({theme}): the edit dialog offers the automatic refresh" in names
         assert f"catalogs ({theme}): the edit dialog saves through PUT" in names
         assert f"services ({theme}): a group restart sends the selection" in names
     assert done.returncode == 0

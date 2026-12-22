@@ -165,19 +165,24 @@ async def materialize_snapshot(
     catalog_clone: Path,
     addon_subdir: str,
     dest: Path,
+    commit: str | None = None,
 ) -> str:
     """Extract addon files from the catalog clone into dest via git-archive.
 
-    Returns the HEAD commit SHA. The files are unpacked into a sibling
+    With `commit` the files are those of that commit, not of whatever HEAD is by now: a
+    refresh may replace the clone between the caller reading HEAD and this call, and dest is
+    named after the commit.
+
+    Returns the commit SHA. The files are unpacked into a sibling
     directory first, so partially-written snapshots are never visible. A dest
     that exists is replaced only when nothing but its own version is in it;
     otherwise this raises SnapshotKeptError (see snapshot_files).
     """
-    sha = await _get_head_sha(catalog_clone)
+    sha = commit or await _get_head_sha(catalog_clone)
 
     staging = new_staging_dir(dest)
     try:
-        await _unpack(catalog_clone, addon_subdir, staging)
+        await _unpack(catalog_clone, addon_subdir, staging, sha)
     except BaseException:
         discard_staging(staging)
         raise
@@ -186,14 +191,14 @@ async def materialize_snapshot(
     return sha
 
 
-async def _unpack(catalog_clone: Path, addon_subdir: str, target: Path) -> None:
+async def _unpack(catalog_clone: Path, addon_subdir: str, target: Path, commit: str) -> None:
     archive_cmd = [
         "git",
         "-c", f"safe.directory={catalog_clone}",
         "-C",
         str(catalog_clone),
         "archive",
-        "HEAD",
+        commit,
         "--",
         addon_subdir,
     ]

@@ -192,12 +192,16 @@ async function catalogsPath(context, theme, check, watch, sent) {
   const edit = page.locator("#edit-catalog-modal");
   check(`${label}: the edit dialog is filled from the row`,
     (await page.locator("#edit-name").inputValue()) === "main" && (await page.locator("#edit-ref").inputValue()) === "main");
+  // A git catalog offers the background refresh switch, on unless the row says otherwise.
+  check(`${label}: the edit dialog offers the automatic refresh`,
+    (await page.locator("#edit-field-auto-refresh").isVisible()) && (await page.locator("#edit-auto-refresh").isChecked()));
   await page.locator("#edit-ref").fill("stable");
+  await page.locator("#edit-auto-refresh").uncheck();
   await edit.getByRole("button", { name: "Save" }).click();
   await page.waitForTimeout(300);
   const saved = last(sent, "PUT", "/api/v1/catalogs/main");
   check(`${label}: the edit dialog saves through PUT`,
-    saved && JSON.stringify(saved.body) === JSON.stringify({ enabled: true, url: "https://git.example.test/addons.git", ref: "stable" }), saved);
+    saved && JSON.stringify(saved.body) === JSON.stringify({ enabled: true, url: "https://git.example.test/addons.git", ref: "stable", auto_refresh: false }), saved);
 
   await page.getByRole("button", { name: "Refresh" }).first().click();
   await page.waitForTimeout(400);

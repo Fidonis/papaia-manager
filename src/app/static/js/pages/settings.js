@@ -1,8 +1,8 @@
-// Settings -> Manager (settings.html): the branding and host monitoring cards. Each card is
-// saved on its own through /api/v1/settings and the page reloads, so the sidebar, which
-// reads the same file, shows it too. Values come from the data islands `mgr-settings`
-// (revision, shared texts), `mgr-settings-branding` and `mgr-settings-host`; the page carries
-// no inline script and no event attribute (T-UI-03).
+// Settings -> Manager (settings.html): the branding, host monitoring and add-on catalog
+// cards. Each card is saved on its own through /api/v1/settings and the page reloads, so the
+// sidebar, which reads the same file, shows it too. Values come from the data islands
+// `mgr-settings` (revision, shared texts), `mgr-settings-branding`, `mgr-settings-host` and
+// `mgr-settings-catalogs`; the page carries no inline script and no event attribute (T-UI-03).
 import { csrfToken } from "../core/csrf.js";
 import { escapeHtml, fmt } from "../core/format.js";
 import { readIsland } from "../core/islands.js";
@@ -159,5 +159,54 @@ function installHost() {
   el("host-interval").addEventListener("input", () => hostIntervalError(""));
 }
 
+// -- Add-on catalogs (partials/_settings_catalogs.html) -------------------------------------
+
+function installCatalogs() {
+  const catalogs = readIsland("mgr-settings-catalogs");
+
+  function intervalError(message) {
+    const error = el("catalogs-interval-error");
+    error.textContent = message || "";
+    error.classList.toggle("hidden", !message);
+  }
+
+  // The server is the authority; this only saves a round trip for the obvious.
+  function intervalHours() {
+    const value = Number(el("catalogs-interval").value);
+    if (!Number.isInteger(value) || value < catalogs.min || value > catalogs.max) {
+      intervalError(fmt(catalogs.texts.range, { min: catalogs.min, max: catalogs.max }));
+      return null;
+    }
+    intervalError("");
+    return value;
+  }
+
+  async function submitCatalogs(autoRefresh, hours) {
+    const data = await settingsRequest("/api/v1/settings/catalogs", {
+      method: "PUT",
+      json: { revision: settingsRevision, auto_refresh: autoRefresh, interval_hours: hours },
+    });
+    if (data) reloadAfter(catalogs.texts.saved);
+  }
+
+  function saveCatalogs(event) {
+    event.preventDefault();
+    const hours = intervalHours();
+    if (hours !== null) submitCatalogs(el("catalogs-auto").checked, hours);
+  }
+
+  function resetCatalogs() {
+    el("catalogs-auto").checked = true;
+    el("catalogs-interval").value = catalogs.default;
+    intervalError("");
+    submitCatalogs(true, catalogs.default);
+  }
+
+  el("catalogs-form").addEventListener("submit", saveCatalogs);
+  el("catalogs-reset").addEventListener("click", resetCatalogs);
+  el("catalogs-interval").addEventListener("input", () => intervalError(""));
+}
+
 installBranding();
 installHost();
+installCatalogs();
