@@ -7,6 +7,8 @@ import logging
 import os
 import re
 import shutil
+import signal
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -250,6 +252,33 @@ class GitTimeoutError(RuntimeError):
     """A git command of a catalog refresh did not finish in time and was stopped."""
 
 
+# How long a stopped git gets to remove its lock files before it is killed.
+_GIT_STOP_SECONDS = 5.0
+
+
+async def _stop_process_tree(proc: asyncio.subprocess.Process) -> None:
+    """End `proc` and the helpers it started, and wait until they are gone.
+
+    A fetch over https runs in a child of git (`git remote-https`) that holds the output pipe
+    open: ending only git would leave the wait below as long as the transfer hangs. The command
+    therefore runs in a process group of its own and the group is signalled, SIGTERM first so
+    git can remove its lock files.
+    """
+    if sys.platform == "win32":
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        await proc.wait()
+        return
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGTERM)
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(proc.wait(), _GIT_STOP_SECONDS)
+    # Also after a clean exit of git: a helper that ignored SIGTERM goes now.
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGKILL)
+    await proc.wait()
+
+
 async def _run_git(cmd: list[str], limit: float | None) -> tuple[int, list[str]]:
     """Run one git command; its exit code and output lines.
 
@@ -263,16 +292,33 @@ async def _run_git(cmd: list[str], limit: float | None) -> tuple[int, list[str]]
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        start_new_session=True,
     )
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), limit)
+    except asyncio.CancelledError:
+        await _stop_process_tree(proc)
+        raise
     except TimeoutError:
-        with contextlib.suppress(ProcessLookupError):
-            proc.kill()
-        await proc.wait()
+        await _stop_process_tree(proc)
         verb = cmd[3] if cmd[1] == "-C" else cmd[1]
         raise GitTimeoutError(f"git {verb} did not finish within {limit:.0f} s") from None
     return proc.returncode or 0, out.decode(errors="replace").splitlines()
+
+
+async def _run_in_scratch(
+    cmd: list[str], limit: float | None, scratch: Path
+) -> tuple[int, list[str]]:
+    """`_run_git` for a command that writes into `scratch`.
+
+    A command that was stopped may leave half a clone or a lock file behind, which would fail
+    every later refresh; the scratch copy is discarded, so the next one clones afresh.
+    """
+    try:
+        return await _run_git(cmd, limit)
+    except (GitTimeoutError, asyncio.CancelledError):
+        shutil.rmtree(scratch, ignore_errors=True)
+        raise
 
 
 async def clone_catalog_clone(
@@ -289,7 +335,7 @@ async def clone_catalog_clone(
         catalog.url or "",
         str(scratch),
     ]
-    returncode, lines = await _run_git(cmd, git_timeout)
+    returncode, lines = await _run_in_scratch(cmd, git_timeout, scratch)
     if returncode != 0:
         raise RuntimeError(f"git clone failed ({returncode}): " + "\n".join(lines))
 
@@ -314,7 +360,7 @@ async def refresh_catalog_clone(
         ["git", "-C", str(scratch), "fetch", "--depth", "1", "origin", catalog.ref],
         ["git", "-C", str(scratch), "reset", "--hard", "FETCH_HEAD"],
     ):
-        returncode, output = await _run_git(cmd, git_timeout)
+        returncode, output = await _run_in_scratch(cmd, git_timeout, scratch)
         lines.extend(output)
         if returncode != 0:
             raise RuntimeError(f"{cmd[3]} failed ({returncode}): " + "\n".join(lines))

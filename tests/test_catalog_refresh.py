@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,7 +21,7 @@ import pytest
 import yaml
 
 from app.config import Settings
-from app.core import catalog_refresh
+from app.core import catalog_refresh, catalogs, kit_audit
 from app.core.catalog_refresh import (
     CatalogRefresher,
     CatalogState,
@@ -431,3 +433,115 @@ def test_only_enabled_git_catalogs_whose_last_refresh_failed_are_named(config_di
 
     # Switched off for the background refresh, its versions are just as old.
     assert names == ["broken", "broken-off"]
+
+
+# ---------------------------------------------------------------------------
+# what a stopped command and concurrent requests must not break
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")
+async def test_a_hanging_helper_of_git_is_stopped_with_it() -> None:
+    # git runs an https fetch in a child that holds the output pipe open.
+    started = time.monotonic()
+
+    with pytest.raises(GitTimeoutError):
+        await _run_git(["sh", "-c", "sleep 30; echo late"], 0.2)
+
+    assert time.monotonic() - started < 10
+
+
+async def test_a_clone_that_was_stopped_leaves_nothing_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scratch = tmp_path / "scratch" / "acme"
+    monkeypatch.setattr(catalogs, "_scratch_clone_dir", lambda name: scratch)
+
+    async def _stopped(cmd: list[str], limit: float | None) -> tuple[int, list[str]]:
+        (scratch / ".git").mkdir(parents=True, exist_ok=True)
+        raise GitTimeoutError("git clone did not finish within 1 s")
+
+    monkeypatch.setattr(catalogs, "_run_git", _stopped)
+    catalog = Catalog(name="acme", type="git", url="https://example.org/acme.git")
+
+    with pytest.raises(GitTimeoutError):
+        await catalogs.refresh_catalog_clone(catalog, str(tmp_path / "ws"), git_timeout=1)
+
+    # The next refresh clones afresh instead of fetching into half a repository.
+    assert not scratch.exists()
+
+
+async def test_two_passes_asked_for_at_once_queue_one_job(
+    settings: Settings, config_dir: Path, fetches: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def _slow_runner() -> None:
+        await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(catalog_refresh, "blocking_runner", _slow_runner)
+    _registry(config_dir, _git("acme"))
+    queue = JobQueue(str(config_dir))
+    refresher = _refresher(settings, queue)
+
+    ids = await asyncio.gather(
+        refresher.run_due(catalog_refresh.STALE, 0), refresher.run_due(catalog_refresh.STALE, 0)
+    )
+
+    assert [i for i in ids if i is not None] == [ids[0]]
+    assert len(queue.list_jobs()) == 1
+
+
+async def test_a_pass_started_by_a_page_view_is_not_recorded_as_that_person(
+    settings: Settings, config_dir: Path, fetches: list[str]
+) -> None:
+    _registry(config_dir, _git("acme"))
+    queue = JobQueue(str(config_dir))
+    refresher = _refresher(settings, queue)
+
+    with kit_audit.bound(kit_audit.person("someone", azp="manager"), "request-1"):
+        job_id = await refresher.run_due(catalog_refresh.STALE, 0)
+
+    assert job_id is not None
+    binding = queue._bindings[job_id]  # noqa: SLF001
+    assert binding.actor is None
+    assert binding.correlation_id != "request-1"
+
+
+async def test_a_catalog_deleted_after_the_pass_was_queued_is_not_fetched(
+    settings: Settings, config_dir: Path, fetches: list[str]
+) -> None:
+    _registry(config_dir, _git("acme"), _git("gone"))
+    queue = JobQueue(str(config_dir))
+    refresher = _refresher(settings, queue)
+    await refresher.run_due(catalog_refresh.SCHEDULE)
+
+    _registry(config_dir, _git("acme"))
+    await _drain(queue)
+
+    assert fetches == ["acme"]
+    assert "gone" not in load_state(str(config_dir))
+
+
+@pytest.mark.parametrize(
+    "content", [b"\xff\xfe\x00", b"catalogs:\n  acme:\n    last_attempt: 2026-13-45\n"]
+)
+def test_a_record_that_cannot_be_decoded_reads_as_never_refreshed(
+    config_dir: Path, content: bytes
+) -> None:
+    (config_dir / "manager" / "catalog-refresh.yaml").write_bytes(content)
+
+    assert load_state(str(config_dir)) == {}
+
+
+def test_credentials_in_an_error_message_are_masked() -> None:
+    error = RuntimeError("fatal: unable to access 'https://user:s3cret@example.org/x.git/'")
+
+    assert "s3cret" not in catalog_refresh.short_error(error)
+
+
+def test_forgetting_a_catalog_drops_only_its_record(config_dir: Path) -> None:
+    record_result(str(config_dir), "acme", trigger="schedule", at=NOW)
+    record_result(str(config_dir), "other", trigger="schedule", at=NOW)
+
+    catalog_refresh.forget(str(config_dir), "acme")
+
+    assert list(load_state(str(config_dir))) == ["other"]

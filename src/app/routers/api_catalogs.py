@@ -13,7 +13,7 @@ from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
 from app.core.addon_upgrades import invalidate_outdated_count
 from app.core.audit import redact_params, write_audit_entry
-from app.core.catalog_refresh import MANUAL, record_result, short_error
+from app.core.catalog_refresh import MANUAL, forget, record_result, short_error
 from app.core.catalogs import (
     Catalog,
     load_registry,
@@ -143,6 +143,7 @@ async def update_catalog(
         )
 
     changed: dict[str, Any] = {}
+    source_before = (catalog.url, catalog.ref)
     if body.url is not None:
         validate_catalog_url(body.url)
         catalog.url = body.url
@@ -163,6 +164,9 @@ async def update_catalog(
         changed["path"] = body.path
 
     save_registry(settings.papaia_config_dir, registry)
+    if (catalog.url, catalog.ref) != source_before:
+        # The recorded fetch was of the former source.
+        forget(settings.papaia_config_dir, name)
     write_audit_entry(
         settings.papaia_config_dir,
         user=_user_id(user),
@@ -190,6 +194,7 @@ async def delete_catalog(
             detail=_("catalog %(name)r not found") % {"name": name},
         )
     save_registry(settings.papaia_config_dir, registry)
+    forget(settings.papaia_config_dir, name)
     write_audit_entry(
         settings.papaia_config_dir,
         user=_user_id(user),

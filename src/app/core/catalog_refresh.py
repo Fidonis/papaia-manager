@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -38,9 +39,10 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from papaia_kit.correlation import new_correlation_id
 
 from app.config import Settings
-from app.core import nodes
+from app.core import kit_audit, nodes
 from app.core.addon_upgrades import invalidate_outdated_count
 from app.core.audit import redact_params, write_audit_entry
 from app.core.backup_run import blocking_runner
@@ -64,6 +66,9 @@ GIT_TIMEOUT_SECONDS = 120.0
 MAX_ERROR_CHARS = 500
 
 SCHEDULER_USER = "scheduler"
+
+# Credentials written into a catalog URL, wherever the URL stands in an error message.
+_USERINFO_IN_TEXT_RE = re.compile(r"(://)[^/\s'\"@]+@")
 
 
 @dataclass(frozen=True)
@@ -108,7 +113,8 @@ def load_state(config_dir: str) -> dict[str, CatalogState]:
         raw = yaml.safe_load(_state_path(config_dir).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, yaml.YAMLError) as exc:
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        # ValueError: bytes that are not UTF-8, or a date no calendar has.
         logger.warning("catalog-refresh.yaml unreadable, treating every catalog as stale: %s", exc)
         return {}
     entries = raw.get("catalogs") if isinstance(raw, dict) else None
@@ -161,6 +167,7 @@ def _save_state(config_dir: str, states: dict[str, CatalogState]) -> None:
 def short_error(exc: BaseException) -> str:
     """The part of an error worth keeping: the end of the message, at most MAX_ERROR_CHARS."""
     text = " ".join(str(exc).split()) or type(exc).__name__
+    text = _USERINFO_IN_TEXT_RE.sub(r"\1***@", text)
     return text if len(text) <= MAX_ERROR_CHARS else "…" + text[-(MAX_ERROR_CHARS - 1):]
 
 
@@ -193,6 +200,19 @@ def record_result(
         _save_state(config_dir, states)
     except OSError:
         logger.exception("could not record the refresh of catalog %s", name)
+
+
+def forget(config_dir: str, name: str) -> None:
+    """Drop a catalog's record: what was fetched under this name is no longer what it names.
+
+    Never raises, like `record_result`.
+    """
+    try:
+        states = load_state(config_dir)
+        if states.pop(name, None) is not None:
+            _save_state(config_dir, states)
+    except OSError:
+        logger.exception("could not drop the refresh record of catalog %s", name)
 
 
 def auto_catalogs(config_dir: str) -> list[Catalog]:
@@ -358,31 +378,38 @@ class CatalogRefresher:
         catalogs = self._due(age)
         if not catalogs:
             return None
-        reason = await self._blocked()
-        if reason:
-            logger.info("catalog refresh skipped: %s", reason)
-            return None
-
+        # Claimed before the first await: two page views at once, or one next to the loop,
+        # must not both queue a pass.
         self._busy = True
+        queued = False
         try:
-            job = await self._queue.enqueue(
-                action="catalog:auto-refresh",
-                target=",".join(c.name for c in catalogs),
-                user=SCHEDULER_USER,
-                params={"trigger": trigger},
-                callback=self._callback(catalogs, trigger),
-            )
-        except Exception:
-            self._busy = False
-            raise
+            reason = await self._blocked()
+            if reason:
+                logger.info("catalog refresh skipped: %s", reason)
+                return None
+            # The stale trigger runs in a copy of a request's context. The pass is the
+            # manager's own work, so its audit rows must not name whoever opened the page.
+            with kit_audit.bound(None, new_correlation_id()):
+                job = await self._queue.enqueue(
+                    action="catalog:auto-refresh",
+                    target=",".join(c.name for c in catalogs),
+                    user=SCHEDULER_USER,
+                    params={"trigger": trigger},
+                    callback=self._callback(catalogs, trigger),
+                )
+            queued = True
+        finally:
+            if not queued:
+                self._busy = False
         return job.id
 
     async def _blocked(self) -> str:
-        if self._queue.active_job() is not None:
-            return "another job is queued or running"
+        # The queue is asked last: a job queued while docker was answering counts as well.
         runner = await blocking_runner()
         if runner is not None:
             return f"a {runner.label} is running"
+        if self._queue.active_job() is not None:
+            return "another job is queued or running"
         return nodes.lock_reason(
             self._settings.papaia_config_dir, self._settings.papaia_workspace_dir
         )
@@ -425,6 +452,11 @@ async def refresh_catalogs(
     config_dir = settings.papaia_config_dir
     failed = 0
     for catalog in catalogs:
+        # Deleted or switched off since the pass was queued: fetching it would publish its
+        # clone into the workspace again.
+        if catalog.name not in {c.name for c in auto_catalogs(config_dir)}:
+            log(f"[info] catalog {catalog.name!r} is no longer refreshed automatically")
+            continue
         log(f"[info] refreshing catalog {catalog.name!r} from {catalog.url} ({trigger})")
         error: str | None = None
         try:
