@@ -611,9 +611,10 @@ def test_a_switched_on_profiled_add_on_service_is_reported_when_it_is_down(
         "  espocrm-websocket:\n    image: x\n    profiles: [websocket]\n",
         encoding="utf-8",
     )
+    _deployment_yaml(tmp_path, {"name": "espocrm", "path": str(bundle), "project": "espocrm"})
+    # After `_deployment_yaml`, which writes the core `.env` itself.
     env_dir = tmp_path if switched_in == "core" else bundle
     (env_dir / ".env").write_text("COMPOSE_PROFILES=websocket\n", encoding="utf-8")
-    _deployment_yaml(tmp_path, {"name": "espocrm", "path": str(bundle), "project": "espocrm"})
     output = _line("espo", "running", "Up 1 day", project="espocrm", service="espocrm",
                    module="espocrm")
 
