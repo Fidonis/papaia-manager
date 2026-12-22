@@ -44,6 +44,7 @@ import re
 import secrets
 import threading
 import zipfile
+import zlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -329,19 +330,24 @@ def allowed_types(setting: str) -> frozenset[str]:
     return frozenset(named & KNOWN_TYPES)
 
 
+# What reading a damaged, encrypted or unsupported archive raises.
+_BROKEN_ZIP = (zipfile.BadZipFile, ValueError, RuntimeError, NotImplementedError, zlib.error)
+
+
 def _zip_names(content: bytes) -> list[str] | None:
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             return archive.namelist()
-    except (zipfile.BadZipFile, ValueError):
+    except _BROKEN_ZIP:
         return None
 
 
 def _odf_type(content: bytes) -> str | None:
     try:
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            return archive.read("mimetype")[:100].decode("ascii", "replace").strip()
-    except (zipfile.BadZipFile, KeyError, ValueError):
+        # Only the first bytes are unpacked: the member's size is the sender's choice.
+        with zipfile.ZipFile(io.BytesIO(content)) as archive, archive.open("mimetype") as member:
+            return member.read(100).decode("ascii", "replace").strip()
+    except (*_BROKEN_ZIP, KeyError):
         return None
 
 
@@ -467,18 +473,29 @@ def _save_pending(config_dir: str, jobs: Mapping[str, Mapping[str, str]]) -> Non
     _atomic_write(Path(config_dir) / PENDING_FILE, {"version": 1, "jobs": dict(jobs)})
 
 
-def remember(config_dir: str, job_id: str, client: str) -> None:
+def remember(config_dir: str, job_id: str, client: str) -> str:
+    """Note that a job waits for a run; returns the mark of this request.
+
+    The waiting time counts from the first request, the mark from the latest one.
+    """
+    mark = secrets.token_hex(8)
     with _LOCK:
         jobs = _pending(config_dir)
-        jobs.setdefault(job_id, {"since": _now().isoformat(timespec="seconds"), "by": client})
+        since = jobs.get(job_id, {}).get("since") or _now().isoformat(timespec="seconds")
+        jobs[job_id] = {"since": since, "by": client, "mark": mark}
         _save_pending(config_dir, jobs)
+    return mark
 
 
-def forget(config_dir: str, job_id: str) -> None:
+def forget(config_dir: str, job_id: str, mark: str | None = None) -> None:
+    """Drop the note of a job; with a `mark` only if no later request replaced it."""
     with _LOCK:
         jobs = _pending(config_dir)
-        if jobs.pop(job_id, None) is not None:
-            _save_pending(config_dir, jobs)
+        entry = jobs.get(job_id)
+        if entry is None or (mark is not None and entry.get("mark") != mark):
+            return
+        del jobs[job_id]
+        _save_pending(config_dir, jobs)
 
 
 def pending_jobs(config_dir: str) -> dict[str, dict[str, str]]:
@@ -488,7 +505,7 @@ def pending_jobs(config_dir: str) -> dict[str, dict[str, str]]:
 
 async def start_run(service: JobsService, config_dir: str, job_id: str, client: str) -> str | None:
     """Start a run of the job; the run id, or None while the job is busy (then remembered)."""
-    remember(config_dir, job_id, client)
+    mark = remember(config_dir, job_id, client)
     try:
         run_id = await service.run_now(job_id, RunOptions(), user=f"service:{client}")
     except NotFound:
@@ -497,7 +514,9 @@ async def start_run(service: JobsService, config_dir: str, job_id: str, client: 
     except (Conflict, IngestError) as exc:
         log.info("run of %s after an upload waits: %s", job_id, exc)
         return None
-    forget(config_dir, job_id)
+    # A document that arrived while the run was being started may be missed by it; the note
+    # of its request stays and gets a run of its own.
+    forget(config_dir, job_id, mark)
     return run_id
 
 

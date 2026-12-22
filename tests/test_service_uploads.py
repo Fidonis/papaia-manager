@@ -390,6 +390,41 @@ def test_a_symbolic_link_in_the_folder_is_not_followed(
     assert list(outside.iterdir()) == []
 
 
+def test_a_request_that_arrives_while_a_run_starts_keeps_its_note(tmp_path: Path) -> None:
+    config_dir = str(tmp_path)
+    first = service_uploads.remember(config_dir, "contracts", "svc-flow-events")
+    second = service_uploads.remember(config_dir, "contracts", "flow-engine")
+
+    service_uploads.forget(config_dir, "contracts", first)
+    assert service_uploads.pending_jobs(config_dir)["contracts"]["by"] == "flow-engine"
+
+    service_uploads.forget(config_dir, "contracts", second)
+    assert service_uploads.pending_jobs(config_dir) == {}
+
+
+def test_a_damaged_archive_is_not_an_office_document() -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+    content = bytearray(buffer.getvalue())
+    assert service_uploads.looks_like("odt", bytes(content))
+    # The compression method of the member, in the central directory: one nobody supports.
+    content[content.index(b"PK\x01\x02") + 10] = 99
+    assert not service_uploads.looks_like("odt", bytes(content))
+
+
+def test_deleting_a_job_withdraws_its_approvals(
+    client: TestClient, deployment: Deployment
+) -> None:
+    service_uploads.remember(str(deployment.config_dir), "contracts", "svc-flow-events")
+    res = _admin(client).delete(
+        "/api/v1/rag/ingest/jobs/contracts", headers={"X-CSRF-Token": _CSRF}
+    )
+    assert res.status_code == 200, res.text
+    assert service_uploads.clients_of(str(deployment.config_dir), "contracts") == []
+    assert service_uploads.pending_jobs(str(deployment.config_dir)) == {}
+
+
 # ── the approvals ─────────────────────────────────────────────────────────────
 
 

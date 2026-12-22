@@ -408,12 +408,16 @@ async def delete_job(
     request: Request,
     user: RagAdmin,
     service: JobsServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
     etag: Annotated[str | None, Query(max_length=64)] = None,
     purge: bool = False,
 ) -> dict[str, Any]:
     verify_csrf(request)
     with _translated(job_id):
         result = await service.delete(job_id, etag=etag, purge=purge, user=_user_id(user))
+    # A job created later under the same id must not inherit who may put documents into it.
+    service_uploads.set_clients(settings.papaia_config_dir, result.job_id, [])
+    service_uploads.forget(settings.papaia_config_dir, result.job_id)
     return {
         "job_id": result.job_id,
         "purged": result.purged,
