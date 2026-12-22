@@ -1,0 +1,159 @@
+{# The dialogs of the Sources page: edit a named source (with the group map of its rights
+   provider), test it, delete it. Included once, outside the list that is swapped. The components
+   are `sourceEditor`, `sourceTest` and `deleteSource` of
+   static/js/pages/ingest-sources-components.js. #}
+<dialog id="ingest-source" class="modal" x-data="sourceEditor()" @source-open.window="openSource($event.detail)">
+  <div class="modal-box max-w-3xl">
+    <h3 class="mb-1 text-lg font-bold" x-text="title()"></h3>
+    <p class="mb-3 text-xs text-pk-text-muted" x-show="usedBy()" x-cloak x-text="usedBy()"></p>
+    <form @submit.prevent="save()" class="flex flex-col gap-3" autocomplete="off">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="form-control">
+          <label class="label py-1" for="source-name"><span class="label-text">{% trans %}Name{% endtrans %}<span class="text-error"> *</span></span></label>
+          <input id="source-name" type="text" class="input input-bordered input-sm font-mono" x-model="name" :readonly="!isNew" maxlength="64" required>
+          <p class="mt-1 text-xs text-pk-text-muted">{% trans %}Lowercase letters, digits and dashes. Jobs refer to the source by this name, so it cannot change later.{% endtrans %}</p>
+        </div>
+        <div class="form-control">
+          <label class="label py-1" for="source-type"><span class="label-text">{% trans %}Type{% endtrans %}</span></label>
+          <select id="source-type" class="select select-bordered select-sm" x-effect="sync($el, source.type, forms.length)" @change="setType($event.target.value)">
+            <template x-for="f in forms" :key="f.type"><option :value="f.type" x-text="f.title"></option></template>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid gap-3 sm:grid-cols-2">
+        <template x-for="f in fields()" :key="source.type + f.key">
+          <div class="form-control" :class="f.kind === 'folder' || f.kind === 'url' ? 'sm:col-span-2' : ''">
+            <label class="label py-1"><span class="label-text"><span x-text="f.label"></span><span class="text-error" x-show="f.required" x-cloak> *</span></span></label>
+            <template x-if="f.kind === 'secret'">
+              <select class="select select-bordered select-sm font-mono" :aria-label="f.label" x-model="source[f.key]">
+                <option value="">{% trans %}None{% endtrans %}</option>
+                <template x-for="c in credentialOptions(f.key)" :key="c.name"><option :value="c.name" x-text="c.label"></option></template>
+              </select>
+            </template>
+            <template x-if="f.kind === 'select'">
+              <select class="select select-bordered select-sm" :aria-label="f.label" x-model="source[f.key]">
+                <template x-for="o in f.options" :key="o"><option :value="o" x-text="o"></option></template>
+              </select>
+            </template>
+            <template x-if="f.kind === 'integer'">
+              <input type="number" min="1" class="input input-bordered input-sm" :aria-label="f.label" x-model.number="source[f.key]">
+            </template>
+            <template x-if="f.kind === 'bool'">
+              <label class="flex items-center gap-2 py-1">
+                <input type="checkbox" class="checkbox checkbox-sm" x-model="source[f.key]">
+                <span class="text-sm text-pk-text-muted" x-text="f.help"></span>
+              </label>
+            </template>
+            <template x-if="f.kind === 'text' || f.kind === 'url' || f.kind === 'folder'">
+              <input type="text" :aria-label="f.label" class="input input-bordered input-sm w-full font-mono" x-model="source[f.key]" :placeholder="f.placeholder">
+            </template>
+            <p class="mt-1 text-xs text-pk-text-muted" x-show="f.help && f.kind !== 'bool'" x-cloak x-text="f.help"></p>
+          </div>
+        </template>
+      </div>
+      <p class="text-xs text-pk-text-muted">{% trans %}Credentials are chosen, not typed; new ones are stored on the credentials page.{% endtrans %} <a class="link" href="/ingest/secrets" target="_blank" rel="noopener">{% trans %}Open the credentials{% endtrans %}</a></p>
+
+      {# ---- rights from Nextcloud ---- #}
+      <div x-show="canRights()" x-cloak class="rounded-lg border border-base-300 p-3">
+        <label class="flex items-start gap-3">
+          <input type="checkbox" class="checkbox checkbox-sm mt-0.5" :checked="rightsOn" @change="toggleRights()">
+          <span class="text-sm">{% trans %}Take the document rights from the Nextcloud shares{% endtrans %}
+            <span class="block text-xs text-pk-text-muted">{% trans %}At every run the ingester reads who a folder is shared with and writes those persons and groups into the documents. The jobs using this source then set no rights of their own and run in mode upsert or full.{% endtrans %}</span>
+          </span>
+        </label>
+        <div x-show="showsRights()" x-cloak class="mt-3 flex flex-col gap-2">
+          <p class="text-sm font-semibold">{% trans %}Group map{% endtrans %}</p>
+          <p class="text-xs text-pk-text-muted">{% trans %}A Nextcloud group gives its members access only through the group of the identity provider it is mapped to (its full path, which starts with a slash). A group without a mapping gives nobody access.{% endtrans %}</p>
+          <table class="table table-xs">
+            <thead><tr class="text-xs uppercase text-pk-text-muted"><th>{% trans %}Nextcloud group{% endtrans %}</th><th>{% trans %}Identity provider group{% endtrans %}</th><th><span class="sr-only">{% trans %}Actions{% endtrans %}</span></th></tr></thead>
+            <tbody>
+              <template x-for="(row, index) in rows" :key="index">
+                <tr>
+                  <td><input type="text" class="input input-bordered input-xs w-full font-mono" x-model="row.from" aria-label="{{ _('Nextcloud group') }}"></td>
+                  <td>
+                    <input type="text" class="input input-bordered input-xs w-full font-mono" x-model="row.to" @input="clearState(row)" aria-label="{{ _('Identity provider group') }}">
+                    <p class="text-xs text-error" x-show="rowProblem(row)" x-cloak x-text="rowProblem(row)"></p>
+                    <p class="text-xs text-error" x-show="rowMissing(row)" x-cloak x-text="rowState(row)"></p>
+                    <p class="text-xs text-success" x-show="rowFound(row)" x-cloak x-text="rowState(row)"></p>
+                  </td>
+                  <td class="text-right"><button type="button" class="btn btn-ghost btn-xs" @click="removeRow(index)">{% trans %}Remove{% endtrans %}</button></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline btn-xs" @click="addRow()">{% trans %}Add a mapping{% endtrans %}</button>
+            <button type="button" class="btn btn-outline btn-xs" @click="loadGroups()" :disabled="loadingGroups || !jobs.length">
+              <span x-show="loadingGroups" x-cloak class="loading loading-spinner loading-xs"></span>
+              {% trans %}Groups from the last run{% endtrans %}
+            </button>
+            <button type="button" class="btn btn-outline btn-xs" @click="checkGroups()" :disabled="checking">
+              <span x-show="checking" x-cloak class="loading loading-spinner loading-xs"></span>
+              {% trans %}Look up in the identity provider{% endtrans %}
+            </button>
+          </div>
+          <p class="text-xs text-pk-text-muted" x-show="checkNote" x-cloak x-text="checkNote"></p>
+          <div class="form-control max-w-xs">
+            <label class="label py-1" for="source-rights-timeout"><span class="label-text">{% trans %}Time limit for reading the shares (seconds){% endtrans %}</span></label>
+            <input id="source-rights-timeout" type="number" min="1" class="input input-bordered input-sm" x-model="timeout" placeholder="30">
+          </div>
+        </div>
+      </div>
+
+      <template x-if="issues.length">
+        <ul class="list-disc pl-5 text-sm text-error">
+          <template x-for="issue in issues" :key="issue.field + issue.message"><li x-text="issueText(issue)"></li></template>
+        </ul>
+      </template>
+      <p x-cloak x-show="error" class="text-sm text-error" x-text="error"></p>
+      <div class="modal-action mt-1">
+        <button type="button" class="btn btn-ghost" @click="$root.close()">{% trans %}Cancel{% endtrans %}</button>
+        <button type="submit" class="btn btn-primary" :disabled="!canSave()">
+          <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
+          {% trans %}Save{% endtrans %}
+        </button>
+      </div>
+    </form>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+</dialog>
+
+<dialog id="ingest-source-test" class="modal" x-data="sourceTest()" @source-test.window="run($event.detail)">
+  <div class="modal-box">
+    <h3 class="mb-2 text-lg font-bold">{% trans %}Test result{% endtrans %} <span class="font-mono" x-text="name"></span></h3>
+    <div x-show="busy" class="flex justify-center py-6"><span class="loading loading-spinner loading-md text-primary"></span></div>
+    <p x-cloak x-show="error" class="text-sm text-error" x-text="error"></p>
+    <ul x-show="done()" x-cloak class="flex flex-col gap-2 text-sm">
+      <li><span class="badge badge-sm" :class="definitionOk() ? 'badge-success' : 'badge-error'">1</span> <span x-text="definitionText()"></span>
+        <ul class="list-disc pl-8 text-xs text-error"><template x-for="issue in issues()" :key="issue.field + issue.message"><li x-text="issueText(issue)"></li></template></ul>
+      </li>
+      <li><span class="badge badge-sm" :class="ingesterOk() ? 'badge-success' : 'badge-warning'">2</span> <span x-text="ingesterText()"></span></li>
+      <li><span class="badge badge-sm" :class="servedOk() ? 'badge-success' : 'badge-warning'">3</span> <span x-text="servedText()"></span></li>
+      <li><span class="badge badge-ghost badge-sm">4</span> <span x-text="reachText()"></span>
+        <span class="block pl-8 text-xs text-pk-text-muted" x-text="dryRunText()"></span>
+        <a class="link pl-8 text-xs" x-show="hasJob()" :href="jobLink()">{% trans %}Open the job{% endtrans %}</a>
+      </li>
+    </ul>
+    <div class="modal-action">
+      <button type="button" class="btn" @click="$root.close()">{% trans %}Close{% endtrans %}</button>
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+</dialog>
+
+<dialog id="ingest-source-delete" class="modal" x-data="deleteSource()" @source-delete.window="open($event.detail)">
+  <div class="modal-box">
+    <h3 class="mb-2 text-lg font-bold">{% trans %}Delete this location?{% endtrans %} <span class="font-mono" x-text="name"></span></h3>
+    <p class="mb-3 text-sm">{% trans %}The definition is removed from the job file. Its credentials stay where they are. A location a job still uses cannot be deleted.{% endtrans %}</p>
+    <p x-cloak x-show="error" class="mb-2 text-sm text-error" x-text="error"></p>
+    <div class="modal-action">
+      <button type="button" class="btn btn-ghost" @click="$root.close()">{% trans %}Cancel{% endtrans %}</button>
+      <button type="button" class="btn btn-error" :disabled="busy" @click="submit()">
+        <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
+        {% trans %}Delete{% endtrans %}
+      </button>
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+</dialog>

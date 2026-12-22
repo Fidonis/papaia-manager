@@ -42,6 +42,11 @@ export function ingestOutcome(texts, result, what) {
       why: result.elsewhere.length ? escapeHtml(result.elsewhere.join("; ")) : texts.outcomeNotApplied,
     });
   }
+  // The allow list of papaia-egress: rendered again after the save, or the operator's command.
+  if (result.egress_note) {
+    text += " " + escapeHtml(result.egress_note);
+    if (result.egress === false) level = "warning";
+  }
   return { level: level, text: text };
 }
 
@@ -71,6 +76,18 @@ export function createVerbs(env) {
         return;
       }
       env.toast("success", fmtHtml(texts.resumed, { id: id }));
+      if (after) after();
+    },
+
+    // The clients approved to put documents into a job (`rag.uploads/put_document@1`).
+    async uploadClients(id, clients, after) {
+      const res = await env.request("PUT", jobUrl(id) + "/service-uploads", { clients: clients });
+      if (res.handled) return;
+      if (!res.ok) {
+        env.toast("error", escapeHtml(res.error));
+        return;
+      }
+      env.toast("success", fmtHtml(texts.uploadsSaved, { id: id }));
       if (after) after();
     },
 
@@ -221,9 +238,11 @@ export function createDeleteJobDialog(env) {
       }
       if (res.data.purged) text += "; " + fmt(texts.pointsRemoved, { count: res.data.deleted_points });
       if (res.data.note) text += ". " + escapeHtml(res.data.note);
+      // The allow list of papaia-egress: rendered again without the job, or the operator's command.
+      if (res.data.egress_note) text += (res.data.note ? " " : ". ") + escapeHtml(res.data.egress_note);
       // The job's page is gone, so the answer has to be read on the list; a toast does not survive
       // the navigation, so it waits in the session until the next page shows it.
-      const level = res.data.note ? "warning" : "success";
+      const level = res.data.note || res.data.egress === false ? "warning" : "success";
       try {
         env.store.setItem(WAITING_TOAST, JSON.stringify({ type: level, html: text }));
       } catch (_) {
@@ -356,7 +375,8 @@ export function createCatalogDefaults(env, stored) {
   return {
     d: {
       embedding: { model: pick("embedding", "model"), batch_size: pick("embedding", "batch_size") },
-      chunking: { strategy: pick("chunking", "strategy"), words: pick("chunking", "words"), overlap: pick("chunking", "overlap") },
+      chunking: { strategy: pick("chunking", "strategy"), words: pick("chunking", "words"), overlap: pick("chunking", "overlap"), max_chars: pick("chunking", "max_chars") },
+      extraction: { engine: pick("extraction", "engine"), fallback: String(pick("extraction", "fallback")) },
       filters: { exclude: exclude },
       schedule: { timezone: pick("schedule", "timezone") },
       safety: { max_delete_ratio: pick("safety", "max_delete_ratio") },
@@ -376,6 +396,10 @@ export function createCatalogDefaults(env, stored) {
       set("chunking", "strategy", this.d.chunking.strategy, false);
       set("chunking", "words", this.d.chunking.words, true);
       set("chunking", "overlap", this.d.chunking.overlap, true);
+      set("chunking", "max_chars", this.d.chunking.max_chars, true);
+      set("extraction", "engine", this.d.extraction.engine, false);
+      const fallback = this.d.extraction.fallback;
+      set("extraction", "fallback", fallback === "true" ? true : fallback === "false" ? false : "", false);
       const lines = String(this.d.filters.exclude).split("\n").map((l) => l.trim()).filter((l) => l);
       set("filters", "exclude", lines.length ? lines : "", false);
       set("schedule", "timezone", String(this.d.schedule.timezone).trim(), false);

@@ -5,7 +5,10 @@ while it is open; this asks the rest of the time, so an upload is removed shortl
 run succeeded even if the browser was closed, and a forgotten one is removed when its time
 limit passes (see `app.core.ingest.runs.reconcile`).
 
-It looks every few seconds while an upload is being embedded and once a minute otherwise.
+It looks every few seconds while an upload is being embedded and once a minute otherwise. On
+each pass it also starts the runs that documents of other modules wait for
+(`app.core.ingest.service_uploads`): a job that was busy when a document arrived runs once
+it is free.
 Everything it does is idempotent and recorded in the upload's manifest, so a restart of the
 manager, or two passes at once, lose nothing. It assumes one process, like the scheduler.
 """
@@ -17,7 +20,11 @@ import logging
 from typing import Any
 
 from app.config import Settings
+from app.core.ingest import service_uploads
+from app.core.ingest.client import IngestClient
+from app.core.ingest.jobs_service import JobsService
 from app.core.ingest.runs import reconcile
+from app.core.rag import rag_secrets
 
 log = logging.getLogger(__name__)
 
@@ -71,4 +78,24 @@ class IngestWatcher:
             except Exception:
                 # A failed pass costs the clean-up of this round, never the manager.
                 log.exception("the embedding clean-up failed; it will be tried again")
+            try:
+                await self.follow_up()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("the runs after uploads failed to start; they will be tried again")
             await asyncio.sleep(interval)
+
+    async def follow_up(self) -> int:
+        """Start the runs documents of other modules wait for; how many jobs still wait."""
+        config_dir = self._settings.papaia_config_dir
+        if not service_uploads.pending_jobs(config_dir):
+            return 0
+        token = rag_secrets(config_dir).ingest_api_token
+        client = IngestClient(self._settings.qdrant_ingest_url, token, transport=self._transport)
+        try:
+            return await service_uploads.follow_up(
+                JobsService(self._settings, client=client), config_dir
+            )
+        finally:
+            await client.aclose()

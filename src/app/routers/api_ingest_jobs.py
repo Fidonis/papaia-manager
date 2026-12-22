@@ -25,11 +25,15 @@ from pydantic import BaseModel, Field
 
 from app.auth.csrf import verify_csrf
 from app.auth.oidc import OIDCClaims
+from app.config import Settings, get_settings
+from app.core.audit import write_audit_entry
+from app.core.ingest import service_uploads
 from app.core.ingest.jobs_service import (
     CatalogView,
     CredentialsView,
     IngesterState,
     JobRow,
+    JobsService,
     RunOptions,
     SaveResult,
 )
@@ -168,6 +172,8 @@ def row_payload(row: JobRow) -> dict[str, Any]:
         "source_title": row.source_title,
         "source_label": row.source_label,
         "source_detail": row.source_detail,
+        "source_ref": row.source_ref,
+        "credential_origins": list(row.credential_origins),
         "connection": row.connection,
         "collection": row.collection,
         "mode": row.mode,
@@ -208,6 +214,8 @@ def save_payload(result: SaveResult) -> dict[str, Any]:
         "verified": result.verified,
         "elsewhere": list(result.elsewhere),
         "note": result.note,
+        "egress": result.egress.done,
+        "egress_note": result.egress.note,
     }
 
 
@@ -400,12 +408,16 @@ async def delete_job(
     request: Request,
     user: RagAdmin,
     service: JobsServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
     etag: Annotated[str | None, Query(max_length=64)] = None,
     purge: bool = False,
 ) -> dict[str, Any]:
     verify_csrf(request)
     with _translated(job_id):
         result = await service.delete(job_id, etag=etag, purge=purge, user=_user_id(user))
+    # A job created later under the same id must not inherit who may put documents into it.
+    service_uploads.set_clients(settings.papaia_config_dir, result.job_id, [])
+    service_uploads.forget(settings.papaia_config_dir, result.job_id)
     return {
         "job_id": result.job_id,
         "purged": result.purged,
@@ -413,6 +425,8 @@ async def delete_job(
         "deleted_rows": result.deleted_rows,
         "deleted_runs": result.deleted_runs,
         "note": result.note,
+        "egress": result.egress.done,
+        "egress_note": result.egress.note,
     }
 
 
@@ -593,6 +607,69 @@ async def abort_job_run(
     with _translated(run_id):
         await service.abort(run_id, user=_user_id(user))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------------------
+# Documents from other modules (`rag.uploads/put_document@1`)
+# ---------------------------------------------------------------------------
+
+
+class ServiceUploadsBody(BaseModel):
+    clients: list[str] = Field(default_factory=list, max_length=service_uploads.MAX_CLIENTS)
+
+
+def _service_uploads(settings: Settings, service: JobsService, job_id: str) -> dict[str, Any]:
+    job = service.effective_job(job_id)
+    return {
+        "job_id": job_id,
+        "clients": service_uploads.clients_of(settings.papaia_config_dir, job_id),
+        "problem": service_uploads.target_problem(job),
+        "folder": service_uploads.job_folder(job) if job is not None else None,
+        "max_mb": settings.rag_service_upload_max_mb,
+        "types": sorted(service_uploads.allowed_types(settings.rag_service_upload_types)),
+    }
+
+
+@router.get("/jobs/{job_id}/service-uploads")
+async def service_uploads_of_job(
+    job_id: str,
+    user: RagAdmin,
+    service: JobsServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """The clients approved to put documents into this job, and why it cannot take any."""
+    return _service_uploads(settings, service, job_id)
+
+
+@router.put("/jobs/{job_id}/service-uploads")
+async def set_service_uploads(
+    job_id: str,
+    request: Request,
+    body: ServiceUploadsBody,
+    user: RagAdmin,
+    service: JobsServiceDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """Replace the approved clients of a job; an empty list withdraws every approval."""
+    verify_csrf(request)
+    job = service.effective_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=gettext("%(value)s was not found") % {
+            "value": job_id
+        })
+    problem = service_uploads.target_problem(job)
+    if problem and body.clients:
+        raise HTTPException(status_code=409, detail=problem)
+    with _translated(job_id):
+        clients = service_uploads.set_clients(settings.papaia_config_dir, job_id, body.clients)
+    write_audit_entry(
+        settings.papaia_config_dir,
+        user=_user_id(user),
+        action="rag.uploads.approve",
+        target=job_id,
+        params={"clients": ",".join(clients) or None},
+    )
+    return _service_uploads(settings, service, job_id)
 
 
 # ---------------------------------------------------------------------------

@@ -280,6 +280,17 @@ class KeycloakUsers:
 
     # -- roles ----------------------------------------------------------------------------
 
+    async def group_exists(self, path: str) -> bool:
+        """Whether the realm has a group at `path` (`/staff/finance`), by its full path."""
+        if not path.startswith("/") or path.strip("/") == "" or "//" in path:
+            return False
+        segments = "/".join(quote(part, safe="") for part in path.strip("/").split("/"))
+        try:
+            body = self._json(await self._request("GET", f"/group-by-path/{segments}"))
+        except KeycloakNotFoundError:
+            return False
+        return isinstance(body, dict) and body.get("path") == path
+
     async def list_roles(self) -> list[dict[str, Any]]:
         body = self._json(
             await self._request("GET", "/roles", params={"first": "0", "max": "500"})

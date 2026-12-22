@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from types import TracebackType
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -215,11 +216,73 @@ class IngestClient:
             raise
         return result if isinstance(result, dict) else None
 
+    async def sources(self) -> list[dict[str, Any]] | None:
+        """`GET /v1/sources`: the named sources the ingester applied, with the origin of each
+        credential and the jobs using them. None for an ingester without named sources."""
+        try:
+            result = await self.request("GET", "/v1/sources")
+        except IngestRejected as exc:
+            if exc.status in (404, 405):
+                return None
+            raise
+        return [row for row in result if isinstance(row, dict)] if isinstance(result, list) else []
+
+    async def job_rights(self, job_id: str) -> dict[str, Any] | None:
+        """`GET /v1/jobs/{id}/rights`: what the job's rights provider derived at its last run.
+
+        None when there is nothing to show: the job has no provider, has not derived its rights
+        yet, or the ingester has no such route (all answered 404 or 405).
+        """
+        try:
+            result = await self.request("GET", f"/v1/jobs/{job_id}/rights")
+        except IngestRejected as exc:
+            if exc.status in (404, 405):
+                return None
+            raise
+        return result if isinstance(result, dict) else None
+
     async def preview(self, job_id: str, limit: int = 50) -> list[dict[str, Any]]:
         """`GET /v1/jobs/{id}/preview`: what a run would pick up, without running."""
         result = await self.request("GET", f"/v1/jobs/{job_id}/preview", params={"limit": limit})
         files = result.get("files") if isinstance(result, dict) else None
         return [row for row in files if isinstance(row, dict)] if isinstance(files, list) else []
+
+    async def chunk_preview(self, job_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/jobs/{id}/chunk-preview`: sample files extracted and chunked, nothing
+        embedded or written (feature `chunk_preview`)."""
+        result = await self.request(
+            "POST", f"/v1/jobs/{quote(job_id, safe='')}/chunk-preview", json=body
+        )
+        return result if isinstance(result, dict) else {}
+
+    async def create_sandbox(self, body: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/sandbox`: a temporary collection `_tune_<id>` built from a sample of a
+        job with a chunking variant, in the background (feature `sandbox`)."""
+        result = await self.request("POST", "/v1/sandbox", json=body)
+        return result if isinstance(result, dict) else {}
+
+    async def sandboxes(self) -> list[dict[str, Any]]:
+        result = await self.request("GET", "/v1/sandbox")
+        return [row for row in result if isinstance(row, dict)] if isinstance(result, list) else []
+
+    async def sandbox(self, sandbox_id: str) -> dict[str, Any] | None:
+        response = await self._send("GET", f"/v1/sandbox/{quote(sandbox_id, safe='')}")
+        if response.status_code == 404:
+            return None
+        if response.status_code >= 400:
+            detail, body = _detail(response)
+            raise IngestRejected(response.status_code, detail, body)
+        try:
+            result = response.json()
+        except ValueError:
+            return None
+        return result if isinstance(result, dict) else None
+
+    async def delete_sandbox(self, sandbox_id: str) -> None:
+        response = await self._send("DELETE", f"/v1/sandbox/{quote(sandbox_id, safe='')}")
+        if response.status_code >= 400 and response.status_code != 404:
+            detail, body = _detail(response)
+            raise IngestRejected(response.status_code, detail, body)
 
     async def orphans(self) -> list[dict[str, Any]]:
         result = await self.request("GET", "/v1/orphans")

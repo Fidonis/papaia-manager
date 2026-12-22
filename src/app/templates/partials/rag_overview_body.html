@@ -1,0 +1,158 @@
+{# The body of the RAG overview (routers/ui_rag.py): one row per collection of the connection and
+   the files that failed across all jobs writing into it. Class names are spelled out per branch,
+   never assembled: app.css is built by scanning the templates. #}
+{% from "partials/_ingest_macros.html" import run_badge, file_badge %}
+
+{% macro status_badge(status) %}
+{% if status == 'ok' %}
+<span class="badge badge-success badge-sm">{% trans %}Up to date{% endtrans %}</span>
+{% elif status == 'running' %}
+<span class="badge badge-info badge-sm gap-1"><span class="loading loading-spinner loading-xs"></span>{% trans %}Running{% endtrans %}</span>
+{% elif status == 'failed' %}
+<span class="badge badge-error badge-sm">{% trans %}Last run failed{% endtrans %}</span>
+{% elif status == 'attention' %}
+<span class="badge badge-warning badge-sm">{% trans %}Needs attention{% endtrans %}</span>
+{% elif status == 'missing' %}
+<span class="badge badge-ghost badge-sm" title="{{ _('A job writes into it, but the collection does not exist yet') }}">{% trans %}Not created yet{% endtrans %}</span>
+{% else %}
+<span class="badge badge-ghost badge-sm">{% trans %}No run{% endtrans %}</span>
+{% endif %}
+{% endmacro %}
+
+<div class="flex flex-col gap-4">
+
+{% if not view.collections_available %}
+<div class="alert alert-warning text-sm" role="status">
+  <span>{% trans reason=view.collections_reason %}The collections cannot be read: {{ reason }}{% endtrans %}</span>
+</div>
+{% endif %}
+{% if not view.ingester_usable %}
+<div class="alert alert-warning text-sm" role="status">
+  <span>{% trans reason=view.ingester_reason %}The ingester cannot be asked: {{ reason }}{% endtrans %}</span>
+</div>
+{% endif %}
+
+<div class="stats stats-vertical border border-base-300 sm:stats-horizontal">
+  <div class="stat py-3">
+    <div class="stat-title">{% trans %}Collections{% endtrans %}</div>
+    <div class="stat-value text-2xl">{{ view.rows | length }}</div>
+  </div>
+  <div class="stat py-3">
+    <div class="stat-title">{% trans %}Need attention{% endtrans %}</div>
+    <div class="stat-value text-2xl">{{ view.totals.get('failed', 0) + view.totals.get('attention', 0) }}</div>
+  </div>
+  <div class="stat py-3">
+    <div class="stat-title">{% trans %}Failed files{% endtrans %}</div>
+    <div class="stat-value text-2xl">{{ view.totals.get('failed_files', 0) }}</div>
+  </div>
+</div>
+
+{% if not view.rows %}
+<p class="py-10 text-center text-sm text-pk-text-muted">{% trans %}This connection has no collections and no job writes into it.{% endtrans %}</p>
+{% else %}
+<div class="overflow-x-auto rounded-lg border border-base-300">
+  <table class="table table-sm">
+    <caption class="sr-only">{% trans %}Collections and their jobs{% endtrans %}</caption>
+    <thead>
+      <tr class="text-xs uppercase text-pk-text-muted">
+        <th scope="col">{% trans %}Collection{% endtrans %}</th>
+        <th scope="col">{% trans %}Status{% endtrans %}</th>
+        <th scope="col">{% trans %}Points{% endtrans %}</th>
+        <th scope="col">{% trans %}Model{% endtrans %}</th>
+        <th scope="col">{% trans %}Data class{% endtrans %}</th>
+        <th scope="col">{% trans %}Last run{% endtrans %}</th>
+        <th scope="col">{% trans %}Failed files{% endtrans %}</th>
+        <th scope="col">{% trans %}Next run{% endtrans %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in view.rows %}
+      <tr>
+        <td class="align-top">
+          <a class="link link-hover font-mono text-sm" href="/rag/search?collection={{ row.name | urlencode }}">{{ row.name }}</a>
+          {% if row.jobs %}
+          <div class="mt-1 flex flex-wrap gap-1">
+            {% for job in row.jobs %}
+            <a class="badge badge-outline badge-sm font-mono" href="/ingest/jobs/{{ job.id }}">{{ job.id }}</a>
+            {% endfor %}
+          </div>
+          {% else %}
+          <p class="mt-1 text-xs text-pk-text-muted">{% trans %}No job writes into it{% endtrans %}</p>
+          {% endif %}
+        </td>
+        <td class="align-top">{{ status_badge(row.status) }}</td>
+        <td class="align-top text-sm">{% if row.points is not none %}{{ '{:,}'.format(row.points) }}{% else %}–{% endif %}</td>
+        <td class="align-top"><span class="break-all font-mono text-xs">{{ row.embedding_model or '–' }}</span></td>
+        <td class="align-top text-sm">{{ row.data_class_title or '–' }}</td>
+        <td class="align-top">
+          {% if row.last_run %}
+          <a href="/ingest/runs/{{ row.last_run.run_id }}" class="inline-flex flex-col gap-0.5">
+            {{ run_badge(row.last_run) }}
+            <span class="text-xs text-pk-text-muted" title="{{ row.last_run.started_at }}">{{ row.last_run.started_at | ingest_ago }}</span>
+          </a>
+          {% else %}–{% endif %}
+        </td>
+        <td class="align-top text-sm">
+          {% if row.failed_files %}
+          <span class="font-semibold text-error">{{ row.failed_files }}</span>
+          {% else %}0{% endif %}
+        </td>
+        <td class="align-top text-xs text-pk-text-muted">{% if row.next_run_at %}<span title="{{ row.next_run_at }}">{{ row.next_run_at | ingest_ago }}</span>{% else %}–{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<section class="card border border-base-300 bg-base-100" aria-labelledby="rag-failed-title">
+  <div class="card-body gap-3 p-4">
+    <h2 id="rag-failed-title" class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Failed files across all jobs{% endtrans %}</h2>
+    {% if not view.documents_supported %}
+    <p class="text-sm text-pk-text-muted">{% trans %}This ingester does not report what happened to each file. The counts above come from the last run of each job.{% endtrans %}</p>
+    {% elif not view.failed %}
+    <p class="text-sm text-pk-text-muted">{% trans %}No file failed.{% endtrans %}</p>
+    {% else %}
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <caption class="sr-only">{% trans %}Failed files{% endtrans %}</caption>
+        <thead>
+          <tr class="text-xs uppercase text-pk-text-muted">
+            <th scope="col">{% trans %}File{% endtrans %}</th>
+            <th scope="col">{% trans %}Job{% endtrans %}</th>
+            <th scope="col">{% trans %}Reason{% endtrans %}</th>
+            <th scope="col">{% trans %}When{% endtrans %}</th>
+            <th scope="col"><span class="sr-only">{% trans %}Actions{% endtrans %}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in view.failed %}
+          <tr>
+            <td class="max-w-md align-top"><span class="break-all font-mono text-xs" title="{{ item.source }}">{{ item.rel_path }}</span></td>
+            <td class="align-top">
+              <a class="link link-hover font-mono text-xs" href="/ingest/jobs/{{ item.job_id }}#files">{{ item.job_id }}</a>
+              {% if item.run_id %}<a class="block text-xs text-pk-text-muted link link-hover" href="/ingest/runs/{{ item.run_id }}">{% trans %}Run{% endtrans %} {{ item.run_id | short_id }}</a>{% endif %}
+            </td>
+            <td class="align-top">
+              {{ file_badge(item.status, status_text) }}
+              {% if item.error %}<p class="mt-1 max-w-sm break-words text-xs text-error">{{ item.error }}</p>{% endif %}
+            </td>
+            <td class="align-top text-xs text-pk-text-muted">{% if item.when %}<span title="{{ item.when }}">{{ item.when | ingest_ago }}</span>{% endif %}</td>
+            <td class="align-top">
+              <button type="button" class="btn btn-outline btn-xs" data-rag-retry="{{ item.job_id }}">{% trans %}Retry{% endtrans %}</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if view.failed_hidden %}
+    <p class="text-xs text-pk-text-muted">{% trans count=view.failed_hidden %}{{ count }} more failed file is listed on the Files tab of its job.{% pluralize %}{{ count }} more failed files are listed on the Files tab of their jobs.{% endtrans %}</p>
+    {% endif %}
+    {% endif %}
+    {% for job_id, reason in view.unread %}
+    <p class="text-xs text-warning">{% trans job_id=job_id, reason=reason %}The files of {{ job_id }} could not be read: {{ reason }}{% endtrans %}</p>
+    {% endfor %}
+  </div>
+</section>
+</div>

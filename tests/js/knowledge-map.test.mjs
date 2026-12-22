@@ -178,3 +178,130 @@ test("the summary counts the entries per kind in singular and plural", () => {
   map.entries = [{ kind: "source" }, { kind: "source" }, { kind: "mcp" }, { kind: "agent" }];
   assert.equal(map.kindSummary(), "2 sources · 1 server · 1 agent");
 });
+
+// ── a drafted entry for a collection (Collections page → ?draft_collection=)
+
+const DRAFT_T = {
+  ...T,
+  draft_running: "Drafting {name} …",
+  draft_failed: "No draft: {detail}",
+  draft_note: "Drafted by {model} from {excerpts} excerpts of {documents} documents of {name}.",
+};
+
+function draftSetup(exists, existing = {}) {
+  const sent = [];
+  const answers = {
+    "POST /api/v1/knowledge-map/drafts/collection": () => reply(200, {
+      collection: "Contracts", entry_id: "rag.contracts", exists, model: "papaia-chat-fast",
+      sampled: { documents: 12, excerpts: 4 },
+      fields: { kind: "source", system: "Contracts", coverage: "Supplier contracts and their terms.",
+        topics: [{ id: "terms", label: "Terms" }], example_queries: ["When does the contract end?"],
+        access: [{ via: "rag", target: "Qdrant", collection: "Contracts", key_tools: ["search_collection_by_text"] }],
+        required_roles: ["purchasing"] },
+    }),
+    "GET /api/v1/knowledge-map/entries/rag.contracts": () => reply(200, {
+      id: "rag.contracts", origin: "own", declared_by: "operator", overridden: [], revision: "r1", fields: existing,
+    }),
+    "POST /api/v1/knowledge-map/entries/probe": () => reply(200, { results: [] }),
+    "POST /api/v1/knowledge-map/entries": () => reply(202, { job_id: "j1" }),
+  };
+  const map = createKnowledgeMap(DRAFT_T, {
+    doc,
+    fetchImpl: async (url, options) => {
+      sent.push({ url, options });
+      const answer = answers[options.method + " " + url];
+      return answer ? answer() : reply(404, { detail: "unexpected " + url });
+    },
+  });
+  map.$nextTick = (fn) => fn();
+  return { map, sent };
+}
+
+test("a draft for a new entry opens the editor with its id, probes it, and waits for the confirmation", async () => {
+  const { map, sent } = draftSetup(false);
+  await map.draftFor("Contracts");
+  assert.equal(map.ed.mode, "new");
+  assert.equal(map.ed.id, "rag.contracts");
+  assert.equal(map.ed.f.coverage, "Supplier contracts and their terms.");
+  assert.deepEqual(map.ed.f.required_roles, ["purchasing"]);
+  assert.equal(map.ed.draftNote, "Drafted by papaia-chat-fast from 4 excerpts of 12 documents of Contracts.");
+  assert.ok(sent.some(s => s.url === "/api/v1/knowledge-map/entries/probe"));
+  assert.equal(map.saveBlocked(), true);
+  await map.saveEditor();
+  assert.ok(!sent.some(s => s.url === "/api/v1/knowledge-map/entries"), "nothing is saved unconfirmed");
+  map.ed.draftConfirmed = true;
+  assert.equal(map.saveBlocked(), false);
+});
+
+test("a draft for an entry the map has replaces only the drafted parts", async () => {
+  const { map } = draftSetup(true, {
+    kind: "source", system: "Contracts (purchasing)", coverage: "old",
+    access: [{ via: "rag", target: "Qdrant", collection: "Contracts" }], required_roles: ["legal"],
+  });
+  await map.draftFor("Contracts");
+  assert.equal(map.ed.mode, "edit");
+  assert.equal(map.ed.f.system, "Contracts (purchasing)");
+  assert.deepEqual(map.ed.f.required_roles, ["legal"]);
+  assert.equal(map.ed.f.coverage, "Supplier contracts and their terms.");
+  assert.deepEqual(map.ed.f.example_queries, ["When does the contract end?"]);
+  assert.equal(map.edDirty(), true);
+  assert.equal(map.saveBlocked(), true);
+});
+
+test("the page drafts once per click: it drops ?draft_collection= from the address", async () => {
+  const replaced = [];
+  const page = {
+    ...doc,
+    location: {
+      href: "https://manager.example/knowledge-map?tab=x&draft_collection=Contracts#top",
+      search: "?tab=x&draft_collection=Contracts",
+    },
+    defaultView: { history: { state: { kept: true }, replaceState: (...args) => replaced.push(args) } },
+  };
+  const drafts = [];
+  const map = createKnowledgeMap(DRAFT_T, {
+    doc: page,
+    fetchImpl: async (url, options) => {
+      if (url === "/api/v1/knowledge-map") return reply(200, { entries: [], findings: [], warnings: [], files: [] });
+      if (url === "/api/v1/knowledge-map/drafts/collection") drafts.push(JSON.parse(options.body));
+      return reply(409, { detail: "not now" });
+    },
+  });
+  map.$nextTick = () => {};
+  await map.start();
+  assert.deepEqual(replaced, [[{ kept: true }, "", "/knowledge-map?tab=x#top"]]);
+  assert.equal(drafts.length, 1);
+});
+
+test("without ?draft_collection= the page leaves the address alone and drafts nothing", async () => {
+  const replaced = [];
+  const page = {
+    ...doc,
+    location: { href: "https://manager.example/knowledge-map", search: "" },
+    defaultView: { history: { state: null, replaceState: (...args) => replaced.push(args) } },
+  };
+  const urls = [];
+  const map = createKnowledgeMap(DRAFT_T, {
+    doc: page,
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return reply(200, { entries: [], findings: [], warnings: [], files: [] });
+    },
+  });
+  map.$nextTick = () => {};
+  await map.start();
+  assert.deepEqual(replaced, []);
+  assert.ok(!urls.includes("/api/v1/knowledge-map/drafts/collection"));
+});
+
+test("a refused draft says why and opens nothing", async () => {
+  const sent = [];
+  const map = createKnowledgeMap(DRAFT_T, {
+    doc,
+    fetchImpl: async (url, options) => { sent.push(url); return reply(409, { detail: "model not cleared" }); },
+  });
+  await map.draftFor("Contracts");
+  assert.equal(map.ed, null);
+  assert.equal(map.message, "No draft: model not cleared");
+  assert.equal(map.messageClass, "alert-error");
+});

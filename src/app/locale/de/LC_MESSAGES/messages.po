@@ -3,7 +3,7 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: papaia-manager 1.12.1\n"
+"Project-Id-Version: papaia-manager 1.13.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-21 00:00+0000\n"
 "PO-Revision-Date: 2026-10-21 00:00+0000\n"
@@ -666,10 +666,6 @@ msgstr "Die Zugriffsstufe muss einen der Werte %(value)s haben."
 #, python-format
 msgid "%(role)r always has access to every collection and is not listed per collection."
 msgstr "%(role)r hat immer Zugriff auf jede Collection und wird nicht pro Collection aufgeführt."
-
-#, python-format
-msgid "The role %(role)r is listed twice."
-msgstr "Die Rolle %(role)r ist doppelt aufgeführt."
 
 #, python-format
 msgid "Qdrant answered with an error: %(detail)s"
@@ -4916,8 +4912,8 @@ msgstr "Zusatzfelder an jedem Punkt"
 msgid "Extra payload (JSON)"
 msgstr "Zusätzliche Nutzdaten (JSON)"
 
-msgid "A JSON object added to the payload of every point, for filters of your own. Not text, source, ingest_job, ingest_run or acl_tags."
-msgstr "Ein JSON-Objekt, das den Nutzdaten jedes Punkts hinzugefügt wird, für eigene Filter. Nicht text, source, ingest_job, ingest_run oder acl_tags."
+msgid "A JSON object added to the payload of every point, for filters of your own. It may not use the fields the ingester writes itself."
+msgstr "Ein JSON-Objekt, das den Nutzdaten jedes Punkts hinzugefügt wird, für eigene Filter. Die Felder, die der Ingester selbst schreibt, sind nicht erlaubt."
 
 #, python-brace-format
 msgid "{\"origin\": \"nextcloud\"}"
@@ -7376,10 +7372,6 @@ msgstr "privat"
 msgid "%(role)s always has access to every collection and cannot be removed"
 msgstr "%(role)s hat immer Zugriff auf jede Collection und kann nicht entfernt werden"
 
-#, python-format
-msgid "Keycloak role names that may use this collection. They are not checked against Keycloak. <span class=\"font-mono\">%(operator_role)s</span> always has access and is not listed."
-msgstr "Keycloak-Rollennamen, die diese Collection verwenden dürfen. Sie werden nicht gegen Keycloak geprüft. <span class=\"font-mono\">%(operator_role)s</span> hat immer Zugriff und wird nicht aufgeführt."
-
 msgid "role name"
 msgstr "Rollenname"
 
@@ -7440,8 +7432,8 @@ msgstr "Vektorgröße und Distanz"
 msgid "Embedding model recorded in the meta collection"
 msgstr "In der Meta-Collection verzeichnetes Embedding-Modell"
 
-msgid "No record in the meta collection: the MCP server cannot embed a text query for this collection until the ingester has run or a model is recorded"
-msgstr "Kein Eintrag in der Meta-Collection: Der MCP-Server kann für diese Collection keine Textanfrage einbetten, bis der Ingester gelaufen ist oder ein Modell verzeichnet wird"
+msgid "No embedding model in the meta collection: the search server cannot embed a text query for this collection until the ingester has run or a model is recorded"
+msgstr "Kein Embedding-Modell in der Meta-Collection: Der Suchserver kann für diese Collection keine Textanfrage einbetten, bis der Ingester gelaufen ist oder ein Modell verzeichnet wird"
 
 msgid "no embedding model"
 msgstr "kein Embedding-Modell"
@@ -11838,6 +11830,1313 @@ msgstr "Der Kern meldet fehlschlagende Prüfungen per Mail an die Adresse dieser
 
 msgid "This variable of the .env switches single checks off:"
 msgstr "Diese Variable der .env schaltet einzelne Prüfungen ab:"
+
+msgid "%(value)r is not a data class; use one of %(classes)s."
+msgstr "%(value)r ist keine Datenklasse; zulässig sind %(classes)s."
+
+msgid "Tika (every format, as before)"
+msgstr "Tika (jedes Format, wie bisher)"
+
+msgid "Docling (keeps headings and tables)"
+msgstr "Docling (erhält Überschriften und Tabellen)"
+
+msgid "name a folder or file below the source root"
+msgstr "einen Ordner oder eine Datei unterhalb der Quelle angeben"
+
+msgid "use a plain relative path without '.' or '..'"
+msgstr "einen einfachen relativen Pfad ohne '.' oder '..' angeben"
+
+msgid "the folder '%(prefix)s' has two rules; give each folder one"
+msgstr "der Ordner '%(prefix)s' hat zwei Regeln; jeder Ordner darf nur eine haben"
+
+msgid "lowering the data class of %(name)r from %(current)s to %(wanted)s has to be confirmed"
+msgstr "das Herabsetzen der Datenklasse von %(name)r von %(current)s auf %(wanted)s muss bestätigt werden"
+
+msgid "Data class of {name} saved"
+msgstr "Datenklasse von {name} gespeichert"
+
+msgid "Data class of {name}"
+msgstr "Datenklasse von {name}"
+
+msgid "Longest chunk (characters)"
+msgstr "Längster Chunk (Zeichen)"
+
+msgid "no cap"
+msgstr "keine Grenze"
+
+msgid "At least %(min)s. Empty: no cap."
+msgstr "Mindestens %(min)s. Leer: keine Grenze."
+
+msgid "How text is read from files"
+msgstr "Wie Text aus Dateien gelesen wird"
+
+msgid "If Docling fails"
+msgstr "Wenn Docling scheitert"
+
+msgid "Read the file with Tika"
+msgstr "Datei mit Tika lesen"
+
+msgid "Fail the file"
+msgstr "Datei als fehlgeschlagen werten"
+
+msgid "Docling needs its service set up in the ingester. A changed extraction or longest chunk re-embeds the documents of every job that inherits it, on its next run that keeps the collection in sync or rebuilds it."
+msgstr "Docling braucht seinen Dienst in der Einrichtung des Ingesters. Eine geänderte Extraktion oder ein geänderter längster Chunk bettet die Dokumente jedes Jobs, der den Wert erbt, bei seinem nächsten Lauf neu ein, der die Collection synchron hält oder neu aufbaut."
+
+msgid "Who may read the documents"
+msgstr "Wer die Dokumente lesen darf"
+
+msgid "Written on every point as the persons and groups that may read it. Whether a search is narrowed to them is up to the server that answers it. Names are compared exactly: write them as Keycloak does (user names in lower case, groups with their full path, starting with a slash). Leave both empty to write no rights."
+msgstr "Wird an jedem Punkt als die Personen und Gruppen gespeichert, die ihn lesen dürfen. Ob eine Suche darauf eingeschränkt wird, entscheidet der Server, der sie beantwortet. Namen werden exakt verglichen: so schreiben, wie Keycloak sie führt (Benutzernamen klein, Gruppen mit ihrem vollen Pfad, beginnend mit einem Schrägstrich). Beide Felder leer lassen, um keine Rechte zu schreiben."
+
+msgid "Persons"
+msgstr "Personen"
+
+msgid "One user name per line."
+msgstr "Ein Benutzername pro Zeile."
+
+msgid "jdoe"
+msgstr "jdoe"
+
+msgid "One group per line."
+msgstr "Eine Gruppe pro Zeile."
+
+msgid "Folders with rights of their own"
+msgstr "Ordner mit eigenen Rechten"
+
+msgid "A rule applies to its folder and everything below it, relative to the source. The rule with the longest matching folder replaces the persons and groups above; it does not add to them. A rule that names nobody makes its folder readable by no one."
+msgstr "Eine Regel gilt für ihren Ordner und alles darunter, relativ zur Quelle. Die Regel mit dem längsten passenden Ordner ersetzt die Personen und Gruppen oben; sie ergänzt sie nicht. Eine Regel ohne Personen und Gruppen macht ihren Ordner für niemanden lesbar."
+
+msgid "management/personnel"
+msgstr "management/personnel"
+
+msgid "Persons, one per line"
+msgstr "Personen, eine pro Zeile"
+
+msgid "Groups, one per line"
+msgstr "Gruppen, eine pro Zeile"
+
+msgid "Remove rule"
+msgstr "Regel entfernen"
+
+msgid "Add folder rule"
+msgstr "Ordnerregel hinzufügen"
+
+msgid "A hard cap per chunk, at least %(min)s. Empty: no cap, the chunks are as long as the words make them."
+msgstr "Feste Obergrenze je Chunk, mindestens %(min)s. Leer: keine Grenze, die Chunks sind so lang, wie die Wörter sie machen."
+
+msgid "Docling needs its service set up in the ingester. Mail and plain text, Markdown, CSV and data files are always read directly."
+msgstr "Docling braucht seinen Dienst in der Einrichtung des Ingesters. E-Mails sowie Text-, Markdown-, CSV- und Datendateien werden immer direkt gelesen."
+
+msgid "If Docling fails on a file, read it with Tika"
+msgstr "Scheitert Docling an einer Datei, sie mit Tika lesen"
+
+msgid "The extraction, the longest chunk, the keyword search or the stored document properties changed. The next run that keeps the collection in sync or rebuilds it embeds every document of this job again."
+msgstr "Die Extraktion, der längste Chunk, die Stichwortsuche oder die gespeicherten Dokumenteigenschaften haben sich geändert. Der nächste Lauf, der die Collection synchron hält oder neu aufbaut, bettet jedes Dokument dieses Jobs neu ein."
+
+msgid "Data class"
+msgstr "Datenklasse"
+
+msgid "The most sensitive content the collection holds. The search server gives its content only to a caller whose route allows at least this class."
+msgstr "Der empfindlichste Inhalt der Collection. Der Suchserver gibt ihren Inhalt nur an Aufrufer, deren Route mindestens diese Klasse zulässt."
+
+msgid "Data class: callers whose route allows a lower class get nothing from this collection"
+msgstr "Datenklasse: Aufrufer, deren Route nur eine niedrigere Klasse zulässt, erhalten nichts aus dieser Collection"
+
+msgid "The meta collection records a value that is not on the scale of data classes"
+msgstr "Die Meta-Collection verzeichnet einen Wert, der nicht auf der Skala der Datenklassen steht"
+
+msgid "unknown data class %(value)s"
+msgstr "unbekannte Datenklasse %(value)s"
+
+msgid "This lowers the data class. Content of this collection can then reach callers and models approved only for the lower class. Lower it?"
+msgstr "Damit wird die Datenklasse herabgesetzt. Inhalte dieser Collection können dann Aufrufer und Modelle erreichen, die nur für die niedrigere Klasse zugelassen sind. Herabsetzen?"
+
+msgid "Lower the class"
+msgstr "Klasse herabsetzen"
+
+msgid "Readable by the persons: %(acl_users)s"
+msgstr "Lesbar für die Personen: %(acl_users)s"
+
+msgid "Readable by the groups: %(acl_groups)s"
+msgstr "Lesbar für die Gruppen: %(acl_groups)s"
+
+msgid "Text extracted with Docling"
+msgstr "Text mit Docling gelesen"
+
+msgid "%(count)s folder with rights of its own"
+msgid_plural "%(count)s folders with rights of their own"
+msgstr[0] "%(count)s Ordner mit eigenen Rechten"
+msgstr[1] "%(count)s Ordner mit eigenen Rechten"
+
+msgid "Write the prefix as %(prefix)r."
+msgstr "Schreiben Sie das Präfix als %(prefix)r."
+
+msgid "%(prefix)r needs a name after it."
+msgstr "Nach %(prefix)r fehlt ein Name."
+
+msgid "A name after %(prefix)r has no blanks around it."
+msgstr "Ein Name nach %(prefix)r hat keine Leerzeichen davor oder danach."
+
+msgid "%(role)r is listed twice."
+msgstr "%(role)r ist doppelt aufgeführt."
+
+msgid "rights from Nextcloud need the server type nextcloud"
+msgstr "Rechte aus Nextcloud brauchen den Servertyp nextcloud"
+
+msgid "sources must be a list"
+msgstr "sources muss eine Liste sein"
+
+msgid "a named source must be a mapping"
+msgstr "eine benannte Quelle muss eine Zuordnung sein"
+
+msgid "the source '%(name)s' is declared twice"
+msgstr "die Quelle '%(name)s' ist doppelt angegeben"
+
+msgid "a named source has no label; each job that uses it sets its own"
+msgstr "eine benannte Quelle hat kein Label; jeder Job, der sie verwendet, setzt sein eigenes"
+
+msgid "unknown or invalid source '%(name)s'; declare it under Sources"
+msgstr "unbekannte oder ungültige Quelle '%(name)s'; legen Sie sie unter Quellen an"
+
+msgid "a %(type)s source takes no path"
+msgstr "eine Quelle vom Typ %(type)s nimmt keinen Pfad"
+
+msgid "folder rules and rights from Nextcloud exclude each other; Nextcloud provides the rights per folder"
+msgstr "Ordnerregeln und Rechte aus Nextcloud schließen sich aus; Nextcloud liefert die Rechte je Ordner"
+
+msgid "Folder below the URL"
+msgstr "Ordner unterhalb der URL"
+
+msgid "Optional. Needs qdrant-ingest 1.3 or later."
+msgstr "Optional. Braucht qdrant-ingest 1.3 oder neuer."
+
+msgid "%(name)s is not used by any job or source."
+msgstr "%(name)s wird von keinem Job und keiner Quelle verwendet."
+
+msgid "%(name)s is used for different fields; move it only when every source uses it the same way."
+msgstr "%(name)s wird für verschiedene Felder verwendet; verschieben Sie es erst, wenn jede Quelle es gleich verwendet."
+
+msgid "%(name)s is used as %(field)s, which the registry keeps as the user name of an account, not as a credential of its own."
+msgstr "%(name)s wird als %(field)s verwendet; das führt die Verbindungsverwaltung als Benutzernamen eines Kontos, nicht als eigenes Geheimnis."
+
+msgid "%(name)s is used by a source the registry does not take (it takes WebDAV, SMB, S3 and SFTP)."
+msgstr "%(name)s wird von einer Quelle verwendet, die die Verbindungsverwaltung nicht kennt (sie kennt WebDAV, SMB, S3 und SFTP)."
+
+msgid "The ingester refused the new references: %(problems)s"
+msgstr "Der Ingester hat die neuen Verweise abgelehnt: %(problems)s"
+
+msgid "The stored value of %(name)s cannot be decrypted."
+msgstr "Der gespeicherte Wert von %(name)s lässt sich nicht entschlüsseln."
+
+msgid "%(name)s is not stored."
+msgstr "%(name)s ist nicht gespeichert."
+
+msgid "a source with this name already exists"
+msgstr "eine Quelle mit diesem Namen gibt es schon"
+
+msgid "the name of a source cannot change while jobs refer to it by name"
+msgstr "der Name einer Quelle kann sich nicht ändern, solange Jobs sie mit Namen nennen"
+
+msgid "A source named %(name)r already exists."
+msgstr "Eine Quelle namens %(name)r gibt es schon."
+
+msgid "The source %(name)r was changed meanwhile. Reload the page to see the current version."
+msgstr "Die Quelle %(name)r wurde inzwischen geändert. Laden Sie die Seite neu, um den aktuellen Stand zu sehen."
+
+msgid "The ingester refused the source: %(problems)s"
+msgstr "Der Ingester hat die Quelle abgelehnt: %(problems)s"
+
+msgid "The source %(name)r is still used by %(jobs)s. Change or delete these jobs first."
+msgstr "Die Quelle %(name)r wird noch von %(jobs)s verwendet. Ändern oder löschen Sie zuerst diese Jobs."
+
+msgid "The identity provider is not the bundled Keycloak."
+msgstr "Der Identitätsanbieter ist nicht das mitgelieferte Keycloak."
+
+msgid "The connection registry does not offer accounts of services. It needs papaia-connect 0.2.0 or later."
+msgstr "Die Verbindungsverwaltung bietet keine Konten von Diensten an. Dafür braucht es papaia-connect 0.2.0 oder neuer."
+
+msgid "The account or target was not found in the connection registry."
+msgstr "Das Konto oder Zielsystem wurde in der Verbindungsverwaltung nicht gefunden."
+
+msgid "The connection registry refused the values."
+msgstr "Die Verbindungsverwaltung hat die Angaben abgelehnt."
+
+msgid "The connection registry does not answer."
+msgstr "Die Verbindungsverwaltung antwortet nicht."
+
+msgid "No connection registry runs here."
+msgstr "Hier läuft keine Verbindungsverwaltung."
+
+msgid "On: the grants of this collection carry the identity marker."
+msgstr "An: die Freigaben dieser Collection tragen die Identitätsmarke."
+
+msgid "Off: every caller with a grant reads every document."
+msgstr "Aus: jeder Aufrufer mit Freigabe liest jedes Dokument."
+
+msgid "Switch the filter on"
+msgstr "Filter einschalten"
+
+msgid "Switch the filter off"
+msgstr "Filter ausschalten"
+
+msgid "None: define the source here"
+msgstr "Keine: Quelle hier festlegen"
+
+msgid "Accounts of the connection registry are offered as well: the ingester reads their credential from there and nothing is kept locally."
+msgstr "Konten der Verbindungsverwaltung stehen ebenfalls zur Wahl: der Ingester liest deren Zugangsdaten dort, lokal wird nichts aufbewahrt."
+
+msgid "Whole source:"
+msgstr "Ganze Quelle:"
+
+msgid "nobody beyond the folders below"
+msgstr "niemand über die Ordner unten hinaus"
+
+msgid "Lowercase letters, digits and dashes. Jobs refer to the source by this name, so it cannot change later."
+msgstr "Kleinbuchstaben, Ziffern und Bindestriche. Jobs nennen die Quelle mit diesem Namen, deshalb kann er sich später nicht ändern."
+
+msgid "Take the document rights from the Nextcloud shares"
+msgstr "Dokumentrechte aus den Nextcloud-Freigaben übernehmen"
+
+msgid "At every run the ingester reads who a folder is shared with and writes those persons and groups into the documents. The jobs using this source then set no rights of their own and run in mode upsert or full."
+msgstr "Bei jedem Lauf liest der Ingester, mit wem ein Ordner geteilt ist, und schreibt diese Personen und Gruppen in die Dokumente. Die Jobs dieser Quelle setzen dann keine eigenen Rechte und laufen im Modus upsert oder full."
+
+msgid "Group map"
+msgstr "Gruppenzuordnung"
+
+msgid "Nextcloud group"
+msgstr "Nextcloud-Gruppe"
+
+msgid "Identity provider group"
+msgstr "Gruppe im Identitätsanbieter"
+
+msgid "Add a mapping"
+msgstr "Zuordnung hinzufügen"
+
+msgid "Groups from the last run"
+msgstr "Gruppen aus dem letzten Lauf"
+
+msgid "Time limit for reading the shares (seconds)"
+msgstr "Zeitlimit für das Lesen der Freigaben (Sekunden)"
+
+msgid "Open the job"
+msgstr "Job öffnen"
+
+msgid "{name} (registry, {host})"
+msgstr "{name} (Verbindungsverwaltung, {host})"
+
+msgid "Used by {jobs}. A change applies to all of them."
+msgstr "Verwendet von {jobs}. Eine Änderung gilt für alle."
+
+msgid "Name the group of the identity provider."
+msgstr "Nennen Sie die Gruppe des Identitätsanbieters."
+
+msgid "This group does not exist in the identity provider."
+msgstr "Diese Gruppe gibt es im Identitätsanbieter nicht."
+
+msgid "Exists in the identity provider."
+msgstr "Im Identitätsanbieter vorhanden."
+
+msgid "Only the form was checked: {reason}"
+msgstr "Nur die Schreibweise wurde geprüft: {reason}"
+
+msgid "{count} group(s) from the last run added."
+msgstr "{count} Gruppe(n) aus dem letzten Lauf hinzugefügt."
+
+msgid "The last runs met no group that is not listed yet."
+msgstr "Die letzten Läufe fanden keine Gruppe, die noch nicht aufgeführt ist."
+
+msgid "The definition and the jobs using it are valid."
+msgstr "Die Festlegung und die Jobs, die sie verwenden, sind gültig."
+
+msgid "{count} problem(s) in the definition or the jobs using it."
+msgstr "{count} Problem(e) in der Festlegung oder den Jobs, die sie verwenden."
+
+msgid "The ingester accepts the catalog with this source."
+msgstr "Der Ingester nimmt den Katalog mit dieser Quelle an."
+
+msgid "The ingester refuses the catalog with this source."
+msgstr "Der Ingester lehnt den Katalog mit dieser Quelle ab."
+
+msgid "The ingester could not be asked: {note}"
+msgstr "Der Ingester konnte nicht gefragt werden: {note}"
+
+msgid "The ingester serves this source."
+msgstr "Der Ingester bedient diese Quelle."
+
+msgid "The ingester does not serve this source yet."
+msgstr "Der Ingester bedient diese Quelle noch nicht."
+
+msgid "Whether the ingester serves this source is not known."
+msgstr "Ob der Ingester diese Quelle bedient, ist nicht bekannt."
+
+msgid "A dry run of a job using it shows whether the server answers: {jobs}."
+msgstr "Ein Testlauf eines Jobs, der sie verwendet, zeigt, ob der Server antwortet: {jobs}."
+
+msgid "No job uses this source yet, so no dry run can try it."
+msgstr "Noch kein Job verwendet diese Quelle, daher kann kein Testlauf sie ausprobieren."
+
+msgid "Used by {used}."
+msgstr "Verwendet von {used}."
+
+msgid "The target {host} is not the server the sources name ({hosts})."
+msgstr "Das Zielsystem {host} ist nicht der Server, den die Quellen nennen ({hosts})."
+
+msgid "Kind of holder"
+msgstr "Art des Inhabers"
+
+msgid "role"
+msgstr "Rolle"
+
+msgid "group"
+msgstr "Gruppe"
+
+msgid "person"
+msgstr "Person"
+
+msgid "Document rights"
+msgstr "Dokumentrechte"
+
+msgid "The MCP server shows each caller only the documents their persons and groups may read"
+msgstr "Der Suchdienst (MCP) zeigt jedem Aufrufer nur die Dokumente, die seine Person und seine Gruppen lesen dürfen"
+
+msgid "identity filter"
+msgstr "Identitätsfilter"
+
+msgid "Identity filter"
+msgstr "Identitätsfilter"
+
+msgid "Rights the jobs take from their sources"
+msgstr "Rechte, die die Jobs aus ihren Quellen übernehmen"
+
+msgid "This ingester does not derive rights from its sources. It needs qdrant-ingest 1.3 or later."
+msgstr "Dieser Ingester übernimmt keine Rechte aus seinen Quellen. Dafür braucht es qdrant-ingest 1.3 oder neuer."
+
+msgid "The ingester cannot be reached, so the derived rights cannot be shown."
+msgstr "Der Ingester ist nicht erreichbar, daher lassen sich die übernommenen Rechte nicht zeigen."
+
+msgid "No rights derived from the source: the job sets its rights itself, or it has not run since it takes them from the source."
+msgstr "Keine Rechte aus der Quelle: der Job setzt seine Rechte selbst, oder er ist nicht gelaufen, seit er sie aus der Quelle übernimmt."
+
+msgid "The credential comes from the connection registry"
+msgstr "Die Zugangsdaten stammen aus der Verbindungsverwaltung"
+
+msgid "registry"
+msgstr "Verbindungsverwaltung"
+
+msgid "Rights from the source"
+msgstr "Rechte aus der Quelle"
+
+msgid "credential from the registry"
+msgstr "Zugangsdaten aus der Verbindungsverwaltung"
+
+msgid "local credential"
+msgstr "lokale Zugangsdaten"
+
+msgid "Move to the connection registry…"
+msgstr "In die Verbindungsverwaltung verschieben …"
+
+msgid "The value becomes an account of the connection registry owned by the ingester. Every job and source that uses it then refers to that account, and the stored value is removed once the ingester took the change. If anything fails, the account is removed again and nothing changes."
+msgstr "Der Wert wird ein Konto der Verbindungsverwaltung, das dem Ingester gehört. Jeder Job und jede Quelle, die ihn verwenden, verweisen dann auf dieses Konto, und der gespeicherte Wert wird entfernt, sobald der Ingester die Änderung übernommen hat. Schlägt etwas fehl, wird das Konto wieder entfernt und nichts ändert sich."
+
+msgid "Target system"
+msgstr "Zielsystem"
+
+msgid "Choose…"
+msgstr "Auswählen …"
+
+msgid "Name of the account"
+msgstr "Name des Kontos"
+
+msgid "Move"
+msgstr "Verschieben"
+
+msgid "This ingester does not read named sources. They need qdrant-ingest 1.3 or later; until then each job defines its own source."
+msgstr "Dieser Ingester liest keine benannten Quellen. Sie brauchen qdrant-ingest 1.3 oder neuer; bis dahin legt jeder Job seine Quelle selbst fest."
+
+msgid "The ingester cannot be reached, so it is not known whether it reads named sources. %(reason)s"
+msgstr "Der Ingester ist nicht erreichbar, daher ist nicht bekannt, ob er benannte Quellen liest. %(reason)s"
+
+msgid "The catalog folder does not accept writes from the manager, so sources are shown read-only."
+msgstr "Der Katalogordner nimmt keine Schreibzugriffe des Managers an, daher werden die Quellen nur angezeigt."
+
+msgid "A job refers to a named source instead of repeating its address and credentials. A change here changes every job that uses it."
+msgstr "Ein Job verweist auf eine benannte Quelle, statt Adresse und Zugangsdaten zu wiederholen. Eine Änderung hier ändert jeden Job, der sie verwendet."
+
+msgid "No named sources yet"
+msgstr "Noch keine benannten Quellen"
+
+msgid "Define a source here when several jobs read from the same server, for example one Nextcloud with a folder per job."
+msgstr "Legen Sie hier eine Quelle fest, wenn mehrere Jobs vom selben Server lesen, zum Beispiel eine Nextcloud mit einem Ordner je Job."
+
+msgid "not loaded"
+msgstr "nicht geladen"
+
+msgid "Document rights come from the Nextcloud shares at every run"
+msgstr "Die Dokumentrechte kommen bei jedem Lauf aus den Nextcloud-Freigaben"
+
+msgid "rights from Nextcloud"
+msgstr "Rechte aus Nextcloud"
+
+msgid "not supported by this ingester"
+msgstr "von diesem Ingester nicht unterstützt"
+
+msgid "%(count)s group mapped"
+msgid_plural "%(count)s groups mapped"
+msgstr[0] "%(count)s Gruppe zugeordnet"
+msgstr[1] "%(count)s Gruppen zugeordnet"
+
+msgid "The MCP server filters %(name)r because its own configuration names it. Switch it off there."
+msgstr "Der Suchdienst (MCP) filtert %(name)r, weil seine eigene Konfiguration sie nennt. Schalten Sie den Filter dort ab."
+
+msgid "rights from Nextcloud need the WebDAV address of a user's files on the Nextcloud server"
+msgstr "Rechte aus Nextcloud brauchen die WebDAV-Adresse der Dateien eines Benutzers auf dem Nextcloud-Server"
+
+msgid "rights from Nextcloud need the mode Keep in sync or Rebuild: adding new files only never refreshes the rights of indexed documents"
+msgstr "Rechte aus Nextcloud brauchen den Modus Synchron halten oder Neu aufbauen: nur neue Dateien hinzuzufügen frischt die Rechte bereits eingebetteter Dokumente nie auf"
+
+msgid "%(full)s comes from the settings of the RAG module; the manager does not hold its value and cannot move it."
+msgstr "%(full)s stammt aus den Einstellungen des RAG-Moduls; der Manager kennt den Wert nicht und kann ihn nicht verschieben."
+
+msgid "The ingester does not read credentials from the connection registry. It needs qdrant-ingest 1.3 or later with the address of the registry set."
+msgstr "Der Ingester liest keine Zugangsdaten aus der Verbindungsverwaltung. Dafür braucht er qdrant-ingest 1.3 oder neuer mit eingetragener Adresse der Verbindungsverwaltung."
+
+msgid "The location %(name)r is no longer in the job file."
+msgstr "Der Ablageort %(name)r steht nicht mehr in der Jobdatei."
+
+msgid "The ingester found problems elsewhere in the job file and keeps its previous catalog, so the change is not active yet."
+msgstr "Der Ingester hat an anderer Stelle in der Jobdatei Probleme gefunden und behält seinen bisherigen Katalog; die Änderung ist daher noch nicht aktiv."
+
+msgid "You need the administrator role of the connection registry to see its accounts."
+msgstr "Um die Konten der Verbindungsverwaltung zu sehen, brauchen Sie dort die Administratorrolle."
+
+msgid "Document rights of {name}"
+msgstr "Dokumentrechte von {name}"
+
+msgid "On: the MCP server's own configuration names this collection. Switch it off there."
+msgstr "An: die eigene Konfiguration des Suchdiensts (MCP) nennt diese Collection. Schalten Sie den Filter dort ab."
+
+msgid "Identity filter of {name} saved"
+msgstr "Identitätsfilter von {name} gespeichert"
+
+msgid "Location"
+msgstr "Ablageort"
+
+msgid "A location is defined once and shared by several jobs, credentials included."
+msgstr "Ein Ablageort wird einmal festgelegt und von mehreren Jobs geteilt, samt Zugangsdaten."
+
+msgid "Manage the locations"
+msgstr "Ablageorte verwalten"
+
+msgid "Folder below the location"
+msgstr "Ordner unterhalb des Ablageorts"
+
+msgid "Optional. Appended to the folder of the location."
+msgstr "Optional. Wird an den Ordner des Ablageorts angehängt."
+
+msgid "Locations"
+msgstr "Ablageorte"
+
+msgid "Places defined once and shared by several jobs, with their credentials and the rights they bring along"
+msgstr "Einmal festgelegte Orte, die mehrere Jobs teilen, mit ihren Zugangsdaten und den Rechten, die sie mitbringen"
+
+msgid "The locations could not be loaded."
+msgstr "Die Ablageorte konnten nicht geladen werden."
+
+msgid "Locations are not available"
+msgstr "Ablageorte sind nicht verfügbar"
+
+msgid "Derived at %(when)s by run %(run)s."
+msgstr "Ermittelt am %(when)s durch Lauf %(run)s."
+
+msgid "Nextcloud groups without a counterpart in the group map, so nobody reads through them: %(groups)s. Map them on the locations page."
+msgstr "Nextcloud-Gruppen ohne Gegenstück in der Gruppenzuordnung, über die daher niemand liest: %(groups)s. Ordnen Sie sie auf der Seite Ablageorte zu."
+
+msgid "Credentials are chosen, not typed; new ones are stored on the credentials page."
+msgstr "Zugangsdaten werden gewählt, nicht eingetippt; neue legen Sie auf der Seite Zugangsdaten ab."
+
+msgid "Open the credentials"
+msgstr "Zugangsdaten öffnen"
+
+msgid "A Nextcloud group gives its members access only through the group of the identity provider it is mapped to (its full path, which starts with a slash). A group without a mapping gives nobody access."
+msgstr "Eine Nextcloud-Gruppe gibt ihren Mitgliedern nur über die Gruppe des Identitätsanbieters Zugriff, der sie zugeordnet ist (ihr vollständiger Pfad, der mit einem Schrägstrich beginnt). Eine Gruppe ohne Zuordnung gibt niemandem Zugriff."
+
+msgid "Look up in the identity provider"
+msgstr "Im Identitätsanbieter nachsehen"
+
+msgid "Test result"
+msgstr "Testergebnis"
+
+msgid "Delete this location?"
+msgstr "Diesen Ablageort löschen?"
+
+msgid "The definition is removed from the job file. Its credentials stay where they are. A location a job still uses cannot be deleted."
+msgstr "Die Festlegung wird aus der Jobdatei entfernt. Ihre Zugangsdaten bleiben, wo sie sind. Ein Ablageort, den ein Job noch verwendet, lässt sich nicht löschen."
+
+msgid "New location"
+msgstr "Neuer Ablageort"
+
+msgid "Location {name}"
+msgstr "Ablageort {name}"
+
+msgid "Location {name} saved"
+msgstr "Ablageort {name} gespeichert"
+
+msgid "Location {name} deleted"
+msgstr "Ablageort {name} gelöscht"
+
+msgid "Write the full path of the group, which starts with a slash."
+msgstr "Schreiben Sie den vollständigen Pfad der Gruppe; er beginnt mit einem Schrägstrich."
+
+msgid "Reaching the server: not available. The ingester has no connection test, and the manager holds neither the credential nor a program to try it."
+msgstr "Den Server erreichen: nicht verfügbar. Der Ingester hat keinen Verbindungstest, und der Manager hat weder die Zugangsdaten noch ein Programm, um es zu versuchen."
+
+msgid "{name} moved to the registry as account {account}"
+msgstr "{name} als Konto {account} in die Verbindungsverwaltung verschoben"
+
+msgid "Who may use this collection: a Keycloak role by its name, a group by its full path, which starts with a slash, or a person by the id Keycloak gives the account. Not checked against Keycloak. %(operator_role)s always has access and is not listed. Groups and persons need qdrant-mcp-rbac 0.7.0 or later; an older server skips their grants."
+msgstr "Wer diese Collection verwenden darf: eine Keycloak-Rolle mit ihrem Namen, eine Gruppe mit ihrem vollständigen Pfad, der mit einem Schrägstrich beginnt, oder eine Person mit der ID, die Keycloak dem Konto gibt. Nicht gegen Keycloak geprüft. %(operator_role)s hat immer Zugriff und wird nicht aufgeführt. Gruppen und Personen brauchen qdrant-mcp-rbac 0.7.0 oder neuer; ein älterer Server überspringt ihre Freigaben."
+
+msgid "With the filter, the MCP server gives each caller only the documents whose persons or groups include them; the grants above decide who reaches the collection at all. Switching marks every grant of the collection; it needs qdrant-mcp-rbac 0.7.0 or later. A collection the MCP server's own configuration names is always filtered."
+msgstr "Mit dem Filter gibt der Suchdienst (MCP) jedem Aufrufer nur die Dokumente, deren Personen oder Gruppen ihn einschließen; die Freigaben oben entscheiden, wer die Collection überhaupt erreicht. Das Umschalten markiert jede Freigabe der Collection und braucht qdrant-mcp-rbac 0.7.0 oder neuer. Eine Collection, die die eigene Konfiguration des Suchdiensts nennt, wird immer gefiltert."
+
+msgid "No job of the job file writes into this collection."
+msgstr "Kein Job der Jobdatei schreibt in diese Collection."
+
+msgid "Uses the location %(name)s"
+msgstr "Verwendet den Ablageort %(name)s"
+
+msgid "The credential is kept by the ingester itself"
+msgstr "Die Zugangsdaten bewahrt der Ingester selbst auf"
+
+msgid "Location:"
+msgstr "Ablageort:"
+
+msgid "Move into the registry"
+msgstr "In die Verbindungsverwaltung verschieben"
+
+msgid "The job file cannot be changed: %(file_problem)s"
+msgstr "Die Jobdatei lässt sich nicht ändern: %(file_problem)s"
+
+msgid "The ingester does not serve this location as it is written yet."
+msgstr "Der Ingester bedient diesen Ablageort noch nicht so, wie er festgelegt ist."
+
+msgid "More actions for location %(name)s"
+msgstr "Weitere Aktionen für Ablageort %(name)s"
+
+msgid "RAG overview"
+msgstr "RAG-Übersicht"
+
+msgid "Every collection with the state of the jobs writing into it, and the files that failed"
+msgstr "Jede Collection mit dem Stand der Jobs, die in sie schreiben, und die fehlgeschlagenen Dateien"
+
+msgid "Run the job again"
+msgstr "Job erneut ausführen"
+
+msgid "A run takes up new and changed files. A failed file is tried again once the file or the processing settings of the job have changed; an unchanged one only in a run that rebuilds the job."
+msgstr "Ein Lauf nimmt neue und geänderte Dateien auf. Eine fehlgeschlagene Datei wird erneut versucht, wenn sich die Datei oder die Verarbeitungseinstellungen des Jobs geändert haben; eine unveränderte nur in einem Lauf, der den Job neu aufbaut."
+
+msgid "Job:"
+msgstr "Job:"
+
+msgid "Run of {id} started"
+msgstr "Lauf von {id} gestartet"
+
+msgid "Last run failed"
+msgstr "Letzter Lauf fehlgeschlagen"
+
+msgid "A job writes into it, but the collection does not exist yet"
+msgstr "Ein Job schreibt hinein, aber die Collection gibt es noch nicht"
+
+msgid "Not created yet"
+msgstr "Noch nicht angelegt"
+
+msgid "No run"
+msgstr "Kein Lauf"
+
+#, python-format
+msgid "The collections cannot be read: %(reason)s"
+msgstr "Die Collections lassen sich nicht lesen: %(reason)s"
+
+#, python-format
+msgid "The ingester cannot be asked: %(reason)s"
+msgstr "Der Ingester ist nicht erreichbar: %(reason)s"
+
+msgid "Need attention"
+msgstr "Brauchen Aufmerksamkeit"
+
+msgid "Failed files"
+msgstr "Fehlgeschlagene Dateien"
+
+msgid "This connection has no collections and no job writes into it."
+msgstr "Diese Verbindung hat keine Collections, und kein Job schreibt in sie."
+
+msgid "Collections and their jobs"
+msgstr "Collections und ihre Jobs"
+
+msgid "Next run"
+msgstr "Nächster Lauf"
+
+msgid "No job writes into it"
+msgstr "Kein Job schreibt hinein"
+
+msgid "Failed files across all jobs"
+msgstr "Fehlgeschlagene Dateien aller Jobs"
+
+msgid "This ingester does not report what happened to each file. The counts above come from the last run of each job."
+msgstr "Dieser Ingester meldet nicht, was mit jeder Datei geschah. Die Zahlen oben stammen aus dem letzten Lauf jedes Jobs."
+
+msgid "No file failed."
+msgstr "Keine Datei ist fehlgeschlagen."
+
+msgid "When"
+msgstr "Wann"
+
+msgid "Retry"
+msgstr "Erneut versuchen"
+
+#, python-format
+msgid "%(count)s more failed file is listed on the Files tab of its job."
+msgid_plural "%(count)s more failed files are listed on the Files tab of their jobs."
+msgstr[0] "%(count)s weitere fehlgeschlagene Datei steht im Reiter Dateien ihres Jobs."
+msgstr[1] "%(count)s weitere fehlgeschlagene Dateien stehen im Reiter Dateien ihrer Jobs."
+
+#, python-format
+msgid "The files of %(job_id)s could not be read: %(reason)s"
+msgstr "Die Dateien von %(job_id)s ließen sich nicht lesen: %(reason)s"
+
+msgid "Search test"
+msgstr "Suchtest"
+
+msgid "The manager could not sign in to the search server for you. Keycloak has to allow the manager to exchange the sign-in of the signed-in person for the search server."
+msgstr "Der Manager konnte sich nicht für Sie am Suchserver anmelden. Keycloak muss dem Manager erlauben, die Anmeldung der angemeldeten Person für den Suchserver einzutauschen."
+
+#, python-format
+msgid "The search server is not reachable (%(detail)s)."
+msgstr "Der Suchserver ist nicht erreichbar (%(detail)s)."
+
+#, python-format
+msgid "The search server refused the sign-in (%(detail)s)."
+msgstr "Der Suchserver hat die Anmeldung abgelehnt (%(detail)s)."
+
+#, python-format
+msgid "The search server could not answer (%(detail)s)."
+msgstr "Der Suchserver konnte nicht antworten (%(detail)s)."
+
+msgid "The search server sent an answer the manager could not read."
+msgstr "Der Suchserver hat eine Antwort geschickt, die der Manager nicht lesen kann."
+
+msgid "This search server has no text search."
+msgstr "Dieser Suchserver bietet keine Textsuche."
+
+msgid "The search server refused the collection: its data class is above the route class of the request. The chat gets the same answer on a route of that class."
+msgstr "Der Suchserver hat die Collection abgelehnt: Ihre Datenklasse liegt über der Routenklasse der Anfrage. Der Chat erhält auf einer Route dieser Klasse dieselbe Antwort."
+
+msgid "The search server refused the search: you hold no grant on this collection."
+msgstr "Der Suchserver hat die Suche abgelehnt: Sie haben keine Freigabe für diese Collection."
+
+msgid "The search server does not know this collection."
+msgstr "Der Suchserver kennt diese Collection nicht."
+
+#, python-format
+msgid "The search server could not run the search: %(detail)s"
+msgstr "Der Suchserver konnte die Suche nicht ausführen: %(detail)s"
+
+msgid "Not a data class of the platform."
+msgstr "Keine Datenklasse der Plattform."
+
+msgid "The gold set has no questions yet."
+msgstr "Das Gold-Set enthält noch keine Fragen."
+
+msgid "No question of the gold set names an expected document."
+msgstr "Keine Frage des Gold-Sets nennt ein erwartetes Dokument."
+
+msgid "Every row needs a question."
+msgstr "Jede Zeile braucht eine Frage."
+
+#, python-format
+msgid "A question is at most %(max)s characters long."
+msgstr "Eine Frage ist höchstens %(max)s Zeichen lang."
+
+#, python-format
+msgid "A document name is at most %(max)s characters long."
+msgstr "Ein Dokumentname ist höchstens %(max)s Zeichen lang."
+
+#, python-format
+msgid "A question names at most %(max)s expected documents."
+msgstr "Eine Frage nennt höchstens %(max)s erwartete Dokumente."
+
+#, python-format
+msgid "A gold set holds at most %(max)s questions."
+msgstr "Ein Gold-Set enthält höchstens %(max)s Fragen."
+
+msgid "What a question finds in a collection, and how well the search answers a set of typical questions"
+msgstr "Was eine Frage in einer Collection findet und wie gut die Suche typische Fragen beantwortet"
+
+msgid "The default connection does not point at the integrated Qdrant. The search server reads only the integrated Qdrant, so the results may not match the collections listed here."
+msgstr "Die Standardverbindung zeigt nicht auf das integrierte Qdrant. Der Suchserver liest nur das integrierte Qdrant, daher passen die Ergebnisse womöglich nicht zu den hier gelisteten Collections."
+
+#, python-format
+msgid "The search server cannot be used: %(reason)s"
+msgstr "Der Suchserver kann nicht genutzt werden: %(reason)s"
+
+msgid "Route class of the request"
+msgstr "Routenklasse der Anfrage"
+
+msgid "As the chat sends it (none)"
+msgstr "Wie der Chat sie sendet (keine)"
+
+msgid "Data class of the collection:"
+msgstr "Datenklasse der Collection:"
+
+msgid "The search runs through the search server with your own rights, exactly as the chat searches for you. Searching as another role or group is not offered: the manager cannot sign in as another identity without impersonating it."
+msgstr "Die Suche läuft über den Suchserver mit Ihren eigenen Rechten, genau wie der Chat für Sie sucht. Eine Suche als andere Rolle oder Gruppe gibt es nicht: Der Manager kann sich nicht als andere Identität anmelden, ohne sich als diese auszugeben."
+
+msgid "Test search"
+msgstr "Testsuche"
+
+msgid "Question"
+msgstr "Frage"
+
+msgid "Hits"
+msgstr "Treffer"
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "No hit."
+msgstr "Kein Treffer."
+
+msgid "Typical questions with the document that answers them, named as the Files tab of the job shows it. A run asks every question and reports how often the document is among the first hits (Hit@k) and how high it comes on average (MRR)."
+msgstr "Typische Fragen mit dem Dokument, das sie beantwortet, benannt wie im Reiter Dateien des Jobs. Ein Durchlauf stellt jede Frage und meldet, wie oft das Dokument unter den ersten Treffern ist (Hit@k) und wie weit oben es im Mittel steht (MRR)."
+
+msgid "Questions of the gold set"
+msgstr "Fragen des Gold-Sets"
+
+msgid "Expected documents, one per line"
+msgstr "Erwartete Dokumente, eines pro Zeile"
+
+msgid "Last rank"
+msgstr "Letzter Rang"
+
+msgid "Add question"
+msgstr "Frage hinzufügen"
+
+msgid "Save gold set"
+msgstr "Gold-Set speichern"
+
+msgid "Hits counted (k)"
+msgstr "Gezählte Treffer (k)"
+
+msgid "Run gold set"
+msgstr "Gold-Set ausführen"
+
+msgid "Unsaved changes: a run uses the saved questions."
+msgstr "Ungespeicherte Änderungen: Ein Durchlauf nutzt die gespeicherten Fragen."
+
+msgid "Earlier runs of the gold set"
+msgstr "Frühere Durchläufe des Gold-Sets"
+
+msgid "Questions"
+msgstr "Fragen"
+
+msgid "Route class"
+msgstr "Routenklasse"
+
+msgid "None (as the chat)"
+msgstr "Keine (wie der Chat)"
+
+msgid "Page {page}"
+msgstr "Seite {page}"
+
+msgid "Pages {start} to {end}"
+msgstr "Seiten {start} bis {end}"
+
+msgid "Chunk {index}"
+msgstr "Abschnitt {index}"
+
+msgid "Score {score}"
+msgstr "Wert {score}"
+
+msgid "Reranked score {score}"
+msgstr "Wert nach Neusortierung {score}"
+
+msgid "Question {n}"
+msgstr "Frage {n}"
+
+msgid "Expected documents of question {n}"
+msgstr "Erwartete Dokumente zu Frage {n}"
+
+msgid "not found"
+msgstr "nicht gefunden"
+
+msgid "Gold set saved"
+msgstr "Gold-Set gespeichert"
+
+msgid "Gold set run: Hit@{k} {hit}, MRR {mrr}"
+msgstr "Gold-Set ausgeführt: Hit@{k} {hit}, MRR {mrr}"
+
+msgid "{value} (k = {k})"
+msgstr "{value} (k = {k})"
+
+msgid "No model key is set for the manager."
+msgstr "Für den Manager ist kein Modellschlüssel gesetzt."
+
+#, python-format
+msgid "The model %(alias)s is not listed in the platform catalog."
+msgstr "Das Modell %(alias)s steht nicht im Katalog der Plattform."
+
+#, python-format
+msgid "The model %(alias)s is not cleared for the data class %(data_class)s."
+msgstr "Das Modell %(alias)s ist für die Datenklasse %(data_class)s nicht freigegeben."
+
+#, python-format
+msgid "The model %(alias)s is a test backend."
+msgstr "Das Modell %(alias)s ist ein Test-Backend."
+
+#, python-format
+msgid "The model gateway is not reachable (%(error)s)."
+msgstr "Das Modell-Gateway ist nicht erreichbar (%(error)s)."
+
+#, python-format
+msgid "The model gateway refused the request (HTTP %(status)s)."
+msgstr "Das Modell-Gateway hat die Anfrage abgelehnt (HTTP %(status)s)."
+
+msgid "The model gateway sent an unreadable answer."
+msgstr "Das Modell-Gateway hat eine unlesbare Antwort geschickt."
+
+msgid "Not a valid job id."
+msgstr "Keine gültige Job-ID."
+
+msgid "Not a chunking strategy of the ingester."
+msgstr "Keine Aufteilungsstrategie des Ingesters."
+
+msgid "Name at least one chunk size."
+msgstr "Nennen Sie mindestens eine Abschnittsgröße."
+
+#, python-format
+msgid "A chunk size lies between %(min)s and %(max)s words."
+msgstr "Eine Abschnittsgröße liegt zwischen %(min)s und %(max)s Wörtern."
+
+msgid "An overlap cannot be negative."
+msgstr "Eine Überlappung kann nicht negativ sein."
+
+msgid "Every overlap is at least as large as every chunk size."
+msgstr "Jede Überlappung ist mindestens so groß wie jede Abschnittsgröße."
+
+#, python-format
+msgid "At most %(max)s variants per session: name fewer sizes or overlaps."
+msgstr "Höchstens %(max)s Varianten je Durchgang: Nennen Sie weniger Größen oder Überlappungen."
+
+msgid "A sandbox could not be removed; the ingester removes it when it expires."
+msgstr "Eine Testsammlung konnte nicht entfernt werden; der Ingester entfernt sie, wenn sie abläuft."
+
+msgid "The grant of a removed sandbox could not be deleted."
+msgstr "Die Freigabe einer entfernten Testsammlung konnte nicht gelöscht werden."
+
+msgid "The sandbox is gone (expired or removed)."
+msgstr "Die Testsammlung ist nicht mehr da (abgelaufen oder entfernt)."
+
+msgid "The build failed."
+msgstr "Der Aufbau ist fehlgeschlagen."
+
+#, python-format
+msgid "The sandbox could not be shared: %(error)s"
+msgstr "Die Testsammlung konnte nicht freigegeben werden: %(error)s"
+
+#, python-format
+msgid "The search server cannot be asked (%(code)s); the next step tries again."
+msgstr "Der Suchserver ist nicht erreichbar (%(code)s); der nächste Schritt versucht es erneut."
+
+#, python-format
+msgid "The ingester cannot be asked: %(error)s"
+msgstr "Der Ingester ist nicht erreichbar: %(error)s"
+
+msgid "Waiting for a free sandbox: the ingester builds at most five at a time."
+msgstr "Warten auf eine freie Testsammlung: Der Ingester baut höchstens fünf gleichzeitig."
+
+msgid "The ingester sent no sandbox id."
+msgstr "Der Ingester hat keine Kennung der Testsammlung geschickt."
+
+msgid "Cancelled."
+msgstr "Abgebrochen."
+
+msgid "The ingester offers no sandboxes. Tuning needs qdrant-ingest 1.3 or later with chunk preview and sandboxes."
+msgstr "Der Ingester bietet keine Testsammlungen. Die Abstimmung braucht qdrant-ingest 1.3 oder neuer mit Abschnittsvorschau und Testsammlungen."
+
+msgid "The search server filters the sandbox collections (%(prefix)s*) by identity, so the administrator does not see their content and the variants cannot be measured."
+msgstr "Der Suchserver filtert die Testsammlungen (%(prefix)s*) nach Identität. Administratoren sehen ihren Inhalt daher nicht, und die Varianten lassen sich nicht messen."
+
+msgid "The ingester does not know this job."
+msgstr "Der Ingester kennt diesen Job nicht."
+
+msgid "The job writes to another connection than the default one. The search server reads only the integrated Qdrant, so the variants cannot be measured."
+msgstr "Der Job schreibt in eine andere Verbindung als die Standardverbindung. Der Suchserver liest nur das integrierte Qdrant, daher lassen sich die Varianten nicht messen."
+
+msgid "The gold set of the collection has no question with an expected document. Add questions first, by hand or proposed by the model."
+msgstr "Das Gold-Set der Collection enthält keine Frage mit erwartetem Dokument. Fügen Sie zuerst Fragen hinzu, von Hand oder vom Modell vorgeschlagen."
+
+msgid "No expected document of the gold set is among the indexed files of this job."
+msgstr "Kein erwartetes Dokument des Gold-Sets ist unter den indexierten Dateien dieses Jobs."
+
+#, python-format
+msgid "%(count)s questions are left out: their document is not in the sample."
+msgstr "%(count)s Fragen bleiben außen vor: Ihr Dokument ist nicht in der Stichprobe."
+
+msgid "The ingester does not list the job's files, so it picks the sample itself. Questions whose document is not in it count as misses."
+msgstr "Der Ingester listet die Dateien des Jobs nicht auf und wählt die Stichprobe daher selbst. Fragen, deren Dokument nicht darin ist, zählen als Fehltreffer."
+
+msgid "There is no tuning session."
+msgstr "Es gibt keinen Abstimmungsdurchgang."
+
+msgid "The sample files of the job hold no text to ask about."
+msgstr "Die Stichprobendateien des Jobs enthalten keinen Text, zu dem sich fragen ließe."
+
+msgid "No variant has been measured yet."
+msgstr "Es wurde noch keine Variante gemessen."
+
+msgid "There is no measured variant of that name."
+msgstr "Es gibt keine gemessene Variante dieses Namens."
+
+msgid "The Embedding page manages this job; it cannot be changed."
+msgstr "Die Seite Embedding verwaltet diesen Job; er kann hier nicht geändert werden."
+
+msgid "Tuning"
+msgstr "Abstimmung"
+
+msgid "Hit@k"
+msgstr "Hit@k"
+
+msgid "The gold set of {collection} has {count} questions with an expected document."
+msgstr "Das Gold-Set von {collection} enthält {count} Fragen mit erwartetem Dokument."
+
+msgid "Proposals come from the model {alias}."
+msgstr "Vorschläge kommen vom Modell {alias}."
+
+msgid "Without a model the questions are entered by hand. {reason}"
+msgstr "Ohne Modell werden die Fragen von Hand eingegeben. {reason}"
+
+msgid "The model proposed no usable question."
+msgstr "Das Modell hat keine brauchbare Frage vorgeschlagen."
+
+msgid "The job chunks with {words} words, {overlap} words overlap, strategy {strategy}."
+msgstr "Der Job teilt in Abschnitte von {words} Wörtern mit {overlap} Wörtern Überlappung, Strategie {strategy}."
+
+msgid "{count} variants (at most {max})."
+msgstr "{count} Varianten (höchstens {max})."
+
+msgid "Measuring: {done} of {total} variants done, {questions} questions on {files} files."
+msgstr "Messung läuft: {done} von {total} Varianten fertig, {questions} Fragen auf {files} Dateien."
+
+msgid "Done: {done} of {total} variants, {questions} questions on {files} files."
+msgstr "Fertig: {done} von {total} Varianten, {questions} Fragen auf {files} Dateien."
+
+msgid "Cancelled after {done} of {total} variants."
+msgstr "Abgebrochen nach {done} von {total} Varianten."
+
+msgid "as in the job"
+msgstr "wie im Job"
+
+msgid "waiting"
+msgstr "wartet"
+
+msgid "building"
+msgstr "wird aufgebaut"
+
+msgid "waiting for the search server"
+msgstr "wartet auf den Suchserver"
+
+msgid "measured"
+msgstr "gemessen"
+
+msgid "Job {job} will chunk with {words} words, {overlap} words overlap, strategy {strategy}."
+msgstr "Job {job} teilt künftig in Abschnitte von {words} Wörtern mit {overlap} Wörtern Überlappung, Strategie {strategy}."
+
+msgid "Chunking of {job} changed"
+msgstr "Aufteilung von {job} geändert"
+
+msgid "The wizard builds a temporary collection for each chunking variant from a sample of up to ten files of this job, asks the questions of the collection's gold set against each, and ranks the variants. The temporary collections are removed after the measurement. The extraction engine cannot be varied here."
+msgstr "Für jede Aufteilungsvariante entsteht eine vorübergehende Collection aus einer Stichprobe von bis zu zehn Dateien dieses Jobs; jede bekommt die Fragen des Gold-Sets der Collection gestellt, dann werden die Varianten geordnet. Die vorübergehenden Collections werden nach der Messung entfernt. Die Extraktion lässt sich hier nicht variieren."
+
+msgid "Edit the gold set"
+msgstr "Gold-Set bearbeiten"
+
+msgid "Propose questions"
+msgstr "Fragen vorschlagen"
+
+msgid "Proposed by the model. Check each question before adding it: the expected document is the file the question was written from."
+msgstr "Vom Modell vorgeschlagen. Prüfen Sie jede Frage, bevor Sie sie übernehmen: Das erwartete Dokument ist die Datei, aus der die Frage entstand."
+
+msgid "Add the chosen questions to the gold set"
+msgstr "Gewählte Fragen ins Gold-Set übernehmen"
+
+msgid "Variants"
+msgstr "Varianten"
+
+msgid "Chunk sizes in words"
+msgstr "Abschnittsgrößen in Wörtern"
+
+msgid "Overlaps in words"
+msgstr "Überlappungen in Wörtern"
+
+msgid "Strategy"
+msgstr "Strategie"
+
+msgid "As in the job"
+msgstr "Wie im Job"
+
+msgid "Measure the variants"
+msgstr "Varianten messen"
+
+msgid "Variants ranked by MRR"
+msgstr "Varianten nach MRR geordnet"
+
+msgid "Rank"
+msgstr "Rang"
+
+msgid "Words"
+msgstr "Wörter"
+
+msgid "Explain the result"
+msgstr "Ergebnis erklären"
+
+msgid "Apply this variant?"
+msgstr "Diese Variante übernehmen?"
+
+msgid "The chunking of the job changes, so its next run reads and embeds every file again. That can take long and costs embedding capacity."
+msgstr "Die Aufteilung des Jobs ändert sich, daher liest und bettet sein nächster Lauf jede Datei neu ein. Das kann lange dauern und kostet Embedding-Kapazität."
+
+msgid "Apply to the job"
+msgstr "In den Job übernehmen"
+
+msgid "The data class of the collection cannot be read, so no text is sent to a model."
+msgstr "Die Datenklasse der Collection lässt sich nicht lesen, daher wird kein Text an ein Modell geschickt."
+
+#, python-format
+msgid "The search server refused every question (%(codes)s)."
+msgstr "Der Suchserver hat jede Frage abgelehnt (%(codes)s)."
+
+#, python-format
+msgid "The azp allow list of the manager cannot be read (%(error)s)."
+msgstr "Die azp-Freigabeliste des Managers lässt sich nicht lesen (%(error)s)."
+
+msgid "The platform catalog names no issuer, so no credential can be checked."
+msgstr "Der Plattformkatalog nennt keinen Aussteller, daher kann kein Berechtigungsnachweis geprüft werden."
+
+msgid "The request carries no credential of a service."
+msgstr "Die Anfrage trägt keinen Berechtigungsnachweis eines Dienstes."
+
+msgid "The credential is not accepted for this operation."
+msgstr "Der Berechtigungsnachweis wird für diese Operation nicht angenommen."
+
+msgid "The realm keys cannot be fetched."
+msgstr "Die Schlüssel des Realms lassen sich nicht abrufen."
+
+#, python-format
+msgid "%(client)r is not a client name of the platform."
+msgstr "%(client)r ist kein Client-Name der Plattform."
+
+#, python-format
+msgid "At most %(count)s clients can be approved for a job."
+msgstr "Für einen Job können höchstens %(count)s Clients freigegeben werden."
+
+msgid "The job does not exist."
+msgstr "Den Job gibt es nicht."
+
+msgid "The job is disabled."
+msgstr "Der Job ist deaktiviert."
+
+msgid "Only a job that reads a folder of the documents folder can take documents."
+msgstr "Dokumente nimmt nur ein Job an, der einen Ordner des Dokumentenordners liest."
+
+msgid "The staging area of the Embedding page is emptied after each run."
+msgstr "Der Zwischenbereich der Seite „Embedding“ wird nach jedem Lauf geleert."
+
+msgid "Only a job that adds or keeps in sync can take documents; a rebuild would replace the collection on every upload."
+msgstr "Dokumente nimmt nur ein Job an, der hinzufügt oder synchron hält; ein Neuaufbau würde die Collection bei jedem Upload ersetzen."
+
+msgid "The staging area of the Embedding page is not a target."
+msgstr "Der Zwischenbereich der Seite „Embedding“ ist kein Ziel."
+
+#, python-format
+msgid "No job approved for this client writes into %(collection)s from that folder."
+msgstr "Kein für diesen Client freigegebener Job schreibt aus diesem Ordner in %(collection)s."
+
+#, python-format
+msgid "Several approved jobs read that folder: %(jobs)s."
+msgstr "Mehrere freigegebene Jobs lesen diesen Ordner: %(jobs)s."
+
+msgid "The name is a file name; the folder is given separately."
+msgstr "Der Name ist ein Dateiname; der Ordner wird getrennt angegeben."
+
+msgid "The name needs an extension that says its type."
+msgstr "Der Name braucht eine Endung, die den Typ nennt."
+
+#, python-format
+msgid "The document is larger than the limit of %(mb)s MiB."
+msgstr "Das Dokument ist größer als das Limit von %(mb)s MiB."
+
+msgid "The content of the document cannot be decoded."
+msgstr "Der Inhalt des Dokuments lässt sich nicht dekodieren."
+
+msgid "The document is empty."
+msgstr "Das Dokument ist leer."
+
+#, python-format
+msgid "%(part)r is not a folder."
+msgstr "%(part)r ist kein Ordner."
+
+#, python-format
+msgid "%(name)r is a folder or a link, not a file."
+msgstr "%(name)r ist ein Ordner oder ein Link, keine Datei."
+
+#, python-format
+msgid "Documents of the type %(type)s are not accepted."
+msgstr "Dokumente vom Typ %(type)s werden nicht angenommen."
+
+#, python-format
+msgid "The job %(job)s does not read %(name)s: its filters leave it out."
+msgstr "Der Job %(job)s liest %(name)s nicht: Seine Filter lassen die Datei aus."
+
+#, python-format
+msgid "The content is not a document of the type %(type)s."
+msgstr "Der Inhalt ist kein Dokument vom Typ %(type)s."
+
+msgid "The folder of the job does not exist."
+msgstr "Der Ordner des Jobs existiert nicht."
+
+#, python-format
+msgid "The document could not be stored (%(error)s)."
+msgstr "Das Dokument konnte nicht gespeichert werden (%(error)s)."
+
+#, python-brace-format
+msgid "Approved clients of {id} saved"
+msgstr "Freigegebene Clients von {id} gespeichert"
+
+msgid "Documents from other modules"
+msgstr "Dokumente aus anderen Diensten"
+
+#, python-format
+msgid "Another service of the platform can put documents into the folder %(folder)s of this job when its client is listed here and the platform released that client for %(audience)s. Each document starts a run of this job; while one works, one more run follows."
+msgstr "Ein anderer Dienst der Plattform kann Dokumente in den Ordner %(folder)s dieses Jobs ablegen, wenn sein Client hier steht und die Plattform diesen Client für %(audience)s freigegeben hat. Jedes Dokument startet einen Lauf dieses Jobs; läuft gerade einer, folgt ein weiterer."
+
+#, python-format
+msgid "At most %(max_mb)s MiB per document, of the types %(types)s, and only names the job's file rules let in."
+msgstr "Höchstens %(max_mb)s MiB pro Dokument, vom Typ %(types)s, und nur Namen, die die Dateiregeln des Jobs zulassen."
+
+#, python-format
+msgid "Withdraw the approval of %(client)s"
+msgstr "Freigabe von %(client)s zurückziehen"
+
+msgid "No client is approved."
+msgstr "Kein Client ist freigegeben."
+
+msgid "Client to approve"
+msgstr "Freizugebender Client"
+
+msgid "Approve"
+msgstr "Freigeben"
+
+msgid "The name of the collection cannot be an entry id of the map."
+msgstr "Der Name der Collection kann keine Eintrags-ID der Landkarte sein."
+
+msgid "The collection does not exist."
+msgstr "Die Collection existiert nicht."
+
+msgid "The search server shows you no text of this collection to describe."
+msgstr "Der Suchserver zeigt Ihnen keinen Text dieser Collection, den man beschreiben könnte."
+
+msgid "The model's answer holds no usable draft."
+msgstr "Die Antwort des Modells enthält keinen brauchbaren Entwurf."
+
+#, python-brace-format
+msgid "The model drafts an entry for the collection {name} …"
+msgstr "Das Modell entwirft einen Eintrag für die Collection {name} …"
+
+#, python-brace-format
+msgid "No draft: {detail}"
+msgstr "Kein Entwurf: {detail}"
+
+#, python-brace-format
+msgid "Drafted by the model {model} from {excerpts} excerpts of the {documents} documents of the collection {name}, as your rights show them. Check every field before you save."
+msgstr "Vom Modell {model} entworfen, aus {excerpts} Auszügen der {documents} Dokumente der Collection {name}, so wie Ihre Rechte sie zeigen. Prüfen Sie jedes Feld, bevor Sie speichern."
+
+msgid "I checked the draft: it describes the collection correctly and names no person and no personal data."
+msgstr "Ich habe den Entwurf geprüft: Er beschreibt die Collection zutreffend und nennt keine Person und keine personenbezogenen Daten."
+
+msgid "Draft an AI map entry"
+msgstr "Eintrag für die KI-Landkarte entwerfen"
+
+msgid "a table grouped by rows needs the key column"
+msgstr "eine nach Zeilen gruppierte Tabelle braucht die Schlüsselspalte"
+
+msgid "the key column applies to a table grouped by rows only"
+msgstr "die Schlüsselspalte gilt nur für eine nach Zeilen gruppierte Tabelle"
+
+msgid "a document property is named twice"
+msgstr "eine Dokumenteigenschaft ist doppelt genannt"
+
+#, python-format
+msgid "extra payload may not set fields this job writes itself: %(keys)s"
+msgstr "der zusätzliche Payload darf keine Felder setzen, die dieser Job selbst schreibt: %(keys)s"
+
+#, python-format
+msgid "the collection '%(collection)s' is served with keyword search %(value)s by the job '%(value2)s'; every job of a collection must set the same"
+msgstr "Die Collection „%(collection)s“ wird vom Job „%(value2)s“ mit Stichwortsuche %(value)s bedient; alle Jobs einer Collection müssen dasselbe einstellen"
+
+msgid "Waiting for review"
+msgstr "Wartet auf Freigabe"
+
+msgid "Read and checked, but not searchable until an administrator approves it."
+msgstr "Gelesen und geprüft, aber erst durchsuchbar, wenn ein Administrator es freigibt."
+
+msgid "Also index the exact words of each chunk for keyword search (all jobs of the collection must agree; turning it on or off for an existing collection, also an empty one created on the Collections page, needs a full run that rebuilds the collection)"
+msgstr "Auch die genauen Wörter jedes Chunks für die Stichwortsuche indexieren (alle Jobs der Collection müssen übereinstimmen; für eine bestehende Collection, auch eine leere von der Seite „Collections“, braucht das Ein- oder Ausschalten einen vollen Lauf, der die Collection neu aufbaut)"
+
+msgid "Document properties to store with each chunk"
+msgstr "Dokumenteigenschaften, die mit jedem Chunk gespeichert werden"
+
+msgid "Date of the document"
+msgstr "Datum des Dokuments"
+
+msgid "Author, or the sender of an e-mail"
+msgstr "Autor oder Absender einer E-Mail"
+
+msgid "The search server does not release its search to the manager's client. Release the client papaia-manager for reading in the search server's client effects."
+msgstr "Der Suchserver gibt seine Suche für den Client des Managers nicht frei. Geben Sie den Client papaia-manager in den Client-Effekten des Suchservers zum Lesen frei."
+
+msgid "The ingester may reach a new source only after the allow list of papaia-egress is rendered again: run '%(command)s' on the host."
+msgstr "Der Ingester erreicht eine neue Quelle erst, wenn die Erlaubnisliste von papaia-egress neu erzeugt ist: '%(command)s' auf dem Host ausführen."
+
+msgid "papaia-egress cannot let the ingester reach: %(sources)s"
+msgstr "papaia-egress kann den Ingester nicht durchlassen zu: %(sources)s"
+
+msgid "papaia-egress refused the connection to %(target)s, so nothing was read."
+msgstr "papaia-egress hat die Verbindung zu %(target)s abgelehnt, daher wurde nichts gelesen."
+
+msgid "The source is not on the ingester's allow list. The list follows the job catalog when it is rendered again: the manager does that when a source is saved, and the operator can do it on the host. Then run the job again."
+msgstr "Die Quelle steht nicht auf der Erlaubnisliste des Ingesters. Die Liste folgt dem Job-Katalog, wenn sie neu erzeugt wird: Der Manager tut das beim Speichern einer Quelle, der Betreiber kann es auf dem Host tun. Danach den Job erneut starten."
+
+msgid "The source has an internal address, which papaia-egress refuses until the operator opens it. Open exactly this address for the source papaia-rag in %(file)s of the configuration directory, then render the allow list again on the host:"
+msgstr "Die Quelle hat eine interne Adresse, die papaia-egress ablehnt, bis der Betreiber sie freigibt. Genau diese Adresse für die Quelle papaia-rag in %(file)s des Konfigurationsverzeichnisses freigeben, danach die Erlaubnisliste auf dem Host neu erzeugen:"
+
+msgid "The operator protects this host: nothing in the stack reaches it, a source included."
+msgstr "Der Betreiber schützt diesen Host: Nichts im Stack erreicht ihn, auch keine Quelle."
+
+msgid "papaia-egress cannot resolve the host name. Check the name in the source, or use the address."
+msgstr "papaia-egress kann den Hostnamen nicht auflösen. Den Namen in der Quelle prüfen oder die Adresse verwenden."
+
+msgid "The source has an internal address, which papaia-egress refuses until the operator opens it. Open only the one address %(host)s resolves to for the source papaia-rag in %(file)s of the configuration directory, then render the allow list again on the host:"
+msgstr "Die Quelle hat eine interne Adresse, die papaia-egress ablehnt, bis der Betreiber sie freigibt. Nur die eine Adresse, zu der %(host)s auflöst, für die Quelle papaia-rag in %(file)s des Konfigurationsverzeichnisses freigeben, danach die Erlaubnisliste auf dem Host neu erzeugen:"
+
+msgid "The allow list of papaia-egress still lets the ingester reach the removed source until it is rendered again: run '%(command)s' on the host."
+msgstr "Die Erlaubnisliste von papaia-egress lässt den Ingester die entfernte Quelle noch erreichen, bis sie neu erzeugt ist: '%(command)s' auf dem Host ausführen."
+
+msgid "A data class above internal needs qdrant-ingest 1.4.0 or later and a running ingester; an older one removes the class at its next run."
+msgstr "Eine Datenklasse oberhalb von „intern“ braucht qdrant-ingest 1.4.0 oder neuer und einen laufenden Ingester; ein älterer entfernt die Klasse beim nächsten Lauf."
+
+#, python-format
+msgid "%(name)r has no grants of its own to mark. Grant access to the collection first, then switch the identity filter on."
+msgstr "%(name)r hat keine eigenen Freigaben, die markiert werden könnten. Geben Sie zuerst Zugriff auf die Collection frei und schalten Sie dann den Identitätsfilter ein."
 
 #, python-format
 msgid "The catalog interval must be between %(min)s and %(max)s hours."

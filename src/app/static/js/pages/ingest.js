@@ -34,7 +34,7 @@ const LISTS = {
   orphans: { target: "#orphan-list", url: "/partials/ingest/orphans" },
   job: { target: "#job-tab" },
 };
-const TABS = ["overview", "runs", "files", "config"];
+const TABS = ["overview", "runs", "files", "config", "tuning"];
 
 // The dropdown menus of a row stay open while the focus rests in them; close on a choice.
 function closeMenu() {
@@ -90,7 +90,7 @@ const verbs = createVerbs(env);
 // -- one job: its tabs --------------------------------------------------------------------------
 
 function jobTab(name, query) {
-  if (TABS.indexOf(name) === -1) name = "overview";
+  if (TABS.indexOf(name) === -1 || !document.querySelector('#job-tabs [data-tab="' + name + '"]')) name = "overview";
   for (const tab of document.querySelectorAll("#job-tabs [data-tab]")) {
     tab.classList.toggle("tab-active", tab.dataset.tab === name);
     tab.setAttribute("aria-selected", tab.dataset.tab === name ? "true" : "false");
@@ -135,12 +135,27 @@ function openDeleteRuns() {
   } }));
 }
 
+// The clients the overview lists as approved for documents from other modules.
+function uploadClients() {
+  return Array.from(document.querySelectorAll("[data-upload-client]"), (el) => el.dataset.uploadClient);
+}
+
+function allowUploadClient(el) {
+  const input = document.getElementById("uploads-client");
+  const name = input ? input.value.trim() : "";
+  if (!name) return;
+  verbs.uploadClients(el.dataset.jobId, uploadClients().concat([name]), afterVerb(el));
+}
+
 const VERBS = {
   refresh: () => reloadList(),
   "reload-catalog": () => verbs.reloadCatalog(reloadList),
   enable: (el) => verbs.toggle(el.dataset.jobId, true, afterVerb(el)),
   disable: (el) => verbs.toggle(el.dataset.jobId, false, afterVerb(el)),
   resume: (el) => verbs.resume(el.dataset.jobId, afterVerb(el)),
+  "uploads-allow": (el) => allowUploadClient(el),
+  "uploads-revoke": (el) => verbs.uploadClients(el.dataset.jobId,
+    uploadClients().filter((name) => name !== el.dataset.client), afterVerb(el)),
   abort: (el) => verbs.abort(el.dataset.runId, reloadList),
   "delete-runs": () => openDeleteRuns(),
   tab: (el) => jobTab(el.dataset.tabName, el.dataset.tabQuery || ""),

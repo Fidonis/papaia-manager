@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "partials/_ingest_macros.html" import tabs %}
+{% from "partials/_ingest_texts.html" import editor_island, editor_module, failure_panel %}
+
+{% block page_modules %}{{ editor_module() }}{% endblock %}
+
+{% block page_title %}{% trans %}Locations{% endtrans %}{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 text-sm text-pk-text-muted">{% trans %}Places defined once and shared by several jobs, with their credentials and the rights they bring along{% endtrans %}</p>{% endblock %}
+
+{% block page_actions %}
+<button type="button" class="btn btn-outline btn-sm" data-ingest-editor-action="refresh">{% trans %}Refresh{% endtrans %}</button>
+{% endblock %}
+
+{% block content %}
+{{ tabs('sources') }}
+
+<div id="source-list"
+     hx-get="/partials/ingest/sources"
+     hx-trigger="load"
+     hx-swap="innerHTML">
+  <div class="flex justify-center py-20">
+    <span class="loading loading-spinner loading-lg text-primary"></span>
+  </div>
+</div>
+
+{% include "partials/_ingest_source_dialogs.html" %}
+{{ failure_panel(_('The locations could not be loaded.'), _('Locations are not available')) }}
+{{ editor_island("sources", boot) }}
+{% endblock %}

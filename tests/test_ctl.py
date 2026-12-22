@@ -366,7 +366,7 @@ def test_the_write_commands_are_setup_and_module_purge_and_kept_apart() -> None:
     # with the read-only commands, so adding to either set is a decision of its own.
     assert set(ALLOWED_PY_WRITE_COMMANDS) == {
         "setup", "module-purge", "settings-set", "settings-unset", "delegation-lifetime",
-        "catalog-render",
+        "catalog-render", "rag-egress",
     }
     assert not (set(ALLOWED_PY_WRITE_COMMANDS) & set(ALLOWED_PY_COMMANDS))
     assert not (set(ALLOWED_PY_WRITE_COMMANDS) & set(ALLOWED_CORE_VERBS))
