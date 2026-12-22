@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -184,16 +184,21 @@ def core_groups(workspace_dir: str, profiles: set[str]) -> dict[str, frozenset[s
     return group_modules(core_inventory(workspace_dir, profiles))
 
 
-def addon_inventory(addon_path: str, fallback_module: str) -> list[ExpectedService]:
+def addon_inventory(
+    addon_path: str, fallback_module: str, core_profiles: set[str]
+) -> list[ExpectedService]:
     """Every service of one add-on's Compose file that `addon start` brings up.
 
-    An installed and active add-on is expected in full, less the services that
-    declare `profiles`. `papaia-ctl addon start` unsets `COMPOSE_PROFILES`
-    before `docker compose up`, so such a service never runs permanently: it is
-    a one-shot one that `addon run`, `person` or `restore` start with
-    `docker compose run --rm` (the add-on's `actions:`). Expecting it would
-    report a healthy add-on as missing two services and hang a profile on an
-    add-on module, which only core modules carry.
+    An installed and active add-on is expected in full, less the services whose
+    `profiles` are all off. A profile is on as `up` reads it: `COMPOSE_PROFILES`
+    of the add-on's `.env`, else of the core's, both passed with `--env-file` --
+    the rule of the core's `status.addon_inventory`. EspoCRM's websocket service
+    is such a permanent one. A service that stays off is a one-shot one that
+    `addon run`, `person` and `restore` start with `docker compose run --rm` (the
+    add-on's `actions:`); expecting it would report a healthy add-on as missing.
+
+    No profile is carried over: `papaia-ctl start` and `stop` act on core
+    profiles only, so an add-on module must not offer one.
 
     `de.fidonis.module` is not part of the add-on contract: neither `ADDON_API`
     nor the core documentation requires it. Both add-ons Fidonis ships set it,
@@ -202,11 +207,31 @@ def addon_inventory(addon_path: str, fallback_module: str) -> list[ExpectedServi
     `other` bucket and read as a stray container rather than as itself.
     """
     document = _load_yaml(Path(addon_path) / "docker-compose.yml")
+    on = _addon_profiles(Path(addon_path), core_profiles)
     return [
-        _expected(service, body, fallback_module=fallback_module)
+        replace(_expected(service, body, fallback_module=fallback_module), profiles=frozenset())
         for service, body in _services(document).items()
-        if not _profiles(body)
+        if not (declared := _profiles(body)) or declared & on
     ]
+
+
+def _addon_profiles(addon_path: Path, core_profiles: set[str]) -> set[str]:
+    """The profiles `up` switches on for one add-on.
+
+    Its own `.env` is passed after the core's, so a `COMPOSE_PROFILES` it names
+    replaces the core's, an empty one included. Quotes around the value are
+    Compose syntax, not part of a profile name.
+    """
+    try:
+        own = load_env_file(addon_path / ".env").get("COMPOSE_PROFILES")
+    except (OSError, UnicodeDecodeError) as exc:
+        logger.debug("could not read env file of add-on %s: %s", addon_path, exc)
+        own = None
+    if own is None:
+        return core_profiles
+    if len(own) > 1 and own[0] == own[-1] and own[0] in "\"'":
+        own = own[1:-1]
+    return profiles_in({"COMPOSE_PROFILES": own})
 
 
 # ---------------------------------------------------------------------------

@@ -771,7 +771,8 @@ Live containers alone cannot say what is *missing*, so the page reads the
 declared state next to them. For the core stack that is the Compose fragments
 listed in `papaia/src/docker-compose.yml`, filtered by the profiles enabled in
 `COMPOSE_PROFILES`; for add-ons it is the active entries of `deployment.yaml`
-and their own Compose files. A declared service with no container renders as
+and their own Compose files, less a service whose `profiles` are all off (a profile is on when
+`COMPOSE_PROFILES` of the add-on's `.env`, else of the core's, names it). A declared service with no container renders as
 *not deployed* instead of being absent, which is what separates "LocalAI is
 configured but was never started" from "this deployment has no LocalAI". A
 torn-down stack therefore reports every module rather than an empty page —

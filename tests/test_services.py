@@ -598,6 +598,34 @@ def test_every_active_add_on_is_expected_under_its_own_project(tmp_path: Path) -
     assert [i.service for i in projects["papaia-addon"]] == ["papaia-studio"]
 
 
+@pytest.mark.parametrize("switched_in", ["core", "add-on"])
+def test_a_switched_on_profiled_add_on_service_is_reported_when_it_is_down(
+    tmp_path: Path, switched_in: str
+) -> None:
+    # EspoCRM's websocket: `up` reads COMPOSE_PROFILES of both env files.
+    bundle = tmp_path / "espocrm"
+    bundle.mkdir()
+    (bundle / "docker-compose.yml").write_text(
+        "services:\n"
+        "  espocrm:\n    image: x\n"
+        "  espocrm-websocket:\n    image: x\n    profiles: [websocket]\n",
+        encoding="utf-8",
+    )
+    env_dir = tmp_path if switched_in == "core" else bundle
+    (env_dir / ".env").write_text("COMPOSE_PROFILES=websocket\n", encoding="utf-8")
+    _deployment_yaml(tmp_path, {"name": "espocrm", "path": str(bundle), "project": "espocrm"})
+    output = _line("espo", "running", "Up 1 day", project="espocrm", service="espocrm",
+                   module="espocrm")
+
+    [module] = build_snapshot(str(tmp_path), str(tmp_path), output).addons
+
+    assert [(c.service, c.health) for c in module.containers] == [
+        ("espocrm", ServiceHealth.HEALTHY),
+        ("espocrm-websocket", ServiceHealth.MISSING),
+    ]
+    assert module.profiles == ()
+
+
 def test_an_unreadable_workspace_leaves_the_live_view_intact(tmp_path: Path) -> None:
     # No .env, no deployment.yaml, no compose files: the target state is empty
     # and the page degrades to what Docker reported, rather than failing.
