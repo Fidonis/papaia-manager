@@ -1,7 +1,10 @@
 # syntax=docker/dockerfile:1
 
+# The Python base is pinned by the digest of its multi-platform index, the same in every
+# stage, so a release is built on the base it was tested with.
+
 # ---- builder: resolve and install dependencies into an isolated venv ----
-FROM python:3.12-slim AS builder
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
 
 # Pinned uv release so dependency resolution is reproducible across rebuilds.
 COPY --from=ghcr.io/astral-sh/uv:0.9.24 /uv /usr/local/bin/uv
@@ -22,7 +25,7 @@ COPY src/vendor ./vendor
 RUN uv sync --frozen --no-dev
 
 # ---- assets: download single-file frontend libraries ----
-FROM python:3.12-slim AS assets
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS assets
 
 # Versions are pinned; update deliberately (not via Dependabot, since these
 # are vendored into the image rather than declared as package dependencies),
@@ -87,10 +90,10 @@ RUN cat tailwind.brand.css tailwind.app.css > tailwind.input.css \
         --minify
 
 # ---- runtime: minimal image with Docker CLI, git, and the venv ----
-FROM python:3.12-slim AS runtime
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 
 # Version of the vendored platform kit in this image (src/kit.lock).
-LABEL de.fidonis.platform-kit="0.3.1"
+LABEL de.fidonis.platform-kit="0.4.0"
 
 # Debian security fixes the base image does not carry yet: each package is upgraded to
 # exactly this version from the Debian archive (signatures checked by apt), and nothing
@@ -114,6 +117,12 @@ ARG FIXED_OPENSSL_PROVIDER_LEGACY=3.5.10-1~deb13u1
 ARG FIXED_LIBC6=2.41-12+deb13u6
 # libc-bin: CVE-2026-136270 (fixed in Debian 13 security update 2.41-12+deb13u6).
 ARG FIXED_LIBC_BIN=2.41-12+deb13u6
+# shadow: passwd and login.defs are fixed in Debian 13 security update 1:4.17.5-0+deb13u1
+# (DSA-6714-1).
+# passwd: CVE-2026-150246 (fixed in Debian 13 security update 1:4.17.5-0+deb13u1).
+ARG FIXED_PASSWD=1:4.17.5-0+deb13u1
+# login.defs: CVE-2026-150246 (fixed in Debian 13 security update 1:4.17.5-0+deb13u1).
+ARG FIXED_LOGIN_DEFS=1:4.17.5-0+deb13u1
 
 # Install Docker CE CLI + Compose plugin and runtime system deps. `openssl` is
 # for the core's `doctor`, which reads certificate expiry with the CLI; it is
@@ -128,6 +137,8 @@ RUN apt-get update \
         "openssl-provider-legacy=${FIXED_OPENSSL_PROVIDER_LEGACY}" \
         "libc6=${FIXED_LIBC6}" \
         "libc-bin=${FIXED_LIBC_BIN}" \
+        "passwd=${FIXED_PASSWD}" \
+        "login.defs=${FIXED_LOGIN_DEFS}" \
     && apt-get install -y --no-install-recommends \
         bash \
         git \
@@ -163,6 +174,8 @@ RUN groupadd --system app \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
+# The manager's own version for the version line of the frame (app/version.py).
+COPY src/pyproject.toml /app/pyproject.toml
 COPY src/app/ /app/app/
 COPY --from=assets /static/ /app/app/static/
 COPY --from=css-builder /static/app.css /app/app/static/app.css

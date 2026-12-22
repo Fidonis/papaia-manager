@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 import yaml
 
+from app.core.snapshot_files import discard_staging, new_staging_dir, publish_staging
 from app.i18n import gettext
 
 logger = logging.getLogger(__name__)
@@ -199,8 +200,9 @@ def _publish_to_workspace(scratch: Path, dest: Path) -> None:
     """Atomically replace dest with a chmod-free copy of scratch.
 
     Stages the copy in a sibling directory and swaps it in via rename
-    (same filesystem as dest, no chmod involved), matching the atomic
-    replace idiom used by snapshots.materialize_snapshot.
+    (same filesystem as dest, no chmod involved). What dest held before is
+    deleted with the next call, so this is for the clone of a catalog, which
+    nothing runs from, and never for the directory of an installed add-on.
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
     staging = dest.parent / f"_{dest.name}.staging"
@@ -217,21 +219,30 @@ def _publish_to_workspace(scratch: Path, dest: Path) -> None:
     staging.rename(dest)
 
 
+def _publish_addon(source_dir: Path, dest: Path) -> None:
+    staging = new_staging_dir(dest)
+    try:
+        _copy_tree_no_chmod(source_dir, staging)
+    except BaseException:
+        discard_staging(staging)
+        raise
+    publish_staging(staging, dest)
+
+
 async def materialize_local_addon(source_dir: Path, dest: Path) -> str:
     """Publish one addon of a local catalog into the managed snapshot area.
 
     A local catalog is a working directory, not a clone: the operator expects
     the files exactly as they are on disk right now, including uncommitted
     edits, so the git-archive path used for git catalogs does not apply.
-    Returns the revision marker recorded in installed.yaml.
+    Returns the revision marker recorded in installed.yaml. Raises
+    SnapshotKeptError when dest exists and holds more than its own version.
     """
     # Without this guard a vanished source would produce an empty staging dir
-    # and _publish_to_workspace would swap it over a good snapshot.
+    # and _publish_addon would put it in the place of a good snapshot.
     if not (source_dir / "papaia-app.yaml").exists():
         raise RuntimeError(f"no papaia-app.yaml under {source_dir}")
-    await asyncio.get_running_loop().run_in_executor(
-        None, _publish_to_workspace, source_dir, dest
-    )
+    await asyncio.to_thread(_publish_addon, source_dir, dest)
     return "local"
 
 

@@ -19,6 +19,7 @@ from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from jinja2 import pass_context
 from papaia_kit.ui import extend_environment, shell_context
+from papaia_kit.ui.prefs import SIDEBAR_COOKIE
 
 from app import client_texts, csp, shell
 from app.auth.csrf import get_csrf_token
@@ -270,7 +271,7 @@ def pk_shell(
             theme = view.appearance
         else:
             theme = str(request.session.get(shell.APPEARANCE_KEY) or "system")
-        sidebar = request.cookies.get(shell.SIDEBAR_COOKIE, "pinned")
+        sidebar = request.cookies.get(SIDEBAR_COOKIE, "pinned")
         path = request.url.path
     brand = branding(context)
     state = i18n_runtime.locale_state()

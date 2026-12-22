@@ -68,7 +68,7 @@
     {% call kit.form(action="/person-requests/" ~ item.id ~ "/confirm") %}
     {{ kit.button(_("Confirm"), variant="primary", type="submit", size="sm", id="person-request-confirm-" ~ item.id) }}
     {% endcall %}
-    {% elif item.own %}
+    {% elif item.own and not item.can_confirm %}
     <span>{% trans %}Waiting for the second person{% endtrans %}</span>
     {% endif %}
     {% call kit.form(action="/person-requests/" ~ item.id ~ "/reject") %}

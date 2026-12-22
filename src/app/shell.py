@@ -32,6 +32,8 @@ from papaia_kit.ui import ShellInput, ShellInputError, parse_shell_input, render
 from papaia_kit.ui.glossary import load_glossary
 from papaia_kit.ui.shell import INPUT_FORMAT, MAX_INPUT_BYTES
 
+from app.version import own_version
+
 log = logging.getLogger(__name__)
 
 SURFACE_ID = "manager"
@@ -40,10 +42,9 @@ THEMES = ("light", "dark", "system")
 SIDEBARS = ("pinned", "collapsed")
 LANGUAGE_SETTINGS = ("browser", "de", "en")
 APPEARANCES = ("light", "dark")
-# Where the frame keeps what the footer forms chose: the sidebar in a cookie (shell
-# contract 7); the appearance in the platform's preference service when Mein Bereich runs
-# (app.core.prefs), else in the signed session.
-SIDEBAR_COOKIE = "pk_sidebar"
+# Where the frame keeps what the footer forms chose: the sidebar in the kit's cookie
+# `pk_sidebar` (shell contract 7); the appearance in the platform's preference service when
+# Mein Bereich runs (app.core.prefs), else in the signed session.
 APPEARANCE_KEY = "pk_appearance"
 MAX_LABEL = 200
 MAX_BRAND = 60
@@ -56,11 +57,15 @@ _SPACE = re.compile(r"\s+")
 
 @dataclass(frozen=True)
 class NavRow:
-    """One row of the manager's navigation; `prefixes` are the paths it is current for."""
+    """One row of the manager's navigation; `prefixes` are the paths it is current for.
+
+    `symbol` is one of the kit's sprite: the open sidebar shows the row symbols only when
+    every row has one (shell contract 15)."""
 
     href: str
     label: str
     prefixes: tuple[str, ...]
+    symbol: str
 
 
 @dataclass(frozen=True)
@@ -77,9 +82,12 @@ class NavFlags:
 
 
 def own_module() -> dict[str, Any]:
-    """The manager as the frame names it; the display names are the glossary's."""
+    """The manager as the frame names it: the display names are the glossary's, the version
+    is its own release, which the catalog does not carry (version line, shell contract 13)."""
     titles = load_glossary().fixed.modules[SURFACE_ID]
-    return {"id": SURFACE_ID, "title": {"de": titles["de"], "en": titles["en"]}, "icon": ICON}
+    module = {"id": SURFACE_ID, "title": {"de": titles["de"], "en": titles["en"]}, "icon": ICON}
+    version = own_version()
+    return {**module, "version": version} if version else module
 
 
 def label(text: object, fallback: str, limit: int = MAX_LABEL) -> str:
@@ -141,13 +149,13 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
     _ = gettext
     review_rows: list[NavRow] = []
     if flags.auditor:
-        review_rows.append(NavRow("/inventory", _("Inventory"), ("/inventory",)))
+        review_rows.append(NavRow("/inventory", _("Inventory"), ("/inventory",), "file-text"))
         review_rows.append(
-            NavRow("/access-report", _("Permission report"), ("/access-report",))
+            NavRow("/access-report", _("Permission report"), ("/access-report",), "shield-check")
         )
     if flags.confirmer:
         review_rows.append(
-            NavRow("/person-requests", _("Data subject requests"), ("/person-requests",))
+            NavRow("/person-requests", _("Data subject requests"), ("/person-requests",), "inbox")
         )
     review: list[tuple[str, list[NavRow]]] = [(_("Review"), review_rows)] if review_rows else []
     if not flags.admin:
@@ -156,18 +164,18 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
         (
             _("Monitor"),
             [
-                NavRow("/services", _("Services"), ("/services",)),
-                NavRow("/host", _("Host"), ("/host",)),
-                NavRow("/models", _("Models & Usage"), ("/models",)),
-                NavRow("/jobs", _("Jobs"), ("/jobs",)),
+                NavRow("/services", _("Services"), ("/services",), "layout-dashboard"),
+                NavRow("/host", _("Host"), ("/host",), "server"),
+                NavRow("/models", _("Models & Usage"), ("/models",), "sparkles"),
+                NavRow("/jobs", _("Jobs"), ("/jobs",), "clock"),
             ],
         ),
         (
             _("Modules and add-ons"),
             [
-                NavRow("/modules", _("Modules"), ("/modules",)),
-                NavRow("/addons", _("Add-Ons"), ("/addons",)),
-                NavRow("/catalogs", _("Add-on catalogs"), ("/catalogs",)),
+                NavRow("/modules", _("Modules"), ("/modules",), "layout-grid"),
+                NavRow("/addons", _("Add-Ons"), ("/addons",), "plug"),
+                NavRow("/catalogs", _("Add-on catalogs"), ("/catalogs",), "list"),
             ],
         ),
     ]
@@ -176,31 +184,34 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
             (
                 "RAG",
                 [
-                    NavRow("/connections", _("Vector databases"), ("/connections",)),
-                    NavRow("/collections", _("Collections"), ("/collections",)),
-                    NavRow("/embedding", _("Embedding"), ("/embedding",)),
+                    NavRow("/connections", _("Vector databases"), ("/connections",), "database"),
+                    NavRow("/collections", _("Collections"), ("/collections",), "folder"),
+                    NavRow("/embedding", _("Embedding"), ("/embedding",), "table"),
                     # Jobs, runs, credentials, leftovers and the catalog file are the tabs
                     # of one section under /ingest/.
-                    NavRow("/ingest/jobs", _("Ingest Jobs"), ("/ingest/",)),
+                    NavRow("/ingest/jobs", _("Ingest Jobs"), ("/ingest/",), "upload"),
                 ],
             )
         )
     if flags.knowledge_map:
         groups.append(
-            (_("Knowledge"), [NavRow("/knowledge-map", _("AI Map"), ("/knowledge-map",))])
+            (
+                _("Knowledge"),
+                [NavRow("/knowledge-map", _("AI Map"), ("/knowledge-map",), "presentation")],
+            )
         )
     system = [
-        NavRow("/backup", _("Backup / Restore"), ("/backup",)),
-        NavRow("/upgrade", _("Upgrade"), ("/upgrade",)),
+        NavRow("/backup", _("Backup / Restore"), ("/backup",), "archive"),
+        NavRow("/upgrade", _("Upgrade"), ("/upgrade",), "arrow-up-to-line"),
     ]
     if flags.users:
-        system.append(NavRow("/users", _("Users"), ("/users",)))
-    system.append(NavRow("/mail", _("Mail"), ("/mail",)))
+        system.append(NavRow("/users", _("Users"), ("/users",), "user"))
+    system.append(NavRow("/mail", _("Mail"), ("/mail",), "mail"))
     if flags.nodes:
-        system.append(NavRow("/nodes", _("Nodes"), ("/nodes",)))
+        system.append(NavRow("/nodes", _("Nodes"), ("/nodes",), "cloud"))
     system += [
-        NavRow("/audit", _("Audit log"), ("/audit",)),
-        NavRow("/settings", _("Settings"), ("/settings",)),
+        NavRow("/audit", _("Audit log"), ("/audit",), "history"),
+        NavRow("/settings", _("Settings"), ("/settings",), "settings"),
     ]
     groups.append((_("System"), system))
     return groups + review
@@ -269,7 +280,12 @@ def document(
         "nav": {
             "current": current_row(path, groups),
             "groups": [
-                {"label": heading, "items": [{"label": r.label, "href": r.href} for r in rows]}
+                {
+                    "label": heading,
+                    "items": [
+                        {"label": r.label, "href": r.href, "symbol": r.symbol} for r in rows
+                    ],
+                }
                 for heading, rows in groups
                 if rows
             ],

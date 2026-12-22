@@ -3,7 +3,7 @@
 
 msgid ""
 msgstr ""
-"Project-Id-Version: papaia-manager 1.11.0\n"
+"Project-Id-Version: papaia-manager 1.12.1\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-10-21 00:00+0000\n"
 "PO-Revision-Date: 2026-10-21 00:00+0000\n"
@@ -3731,6 +3731,9 @@ msgstr "gleiche Version"
 msgid "If the add-on is running, it is recreated from the new version."
 msgstr "Läuft das Add-on, wird es aus der neuen Version neu erstellt."
 
+msgid "The upgrade cannot run yet."
+msgstr "Das Upgrade kann noch nicht ausgeführt werden."
+
 msgid "This core does not accept the new version."
 msgstr "Dieser Core akzeptiert die neue Version nicht."
 
@@ -6448,11 +6451,14 @@ msgstr "Konfigurationsdateien auf dem Host"
 msgid "Uninstall %(name)s"
 msgstr "%(name)s deinstallieren"
 
-msgid "Removes the add-on and the snapshot of its version. Its configuration files and data are kept, and installing it again uses them."
-msgstr "Entfernt das Add-on und den Snapshot seiner Version. Seine Konfigurationsdateien und Daten bleiben erhalten; eine erneute Installation verwendet sie wieder."
+msgid "Removes the add-on and the snapshots of its versions. Its configuration files and Docker volumes are kept, and installing it again uses them."
+msgstr "Entfernt das Add-on und die Snapshots seiner Versionen. Seine Konfigurationsdateien und Docker-Volumes bleiben erhalten; eine erneute Installation verwendet sie wieder."
 
-msgid "Configuration package (snapshot) is deleted"
-msgstr "Das Konfigurationspaket (Snapshot) wird gelöscht"
+msgid "Configuration packages (snapshots) are deleted, except those that hold other files"
+msgstr "Die Konfigurationspakete (Snapshots) werden gelöscht, außer sie enthalten weitere Dateien"
+
+msgid "Files the add-on stored in the directory of its version. The job log names the directory; another version does not use them."
+msgstr "Dateien, die das Add-on im Verzeichnis seiner Version abgelegt hat. Das Job-Log nennt das Verzeichnis; eine andere Version verwendet sie nicht."
 
 msgid "Entry is removed from the deployment configuration"
 msgstr "Der Eintrag wird aus der Deployment-Konfiguration entfernt"
@@ -11645,8 +11651,8 @@ msgstr[1] "Dieses Add-on bietet dem Arbeitsplatz %(count)s Server für Anbindung
 msgid "no such module"
 msgstr "Kein solches Modul"
 
-msgid "Removes the add-on, the snapshot of its version and its configuration files. Its data is kept; installing it again creates new configuration files."
-msgstr "Entfernt das Add-on, den Snapshot seiner Version und seine Konfigurationsdateien. Seine Daten bleiben erhalten; eine erneute Installation legt neue Konfigurationsdateien an."
+msgid "Removes the add-on, the snapshots of its versions and its configuration files. Its data is kept; installing it again creates new configuration files."
+msgstr "Entfernt das Add-on, die Snapshots seiner Versionen und seine Konfigurationsdateien. Seine Daten bleiben erhalten; eine erneute Installation legt neue Konfigurationsdateien an."
 
 msgid "Configuration files on the host are deleted"
 msgstr "Die Konfigurationsdateien auf dem Host werden gelöscht"

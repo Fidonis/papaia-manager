@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -83,24 +82,18 @@ class HistoryCounts:
         return {**asdict(self), "empty": self.empty}
 
 
-@lru_cache(maxsize=4)
-def _supports(shell: str, shell_mtime: int, py: str, py_mtime: int) -> bool:
-    del shell_mtime, py_mtime  # part of the cache key: a core upgraded in place is read again
+def core_supports_clear_history(workspace_dir: str) -> bool:
+    """Whether the papaia core in the workspace has `librechat clear-history`.
+
+    Both files are read on every call (about half a millisecond): a core can be upgraded in
+    place without a newer timestamp, so a result kept by timestamp could outlive it."""
+    workspace = Path(workspace_dir)
     try:
         return (
-            _SHELL_MARKER in Path(shell).read_text(encoding="utf-8", errors="replace")
-            and _PY_MARKER in Path(py).read_text(encoding="utf-8", errors="replace")
+            _SHELL_MARKER
+            in (workspace / _SHELL_SCRIPT).read_text(encoding="utf-8", errors="replace")
+            and _PY_MARKER in (workspace / _PY_SCRIPT).read_text(encoding="utf-8", errors="replace")
         )
-    except OSError:
-        return False
-
-
-def core_supports_clear_history(workspace_dir: str) -> bool:
-    """Whether the papaia core in the workspace has `librechat clear-history`."""
-    shell = Path(workspace_dir) / _SHELL_SCRIPT
-    py = Path(workspace_dir) / _PY_SCRIPT
-    try:
-        return _supports(str(shell), shell.stat().st_mtime_ns, str(py), py.stat().st_mtime_ns)
     except OSError:
         return False
 

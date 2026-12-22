@@ -36,6 +36,7 @@ from app.core.catalogs import (
     save_registry,
 )
 from app.core.module_catalog import BomModule
+from app.core.snapshot_files import file_list_path
 from app.i18n import gettext as _
 
 SUITE_CATALOG = "suite"
@@ -138,6 +139,8 @@ async def _publish(source: Path, workspace_dir: str, name: str) -> Path:
     catalog_dir = suite_catalog_dir(workspace_dir)
     work = catalog_dir.parent / f"{catalog_dir.name}-work"
     staged = work / name
+    # What an interrupted run left there. Nothing runs from this directory.
+    await asyncio.to_thread(shutil.rmtree, staged, ignore_errors=True)
     await materialize_local_addon(source, staged)
     dest = catalog_dir / name
     old = work / f"{name}.old"
@@ -149,7 +152,7 @@ async def _publish(source: Path, workspace_dir: str, name: str) -> Path:
             dest.rename(old)
         staged.rename(dest)
         shutil.rmtree(old, ignore_errors=True)
-        shutil.rmtree(work / f"_{name}.prev", ignore_errors=True)
+        file_list_path(staged).unlink(missing_ok=True)
 
     await asyncio.get_running_loop().run_in_executor(None, swap)
     return dest

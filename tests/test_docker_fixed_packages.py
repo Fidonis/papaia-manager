@@ -35,18 +35,27 @@ FIXED = {
     "openssl-provider-legacy": ("3.5.10-1~deb13u1", "CVE-2026-107494"),
     "libc6": ("2.41-12+deb13u6", "CVE-2026-136270"),
     "libc-bin": ("2.41-12+deb13u6", "CVE-2026-136270"),
+    "passwd": ("1:4.17.5-0+deb13u1", "CVE-2026-150246"),
+    "login.defs": ("1:4.17.5-0+deb13u1", "CVE-2026-150246"),
 }
+
+
+def _argument(package: str) -> str:
+    """The build argument that pins `package`."""
+    return "FIXED_" + re.sub(r"[-.]", "_", package).upper()
 
 
 def _runtime_stage() -> str:
     text = DOCKERFILE.read_text(encoding="utf-8")
-    start = text.index("FROM python:3.12-slim AS runtime")
-    return text[start:]
+    start = re.search(r"^FROM \S+ AS runtime$", text, re.MULTILINE)
+    assert start is not None
+    return text[start.start() :]
 
 
 def _pins() -> dict[str, str]:
-    found = re.findall(r"^ARG FIXED_([A-Z0-9_]+)=(\S+)$", _runtime_stage(), flags=re.MULTILINE)
-    return {name.lower().replace("_", "-"): version for name, version in found}
+    """Build argument -> version."""
+    found = re.findall(r"^ARG (FIXED_[A-Z0-9_]+)=(\S+)$", _runtime_stage(), flags=re.MULTILINE)
+    return dict(found)
 
 
 def _run_steps() -> list[str]:
@@ -58,14 +67,25 @@ def _run_steps() -> list[str]:
 # -- the Dockerfile ------------------------------------------------------------------------
 
 
+def test_every_python_stage_has_the_same_base_by_digest() -> None:
+    """The fixed versions are for one state of the base; the tag alone moves."""
+    stages = re.findall(
+        r"^FROM (python\S+) AS (\S+)$", DOCKERFILE.read_text(encoding="utf-8"), re.MULTILINE
+    )
+    assert [stage for _base, stage in stages] == ["builder", "assets", "runtime"]
+    bases = {base for base, _stage in stages}
+    assert len(bases) == 1
+    assert re.fullmatch(r"python:3\.12-slim@sha256:[0-9a-f]{64}", bases.pop())
+
+
 def test_the_runtime_stage_pins_the_fixed_versions() -> None:
-    assert _pins() == {name: version for name, (version, _cve) in FIXED.items()}
+    assert _pins() == {_argument(name): version for name, (version, _cve) in FIXED.items()}
 
 
 def test_each_pin_names_the_cve_it_fixes() -> None:
     lines = _runtime_stage().splitlines()
     for name, (_version, cve) in FIXED.items():
-        arg = f"ARG FIXED_{name.upper().replace('-', '_')}="
+        arg = f"ARG {_argument(name)}="
         at = next(i for i, line in enumerate(lines) if line.startswith(arg))
         comment = lines[at - 1]
         assert comment.startswith(f"# {name}: {cve} "), (name, comment)
@@ -85,6 +105,8 @@ def test_only_the_pinned_packages_are_upgraded() -> None:
         '"openssl-provider-legacy=${FIXED_OPENSSL_PROVIDER_LEGACY}"',
         '"libc6=${FIXED_LIBC6}"',
         '"libc-bin=${FIXED_LIBC_BIN}"',
+        '"passwd=${FIXED_PASSWD}"',
+        '"login.defs=${FIXED_LOGIN_DEFS}"',
     ]
     # The upgrade sits in the step that installs the runtime packages, so one apt-get
     # update serves both and the lists are removed at its end.
@@ -245,7 +267,7 @@ def test_the_image_runs_without_network_read_only_on_the_given_platform(
     assert "--read-only" in args
     assert args[args.index("--entrypoint") + 1] == "sh"
     assert "registry.example/manager@sha256:" + "a" * 64 in args
-    assert args[-7:] == [
+    assert args[-9:] == [
         "libzstd1=1.5.7+dfsg-1+deb13u1",
         "zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1",
         "libssl3t64=3.5.10-1~deb13u1",
@@ -253,6 +275,8 @@ def test_the_image_runs_without_network_read_only_on_the_given_platform(
         "openssl-provider-legacy=3.5.10-1~deb13u1",
         "libc6=2.41-12+deb13u6",
         "libc-bin=2.41-12+deb13u6",
+        "passwd=1:4.17.5-0+deb13u1",
+        "login.defs=1:4.17.5-0+deb13u1",
     ]
 
 

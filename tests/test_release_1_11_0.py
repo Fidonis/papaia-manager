@@ -1,18 +1,13 @@
-"""Release 1.11.0: one version everywhere it is written and a changelog entry for the checks of
-an add-on, the workplace and the left-out modules on the Modules page, and the proxy nodes of a
-module start (#281, #286, #287, #279).
+"""Release 1.11.0: a changelog entry for the checks of an add-on, the workplace and the left-out
+modules on the Modules page, and the proxy nodes of a module start (#281, #286, #287, #279).
 
-The tag itself is not part of the tree; these tests pin what the tag has to agree with: the
-package version (which the image label and the release take), the lock file and the German
-catalogue's header.
+The version written in the package, the lock file and the German catalogue is the current
+release's, which `test_release_1_12_0.py` pins.
 """
 from __future__ import annotations
 
 import re
-import tomllib
 from pathlib import Path
-
-from app.core import papaia_lib
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "1.11.0"
@@ -38,23 +33,6 @@ def _section(entry: str, heading: str) -> str:
     following = re.search(r"^### ", entry[start.end():], re.M)
     end = start.end() + following.start() if following else len(entry)
     return entry[start.end():end]
-
-
-def test_the_package_is_version_1_11_0() -> None:
-    project = tomllib.loads((ROOT / "src" / "pyproject.toml").read_text(encoding="utf-8"))
-    assert project["project"]["version"] == VERSION
-
-
-def test_the_lock_file_names_the_same_version() -> None:
-    lock = (ROOT / "src" / "uv.lock").read_text(encoding="utf-8")
-    entry = re.search(r'\[\[package\]\]\nname = "papaia-manager"\nversion = "([^"]+)"', lock)
-    assert entry is not None
-    assert entry.group(1) == VERSION
-
-
-def test_the_german_catalogue_names_the_same_version() -> None:
-    po = (ROOT / "src" / "app" / "locale" / "de" / "LC_MESSAGES" / "messages.po")
-    assert f'"Project-Id-Version: papaia-manager {VERSION}\\n"' in po.read_text(encoding="utf-8")
 
 
 def test_the_changelog_has_a_dated_1_11_0_entry_above_1_10_0() -> None:
@@ -85,7 +63,3 @@ def test_the_entry_says_what_it_needs_how_to_upgrade_and_what_is_known() -> None
     assert "papaia-ctl upgrade --version=1.13.0" in notes
     assert "**Known issue:**" in notes
     assert "`golang.org/x/net`" in notes
-
-
-def test_the_manager_still_warns_below_core_1_10_0() -> None:
-    assert papaia_lib.SUPPORTED_CORE_MIN == (1, 10, 0)

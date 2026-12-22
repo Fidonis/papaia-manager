@@ -7,7 +7,9 @@ needed; the `tar` and `git` the git catalog path calls are real.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import shutil
 import subprocess
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -22,6 +24,7 @@ from app.core.addon_upgrades import (
     Staged,
     UpgradeError,
     answerable_keys,
+    blocked_reason,
     changelog_between,
     core_supports_upgrades,
     fetch_plan,
@@ -29,13 +32,14 @@ from app.core.addon_upgrades import (
     parse_plan_output,
     previous_version,
     prune_after,
+    refusal_message,
     stage_revision,
     sync_installed_after_rollback,
     sync_installed_after_upgrade,
     version_state,
     write_answers_file,
 )
-from app.core.catalogs import Catalog
+from app.core.catalogs import Catalog, materialize_local_addon
 from app.core.ctl import CtlError
 from app.core.resolve import update_available
 from app.core.semver import compare, is_newer
@@ -222,12 +226,36 @@ def test_there_is_no_history_without_an_installation() -> None:
 
 
 def _snapshot(workspace: Path, revision: str, name: str = "paperless", age: int = 0) -> Path:
+    """A version as the manager puts it there, with the `.env` papaia-ctl adds at a start."""
+    source = workspace / "source" / name
+    source.mkdir(parents=True, exist_ok=True)
+    (source / "papaia-app.yaml").write_text(
+        f"name: {name}\nversion: {revision}\n", encoding="utf-8"
+    )
+    (source / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
     path = managed_snapshot_path(str(workspace), "cat", name, revision)
-    path.mkdir(parents=True)
-    (path / "papaia-app.yaml").write_text(f"name: {name}\nversion: {revision}\n", encoding="utf-8")
+    asyncio.run(materialize_local_addon(source, path))
+    (path / ".env").write_text("SECRET=x\n", encoding="utf-8")
     stamp = 1_700_000_000 + age
     os.utime(path, (stamp, stamp))
     return path
+
+
+def _legacy_snapshot(workspace: Path) -> Path:
+    """The single directory of an add-on that a release before upgrades installed."""
+    path = managed_snapshot_path(str(workspace), "cat", "paperless")
+    path.mkdir(parents=True)
+    (path / "papaia-app.yaml").write_text("name: paperless\nversion: 1.0.0\n", encoding="utf-8")
+    (path / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    return path
+
+
+def _document(directory: Path) -> Path:
+    """What Paperless-ngx writes with the default of its add-on, `./data/media`."""
+    document = directory / "data" / "media" / "documents" / "originals" / "0000001.pdf"
+    document.parent.mkdir(parents=True)
+    document.write_bytes(b"%PDF-1.7")
+    return document
 
 
 def test_pruning_keeps_what_is_needed_and_fills_up_with_the_newest(tmp_path: Path) -> None:
@@ -237,9 +265,11 @@ def test_pruning_keeps_what_is_needed_and_fills_up_with_the_newest(tmp_path: Pat
     older = _snapshot(tmp_path, "dddddddddddd", age=5)
     oldest = _snapshot(tmp_path, "eeeeeeeeeeee", age=1)
 
-    removed = prune_snapshots(str(tmp_path), "cat", "paperless", keep=[registered, previous])
+    pruned = prune_snapshots(str(tmp_path), "cat", "paperless", keep=[registered, previous])
 
-    assert sorted(removed) == sorted([older, oldest])
+    assert sorted(pruned.removed) == sorted([older, oldest])
+    assert pruned.kept == []
+    assert not older.parent.exists()
     assert registered.is_dir()
     assert previous.is_dir()
     assert newer.is_dir()
@@ -248,28 +278,96 @@ def test_pruning_keeps_what_is_needed_and_fills_up_with_the_newest(tmp_path: Pat
 def test_pruning_never_removes_what_is_kept_even_beyond_the_limit(tmp_path: Path) -> None:
     kept = [_snapshot(tmp_path, f"{c}" * 12, age=i) for i, c in enumerate("abcd")]
 
-    assert prune_snapshots(str(tmp_path), "cat", "paperless", keep=kept) == []
+    pruned = prune_snapshots(str(tmp_path), "cat", "paperless", keep=kept)
+
+    assert (pruned.removed, pruned.kept) == ([], [])
 
 
-def test_the_directory_from_before_upgrades_goes_when_nothing_points_at_it(tmp_path: Path) -> None:
-    legacy = managed_snapshot_path(str(tmp_path), "cat", "paperless")
-    legacy.mkdir(parents=True)
-    (legacy / "papaia-app.yaml").write_text("name: paperless\n", encoding="utf-8")
+def test_the_directory_from_before_upgrades_stays_because_nothing_says_what_came_with_it(
+    tmp_path: Path,
+) -> None:
+    legacy = _legacy_snapshot(tmp_path)
     current = _snapshot(tmp_path, "aaaaaaaaaaaa")
 
-    removed = prune_snapshots(str(tmp_path), "cat", "paperless", keep=[current])
+    pruned = prune_snapshots(str(tmp_path), "cat", "paperless", keep=[current])
 
-    assert removed == [legacy]
-    assert not legacy.exists()
+    assert pruned.removed == []
+    (kept,) = pruned.kept
+    assert kept.path == legacy
+    assert "no list" in kept.reason
+    assert (legacy / "papaia-app.yaml").is_file()
 
 
-def test_the_directory_from_before_upgrades_stays_while_it_is_registered(tmp_path: Path) -> None:
-    legacy = managed_snapshot_path(str(tmp_path), "cat", "paperless")
-    legacy.mkdir(parents=True)
-    (legacy / "papaia-app.yaml").write_text("name: paperless\n", encoding="utf-8")
+def test_the_directory_from_before_upgrades_is_not_looked_at_while_it_is_registered(
+    tmp_path: Path,
+) -> None:
+    legacy = _legacy_snapshot(tmp_path)
 
-    assert prune_snapshots(str(tmp_path), "cat", "paperless", keep=[legacy]) == []
+    pruned = prune_snapshots(str(tmp_path), "cat", "paperless", keep=[legacy])
+
+    assert (pruned.removed, pruned.kept) == ([], [])
     assert legacy.is_dir()
+
+
+def test_documents_in_the_directory_from_before_upgrades_survive_the_second_upgrade(
+    tmp_path: Path,
+) -> None:
+    config, workspace = tmp_path / "config", tmp_path / "workspace"
+    legacy = _legacy_snapshot(workspace)
+    document = _document(legacy)
+    first, second = (_snapshot(workspace, f"{c}" * 12, age=i) for i, c in enumerate("ab"))
+
+    _register(config, first, previous={"path": str(legacy), "version": "1.0.0"})
+    prune_after(str(config), str(workspace), name="paperless", catalog="cat")
+    _register(config, second, previous={"path": str(first), "version": "1.1.0"})
+    prune_after(str(config), str(workspace), name="paperless", catalog="cat")
+
+    assert document.read_bytes() == b"%PDF-1.7"
+    assert (legacy / "docker-compose.yml").is_file()
+
+
+def test_documents_in_the_directory_of_a_version_survive_the_fourth_version(
+    tmp_path: Path,
+) -> None:
+    config, workspace = tmp_path / "config", tmp_path / "workspace"
+    versions = [_snapshot(workspace, f"{c}" * 12, age=i) for i, c in enumerate("abcde")]
+    document = _document(versions[0])
+    os.utime(versions[0], (1_700_000_000, 1_700_000_000))
+
+    for older, newer in zip(versions, versions[1:], strict=False):
+        _register(config, newer, previous={"path": str(older), "version": "1.0.0"})
+        prune_after(str(config), str(workspace), name="paperless", catalog="cat")
+
+    assert document.read_bytes() == b"%PDF-1.7"
+    assert (versions[0] / "docker-compose.yml").is_file()
+    # A version nothing was written to still goes.
+    assert not versions[1].exists()
+
+
+@pytest.mark.parametrize("leftover", ["_paperless.prev", "_paperless.staging"])
+def test_documents_in_a_leftover_of_a_swap_survive(tmp_path: Path, leftover: str) -> None:
+    """Releases before 1.12.0 renamed the directory they replaced to `_<name>.prev`."""
+    legacy = _legacy_snapshot(tmp_path)
+    shutil.copytree(legacy, legacy.parent / leftover)
+    document = _document(legacy.parent / leftover)
+    current = _snapshot(tmp_path, "aaaaaaaaaaaa")
+
+    prune_snapshots(str(tmp_path), "cat", "paperless", keep=[current])
+
+    assert document.read_bytes() == b"%PDF-1.7"
+
+
+def test_a_staging_that_replaces_a_directory_with_documents_is_refused(tmp_path: Path) -> None:
+    """The manifest is gone, so the version counts as not staged; its documents are there."""
+    dest = _snapshot(tmp_path, "aaaaaaaaaaaa")
+    document = _document(dest)
+    (dest / "papaia-app.yaml").unlink()
+
+    for _attempt in range(2):
+        with pytest.raises(RuntimeError, match="is not replaced: .*data/"):
+            asyncio.run(materialize_local_addon(tmp_path / "source" / "paperless", dest))
+
+    assert document.read_bytes() == b"%PDF-1.7"
 
 
 def test_an_add_on_named_like_a_revision_is_not_taken_for_one(tmp_path: Path) -> None:
@@ -300,9 +398,9 @@ def test_pruning_with_nothing_kept_removes_the_add_on_entirely(tmp_path: Path) -
     first = _snapshot(tmp_path, "aaaaaaaaaaaa")
     second = _snapshot(tmp_path, "bbbbbbbbbbbb")
 
-    removed = prune_snapshots(str(tmp_path), "cat", "paperless", keep=[], limit=0)
+    pruned = prune_snapshots(str(tmp_path), "cat", "paperless", keep=[], limit=0)
 
-    assert sorted(removed) == sorted([first, second])
+    assert sorted(pruned.removed) == sorted([first, second])
     assert not first.parent.exists()
 
 
@@ -414,6 +512,77 @@ def test_a_refusal_before_there_is_a_plan_carries_papaia_ctls_message(
         ))
 
 
+def test_a_refusal_the_plan_does_not_explain_takes_what_was_printed_beside_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The image check prints its reason before the plan and gives only a status in it."""
+    blocked = PLAN.replace("false", "true").splitlines()
+    beside = ["[papaia-ctl] checking", "[error] The image a/b is not signed.", "  Accept it first."]
+    _fake_ctl(monkeypatch, [*beside, *blocked], fail_with=2)
+
+    plan = asyncio.run(fetch_plan(
+        name="paperless", candidate=tmp_path, workspace_dir=str(tmp_path), config_dir=str(tmp_path),
+    ))
+
+    message = "[error] The image a/b is not signed.\n  Accept it first."
+    assert plan["output"] == {"message": message, "warnings": []}
+    assert blocked_reason(plan) == message
+
+
+def test_a_refusal_the_plan_explains_is_not_repeated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    gate = {"status": "UNKNOWN", "reason": "manifest declares no compatibility requirement"}
+    document = {"blocked": True, "compat": gate, "data": {"message": "Move it.\n  1."}}
+    lines = [*json.dumps(document, indent=2).splitlines(), "ERROR: Move it.", "  1."]
+    _fake_ctl(monkeypatch, lines, fail_with=2)
+
+    plan = asyncio.run(fetch_plan(
+        name="paperless", candidate=tmp_path, workspace_dir=str(tmp_path), config_dir=str(tmp_path),
+    ))
+
+    assert plan == document
+    assert blocked_reason(plan) == "Move it.\n  1."
+
+
+def test_a_refusal_with_instructions_is_carried_line_by_line(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    instructions = [
+        "ERROR: paperless keeps data in the directory of its version:",
+        "  /srv/addons/_managed/cat/aaaaaaaaaaaa/paperless/data/media",
+        "",
+        "Move it before the upgrade:",
+        "  1. papaia-ctl addon stop paperless",
+        "  2. mv /srv/addons/_managed/cat/aaaaaaaaaaaa/paperless/data /srv/paperless-data",
+        "  3. Set MEDIA_DIRECTORY=/srv/paperless-data/media in the .env of the add-on.",
+        "  4. papaia-ctl addon start paperless",
+        "Nothing was changed.",
+    ]
+    _fake_ctl(monkeypatch, ["[papaia-ctl] checking", *instructions], fail_with=2)
+
+    with pytest.raises(UpgradeError) as raised:
+        asyncio.run(fetch_plan(
+            name="paperless", candidate=tmp_path, workspace_dir=str(tmp_path),
+            config_dir=str(tmp_path),
+        ))
+
+    assert str(raised.value) == "\n".join(instructions)
+
+
+@pytest.mark.parametrize(
+    ("lines", "message"),
+    [
+        (["[ok] a", "[error] The first line.", "[error] The second."],
+         "[error] The first line.\n[error] The second."),
+        (["a", "b", "", "c", "d", "e"], "b\nc\nd\ne"),
+        (["", ""], ""),
+    ],
+)
+def test_the_message_of_papaia_ctl(lines: list[str], message: str) -> None:
+    assert refusal_message(lines) == message
+
+
 # ── Whether the core has the verbs ──────────────────────────────────────────
 
 
@@ -440,10 +609,12 @@ def test_a_missing_core_is_not(tmp_path: Path) -> None:
 
 
 def test_a_core_that_is_upgraded_in_place_is_read_again(tmp_path: Path) -> None:
+    # With the same size and timestamp: the result must come from the content.
+    script = tmp_path / "papaia" / "tools" / "lib" / "sh" / "addon.sh"
     _core(tmp_path, "cmd_addon_install() {\n}\n")
+    os.utime(script, (1_800_000_000, 1_800_000_000))
     assert core_supports_upgrades(str(tmp_path)) is False
 
-    script = tmp_path / "papaia" / "tools" / "lib" / "sh" / "addon.sh"
     script.write_text("cmd_addon_upgrade() {\n}\n", encoding="utf-8")
     os.utime(script, (1_800_000_000, 1_800_000_000))
 
