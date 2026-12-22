@@ -203,7 +203,7 @@ def _addon(path: Path, body: str) -> str:
 
 
 def test_every_addon_service_is_expected(tmp_path: Path) -> None:
-    # Add-on fragments carry no `profiles` -- an active add-on is expected whole.
+    # Without `profiles` an active add-on is expected whole.
     path = _addon(
         tmp_path / "paperless",
         "services:\n"
@@ -216,7 +216,7 @@ def test_every_addon_service_is_expected(tmp_path: Path) -> None:
         "      de.fidonis.module: papaia-paperless\n"
         "      de.fidonis.role: database\n",
     )
-    expected = addon_inventory(path, fallback_module="paperless")
+    expected = addon_inventory(path, fallback_module="paperless", core_profiles=set())
 
     assert [(e.service, e.module, e.role) for e in expected] == [
         ("paperless", "paperless", "webserver"),
@@ -224,18 +224,92 @@ def test_every_addon_service_is_expected(tmp_path: Path) -> None:
     ]
 
 
+def test_a_profiled_addon_service_is_not_expected(tmp_path: Path) -> None:
+    # A profiled service whose profile is off is a one-shot one that `addon run`,
+    # `person` or `restore` start with `run --rm`. Expecting it reported a healthy
+    # add-on as missing it.
+    path = _addon(
+        tmp_path / "paperless",
+        "services:\n"
+        "  paperless:\n"
+        "    labels:\n"
+        "      de.fidonis.module: papaia-paperless\n"
+        "      de.fidonis.role: webserver\n"
+        "  paperless-bridge-actions:\n"
+        "    profiles: [actions]\n"
+        "    labels:\n"
+        "      de.fidonis.module: papaia-paperless\n"
+        "      de.fidonis.role: bridge-actions\n"
+        "  paperless-bridge-lifecycle:\n"
+        "    profiles: [actions]\n"
+        "    labels:\n"
+        "      de.fidonis.module: papaia-paperless\n"
+        "      de.fidonis.role: bridge-lifecycle\n",
+    )
+    expected = addon_inventory(path, fallback_module="paperless", core_profiles=set())
+
+    assert [e.service for e in expected] == ["paperless"]
+    assert all(not e.profiles for e in expected)
+
+
+_ESPOCRM = (
+    "services:\n"
+    "  espocrm:\n    image: x\n"
+    "  espocrm-websocket:\n    image: x\n    profiles: [websocket]\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("addon_env", "core_profiles", "switched_on"),
+    [
+        (None, set(), False),
+        (None, {"websocket"}, True),
+        ("COMPOSE_PROFILES=websocket\n", set(), True),
+        ('COMPOSE_PROFILES="other, websocket"\n', set(), True),
+        ("OTHER=1\n", {"websocket"}, True),
+        # The add-on's file is passed last, so what it names replaces the core's.
+        ("COMPOSE_PROFILES=other\n", {"websocket"}, False),
+        ("COMPOSE_PROFILES=\n", {"websocket"}, False),
+    ],
+)
+def test_a_profiled_addon_service_is_expected_when_up_would_start_it(
+    tmp_path: Path, addon_env: str | None, core_profiles: set[str], switched_on: bool
+) -> None:
+    path = _addon(tmp_path / "espocrm", _ESPOCRM)
+    if addon_env is not None:
+        (tmp_path / "espocrm" / ".env").write_text(addon_env, encoding="utf-8")
+
+    expected = addon_inventory(path, fallback_module="espocrm", core_profiles=core_profiles)
+
+    assert [e.service for e in expected] == (
+        ["espocrm", "espocrm-websocket"] if switched_on else ["espocrm"]
+    )
+    # No profile to offer: `start` and `stop` act on core profiles only.
+    assert all(not e.profiles for e in expected)
+
+
+def test_an_unreadable_addon_env_falls_back_to_the_core_profiles(tmp_path: Path) -> None:
+    path = _addon(tmp_path / "espocrm", _ESPOCRM)
+    (tmp_path / "espocrm" / ".env").write_bytes(b"\xff\xfe\x00")
+
+    expected = addon_inventory(path, fallback_module="espocrm", core_profiles={"websocket"})
+
+    assert [e.service for e in expected] == ["espocrm", "espocrm-websocket"]
+
+
 def test_an_addon_without_the_module_label_falls_back_to_its_name(tmp_path: Path) -> None:
     # The label is not part of the add-on contract: neither ADDON_API nor the
     # core docs require it, so a third-party add-on may well omit it. Without the
     # fallback it would read as a stray container instead of as itself.
     path = _addon(tmp_path / "acme-crm", "services:\n  web:\n    image: acme/crm\n")
-    expected = addon_inventory(path, fallback_module="acme-crm")
+    expected = addon_inventory(path, fallback_module="acme-crm", core_profiles=set())
 
     assert [(e.service, e.module, e.role) for e in expected] == [("web", "acme-crm", "")]
 
 
 def test_an_addon_without_a_compose_file_expects_nothing(tmp_path: Path) -> None:
-    assert addon_inventory(str(tmp_path / "gone"), fallback_module="gone") == []
+    path = str(tmp_path / "gone")
+    assert addon_inventory(path, fallback_module="gone", core_profiles=set()) == []
 
 
 # ---------------------------------------------------------------------------
@@ -253,7 +327,8 @@ def test_the_declared_profile_survives_into_the_expected_service(workspace: Path
 
 def test_a_service_without_profiles_carries_none(tmp_path: Path) -> None:
     path = _addon(tmp_path / "acme-crm", "services:\n  web:\n    image: acme/crm\n")
-    assert addon_inventory(path, fallback_module="acme-crm")[0].profiles == frozenset()
+    [web] = addon_inventory(path, fallback_module="acme-crm", core_profiles=set())
+    assert web.profiles == frozenset()
 
 
 def test_a_group_lists_every_module_its_profile_brings_up(workspace: Path) -> None:
