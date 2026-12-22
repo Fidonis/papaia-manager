@@ -8,10 +8,11 @@ leaves a job without a working credential:
 1. add the account in the registry, with the stored value (decrypted in memory for that call);
 2. rewrite every reference in `jobs.yaml` (jobs and named sources) and check the result, with
    the manager's rules and the ingester's own `validate`;
-3. write the file and make the ingester load it; a refusal restores the file;
+3. write the file and make the ingester load it; a refusal or a failure restores the file;
 4. remove the stored value, only after the ingester took the new references.
 
-A failure in step 2 or 3 removes the new account again. A credential defined in `ai/rag/.env`
+A failure in step 2 or 3 removes the new account again, unless the file could not be restored
+and still names it. A credential defined in `ai/rag/.env`
 is not moved: the manager does not hold its value. One credential can move only when every
 source that uses it uses it for the same field and is of a type the registry takes (WebDAV,
 SMB, S3, SFTP); an S3 access key id is the account's user name, not a credential of its own,
@@ -19,6 +20,7 @@ and does not move alone.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import logging
 from collections.abc import Mapping
@@ -250,6 +252,7 @@ async def move(
         except connect_registry.ConnectError as exc:
             log.warning("registry account %s could not be removed again: %s", account.id, exc)
 
+    written = None
     try:
         candidate = rewrite(snapshot.document, full, account.id)
         issues = [
@@ -294,20 +297,31 @@ async def move(
             )
         ]
         if refused:
-            if not repo.restore(written):
-                log.warning("jobs.yaml changed again; the move of %s was not rolled back", full)
             raise CatalogRejected(
                 gettext("The ingester refused the new references: %(problems)s")
                 % {"problems": "; ".join(refused)},
                 tuple(refused),
             )
     except BaseException:
-        await undo()
+        # The account goes only when nothing on disk names it: not written yet, or the
+        # file restored.
+        if written is None or repo.restore(written):
+            await undo()
+            if written is not None:
+                with contextlib.suppress(IngestError):
+                    await service.client.reload()
+        else:
+            log.warning(
+                "jobs.yaml changed again; the move of %s was not rolled back and the account "
+                "%s stays",
+                full,
+                account.id,
+            )
         raise
-    # The value goes only once the ingester took the references; if it could not be asked,
-    # the stored value stays as a fallback until the move is confirmed by deleting it by hand.
+    # The value goes only once the ingester took the references; if it could not be asked, or
+    # kept its previous catalog, the stored value stays as a fallback until it is deleted by hand.
     removed = False
-    if config is not None:
+    if config is not None and config.get("applied") is not False:
         removed = store.delete(full)
     service.audit(
         user,
