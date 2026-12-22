@@ -24,11 +24,13 @@ import tempfile
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
 from app.core import ctl
-from app.core.module_catalog import _reader, platform_catalog
+from app.core.module_catalog import _reader, localized, platform_catalog
 from app.i18n import gettext as _
 
 # Limits of the kit's `Branding` definition (platform-services.v1).
@@ -46,6 +48,9 @@ LOGO_MAX_BYTES = 1024 * 1024
 # does not offer is kept when the page saves.
 CHAT_TOOLS_KEY = "chat.default_tools"
 CHAT_TOOLS = ("webSearch", "fileSearch")
+# The tool servers of a new chat (`chat.default_mcp_servers`): any server the chat defines; the
+# core preselects each only for the models whose route class covers what it returns.
+CHAT_SERVERS_KEY = "chat.default_mcp_servers"
 # The longest answer of `settings-show` or `delegation-lifetime --show` that is read as JSON.
 MAX_SHOW_BYTES = 64 * 1024
 
@@ -212,6 +217,7 @@ async def show(paths: Paths) -> dict[str, Any]:
         "chat": None if not isinstance(tools, list) else {
             "tools": [t for t in tools if isinstance(t, str)],
             "default": chat.get("default") is True,
+            **_chat_servers(chat),
         },
         "delegations": {
             "idle_days": lifetime.get("idle_days"),
@@ -259,6 +265,57 @@ async def apply(paths: Paths, changes: list[tuple[str, str | None]]) -> list[str
     finally:
         _refreshed(paths)
     return [key for key, _value in changes]
+
+
+def _chat_servers(chat: Mapping[str, Any]) -> dict[str, Any]:
+    """The tool servers of the chat as the core lists them; `available` None while the core
+    lists none (older core, or LibreChat's configuration never rendered)."""
+    available = chat.get("available_mcp_servers")
+    chosen = chat.get("default_mcp_servers")
+    chosen_names = [s for s in chosen if isinstance(s, str)] if isinstance(chosen, list) else []
+    servers = None
+    if isinstance(available, list):
+        servers = [
+            {
+                "name": str(s["name"]),
+                "title": str(s.get("title") or s["name"]),
+                "data_class": str(s.get("data_class") or "professional_secret"),
+                "described": s.get("described") is True,
+            }
+            for s in available
+            if isinstance(s, dict) and isinstance(s.get("name"), str)
+        ]
+    return {
+        "servers": servers,
+        "chosen_servers": chosen_names,
+        "servers_default": chat.get("servers_default") is not False,
+    }
+
+
+@cache
+def _class_titles() -> dict[str, dict[str, str]]:
+    raw = (
+        resources.files("papaia_kit")
+        .joinpath("_data/schemas/data-classes.json")
+        .read_text(encoding="utf-8")
+    )
+    return {c["id"]: dict(c["title"]) for c in json.loads(raw)["classes"]}
+
+
+def class_title(data_class: str) -> str:
+    """The kit's title of a data class in the page's language; the id when it has none."""
+    title = _class_titles().get(data_class)
+    return data_class if title is None else localized(title)
+
+
+def chat_servers_value(
+    stored: Sequence[str], offered: Sequence[str], chosen: Sequence[str]
+) -> str | None:
+    """The value for the core: the stored servers the page does not offer (an add-on that is
+    away), then the chosen ones it offers; None (back to no server) when nothing is left."""
+    kept = [s for s in stored if s not in offered]
+    servers = kept + [s for s in offered if s in chosen]
+    return ",".join(servers) or None
 
 
 def chat_tools_value(stored: Sequence[str], chosen: Sequence[str]) -> str:

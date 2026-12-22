@@ -95,7 +95,14 @@
       .map((id) => document.getElementById(id))
       .filter((box) => box.checked)
       .map((box) => box.value);
-    const data = await send("/chat-tools", { json: { tools: tools } });
+    const body = { tools: tools };
+    const servers = document.getElementById("chat-servers");
+    if (servers) {
+      body.servers = Array.from(servers.querySelectorAll("input.chat-server"))
+        .filter((box) => box.checked)
+        .map((box) => box.value);
+    }
+    const data = await send("/chat-tools", { json: body });
     if (data) chatToolsSaved(data);
   });
 

@@ -152,10 +152,28 @@
           <span><span class="font-medium">{% trans %}File search{% endtrans %}</span>
             <span class="text-pk-text-muted">{% trans %}in the files attached to the chat{% endtrans %}</span></span>
         </label>
-        <span class="label-text-alt text-pk-text-muted">{% if shown.chat.default %}{% trans %}The default is in effect.{% endtrans %}{% else %}{% trans %}Your own choice is in effect.{% endtrans %}{% endif %} {% trans %}Saving starts the chat again; open chats keep running.{% endtrans %}</span>
+        {% if shown.chat.servers %}
+        <div class="divider my-0"></div>
+        <div>
+          <h3 class="text-sm font-semibold">{% trans %}MCP servers{% endtrans %}</h3>
+          <p class="text-sm text-pk-text-muted">{% trans %}The servers of the chat, including those of installed add-ons. A server is switched on only for the models allowed to receive its data class; for the others it stays off.{% endtrans %}</p>
+        </div>
+        <div id="chat-servers" class="space-y-3">
+          {% for server in shown.chat.servers %}
+          <label class="flex items-center gap-3 text-sm cursor-pointer">
+            <input type="checkbox" class="checkbox checkbox-primary checkbox-sm chat-server"
+                   value="{{ server.name }}" {% if server.name in shown.chat.chosen_servers %}checked{% endif %}>
+            <span><span class="font-medium">{{ server.title }}</span>
+              <span class="badge badge-ghost badge-sm">{{ class_title(server.data_class) }}</span>
+              {% if not server.described %}<span class="text-pk-text-muted">{% trans %}no data class declared, treated as the highest{% endtrans %}</span>{% endif %}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <span class="label-text-alt text-pk-text-muted">{% if shown.chat.default and shown.chat.servers_default %}{% trans %}The default is in effect.{% endtrans %}{% else %}{% trans %}Your own choice is in effect.{% endtrans %}{% endif %} {% trans %}Saving starts the chat again; open chats keep running.{% endtrans %}</span>
         <div class="flex flex-wrap gap-2">
           <button type="submit" class="btn btn-primary btn-sm">{% trans %}Save{% endtrans %}</button>
-          {% if not shown.chat.default %}
+          {% if not (shown.chat.default and shown.chat.servers_default) %}
           <button id="chat-tools-default" type="button" class="btn btn-ghost btn-sm">{% trans %}Back to the default{% endtrans %}</button>
           {% endif %}
         </div>

@@ -57,8 +57,12 @@ class FourEyesBody(_Strict):
 
 
 class ChatToolsBody(_Strict):
-    # The tools new chats start with; `default` returns to the core's default instead.
+    # The tools and tool servers new chats start with; `servers` None leaves the servers as
+    # they are. `default` returns both to the core's default instead.
     tools: list[Literal["webSearch", "fileSearch"]] = Field(default_factory=list, max_length=2)
+    servers: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$")]] | None = (
+        Field(default=None, max_length=64)
+    )
     default: bool = False
 
 
@@ -287,9 +291,10 @@ async def put_chat_tools(
     user: PlatformAdmin,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, Any]:
-    """The tools every new chat in LibreChat starts with. The core stores and audits the
-    setting; a job then starts LibreChat again, which takes the tools from then on. Without
-    LibreChat switched on the setting waits for its next start."""
+    """The tools and tool servers every new chat in LibreChat starts with. The core stores
+    and audits the settings and preselects a server only for the models whose route class
+    covers what it returns; a job then starts LibreChat again, which takes them from then
+    on. Without LibreChat switched on the settings wait for its next start."""
     verify_csrf(request)
     shown = await _shown(settings)
     chat = shown.get("chat")
@@ -300,13 +305,33 @@ async def put_chat_tools(
                      "(papAIa 1.15.0 or newer)."),
         )
     value = None if body.default else installation.chat_tools_value(chat["tools"], body.tools)
+    changes: list[tuple[str, str | None]] = [(installation.CHAT_TOOLS_KEY, value)]
+    servers = chat.get("servers")
+    if body.default:
+        changes.append((installation.CHAT_SERVERS_KEY, None))
+    elif body.servers is not None:
+        if servers is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=_("The chat lists no MCP servers yet; start it once first."),
+            )
+        offered = [s["name"] for s in servers]
+        unknown = [s for s in body.servers if s not in offered]
+        if unknown:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=_("The chat has no MCP server %(names)s.") % {"names": ", ".join(unknown)},
+            )
+        changes.append((installation.CHAT_SERVERS_KEY, installation.chat_servers_value(
+            chat["chosen_servers"], offered, body.servers,
+        )))
     restart = service.CHAT_PROFILE in modules.active(settings.papaia_config_dir)
     if restart:
         await require_idle_stack()
     await _run(
         settings, user, "settings.installation.chat_tools", installation.CHAT_TOOLS_KEY,
-        {"tools": value or "default"},
-        installation.apply(_paths(settings), [(installation.CHAT_TOOLS_KEY, value)]),
+        {"tools": value or "default", "keys": [key for key, _v in changes]},
+        installation.apply(_paths(settings), changes),
     )
     job_id = None
     if restart:

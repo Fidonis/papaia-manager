@@ -320,7 +320,11 @@ all, 1 to 365) and the functions every new chat in LibreChat starts with (web se
 search; `chat.default_tools`, papAIa 1.15.0 and newer). Saving the functions queues a job that
 starts LibreChat again with them, so new chats get them about a minute later; while the chat is
 switched off they wait for its next start. A function the core stored that the card does not
-offer (set with `papaia-ctl settings set`) is kept when the card saves. The manager stores none of these values: each card hands its values to the
+offer (set with `papaia-ctl settings set`) is kept when the card saves. Below the functions the
+card lists the MCP servers of the chat, those of installed add-ons included, each with the data
+class of what it returns (`chat.default_mcp_servers`); a ticked server is switched on in new chats
+only for the models whose route may receive that class, which the core decides. A ticked server
+whose add-on is removed stays stored and is switched on again once the add-on is back. The manager stores none of these values: each card hands its values to the
 core's own commands (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`),
 which check them again, apply the security profile, write their own audit row and render the
 platform catalog. Every module reads the catalog at least once a minute and serves the logo

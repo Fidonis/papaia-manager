@@ -75,6 +75,9 @@ class FakeCore:
         # older than 1.15.0, which shows and takes no such setting.
         self.tools: list[str] | None = None
         self.chat_tools = True
+        # chat.default_mcp_servers and the servers the chat defines (None: never rendered).
+        self.servers: list[str] | None = None
+        self.available: list[dict[str, Any]] | None = None
 
     # -- what the core keeps ----------------------------------------------------------------
 
@@ -134,6 +137,9 @@ class FakeCore:
                     "default_tools": ["webSearch", "fileSearch"] if self.tools is None
                     else self.tools,
                     "default": self.tools is None,
+                    "default_mcp_servers": self.servers or [],
+                    "servers_default": self.servers is None,
+                    "available_mcp_servers": self.available,
                 }} if self.chat_tools else {}),
             }), ""
         if command == "settings-set":
@@ -142,6 +148,10 @@ class FakeCore:
             key = flags["key"]
             if key == "chat.default_tools":
                 self.tools = None
+                self._row("config_changed", key, "allowed")
+                return 0, "", ""
+            if key == "chat.default_mcp_servers":
+                self.servers = None
                 self._row("config_changed", key, "allowed")
                 return 0, "", ""
             if key == "branding.logo":
@@ -181,6 +191,10 @@ class FakeCore:
         raise AssertionError(f"unexpected core command {command}")
 
     def _set(self, key: str, value: str) -> tuple[int, str, str]:
+        if key == "chat.default_mcp_servers":
+            self.servers = [] if value == "none" else value.split(",")
+            self._row("config_changed", key, "allowed")
+            return 0, "", ""
         if key == "chat.default_tools":
             self.tools = [] if value == "none" else value.split(",")
             self._row("config_changed", key, "allowed")
@@ -677,7 +691,10 @@ def _chat_on(config_dir: Path) -> None:
 def test_the_page_shows_the_tools_of_a_new_chat(client: TestClient, core: FakeCore) -> None:
     shown = _dora(client).get(_BASE).json()
 
-    assert shown["chat"] == {"tools": ["webSearch", "fileSearch"], "default": True}
+    assert shown["chat"] == {
+        "tools": ["webSearch", "fileSearch"], "default": True,
+        "servers": None, "chosen_servers": [], "servers_default": True,
+    }
     page = _dora(client).get("/settings/installation")
     assert page.status_code == 200
     assert 'id="chat-tool-web-search"' in page.text and "checked" in page.text
@@ -692,7 +709,7 @@ def test_saving_the_tools_stores_them_and_starts_the_chat_again(
 
     assert res.status_code == 200, res.text
     assert core.tools == ["fileSearch"]
-    assert res.json()["chat"] == {"tools": ["fileSearch"], "default": False}
+    assert (res.json()["chat"]["tools"], res.json()["chat"]["default"]) == (["fileSearch"], False)
     assert res.json()["job_id"] == "job-1"
     assert jobs.enqueued[0]["action"] == "config-chat-tools-apply"
     entry = [e for e in _log(config_dir) if e.get("action") == "settings.installation.chat_tools"]
@@ -750,3 +767,95 @@ def test_an_older_core_has_no_tools_to_set(
     assert _put(client, "/chat-tools", {"tools": ["webSearch"]}).status_code == 409
     assert "Needs papAIa 1.15.0" in _dora(client).get("/settings/installation").text
 
+
+
+# -- tool servers of a new chat -----------------------------------------------------------
+
+_SERVERS = [
+    {"name": "mcp-wiki", "title": "Wiki", "data_class": "internal", "described": True},
+    {"name": "mcp-paperless", "title": "Paperless", "data_class": "professional_secret",
+     "described": True},
+    {"name": "MediaWiki", "title": "MediaWiki", "data_class": "professional_secret",
+     "described": False},
+]
+
+
+def test_the_page_lists_the_servers_with_their_class(client: TestClient, core: FakeCore) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-paperless"]
+
+    chat = _dora(client).get(_BASE).json()["chat"]
+    page = _dora(client).get("/settings/installation").text
+
+    assert [s["name"] for s in chat["servers"]] == ["mcp-wiki", "mcp-paperless", "MediaWiki"]
+    assert chat["chosen_servers"] == ["mcp-paperless"]
+    assert 'value="mcp-paperless" checked' in page
+    assert 'value="mcp-wiki" >' in page or 'value="mcp-wiki">' in page
+    assert "no data class declared" in page
+    assert 'id="chat-tools-default"' in page
+
+
+def test_saving_the_servers_keeps_one_whose_add_on_is_away(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-gone", "mcp-wiki"]
+
+    res = _put(client, "/chat-tools", {"tools": ["webSearch"], "servers": ["mcp-paperless"]})
+
+    assert res.status_code == 200, res.text
+    assert core.servers == ["mcp-gone", "mcp-paperless"]
+    assert core.tools == ["webSearch"]
+
+
+def test_choosing_no_server_returns_to_the_default(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-wiki"]
+
+    assert _put(client, "/chat-tools", {"tools": [], "servers": []}).status_code == 200
+
+    assert core.servers is None
+
+
+def test_without_servers_in_the_body_they_stay(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-wiki"]
+
+    assert _put(client, "/chat-tools", {"tools": []}).status_code == 200
+
+    assert core.servers == ["mcp-wiki"]
+
+
+def test_back_to_the_default_unsets_the_servers_too(
+    client: TestClient, core: FakeCore, jobs: _Jobs
+) -> None:
+    core.available = _SERVERS
+    core.servers = ["mcp-wiki"]
+
+    assert _put(client, "/chat-tools", {"default": True}).status_code == 200
+
+    assert core.servers is None and core.tools is None
+
+
+@pytest.mark.parametrize("servers,status_code", [
+    (["mcp-unknown"], 422), (["-bad"], 422), ("mcp-wiki", 422),
+])
+def test_a_server_the_chat_does_not_have_is_refused(
+    client: TestClient, core: FakeCore, jobs: _Jobs, servers: Any, status_code: int
+) -> None:
+    core.available = _SERVERS
+
+    res = _put(client, "/chat-tools", {"tools": [], "servers": servers})
+
+    assert res.status_code == status_code
+    assert core.servers is None and core.tools is None
+
+
+def test_servers_need_a_rendered_chat(client: TestClient, core: FakeCore, jobs: _Jobs) -> None:
+    res = _put(client, "/chat-tools", {"tools": [], "servers": ["mcp-wiki"]})
+
+    assert res.status_code == 409

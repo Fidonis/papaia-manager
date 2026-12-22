@@ -11883,3 +11883,18 @@ msgstr "Beim Speichern startet der Chat neu; offene Chats laufen weiter."
 
 msgid "Back to the default"
 msgstr "Zurück zur Standardeinstellung"
+
+msgid "MCP servers"
+msgstr "MCP-Server"
+
+msgid "The servers of the chat, including those of installed add-ons. A server is switched on only for the models allowed to receive its data class; for the others it stays off."
+msgstr "Die Server des Chats, auch die installierter Add-ons. Ein Server wird nur bei den Modellen eingeschaltet, die seine Datenklasse erhalten dürfen; bei den anderen bleibt er aus."
+
+msgid "no data class declared, treated as the highest"
+msgstr "keine Datenklasse angegeben, gilt als höchste"
+
+msgid "The chat lists no MCP servers yet; start it once first."
+msgstr "Der Chat führt noch keine Server; starten Sie ihn zuerst einmal."
+
+msgid "The chat has no MCP server %(names)s."
+msgstr "Der Chat hat keinen Server %(names)s."
