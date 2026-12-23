@@ -148,6 +148,13 @@ NODE_CORE_VERBS: dict[str, str] = {"start": "compose-up", "stop": "compose-stop"
 # core checks every value again, applies the security profile, renders the platform catalog and
 # writes its own `papaia.audit/1` row. `catalog-render` writes the catalog from what the core
 # already stores and takes no argument.
+#
+# `rag-egress` renders papaia-egress's configuration again, so the RAG ingester's allow list
+# follows the job catalog this manager writes (core ADR 0048 decisions 20 and 23). It takes no
+# argument, derives everything from what the core already stores (the catalog, the operator's
+# internal targets, the add-ons' declarations), restarts nothing and refuses, writing nothing,
+# when the result would be unusable. It cannot open an address range: that stays the
+# operator's file. Reachable only through `run_rag_egress`.
 ALLOWED_PY_WRITE_COMMANDS: frozenset[str] = frozenset(
     {
         "setup",
@@ -156,6 +163,7 @@ ALLOWED_PY_WRITE_COMMANDS: frozenset[str] = frozenset(
         "settings-unset",
         "delegation-lifetime",
         "catalog-render",
+        "rag-egress",
     }
 )
 
@@ -169,11 +177,13 @@ INSTALLATION_KEYS: frozenset[str] = frozenset(
         "contact.mail",
         "contact.phone",
         "approvals.four_eyes",
+        "chat.default_tools",
+        "chat.default_mcp_servers",
     }
 )
 INSTALLATION_UNSET_KEYS: frozenset[str] = frozenset(
     {"branding.name", "branding.suffix", "branding.logo", "contact", "contact.mail",
-     "contact.phone"}
+     "contact.phone", "chat.default_tools", "chat.default_mcp_servers"}
 )
 # The bounds of a delegation lifetime in days, in every profile; the profile narrows them.
 LIFETIME_DAYS = (1, 365)
@@ -998,6 +1008,17 @@ async def run_catalog_render(
     3 the installation has no catalog yet."""
     return await _run_py(
         command="catalog-render", workspace_dir=workspace_dir, config_dir=config_dir, limit=limit
+    )
+
+
+async def run_rag_egress(
+    *, workspace_dir: str, config_dir: str, limit: float | None = SETUP_TIMEOUT_SECONDS
+) -> tuple[int, str, str]:
+    """`rag-egress`: the RAG ingester's allow list at papaia-egress follows the job catalog.
+    Exit 0 written (warnings about sources that cannot pass the proxy on stderr), 3 refused
+    by the core, 2 a core that does not know the command (before the sealed RAG networks)."""
+    return await _run_py(
+        command="rag-egress", workspace_dir=workspace_dir, config_dir=config_dir, limit=limit
     )
 
 

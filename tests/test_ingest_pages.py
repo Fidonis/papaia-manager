@@ -245,7 +245,14 @@ def test_the_sidebar_has_one_entry_for_the_ingest_pages(client: TestClient) -> N
     body = _body(client, "/ingest/runs")
     sidebar = nav_section(body)
 
-    assert _nav(body)["RAG"] == ["Vector databases", "Collections", "Embedding", "Ingest Jobs"]
+    assert _nav(body)["RAG"] == [
+        "RAG overview",
+        "Vector databases",
+        "Collections",
+        "Embedding",
+        "Search test",
+        "Ingest Jobs",
+    ]
     assert 'href="/ingest/runs"' not in sidebar
     assert 'href="/ingest/runs" class="tab' in body, "the Runs tab is the way to the runs"
 
@@ -722,6 +729,23 @@ def test_a_copy_starts_without_an_id_a_label_or_an_etag(
     assert boot["state"]["description"] == "Docs"
 
 
+def test_the_settings_of_ingest_1_3_are_offered_only_by_an_ingester_that_reads_them(
+    client: TestClient, deployment: Deployment
+) -> None:
+    deployment.write_catalog(
+        _job(target={"collection": "kb", "connection": "default", "hybrid": True}, review="new")
+    )
+
+    older = _boot(_body(client, "/ingest/jobs/handbook/edit"))
+    deployment.ingest.features = [*deployment.ingest.features, "hybrid", "tables"]
+    newer = _boot(_body(client, "/ingest/jobs/handbook/edit"))
+
+    assert older["hybrid"] is False and older["metadata"] is False
+    assert newer["hybrid"] is True and newer["metadata"] is True
+    # The job keeps what it has either way, so a save does not drop it.
+    assert older["state"]["target"]["hybrid"] is True and older["state"]["review"] == "new"
+
+
 def test_a_job_of_the_embedding_page_is_never_edited(
     client: TestClient, deployment: Deployment
 ) -> None:
@@ -793,6 +817,35 @@ def test_a_dry_run_is_marked_in_the_list_and_on_its_page(
     assert "Dry run" in _body(client, "/partials/ingest/runs")
     detail = _body(client, f"/partials/ingest/runs/{run_id}")
     assert "This was a dry run" in detail and "Would embed" in detail
+
+
+def test_a_run_papaia_egress_refused_names_the_operators_step(
+    client: TestClient, deployment: Deployment
+) -> None:
+    deployment.write_catalog(_job())
+    blocked = deployment.ingest.start_run("handbook")
+    deployment.ingest.finish(blocked, "failed", error=(
+        "egress_refused: blocked_address 192.168.10.30:445: the host has an internal address; "
+        "the operator opens it ..."))
+    missing = deployment.ingest.start_run("handbook")
+    deployment.ingest.finish(missing, "failed", error=(
+        "egress_refused: not_allowed nas.firma.local:445: the host is not on the list ..."))
+
+    body = _body(client, f"/partials/ingest/runs/{blocked}")
+    assert "papaia-egress refused the connection to 192.168.10.30:445" in body
+    assert "ranges: [192.168.10.30/32]" in body and "addons: [papaia-rag]" in body
+    assert "name: rag-handbook" in body and "papaia-ctl rag egress" in body
+    body = _body(client, f"/partials/ingest/runs/{missing}")
+    assert "refused the connection to nas.firma.local:445" in body
+    assert "allow list" in body and "papaia-ctl rag egress" in body
+    assert "ranges:" not in body
+
+    named = deployment.ingest.start_run("handbook")
+    deployment.ingest.finish(named, "failed", error=(
+        "egress_refused: blocked_address nas.firma.local:445: the host has an internal address"))
+    body = _body(client, f"/partials/ingest/runs/{named}")
+    assert "Open only the one address nas.firma.local resolves to" in body
+    assert "ranges:" not in body and "papaia-ctl rag egress" in body
 
 
 def test_a_working_run_shows_progress_the_file_in_hand_and_an_abort(

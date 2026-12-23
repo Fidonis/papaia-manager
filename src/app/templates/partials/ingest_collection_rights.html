@@ -1,0 +1,25 @@
+{# The document rights of the jobs writing into one collection, as their rights providers derived
+   them at the last runs (Collections page, dialog "Document rights"). A job without a provider
+   shows the rights it sets itself on its own page. #}
+{% from "partials/_ingest_rights.html" import rights_block %}
+<div class="flex flex-col gap-3">
+  {% if supported is sameas false %}
+  <p class="text-sm text-pk-text-muted">{% trans %}This ingester does not derive rights from its sources. It needs qdrant-ingest 1.3 or later.{% endtrans %}</p>
+  {% elif supported is none %}
+  <p class="text-sm text-warning">{% trans %}The ingester cannot be reached, so the derived rights cannot be shown.{% endtrans %}</p>
+  {% endif %}
+  {% for row, rights in jobs %}
+  <div class="rounded-lg border border-base-300 p-3">
+    <p class="text-sm"><a class="link font-mono font-semibold" href="/ingest/jobs/{{ row.id }}">{{ row.id }}</a>
+      <span class="text-pk-text-muted">· {{ row.source_title }}</span>
+      {% if row.source_ref %}<span class="badge badge-outline badge-xs font-mono">{{ row.source_ref }}</span>{% endif %}</p>
+    {% if rights %}
+    {{ rights_block(rights, tz) }}
+    {% else %}
+    <p class="text-xs text-pk-text-muted">{% trans %}No rights derived from the source: the job sets its rights itself, or it has not run since it takes them from the source.{% endtrans %}</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <p class="text-sm text-pk-text-muted">{% trans %}No job of the job file writes into this collection.{% endtrans %}</p>
+  {% endfor %}
+</div>

@@ -845,6 +845,29 @@ def test_a_git_catalog_is_staged_by_commit(tmp_path: Path) -> None:
 
 
 @needs_gnu_tar
+def test_a_clone_replaced_while_staging_does_not_mix_versions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    catalog, clone = _git_catalog(tmp_path, "1.1.0")
+    head = addon_upgrades.head_sha
+
+    async def _head_then_refresh(repo: Path) -> str:
+        sha = await head(repo)
+        _write_addon(clone / "paperless", "1.2.0")
+        _git(clone, "commit", "-q", "-a", "-m", "paperless 1.2.0")
+        return sha
+
+    monkeypatch.setattr(addon_upgrades, "head_sha", _head_then_refresh)
+
+    staged = asyncio.run(
+        stage_revision(catalog=catalog, workspace_dir=str(tmp_path), name="paperless")
+    )
+
+    # The directory is named after the commit that was read, so it holds that commit.
+    assert staged.version == "1.1.0"
+
+
+@needs_gnu_tar
 def test_staging_the_same_commit_again_does_not_touch_the_directory(tmp_path: Path) -> None:
     catalog, _clone = _git_catalog(tmp_path, "1.1.0")
     first = asyncio.run(

@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import re
 import shutil
+import signal
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,6 +52,9 @@ class Catalog:
     auth: CatalogAuth | None = None
     # local catalogs
     path: str | None = None
+    # Whether the background refresh fetches this catalog (app.core.catalog_refresh). Only
+    # read for enabled git catalogs; the Refresh button works either way.
+    auto_refresh: bool = True
 
 
 @dataclass
@@ -75,10 +81,20 @@ def save_registry(config_dir: str, registry: CatalogRegistry) -> None:
     """Atomically write catalogs.yaml."""
     registry_path = _registry_path(config_dir)
     registry_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = registry_path.with_suffix(".yaml.tmp")
     data = _registry_to_dict(registry)
-    tmp.write_text(yaml.dump(data, default_flow_style=False, sort_keys=False), encoding="utf-8")
-    tmp.replace(registry_path)
+    text = yaml.dump(data, default_flow_style=False, sort_keys=False)
+    # A temporary file of its own per write: two requests seeding the default catalog at once
+    # (the Add-ons page and its gallery do on a first start) must not rename each other's file.
+    fd, tmp_name = tempfile.mkstemp(dir=registry_path.parent, prefix=".catalogs.", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(tmp, 0o644)
+        tmp.replace(registry_path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def validate_catalog_name(name: str) -> None:
@@ -232,7 +248,82 @@ async def materialize_local_addon(source_dir: Path, dest: Path) -> str:
     return "local"
 
 
-async def clone_catalog_clone(catalog: Catalog, workspace_dir: str) -> list[str]:
+class GitTimeoutError(RuntimeError):
+    """A git command of a catalog refresh did not finish in time and was stopped."""
+
+
+# How long a stopped git gets to remove its lock files before it is killed.
+_GIT_STOP_SECONDS = 5.0
+
+
+async def _stop_process_tree(proc: asyncio.subprocess.Process) -> None:
+    """End `proc` and the helpers it started, and wait until they are gone.
+
+    A fetch over https runs in a child of git (`git remote-https`) that holds the output pipe
+    open: ending only git would leave the wait below as long as the transfer hangs. The command
+    therefore runs in a process group of its own and the group is signalled, SIGTERM first so
+    git can remove its lock files.
+    """
+    if sys.platform == "win32":
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        await proc.wait()
+        return
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGTERM)
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(proc.wait(), _GIT_STOP_SECONDS)
+    # Also after a clean exit of git: a helper that ignored SIGTERM goes now.
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGKILL)
+    await proc.wait()
+
+
+async def _run_git(cmd: list[str], limit: float | None) -> tuple[int, list[str]]:
+    """Run one git command; its exit code and output lines.
+
+    Git never prompts (a catalog without access fails instead of waiting for a terminal), and
+    with a `limit` (seconds) a command that has not ended is killed and `GitTimeoutError` raised: a
+    fetch behind a firewall that drops packets would otherwise hold the job queue, and every
+    install and backup behind it, for as long as TCP keeps trying.
+    """
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        start_new_session=True,
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), limit)
+    except asyncio.CancelledError:
+        await _stop_process_tree(proc)
+        raise
+    except TimeoutError:
+        await _stop_process_tree(proc)
+        verb = cmd[3] if cmd[1] == "-C" else cmd[1]
+        raise GitTimeoutError(f"git {verb} did not finish within {limit:.0f} s") from None
+    return proc.returncode or 0, out.decode(errors="replace").splitlines()
+
+
+async def _run_in_scratch(
+    cmd: list[str], limit: float | None, scratch: Path
+) -> tuple[int, list[str]]:
+    """`_run_git` for a command that writes into `scratch`.
+
+    A command that was stopped may leave half a clone or a lock file behind, which would fail
+    every later refresh; the scratch copy is discarded, so the next one clones afresh.
+    """
+    try:
+        return await _run_git(cmd, limit)
+    except (GitTimeoutError, asyncio.CancelledError):
+        shutil.rmtree(scratch, ignore_errors=True)
+        raise
+
+
+async def clone_catalog_clone(
+    catalog: Catalog, workspace_dir: str, *, git_timeout: float | None = None
+) -> list[str]:
     """Shallow-clone a git catalog, then publish it into the workspace browse area."""
     scratch = _scratch_clone_dir(catalog.name)
     if scratch.exists():
@@ -244,40 +335,37 @@ async def clone_catalog_clone(catalog: Catalog, workspace_dir: str) -> list[str]
         catalog.url or "",
         str(scratch),
     ]
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-    )
-    out, _ = await proc.communicate()
-    lines = out.decode(errors="replace").splitlines()
-    if proc.returncode != 0:
-        raise RuntimeError(f"git clone failed ({proc.returncode}): " + "\n".join(lines))
+    returncode, lines = await _run_in_scratch(cmd, git_timeout, scratch)
+    if returncode != 0:
+        raise RuntimeError(f"git clone failed ({returncode}): " + "\n".join(lines))
 
     dest = Path(workspace_dir) / "addons" / "_catalogs" / catalog.name
     _publish_to_workspace(scratch, dest)
     return lines
 
 
-async def refresh_catalog_clone(catalog: Catalog, workspace_dir: str) -> list[str]:
-    """Fetch + reset the catalog clone; clones from scratch if not present."""
+async def refresh_catalog_clone(
+    catalog: Catalog, workspace_dir: str, *, git_timeout: float | None = None
+) -> list[str]:
+    """Fetch + reset the catalog clone; clones from scratch if not present.
+
+    `git_timeout` bounds each git command (`GitTimeoutError`); the button leaves it open, the
+    background refresh sets it.
+    """
     scratch = _scratch_clone_dir(catalog.name)
     if not scratch.exists():
-        return await clone_catalog_clone(catalog, workspace_dir)
+        return await clone_catalog_clone(catalog, workspace_dir, git_timeout=git_timeout)
     lines: list[str] = []
+    # By URL, not by `origin`: the working copy is kept under the catalog's name, so its remote
+    # is the former one after the URL was changed or the catalog deleted and created again.
     for cmd in (
-        ["git", "-C", str(scratch), "fetch", "--depth", "1", "origin", catalog.ref],
+        ["git", "-C", str(scratch), "fetch", "--depth", "1", catalog.url or "", catalog.ref],
         ["git", "-C", str(scratch), "reset", "--hard", "FETCH_HEAD"],
     ):
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-        )
-        out, _ = await proc.communicate()
-        lines.extend(out.decode(errors="replace").splitlines())
-        if proc.returncode != 0:
-            raise RuntimeError(f"{cmd[2]} failed ({proc.returncode}): " + "\n".join(lines))
+        returncode, output = await _run_in_scratch(cmd, git_timeout, scratch)
+        lines.extend(output)
+        if returncode != 0:
+            raise RuntimeError(f"{cmd[3]} failed ({returncode}): " + "\n".join(lines))
 
     dest = Path(workspace_dir) / "addons" / "_catalogs" / catalog.name
     _publish_to_workspace(scratch, dest)
@@ -306,6 +394,7 @@ def _catalog_from_dict(d: dict[str, Any]) -> Catalog:
         ref=str(d.get("ref", "main")),
         auth=auth,
         path=d.get("path"),
+        auto_refresh=d.get("auto_refresh", True) is not False,
     )
 
 
@@ -318,6 +407,9 @@ def _registry_to_dict(registry: CatalogRegistry) -> dict[str, Any]:
             entry["ref"] = c.ref
             if c.auth:
                 entry["auth"] = {"token_env": c.auth.token_env, "username": c.auth.username}
+            # Written only when off, so a registry that never used the switch stays as it was.
+            if not c.auto_refresh:
+                entry["auto_refresh"] = False
         else:
             entry["path"] = c.path
         catalogs.append(entry)

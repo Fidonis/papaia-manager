@@ -17,10 +17,12 @@ from app.auth.csrf import get_csrf_token
 from app.auth.oidc import OIDCClaims
 from app.config import get_settings
 from app.core import installation, kit_audit, migrations, prefs
+from app.core.catalog_refresh import CatalogRefresher
 from app.core.ingest.watcher import IngestWatcher
 from app.core.jobs import JobQueue
 from app.core.notifications.service import NotificationService
 from app.core.papaia_lib import bootstrap
+from app.core.rag_tuning_sweep import TuningSweeper
 from app.core.scheduler import BackupScheduler
 from app.core.vectordb.service import ConnectionService
 from app.i18n import gettext as _
@@ -35,10 +37,12 @@ from app.routers import (
     api_connections,
     api_ingest,
     api_ingest_jobs,
+    api_ingest_sources,
     api_installation,
     api_inventory,
     api_jobs,
     api_knowledge_map,
+    api_knowledge_map_draft,
     api_knowledge_map_governance,
     api_mail,
     api_maintenance,
@@ -46,7 +50,10 @@ from app.routers import (
     api_modules,
     api_nodes,
     api_notifications,
+    api_rag_quality,
+    api_rag_tuning,
     api_roles,
+    api_service,
     api_settings,
     api_stack,
     api_tiles,
@@ -67,6 +74,7 @@ from app.routers import (
     ui_nodes,
     ui_notifications,
     ui_person_requests,
+    ui_rag,
     ui_widgets,
 )
 from app.templating import templates
@@ -74,7 +82,9 @@ from app.templating import templates
 _job_queue: JobQueue | None = None
 _backup_scheduler: BackupScheduler | None = None
 _ingest_watcher: IngestWatcher | None = None
+_tuning_sweeper: TuningSweeper | None = None
 _notification_service: NotificationService | None = None
+_catalog_refresher: CatalogRefresher | None = None
 _audit_delivery: kit_audit.Delivery | None = None
 _migrations_task: asyncio.Task[None] | None = None
 
@@ -122,6 +132,7 @@ def create_app() -> FastAPI:
     app.include_router(ui_config.router)
     app.include_router(ui_knowledge_map.router)
     app.include_router(ui_ingest.router)
+    app.include_router(ui_rag.router)
     app.include_router(ui_mail.router)
     app.include_router(ui_models.router)
     app.include_router(ui_nodes.router)
@@ -139,15 +150,20 @@ def create_app() -> FastAPI:
     app.include_router(api_connections.router)
     app.include_router(api_ingest.router)
     app.include_router(api_ingest_jobs.router)
+    app.include_router(api_ingest_sources.router)
     app.include_router(api_addons.router)
     app.include_router(api_jobs.router)
     app.include_router(api_knowledge_map.router)
+    app.include_router(api_knowledge_map_draft.router)
     app.include_router(api_knowledge_map_governance.router)
     app.include_router(api_mail.router)
     app.include_router(api_maintenance.router)
     app.include_router(api_models.router)
     app.include_router(api_modules.router)
     app.include_router(api_nodes.router)
+    app.include_router(api_rag_quality.router)
+    app.include_router(api_rag_tuning.router)
+    app.include_router(api_service.router)
     app.include_router(api_notifications.router)
     app.include_router(api_roles.router)
     app.include_router(api_settings.router)
@@ -208,7 +224,7 @@ def create_app() -> FastAPI:
     @app.on_event("startup")
     async def _startup() -> None:
         global _job_queue, _backup_scheduler, _ingest_watcher, _notification_service  # noqa: PLW0603
-        global _audit_delivery, _migrations_task  # noqa: PLW0603
+        global _audit_delivery, _migrations_task, _tuning_sweeper, _catalog_refresher  # noqa: PLW0603
 
         logger = logging.getLogger(__name__)
 
@@ -259,6 +275,16 @@ def create_app() -> FastAPI:
             logger.exception("the embedding clean-up failed to start; continuing without it")
             _ingest_watcher = None
 
+        # Removes the grants of tuning sessions that were aborted (a closed browser, a restart
+        # of the manager): once now and then every few minutes. Same rules as the watcher.
+        try:
+            sweeper = TuningSweeper(settings)
+            sweeper.start()
+            _tuning_sweeper = sweeper
+        except Exception:
+            logger.exception("the tuning clean-up failed to start; continuing without it")
+            _tuning_sweeper = None
+
         # Tells the recipients of Mail > Notifications what happened. It listens to the job
         # queue for failed jobs and looks for the rest every few minutes, so it needs the
         # queue and the running event loop. A failure costs the notifications, not the manager.
@@ -271,6 +297,17 @@ def create_app() -> FastAPI:
             logger.exception("notifications failed to start; continuing without them")
             _notification_service = None
 
+        # Fetches the add-on catalogs every few hours and when the Add-ons page finds them old
+        # (app.core.catalog_refresh). It queues its passes, so it needs the queue and the
+        # running event loop. A failure costs the automatic refresh; the button still works.
+        try:
+            refresher = CatalogRefresher(settings, _job_queue)
+            refresher.start()
+            _catalog_refresher = refresher
+        except Exception:
+            logger.exception("the catalog refresh failed to start; continuing without it")
+            _catalog_refresher = None
+
         # The ingester needs a connection before anybody opens a page of the manager.
         # `ensure_default` never raises and does nothing without the RAG profile.
         try:
@@ -282,12 +319,18 @@ def create_app() -> FastAPI:
 
     @app.on_event("shutdown")
     async def _shutdown() -> None:
+        global _catalog_refresher  # noqa: PLW0603
         if _migrations_task is not None and not _migrations_task.done():
             _migrations_task.cancel()
+        if _catalog_refresher is not None:
+            _catalog_refresher.shutdown()
+            _catalog_refresher = None
         if _notification_service is not None:
             _notification_service.shutdown()
         if _ingest_watcher is not None:
             _ingest_watcher.shutdown()
+        if _tuning_sweeper is not None:
+            _tuning_sweeper.shutdown()
         if _backup_scheduler is not None:
             _backup_scheduler.shutdown()
         if _job_queue is not None:

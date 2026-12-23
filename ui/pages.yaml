@@ -87,6 +87,13 @@ pages:
     needs_neighbours: true
     person: anna
   - module: manager
+    path: /rag/overview
+    title_key: manager.rag_overview
+    nav_group: manager.rag
+    kinds: [tabelle, zustand]
+    needs_neighbours: true
+    person: anna
+  - module: manager
     path: /connections
     title_key: manager.connections
     nav_group: manager.rag
@@ -105,6 +112,13 @@ pages:
     title_key: manager.embedding
     nav_group: manager.rag
     kinds: [formular]
+    needs_neighbours: true
+    person: anna
+  - module: manager
+    path: /rag/search
+    title_key: manager.rag_search
+    nav_group: manager.rag
+    kinds: [formular, tabelle]
     needs_neighbours: true
     person: anna
   - module: manager
@@ -142,6 +156,12 @@ pages:
     path: "/ingest/runs/{run_id}"
     title_key: manager.ingest_run
     kinds: [liste]
+    needs_neighbours: true
+    person: anna
+  - module: manager
+    path: /ingest/sources
+    title_key: manager.ingest_sources
+    kinds: [tabelle, formular]
     needs_neighbours: true
     person: anna
   - module: manager

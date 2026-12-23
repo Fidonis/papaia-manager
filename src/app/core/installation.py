@@ -1,5 +1,6 @@
-"""The installation's name, suffix, logo and contact point, the four-eyes rule and the
-delegation lifetime, kept by the core and published in the platform catalog.
+"""The installation's name, suffix, logo and contact point, the four-eyes rule, the
+delegation lifetime and the tools of a new chat, kept by the core; all but the tools are
+published in the platform catalog.
 
 The manager stores none of them. Every change goes through the core's own commands
 (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`), which check the value
@@ -21,13 +22,15 @@ import os
 import re
 import tempfile
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
 from app.core import ctl
-from app.core.module_catalog import _reader, platform_catalog
+from app.core.module_catalog import _reader, localized, platform_catalog
 from app.i18n import gettext as _
 
 # Limits of the kit's `Branding` definition (platform-services.v1).
@@ -40,6 +43,14 @@ PHONE_RE = re.compile(r"\+?[0-9 ()/-]{3,40}")
 # The core takes PNG, JPEG and WebP of at most 1 MiB; never SVG, which could carry script
 # into every module's origin.
 LOGO_MAX_BYTES = 1024 * 1024
+# The tools of a new chat the page offers (`chat.default_tools` of the core, papAIa 1.15.0
+# and newer). The core takes more (code execution, memory, artifacts); a stored one the page
+# does not offer is kept when the page saves.
+CHAT_TOOLS_KEY = "chat.default_tools"
+CHAT_TOOLS = ("webSearch", "fileSearch")
+# The tool servers of a new chat (`chat.default_mcp_servers`): any server the chat defines; the
+# core preselects each only for the models whose route class covers what it returns.
+CHAT_SERVERS_KEY = "chat.default_mcp_servers"
 # The longest answer of `settings-show` or `delegation-lifetime --show` that is read as JSON.
 MAX_SHOW_BYTES = 64 * 1024
 
@@ -189,6 +200,8 @@ async def show(paths: Paths) -> dict[str, Any]:
     branding = _part(shown, "branding")
     approvals = _part(shown, "approvals")
     contact = _part(shown, "contact") or None
+    chat = _part(shown, "chat")
+    tools = chat.get("default_tools")
     bound = _part(lifetime, "upper_bound")
     return {
         "security_profile": str(shown.get("security_profile") or "standard"),
@@ -200,6 +213,12 @@ async def show(paths: Paths) -> dict[str, Any]:
         "contact": contact,
         "four_eyes": approvals.get("four_eyes") == "on",
         "four_eyes_fixed": approvals.get("fixed") is True,
+        # None: the core is older than 1.15.0 and keeps no such setting.
+        "chat": None if not isinstance(tools, list) else {
+            "tools": [t for t in tools if isinstance(t, str)],
+            "default": chat.get("default") is True,
+            **_chat_servers(chat),
+        },
         "delegations": {
             "idle_days": lifetime.get("idle_days"),
             "max_days": lifetime.get("max_days"),
@@ -246,6 +265,65 @@ async def apply(paths: Paths, changes: list[tuple[str, str | None]]) -> list[str
     finally:
         _refreshed(paths)
     return [key for key, _value in changes]
+
+
+def _chat_servers(chat: Mapping[str, Any]) -> dict[str, Any]:
+    """The tool servers of the chat as the core lists them; `available` None while the core
+    lists none (older core, or LibreChat's configuration never rendered)."""
+    available = chat.get("available_mcp_servers")
+    chosen = chat.get("default_mcp_servers")
+    chosen_names = [s for s in chosen if isinstance(s, str)] if isinstance(chosen, list) else []
+    servers = None
+    if isinstance(available, list):
+        servers = [
+            {
+                "name": str(s["name"]),
+                "title": str(s.get("title") or s["name"]),
+                "data_class": str(s.get("data_class") or "professional_secret"),
+                "described": s.get("described") is True,
+            }
+            for s in available
+            if isinstance(s, dict) and isinstance(s.get("name"), str)
+        ]
+    return {
+        "servers": servers,
+        "chosen_servers": chosen_names,
+        "servers_default": chat.get("servers_default") is not False,
+    }
+
+
+@cache
+def _class_titles() -> dict[str, dict[str, str]]:
+    raw = (
+        resources.files("papaia_kit")
+        .joinpath("_data/schemas/data-classes.json")
+        .read_text(encoding="utf-8")
+    )
+    return {c["id"]: dict(c["title"]) for c in json.loads(raw)["classes"]}
+
+
+def class_title(data_class: str) -> str:
+    """The kit's title of a data class in the page's language; the id when it has none."""
+    title = _class_titles().get(data_class)
+    return data_class if title is None else localized(title)
+
+
+def chat_servers_value(
+    stored: Sequence[str], offered: Sequence[str], chosen: Sequence[str]
+) -> str | None:
+    """The value for the core: the stored servers the page does not offer (an add-on that is
+    away), then the chosen ones it offers; None (back to no server) when nothing is left."""
+    kept = [s for s in stored if s not in offered]
+    servers = kept + [s for s in offered if s in chosen]
+    return ",".join(servers) or None
+
+
+def chat_tools_value(stored: Sequence[str], chosen: Sequence[str]) -> str:
+    """The value for the core: the tools chosen on the page, after the stored ones the page
+    does not offer; `none` for no tool."""
+    kept = [t for t in stored if t not in CHAT_TOOLS]
+    tools = kept + [t for t in CHAT_TOOLS if t in chosen]
+    return ",".join(tools) or "none"
 
 
 async def set_logo(paths: Paths, data: bytes) -> None:

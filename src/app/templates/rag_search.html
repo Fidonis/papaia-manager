@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% from "partials/_rag_texts.html" import rag_island, rag_module %}
+
+{% block page_title %}{% trans %}Search test{% endtrans %}{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 text-sm text-pk-text-muted">{% trans %}What a question finds in a collection, and how well the search answers a set of typical questions{% endtrans %}</p>{% endblock %}
+
+{% block page_modules %}{{ rag_module() }}{% endblock %}
+
+{% block content %}
+{% if not integrated %}
+<div class="alert alert-warning mb-4 text-sm" role="status">
+  <span>{% trans %}The default connection does not point at the integrated Qdrant. The search server reads only the integrated Qdrant, so the results may not match the collections listed here.{% endtrans %}</span>
+</div>
+{% endif %}
+{% if collections_reason %}
+<div class="alert alert-warning mb-4 text-sm" role="status">
+  <span>{% trans reason=collections_reason %}The collections cannot be read: {{ reason }}{% endtrans %}</span>
+</div>
+{% endif %}
+{% if not available %}
+<div class="alert alert-warning mb-4 text-sm" role="status">
+  <span>{% trans reason=reason %}The search server cannot be used: {{ reason }}{% endtrans %}</span>
+</div>
+{% endif %}
+
+<div x-data="ragQuality()" class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-end gap-3">
+    <div class="form-control">
+      <label class="label py-1" for="rag-collection"><span class="label-text">{% trans %}Collection{% endtrans %}</span></label>
+      <select id="rag-collection" class="select select-bordered select-sm font-mono" x-model="collection" @change="changeCollection()">
+        <template x-for="entry in collections" :key="entry.name">
+          <option :value="entry.name" x-text="entry.name"></option>
+        </template>
+      </select>
+    </div>
+    <div class="form-control">
+      <label class="label py-1" for="rag-route-class"><span class="label-text">{% trans %}Route class of the request{% endtrans %}</span></label>
+      <select id="rag-route-class" class="select select-bordered select-sm" x-model="routeClass">
+        <option value="">{% trans %}As the chat sends it (none){% endtrans %}</option>
+        <template x-for="entry in classes" :key="entry.id">
+          <option :value="entry.id" x-text="entry.title"></option>
+        </template>
+      </select>
+    </div>
+    <p class="text-xs text-pk-text-muted" x-show="collection" x-cloak><span>{% trans %}Data class of the collection:{% endtrans %}</span> <span x-text="classTitle()"></span></p>
+  </div>
+  <p class="text-xs text-pk-text-muted">{% trans %}The search runs through the search server with your own rights, exactly as the chat searches for you. Searching as another role or group is not offered: the manager cannot sign in as another identity without impersonating it.{% endtrans %}</p>
+
+  <section class="card border border-base-300 bg-base-100" aria-labelledby="rag-search-title">
+    <div class="card-body gap-3 p-4">
+      <h2 id="rag-search-title" class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Test search{% endtrans %}</h2>
+      <form class="flex flex-wrap items-end gap-2" @submit.prevent="search()">
+        <div class="form-control min-w-0 flex-1">
+          <label class="label py-1" for="rag-query"><span class="label-text">{% trans %}Question{% endtrans %}</span></label>
+          <input id="rag-query" type="search" class="input input-bordered input-sm w-full" x-model="query" maxlength="2000" autocomplete="off">
+        </div>
+        <div class="form-control">
+          <label class="label py-1" for="rag-limit"><span class="label-text">{% trans %}Hits{% endtrans %}</span></label>
+          <input id="rag-limit" type="number" min="1" max="50" class="input input-bordered input-sm w-20" x-model.number="limit">
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm" :disabled="!canSearch()">
+          <span x-show="searching" x-cloak class="loading loading-spinner loading-xs"></span>
+          {% trans %}Search{% endtrans %}
+        </button>
+      </form>
+      <p x-cloak x-show="searchError" class="text-sm text-error" x-text="searchError"></p>
+      <div x-cloak x-show="refusal" class="alert alert-warning text-sm" role="status"><span x-text="refusal"></span></div>
+      <p x-cloak x-show="noHits()" class="text-sm text-pk-text-muted">{% trans %}No hit.{% endtrans %}</p>
+      <ol class="flex flex-col gap-2" x-show="hits.length" x-cloak>
+        <template x-for="hit in hits" :key="hit.rank">
+          <li class="rounded-lg border border-base-300 p-3">
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-pk-text-muted">
+              <span class="font-semibold text-base-content" x-text="rankLabel(hit)"></span>
+              <span class="break-all font-mono" x-text="hit.source"></span>
+              <span x-show="pagesText(hit)" x-text="pagesText(hit)"></span>
+              <span x-show="chunkText(hit)" x-text="chunkText(hit)"></span>
+              <span x-text="scoreText(hit)"></span>
+            </div>
+            <p class="mt-2 whitespace-pre-wrap break-words text-sm" x-text="hit.text"></p>
+          </li>
+        </template>
+      </ol>
+    </div>
+  </section>
+
+  <section class="card border border-base-300 bg-base-100" aria-labelledby="rag-gold-title">
+    <div class="card-body gap-3 p-4">
+      <h2 id="rag-gold-title" class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Gold set{% endtrans %}</h2>
+      <p class="text-xs text-pk-text-muted">{% trans %}Typical questions with the document that answers them, named as the Files tab of the job shows it. A run asks every question and reports how often the document is among the first hits (Hit@k) and how high it comes on average (MRR).{% endtrans %}</p>
+      <div class="overflow-x-auto">
+        <table class="table table-sm">
+          <caption class="sr-only">{% trans %}Questions of the gold set{% endtrans %}</caption>
+          <thead>
+            <tr class="text-xs uppercase text-pk-text-muted">
+              <th scope="col">{% trans %}Question{% endtrans %}</th>
+              <th scope="col">{% trans %}Expected documents, one per line{% endtrans %}</th>
+              <th scope="col">{% trans %}Last rank{% endtrans %}</th>
+              <th scope="col"><span class="sr-only">{% trans %}Actions{% endtrans %}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="(row, index) in rows" :key="row.key">
+              <tr>
+                <td class="align-top"><textarea class="textarea textarea-bordered textarea-sm w-full min-w-48" rows="2" x-model="row.question" :aria-label="questionLabel(index)" maxlength="500"></textarea></td>
+                <td class="align-top"><textarea class="textarea textarea-bordered textarea-sm w-full min-w-48 font-mono" rows="2" x-model="row.expected" :aria-label="expectedLabel(index)"></textarea></td>
+                <td class="align-top text-sm" x-text="rankText(index)"></td>
+                <td class="align-top"><button type="button" class="btn btn-ghost btn-xs" @click="removeRow(index)">{% trans %}Remove{% endtrans %}</button></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-outline btn-sm" @click="addRow()">{% trans %}Add question{% endtrans %}</button>
+        <button type="button" class="btn btn-outline btn-sm" :disabled="!canSave()" @click="saveGold()">
+          <span x-show="saving" x-cloak class="loading loading-spinner loading-xs"></span>
+          {% trans %}Save gold set{% endtrans %}
+        </button>
+        <label class="flex items-center gap-2 text-sm" for="rag-k">{% trans %}Hits counted (k){% endtrans %}
+          <input id="rag-k" type="number" min="1" :max="maxK" class="input input-bordered input-sm w-16" x-model.number="k">
+        </label>
+        <button type="button" class="btn btn-primary btn-sm" :disabled="!canRun()" @click="runGold()">
+          <span x-show="running" x-cloak class="loading loading-spinner loading-xs"></span>
+          {% trans %}Run gold set{% endtrans %}
+        </button>
+        <span class="text-xs text-pk-text-muted" x-show="dirty()" x-cloak>{% trans %}Unsaved changes: a run uses the saved questions.{% endtrans %}</span>
+      </div>
+      <p x-cloak x-show="goldError" class="text-sm text-error" x-text="goldError"></p>
+
+      <div x-show="runs.length" x-cloak>
+        <h3 class="mb-2 text-sm font-semibold">{% trans %}Earlier runs{% endtrans %}</h3>
+        <div class="overflow-x-auto">
+          <table class="table table-sm">
+            <caption class="sr-only">{% trans %}Earlier runs of the gold set{% endtrans %}</caption>
+            <thead>
+              <tr class="text-xs uppercase text-pk-text-muted">
+                <th scope="col">{% trans %}When{% endtrans %}</th>
+                <th scope="col">{% trans %}By{% endtrans %}</th>
+                <th scope="col">{% trans %}Hit@k{% endtrans %}</th>
+                <th scope="col">{% trans %}MRR{% endtrans %}</th>
+                <th scope="col">{% trans %}Questions{% endtrans %}</th>
+                <th scope="col">{% trans %}Route class{% endtrans %}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="run in runs" :key="run.key">
+                <tr>
+                  <td class="text-xs" x-text="whenText(run)"></td>
+                  <td class="text-xs" x-text="run.by"></td>
+                  <td class="text-sm" x-text="hitText(run)"></td>
+                  <td class="text-sm" x-text="mrrText(run)"></td>
+                  <td class="text-sm" x-text="run.questions"></td>
+                  <td class="text-xs" x-text="classText(run.route_class)"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+{{ rag_island("search", values) }}
+{% endblock %}

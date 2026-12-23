@@ -81,6 +81,37 @@
     reloadWith(text("msgLifetime"));
   });
 
+  function chatToolsSaved(data) {
+    if (data.job_id) {
+      reloadWith(text("msgChatTools"));
+    } else {
+      showToast("success", plainText(text("msgChatToolsLater")));
+      setTimeout(() => window.location.reload(), 1500);
+    }
+  }
+
+  onSubmit("chat-tools-form", async () => {
+    const tools = ["chat-tool-web-search", "chat-tool-file-search"]
+      .map((id) => document.getElementById(id))
+      .filter((box) => box.checked)
+      .map((box) => box.value);
+    const body = { tools: tools };
+    const servers = document.getElementById("chat-servers");
+    if (servers) {
+      body.servers = Array.from(servers.querySelectorAll("input.chat-server"))
+        .filter((box) => box.checked)
+        .map((box) => box.value);
+    }
+    const data = await send("/chat-tools", { json: body });
+    if (data) chatToolsSaved(data);
+  });
+
+  const chatToolsDefault = document.getElementById("chat-tools-default");
+  if (chatToolsDefault) chatToolsDefault.addEventListener("click", async () => {
+    const data = await send("/chat-tools", { json: { default: true } });
+    if (data) chatToolsSaved(data);
+  });
+
   const logo = document.getElementById("installation-logo");
   if (logo) logo.addEventListener("change", async () => {
     if (!logo.files.length) return;

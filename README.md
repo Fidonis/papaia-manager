@@ -308,15 +308,25 @@ Without a settings file nothing changes. On papAIa core 1.10.0 and newer the bra
 older manager is handed once to the installation's settings (see *Upgrades of the manager's
 data* below). A second card, **Host monitoring**, sets
 how often the Host page re-measures the machine (10 seconds to 60 minutes,
-default 60 seconds); it applies to every administrator.
+default 60 seconds); it applies to every administrator. A third card, **Add-on Catalogs**,
+switches the background refresh of the add-on catalogs on or off and sets its interval (1 to
+168 hours, default 6); see *Upgrades* below.
 
 **Installation.** The tab **Installation** of Settings holds what applies to the whole
 installation and every module, as the core keeps it (papAIa 1.10.0 and newer): the name, the
 suffix and the logo (PNG, JPEG or WebP, up to 1 MiB) shown at the top of every module's
 sidebar, the contact point (a name, and a mail address or phone number) that every module
 names when someone has no access or a function is not allowed, the four-eyes principle for
-approvals (`approvals.four_eyes`) and how long a delegation lives (days without use and days in
-all, 1 to 365). The manager stores none of these values: each card hands its values to the
+approvals (`approvals.four_eyes`), how long a delegation lives (days without use and days in
+all, 1 to 365) and the functions every new chat in LibreChat starts with (web search, file
+search; `chat.default_tools`, papAIa 1.15.0 and newer). Saving the functions queues a job that
+starts LibreChat again with them, so new chats get them about a minute later; while the chat is
+switched off they wait for its next start. A function the core stored that the card does not
+offer (set with `papaia-ctl settings set`) is kept when the card saves. Below the functions the
+card lists the MCP servers of the chat, those of installed add-ons included, each with the data
+class of what it returns (`chat.default_mcp_servers`); a ticked server is switched on in new chats
+only for the models whose route may receive that class, which the core decides. A ticked server
+whose add-on is removed stays stored and is switched on again once the add-on is back. The manager stores none of these values: each card hands its values to the
 core's own commands (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`),
 which check them again, apply the security profile, write their own audit row and render the
 platform catalog. Every module reads the catalog at least once a minute and serves the logo
@@ -500,7 +510,7 @@ administrators:
 
 **Mail.** Administrators open **Mail** (System), which has two tabs: **Notifications** (the page the menu entry opens) and **Mail Server**.
 
-**Notifications.** The first tab is where the manager tells people when something needs attention. A recipient is one email address or one webhook URL, and each recipient ticks which events it receives, in a matrix of recipients and events that saves at once. The events: a **job failed** (a job in the manager's queue ended with an error, reported when it ends); the **backup is overdue** (the newest good backup is older than the backup schedule allows, so it needs a schedule); a **service is unhealthy** (a service a check saw brought up is now stopped, unhealthy or gone, also after you stopped it in the manager, with or without “Clean up”; a check runs right after every job in the manager ends; at most once per debounce window for each service); an **update is available** (a newer papAIa release, or a newer version of an installed add-on in a catalog on disk; catalogs are refreshed by hand, so an add-on update shows up after the refresh); a **certificate is expiring** (within the lead time, among the certificates the host check sees); an **AI map finding** (a new or changed high finding of the AI map that no exception covers, from the core's render or from the manager's check of the models against LiteLLM; only while the `knowledge-map` profile runs). The check interval (default 5 minutes), the debounce (30 minutes) and the lead time (14 days) are the same for every recipient. Each event is reported once per occurrence, and the manager remembers what it reported (`manager/notifications-state.json`), so a restart sends nothing twice. Email goes through the mail relay: while the Mail Server is not set up, the tab says so and email recipients wait, and webhooks keep working. A webhook gets a JSON `POST` of `{event, severity, message, timestamp, details}`; redirects are not followed and a network error or a 5xx answer is tried once more. Its URL is kept in `manager/notifications.yaml` (mode 0600, part of the configuration directory's backups) and is never shown again after it is saved, only its host. **Send test** checks a recipient, and the tab lists what was sent lately. A notification carries no job log and no error text, only what is needed to find the job. Restores, upgrades and whole-stack actions run outside the job queue and are not reported.
+**Notifications.** The first tab is where the manager tells people when something needs attention. A recipient is one email address or one webhook URL, and each recipient ticks which events it receives, in a matrix of recipients and events that saves at once. The events: a **job failed** (a job in the manager's queue ended with an error, reported when it ends); the **backup is overdue** (the newest good backup is older than the backup schedule allows, so it needs a schedule); a **service is unhealthy** (a service a check saw brought up is now stopped, unhealthy or gone, also after you stopped it in the manager, with or without “Clean up”; a check runs right after every job in the manager ends; at most once per debounce window for each service); an **update is available** (a newer papAIa release, or a newer version of an installed add-on in a catalog on disk; the catalogs are refreshed in the background every few hours, so an add-on update shows up after the next refresh); a **certificate is expiring** (within the lead time, among the certificates the host check sees); an **AI map finding** (a new or changed high finding of the AI map that no exception covers, from the core's render or from the manager's check of the models against LiteLLM; only while the `knowledge-map` profile runs). The check interval (default 5 minutes), the debounce (30 minutes) and the lead time (14 days) are the same for every recipient. Each event is reported once per occurrence, and the manager remembers what it reported (`manager/notifications-state.json`), so a restart sends nothing twice. Email goes through the mail relay: while the Mail Server is not set up, the tab says so and email recipients wait, and webhooks keep working. A webhook gets a JSON `POST` of `{event, severity, message, timestamp, details}`; redirects are not followed and a network error or a 5xx answer is tried once more. Its URL is kept in `manager/notifications.yaml` (mode 0600, part of the configuration directory's backups) and is never shown again after it is saved, only its host. **Send test** checks a recipient, and the tab lists what was sent lately. A notification carries no job log and no error text, only what is needed to find the job. Restores, upgrades and whole-stack actions run outside the job queue and are not reported.
 
 **Mail Server.** The second tab sets up the stack's outbound mail relay, the optional `smtp` profile of papAIa 1.6.0 and newer. One internal relay holds the credentials of your mail server and forwards to it, and Keycloak, and add-ons that attach it, send through it. The page edits the mail server behind the relay, with the relay on or off: host, connection security (STARTTLS, TLS or none), port, login, password and sender address. The sender name is not a setting: papAIa core 1.10.0 sends every mail under the name of the installation (Settings > Installation), stores it as the relay's sender name with every `setup` and refuses any other, so the page shows that name and says when the relay still has a former one, which the next save replaces. The password is write-only: it is never shown, an empty field keeps the stored one, and a stored password is only used for the host, port and login it was stored with. **Save and apply** is a queued job: the core's own `setup` stores the values (so its validation, sticky values and password revision stay in one place), and while the relay is on `papaia-ctl start --profiles=smtp` recreates it and Keycloak's realm gets the relay as its mail server, so the Users page offers "email a link" from then on. With the relay off the button is **Save settings** and only stores the values. The relay is switched on and off in Settings > Modules. A job whose last step could not reach Keycloak fails with that reason instead of reporting success. **Test connection** talks to the mail server with the values in the form (greeting, STARTTLS or TLS, login) without sending a mail or saving anything, and **Send test mail** hands one message to the relay: "sent" means the relay took it, not that it arrived, because the relay queues and retries for a day. The page shows whether the relay runs and how many messages wait in its queue. Switching the relay off (in Settings > Modules) stops it, takes it out of the stack's profiles and removes the mail server it put into the realm; the settings and the password are kept unless you choose to delete them there. The page needs a core with the relay and tells you so otherwise.
 
@@ -527,7 +537,7 @@ ingest features need `qdrant-ingest` 1.0.0 or newer, the first release that repo
 the features the Embedding and Ingest Jobs pages adapt to (see the end of *Ingest
 jobs*); an older ingester keeps working, with the parts it lacks left out.
 
-**Vector databases.** An admin-only page at `/connections`, first under *RAG* in the
+**Vector databases.** An admin-only page at `/connections`, second under *RAG* in the
 sidebar and only while the `rag` profile is active, for the vector databases the
 RAG system works with. A connection is a name, a type and the values that type
 needs; Qdrant, the only type so far, takes an address and an optional api-key.
@@ -558,7 +568,7 @@ itself reaches the integrated Qdrant (default `http://qdrant:6333`); it replaces
 the stored address of a connection to the integrated Qdrant when connecting, and
 is never written to the file.
 
-**Collections.** An admin-only page at `/collections`, second under *RAG* in the
+**Collections.** An admin-only page at `/collections`, third under *RAG* in the
 sidebar and only while the `rag` profile is active, for the Qdrant collections of
 the RAG system and the Keycloak roles that may use them. It works on one
 connection at a time, chosen above the list and defaulting to the default
@@ -590,7 +600,90 @@ takes effect for the ingester only; changing them is not supported before it
 does. When Qdrant cannot be reached or refuses the key, the page says why instead
 of showing a list. Every change is audited (`rag.collection.*`).
 
-**Embedding.** An admin-only page at `/embedding`, third under *RAG* and only
+Besides roles, a grant can name a group of the identity provider (`group:<full path>`) or one
+person (`user:<the account's id>`), with *read* or *read + write*, as qdrant-mcp-rbac 0.7.0 reads
+them; such a grant carries the marker the server expects (`doc_policy.holder`), so an older
+server skips it instead of reading it as a role. *Document rights* shows and switches the
+**identity filter** of a collection: with it, the MCP server gives each caller only the
+documents whose persons or groups include them. The filter is on where the server's
+`RBAC_IDENTITY_COLLECTIONS` (read from `ai/rag/.env`) names the collection, which can only be
+changed there, or where the grants of the collection carry the marker
+`doc_policy.identity_filter: v1`, which the switch writes on every grant of the collection
+(and on every grant added later). The same dialog shows the rights the jobs writing into the
+collection derived from their sources at their last runs.
+
+Group and person grants and the identity filter need qdrant-mcp-rbac 0.7.0 or later. An older
+server skips every grant that carries their markers, so switching the identity filter on there
+takes every role's access to the collection away.
+
+A data class above `internal` can only be recorded while the ingester runs as qdrant-ingest
+1.4.0 or later (recognised by its `named_sources` feature): an older one rewrites the
+collection's meta point at every run and drops the class.
+
+**RAG overview.** An admin-only page at `/rag/overview`, first under *RAG*: one row per
+collection of the selected connection with the jobs that write into it, the last run, the next
+schedule, the number of failed files and a state (the worst wins: failed, attention, running,
+ok, idle, missing). Below it the files that failed across all jobs (`failed_extract`,
+`failed_embed`, at most 25 per job) with their error and a **Retry**, which starts a plain run
+of the job. The ingester skips an unchanged file whatever its last state, so a failed file is
+tried again once the file or the processing settings of the job have changed, or in a run that
+rebuilds the job. A forced run is not used: it reads no file again and only switches the
+ingester's deletion guards off.
+
+**Search test.** An admin-only page at `/rag/search`, fifth under *RAG*, that asks the search server
+(`qdrant-mcp-rbac`, `RAG_SEARCH_URL`, default `http://qdrant-mcp:8000/mcp`) over MCP with the
+signed-in person's own token, exchanged in Keycloak for the audience `RAG_SEARCH_AUDIENCE`
+(default `mcp-qdrant`). The person's grants, the identity filter and the data class apply
+exactly as in the chat. The page sends no route class by default, like the chat; a route class
+can be chosen to see what a route of that class gets. Searching as another role or group is not
+offered: the manager cannot obtain a token of another identity without impersonating it. A
+**gold set** per collection (questions with the documents that answer them) is stored under
+`$PAPAIA_CONFIG_DIR/manager/rag-eval/<collection>.json`; a run reports Hit@k and MRR (over the
+first ten hits) and keeps the last 50 runs, ranks only, never a hit's text.
+
+**Tuning.** A tab of a job, shown when the ingester announces `chunk_preview` and `sandbox`
+(qdrant-ingest 1.3), for jobs on the default connection. It builds a temporary collection
+`_tune_<id>` per chunking variant (sizes × overlaps, at most nine) from the same sample of up to
+ten files (the files the gold set expects first), at most four at a time. The admin role gets
+read access on each sandbox; after the search server's grant cache (65 s) the gold set is asked
+with the route class set to the collection's data class, the sandbox and its grant are removed,
+and the variants are ranked by MRR, then Hit@k. Where the ingester announces `sandbox_readers`
+(qdrant-ingest#103), each sandbox lists the administrator running the session as its only
+reader (by `RBAC_IDENTITY_USER_CLAIM`, `preferred_username` or `sub`), so the wizard also works
+when `RBAC_IDENTITY_COLLECTIONS` covers `_tune_*`; without that feature, or with the claim
+`email`, it refuses there instead of ranking variants that score zero. **Apply** writes the chosen chunking into the job
+(the next run embeds every file again); it is hidden for jobs of the Embedding page. The
+extraction engine cannot be varied: the ingester's sandbox takes chunking only. Sessions live in
+`$PAPAIA_CONFIG_DIR/manager/rag-tuning/<job>.json`. With `MANAGER_MODEL_KEY` (a LiteLLM module
+key, never the master key) the wizard proposes questions from a few chunks of sample files and
+explains the ranking (sent metrics and parameters only) with the model `MANAGER_MODEL_ALIAS`
+(default `papaia-chat-fast`); each call names the collection's class in `x-papaia-data-class`,
+and the manager first checks that the platform catalog lists the alias with a `max_class` that
+reaches the class and not as a test backend. Without a key the wizard works without both.
+
+**Documents from other modules.** The manager offers the operation `rag.uploads/put_document@1`
+to the platform catalog (`catalog/exposes.yaml`; the core publishes it). A workflow puts one
+document into the folder of an ingest job and the job runs:
+`POST /api/v1/service/rag/uploads/documents` with `{collection, folder?, name, content_base64}`.
+The route takes a bearer token for the audience `MANAGER_API_AUDIENCE` (default
+`papaia-manager-api`) and nothing else, neither the session cookie nor a CSRF token. The token
+passes the kit's check chain: the realm keys (`OIDC_ISSUER_KC_CERTS`), the issuer of the platform
+catalog, the audience, and an `azp` the core's allow list `security/manager-api/azp-allowlist.json`
+releases with the effect `w` (written by the core from confirmed pairings; while it is missing
+every token is refused). Service tokens and delegated tokens of a person are admitted. Then the
+manager's own approval applies: on the job's Overview tab an admin lists the clients that may
+put documents into that job (`manager/rag-uploads/approvals.json`). Only an enabled job with a
+local source below the documents folder (not the Embedding page's staging area) and mode `append`
+or `upsert` can be approved; the folder of the request must lie in the job's folder, the name
+must pass the job's include and exclude filters, the type must be one of
+`RAG_SERVICE_UPLOAD_TYPES` and match the content, and the document must stay below
+`RAG_SERVICE_UPLOAD_MAX_MB` (default 25 MiB). A document with the same name replaces the earlier
+one. Each accepted document starts a run of the job; while a run works, the job is remembered
+(`manager/rag-uploads/pending.json`) and the ingest watcher starts one more run after it. Every
+upload and every refusal is audited (sizes and types, never a name or content). The revocation
+list of the platform is not checked yet: a token's short lifetime limits a revoked client.
+
+**Embedding.** An admin-only page at `/embedding`, fourth under *RAG* and only
 while the `rag` profile is active, that puts files into a collection through the
 ingester, as a run in the background with its status on the page. A collection
 has an *Embed files* link on the Collections page. Files come from two places.
@@ -635,15 +728,15 @@ says so. The limits are `INGEST_MAX_UPLOAD_MB` per file (200) and
 contains an upload that is still staged while it runs. Uploads and runs are audited
 (`rag.ingest.upload.*`, `rag.ingest.run.start`) with counts and ids, never file names.
 
-**Ingest jobs.** Admin-only pages under `/ingest/`, fourth under *RAG*
+**Ingest jobs.** Admin-only pages under `/ingest/`, sixth under *RAG*
 (*Ingest Jobs*) and only while the `rag` profile is active, that
 take over from the web interface `qdrant-ingest` had up to 0.3.0. A **job** says
 what the ingester reads (a folder in the documents folder, S3, WebDAV, SFTP, SMB, FTP, Google Drive,
 Azure Blob Storage or a web directory), which collection on which connection the
 result goes to, what a run does with files that are new, changed or gone, and when
 it runs. Jobs are kept in `ai/rag/catalog/jobs.yaml`, the file the ingester reads,
-and the page is one more editor of it. Five tabs run across the top: *Jobs*,
-*Runs*, *Credentials*, *Leftovers* and *Job file*.
+and the page is one more editor of it. Six tabs run across the top: *Jobs*,
+*Runs*, *Locations*, *Credentials*, *Leftovers* and *Job file*.
 
 The **job list** shows each job with its state (active, disabled, not loaded with
 the ingester's reason, or running its previous version while the ingester keeps an
@@ -706,6 +799,46 @@ a job still refers to cannot be deleted. This keeps a credential out of casual s
 (a copy of the file, a screenshot, a log); it does not protect it from someone who
 can read the file and the `.env` next to it, and a backup contains both. The page
 says so, and says when the ingester is too old to read the file.
+
+**Locations (named sources).** qdrant-ingest 1.3 reads a top-level `sources:` list in
+`jobs.yaml`: a source defined once with a name, which a job refers to with
+`source: {ref: <name>, path: <folder below it>}` instead of a definition of its own. The
+*Locations* tab lists them with their type, address, where each credential comes from and the
+jobs that use them, and creates, changes and deletes them; a location a job of the file still
+uses cannot be deleted. A change is checked against every job that uses it, with the manager's
+rules and the ingester's `validate`, and taken back if the ingester refuses it after the
+reload. *Test* says what it can check: the definition, the catalog as the ingester would load
+it, and whether the ingester serves the location. Reaching the server is not available: the
+ingester has no connection test and the manager holds neither the credential nor rclone, so the
+test names the jobs whose dry run shows it. The job editor offers the locations of the file as
+the first choice of its source section. Without the feature `named_sources` the tab says so and
+offers nothing to change.
+
+**Rights from Nextcloud.** A WebDAV location on Nextcloud can take the document rights from the
+shares (`rights: {provider: nextcloud, group_map, timeout_seconds}`, feature
+`rights_provider`): at every run the ingester reads who a folder is shared with and writes those
+persons and groups into the points. The location's dialog edits the group map (Nextcloud group
+to the full path of a group of the identity provider), fills it with the groups the last runs
+met (`GET /v1/jobs/{id}/rights`) and looks each path up in Keycloak (`group-by-path`, with the
+signed-in person's token; without the bundled Keycloak or the right to read groups only the
+form is checked). The overview of a job and the *Document rights* dialog of a collection show
+what the last runs derived: who reads the whole source, the folders with readers of their own
+and the Nextcloud groups the map does not translate.
+
+**Credentials from the connection registry.** With papaia Connect in the platform catalog
+(entry `connect`) and an ingester that reads from it (feature `connect_registry`), the secret
+fields of a source also offer the registry accounts owned by the ingester's service account
+(`QI_CONNECT_CLIENT_ID` of `ai/rag/.env`, default `svc-rag-ingest`) for the protocol of the
+source; the choice is written as `${connect:<account>}`. The list of jobs and of locations marks
+each credential as local or from the registry. *Move into the registry* on the
+credentials page moves a stored credential once: it adds the account (the value is decrypted in
+memory for that one call), rewrites every reference in jobs and locations, checks and reloads,
+and removes the stored value only after the ingester took the change; a failure restores the
+file and removes the new account again. The manager calls `GET`, `POST` and `DELETE /api/v1/service-owned/accounts` and
+`GET /api/v1/targets` at `CONNECT_URL` (default `https://connect:8080`) over mutual TLS with the
+client certificate of `AUDIT_TLS_CERT_FILE`, with the person's token exchanged for the audience
+`papaia-connect`. Connect decides with the person's role `connect-admin`, and accepts the token
+only when the manager's client is on its `CONNECT_PERSON_CLIENTS`.
 
 **Leftovers and the catalog file.** What a deleted or renamed job embedded stays in
 its collection with the ingester's records of it; *Leftovers* lists those and
@@ -771,7 +904,8 @@ Live containers alone cannot say what is *missing*, so the page reads the
 declared state next to them. For the core stack that is the Compose fragments
 listed in `papaia/src/docker-compose.yml`, filtered by the profiles enabled in
 `COMPOSE_PROFILES`; for add-ons it is the active entries of `deployment.yaml`
-and their own Compose files. A declared service with no container renders as
+and their own Compose files, less a service whose `profiles` are all off (a profile is on when
+`COMPOSE_PROFILES` of the add-on's `.env`, else of the core's, names it). A declared service with no container renders as
 *not deployed* instead of being absent, which is what separates "LocalAI is
 configured but was never started" from "this deployment has no LocalAI". A
 torn-down stack therefore reports every module rather than an empty page —
@@ -896,7 +1030,19 @@ it stands in the form, each question tested without itself among the examples; n
 saved or recorded by the probe. An entry of your own is saved in `sources.yaml` and can be
 removed; an entry an add-on, a module or the inventory declares is saved as an override of
 only the fields that differ, each changed field marked and resettable to the declaration. An
-undescribed MCP server opens as a new entry for the source behind it. **Files** edits the operator files under
+undescribed MCP server opens as a new entry for the source behind it. **Draft an AI map entry**,
+in the menu of a collection on the Collections page (default connection), opens the map with a
+draft for that collection: the manager lists its documents and reads up to two chunks of up to
+eight of them through the search server, with the administrator's own exchanged token and the
+collection's class as route class, so only what that person may read is sampled. The manager's
+model (`MANAGER_MODEL_KEY`, `MANAGER_MODEL_ALIAS`, the same catalog check of `max_class` and
+`test_backend` as the tuning wizard, `x-papaia-data-class` set to the collection's class) drafts
+the coverage, topics, what is not covered and example questions. The draft opens in the editor
+as `rag.<collection>` (lower case) with an access path `rag` to the collection and the
+collection's roles; an entry with that id that exists already is opened for editing with only
+those four fields replaced. The probe runs at once, and the draft is saved only after the
+administrator confirms that it is correct and names no person. Nothing is stored before that;
+the audit log records counts only. **Files** edits the operator files under
 `overlay/knowledge-map/` (own entries, overrides, gold set). The **Governance** tab documents
 owner, classification, personal data, data subjects and the record-of-processing reference of
 each source and the tier of each model (`overlay/knowledge-map/governance.yaml`), confirms an
@@ -1089,7 +1235,20 @@ SemVer counts when it differs). The Add-Ons page counts them, lists them with a
 link to the review (and can narrow the cards to them), and marks the Add-Ons
 entry of the sidebar; **Refresh
 catalogs** fetches every Git catalog first, because the page reads the
-catalogs as they are. **Review upgrade** (`/addons/<name>/upgrade`) stages the
+catalogs as they are. The manager also fetches them on its own
+(`app.core.catalog_refresh`): two minutes after the start every enabled Git catalog not
+tried within the last hour, then each at the interval of Settings (default 6 hours), and when the Add-Ons page is opened while a
+catalog's last attempt is more than an hour old (in the background; the next view shows the
+result). A pass is one job of the queue (`catalog:auto-refresh`, initiator `scheduler`); it
+waits while another job, a restore or an upgrade runs or the installation is locked, stops a
+git command after two minutes and never asks for a password. A catalog that cannot be fetched
+does not fail the job, so an installation without internet access gets no failure mail at
+every interval; the catalog list shows the error on its row instead, and the time of the last
+successful refresh of every Git catalog (by the button or in the background), from
+`manager/catalog-refresh.yaml`. Every fetch is audited as `catalog-refresh` with its trigger.
+A refresh only changes which versions are offered; nothing is installed or upgraded by it.
+It is switched off for all catalogs under Settings, or for one in its edit dialog
+(`auto_refresh: false` in `catalogs.yaml`); local catalogs are never fetched. **Review upgrade** (`/addons/<name>/upgrade`) stages the
 catalog's version in a directory of its own and shows what `papaia-ctl addon
 upgrade --dry-run` reports: the versions, whether this core accepts the new one,
 the components that change, the new configuration keys (generated, asking for a
@@ -1521,8 +1680,8 @@ GET    /audit?module=<id>                 # 303 to /audit/modules/<id> (kit admi
 GET    /audit/modules/<id>?page_token=    # a module's rows in papaia-audit, pseudonymous; auditor
 
 GET    /api/v1/catalogs
-POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?}
-PUT    /api/v1/catalogs/{name}
+POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?, auto_refresh?}
+PUT    /api/v1/catalogs/{name}             # changed fields, auto_refresh among them
 DELETE /api/v1/catalogs/{name}
 POST   /api/v1/catalogs/{name}/refresh     # → 202 {job_id}
 
@@ -1590,6 +1749,26 @@ PUT    /api/v1/rag/ingest/catalog/raw      # {text, revision}
 GET    /api/v1/rag/ingest/catalog/defaults # the defaults every job inherits
 PUT    /api/v1/rag/ingest/catalog/defaults # {defaults}
 
+# Search test and gold sets (through the search server, with the person's own token)
+POST   /api/v1/rag/quality/search          # {collection, query, limit?, route_class?} → {hits} or {refusal}
+GET    /api/v1/rag/quality/gold/{collection}   # questions, expected documents, run history
+PUT    /api/v1/rag/quality/gold/{collection}   # {items: [{question, expected: [..]}]}
+POST   /api/v1/rag/quality/gold/{collection}/run  # {k?, route_class?} → Hit@k, MRR, rank per question
+
+# Tuning wizard of a job (ingester features chunk_preview and sandbox)
+GET    /api/v1/rag/tuning/jobs/{id}        # available?, chunking, model gate, gold set, last session
+POST   /api/v1/rag/tuning/jobs/{id}/start  # {sizes, overlaps?, strategy?, k?} a grid of variants
+POST   /api/v1/rag/tuning/jobs/{id}/step   # move the session on (the page calls it every 5 s)
+POST   /api/v1/rag/tuning/jobs/{id}/cancel # remove the session's sandboxes
+POST   /api/v1/rag/tuning/jobs/{id}/propose   # {count?} questions proposed by the model; stores nothing
+POST   /api/v1/rag/tuning/jobs/{id}/explain   # the model explains the ranking (metrics only)
+POST   /api/v1/rag/tuning/jobs/{id}/apply  # {variant, etag?} write its chunking into the job
+
+# Documents from other modules (rag.uploads/put_document@1)
+GET    /api/v1/rag/ingest/jobs/{id}/service-uploads  # the clients approved for the job, its folder and limits
+PUT    /api/v1/rag/ingest/jobs/{id}/service-uploads  # {clients} admin and CSRF; 409 for a job that cannot take documents
+POST   /api/v1/service/rag/uploads/documents  # bearer token only; {collection, folder?, name, content_base64} → 201 {job_id, path, run}
+
 GET  /api/v1/addons                        # each add-on with its status, its bundled `components`, its `requirements`
                                            #   (`requirements_met`, `requirements_enforced`) and `required_by`
 GET  /api/v1/addons/{name}
@@ -1654,12 +1833,13 @@ POST   /api/v1/upgrade/runner/clear          # acknowledge a finished upgrade
 GET    /api/v1/upgrade/images                # outdated Docker images of the stack and add-ons
 POST   /api/v1/upgrade/images/prune          # {images?} remove them (all, or the named ids)
 
-GET    /api/v1/settings                      # revision, branding, host monitoring, effective branding
+GET    /api/v1/settings                      # revision, branding, host monitoring, catalogs, effective branding
 PUT    /api/v1/settings/branding             # {revision, name?, tagline?}
 POST   /api/v1/settings/branding/logo        # multipart file: PNG, JPEG, WebP or SVG, up to 512 KB
 DELETE /api/v1/settings/branding/logo        # remove the logo
 POST   /api/v1/settings/branding/reset       # {revision} back to the defaults, logo removed
 PUT    /api/v1/settings/host                 # {revision, refresh_seconds} 10 to 3600
+PUT    /api/v1/settings/catalogs             # {revision, auto_refresh, interval_hours} 1 to 168
 
 GET    /api/v1/models                        # the models LiteLLM serves: type, host, price per million tokens
 GET    /api/v1/models/usage                  # ?range=7d|30d|90d|month|custom&from=&to= (UTC days):
@@ -1679,6 +1859,7 @@ POST   /api/v1/knowledge-map/entries           # {fields, revision} a new own en
 PUT    /api/v1/knowledge-map/entries/{id}      # {fields, reset?, revision} own: sources.yaml, declared: override → 202
 DELETE /api/v1/knowledge-map/entries/{id}      # {revision} an own entry → 202 {job_id}
 POST   /api/v1/knowledge-map/entries/probe     # {fields, questions, replaces?} where the questions would land (not saved)
+POST   /api/v1/knowledge-map/drafts/collection # {collection} a drafted entry from a sample of the collection (not saved)
 POST   /api/v1/knowledge-map/files/{key}/check # {content} → {ok, problems}; key: sources|overrides|goldset|governance
 PUT    /api/v1/knowledge-map/files/{key}     # {content, revision} → 202 {job_id}
 GET    /api/v1/knowledge-map/governance      # sources, models, agents and findings of the Governance tab
@@ -1794,6 +1975,8 @@ papaia-manager/
 │       │                   # job editor and schedules, runs, the Embedding page's managed
 │       │                   # jobs, jailed browsing, staged uploads, background clean-up),
 │       │                   # settings_store (settings.yaml and the logo),
+│       │                   # catalog_refresh (background refresh of the add-on catalogs and
+│       │                   # its record catalog-refresh.yaml),
 │       │                   # migrations (one-time moves of older releases' data, migrations.json),
 │       │                   # config/ (Settings > Modules and Overlay: the optional modules, the
 │       │                   # overlay files, their saved versions, the jobs that apply a change),
@@ -1882,7 +2065,7 @@ by at [fidonis.de](https://fidonis.de).
 ## License
 
 `papaia-manager` is released under the [MIT license](LICENSE) —
-*Copyright (c) 2026 Fidonis GmbH (in Gründung) and contributors.*
+*Copyright (c) 2026 Fidonis GmbH and contributors.*
 
 - See [`TRADEMARK.md`](TRADEMARK.md) for the trademark notice covering the
   name "Fidonis" and the project name `papaia-manager`.

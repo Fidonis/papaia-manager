@@ -2,7 +2,9 @@
 
    While a run works the tab polls itself, by rendering its own trigger only then, so the
    polling ends with the run. #}
+{% from "partials/_ingest_rights.html" import rights_block %}
 {% from "partials/_ingest_macros.html" import state_badge, run_badge, progress %}
+{% set pk_lang = pk_frame_lang() %}{% import "pk/components.html" as kit with context %}
 
 <div class="flex flex-col gap-4"
      {% if active %}
@@ -79,6 +81,16 @@
     </div>
   </div>
 
+  {% if rights %}
+  {# ---- rights derived from the source ---- #}
+  <div class="card bg-base-100 border border-base-300">
+    <div class="card-body p-4">
+      <p class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Rights from the source{% endtrans %}</p>
+      {{ rights_block(rights, tz) }}
+    </div>
+  </div>
+  {% endif %}
+
   {# ---- what it does ---- #}
   <div class="card bg-base-100 border border-base-300">
     <div class="card-body p-4">
@@ -88,6 +100,11 @@
         <dd>
           {{ row.source_title }}
           <span class="block break-all font-mono text-xs text-pk-text-muted">{{ row.source_detail }}</span>
+          {% if row.source_ref %}<span class="block text-xs">{% trans %}Location:{% endtrans %} <a class="link font-mono" href="/ingest/sources#source-{{ row.source_ref }}">{{ row.source_ref }}</a></span>{% endif %}
+          {% for origin in row.credential_origins %}
+          {% if origin == 'connect' %}<span class="badge badge-info badge-xs">{% trans %}credential from the registry{% endtrans %}</span>
+          {% else %}<span class="badge badge-ghost badge-xs">{% trans %}local credential{% endtrans %}</span>{% endif %}
+          {% endfor %}
           <span class="block text-xs text-pk-text-muted">{% trans %}Shown in search results as{% endtrans %} <span class="font-mono">{{ row.source_label }}</span></span>
         </dd>
 
@@ -96,6 +113,10 @@
           {% trans collection=row.collection, connection=row.connection %}<span class="font-mono">{{ collection }}</span> on <span class="font-mono">{{ connection }}</span>{% endtrans %}
           {% if model %}<span class="block text-xs text-pk-text-muted">{% trans %}Embedded with <span class="font-mono">{{ model }}</span>{% endtrans %}</span>{% endif %}
           {% if acl_tags %}<span class="block text-xs text-pk-text-muted">{% trans acl_tags=(acl_tags | join(', ')) %}Access tags: {{ acl_tags }}{% endtrans %}</span>{% endif %}
+          {% if acl_users %}<span class="block text-xs text-pk-text-muted">{% trans acl_users=(acl_users | join(', ')) %}Readable by the persons: {{ acl_users }}{% endtrans %}</span>{% endif %}
+          {% if acl_groups %}<span class="block text-xs text-pk-text-muted">{% trans acl_groups=(acl_groups | join(', ')) %}Readable by the groups: {{ acl_groups }}{% endtrans %}</span>{% endif %}
+          {% if acl_rule_count %}<span class="block text-xs text-pk-text-muted">{% trans count=acl_rule_count %}{{ count }} folder with rights of its own{% pluralize %}{{ count }} folders with rights of their own{% endtrans %}</span>{% endif %}
+          {% if engine == 'docling' %}<span class="block text-xs text-pk-text-muted">{% trans %}Text extracted with Docling{% endtrans %}</span>{% endif %}
         </dd>
 
         <dt class="text-pk-text-muted">{% trans %}Each run{% endtrans %}</dt>
@@ -119,4 +140,44 @@
       </dl>
     </div>
   </div>
+
+  {% if uploads and (not uploads.problem or uploads.clients) %}
+  {# ---- documents from other modules (rag.uploads/put_document@1) ---- #}
+  <div class="card bg-base-100 border border-base-300">
+    <div class="card-body p-4">
+      <p class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Documents from other modules{% endtrans %}</p>
+      <p class="text-sm">
+        {% trans folder=(uploads.folder or '/'), audience=uploads.audience %}Another service of the platform can put documents into the folder {{ folder }} of this job when its client is listed here and the platform released that client for {{ audience }}. Each document starts a run of this job; while one works, one more run follows.{% endtrans %}
+      </p>
+      <p class="text-xs text-pk-text-muted">
+        {% trans max_mb=uploads.max_mb, types=uploads.types %}At most {{ max_mb }} MiB per document, of the types {{ types }}, and only names the job's file rules let in.{% endtrans %}
+      </p>
+      {% if uploads.problem %}
+      {{ kit.alert(uploads.problem, tone="warning") }}
+      {% endif %}
+      <div class="flex flex-wrap items-center gap-1.5">
+        {% for client in uploads.clients %}
+        <span class="badge badge-outline gap-1" data-upload-client="{{ client }}">
+          <span class="font-mono">{{ client }}</span>
+          <button type="button" class="btn btn-ghost btn-xs btn-square" aria-label="{{ _('Withdraw the approval of %(client)s', client=client) }}"
+                  data-ingest-action="uploads-revoke" data-job-id="{{ row.id }}" data-client="{{ client }}" data-ingest-after="overview">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </span>
+        {% else %}
+        <span class="text-sm text-pk-text-muted">{% trans %}No client is approved.{% endtrans %}</span>
+        {% endfor %}
+      </div>
+      {% if not uploads.problem %}
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="uploads-client" type="text" class="input input-bordered input-sm w-64 font-mono" maxlength="64"
+               aria-label="{{ _('Client to approve') }}">
+        <button type="button" class="btn btn-sm" data-ingest-action="uploads-allow" data-job-id="{{ row.id }}" data-ingest-after="overview">{% trans %}Approve{% endtrans %}</button>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
 </div>

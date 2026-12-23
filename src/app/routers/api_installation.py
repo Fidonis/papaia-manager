@@ -24,7 +24,10 @@ from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
 from app.core import installation, nodes
 from app.core.audit import write_audit_entry
+from app.core.config import modules, service
+from app.core.jobs import JobQueue
 from app.i18n import gettext as _
+from app.routers.stack_guard import require_idle_stack
 
 router = APIRouter()
 
@@ -53,9 +56,27 @@ class FourEyesBody(_Strict):
     four_eyes: Literal["on", "off"]
 
 
+class ChatToolsBody(_Strict):
+    # The tools and tool servers new chats start with; `servers` None leaves the servers as
+    # they are. `default` returns both to the core's default instead.
+    tools: list[Literal["webSearch", "fileSearch"]] = Field(default_factory=list, max_length=2)
+    servers: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$")]] | None = (
+        Field(default=None, max_length=64)
+    )
+    default: bool = False
+
+
 class LifetimeBody(_Strict):
     idle_days: int = Field(ge=1, le=365)
     max_days: int = Field(ge=1, le=365)
+
+
+def _queue() -> JobQueue:
+    from app.main import _job_queue  # noqa: PLC0415
+
+    if _job_queue is None:
+        raise HTTPException(status_code=503, detail=_("job queue not initialized"))
+    return _job_queue
 
 
 def _paths(settings: Settings) -> installation.Paths:
@@ -261,3 +282,69 @@ async def put_delegations(
         ),
     )
     return {**await _shown(settings), "realm_synced": synced}
+
+
+@router.put(f"{BASE}/chat-tools")
+async def put_chat_tools(
+    request: Request,
+    body: ChatToolsBody,
+    user: PlatformAdmin,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """The tools and tool servers every new chat in LibreChat starts with. The core stores
+    and audits the settings and preselects a server only for the models whose route class
+    covers what it returns; a job then starts LibreChat again, which takes them from then
+    on. Without LibreChat switched on the settings wait for its next start."""
+    verify_csrf(request)
+    shown = await _shown(settings)
+    chat = shown.get("chat")
+    if chat is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=_("The core of this installation keeps no functions for new chats yet "
+                     "(papAIa 1.15.0 or newer)."),
+        )
+    value = None if body.default else installation.chat_tools_value(chat["tools"], body.tools)
+    changes: list[tuple[str, str | None]] = [(installation.CHAT_TOOLS_KEY, value)]
+    servers = chat.get("servers")
+    if body.default:
+        changes.append((installation.CHAT_SERVERS_KEY, None))
+    elif body.servers is not None:
+        if servers is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=_("The chat lists no MCP servers yet; start it once first."),
+            )
+        offered = [s["name"] for s in servers]
+        unknown = [s for s in body.servers if s not in offered]
+        if unknown:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=_("The chat has no MCP server %(names)s.") % {"names": ", ".join(unknown)},
+            )
+        changes.append((installation.CHAT_SERVERS_KEY, installation.chat_servers_value(
+            chat["chosen_servers"], offered, body.servers,
+        )))
+    restart = service.CHAT_PROFILE in modules.active(settings.papaia_config_dir)
+    if restart:
+        await require_idle_stack()
+    await _run(
+        settings, user, "settings.installation.chat_tools", installation.CHAT_TOOLS_KEY,
+        {"tools": value or "default", "keys": [key for key, _v in changes]},
+        installation.apply(_paths(settings), changes),
+    )
+    job_id = None
+    if restart:
+        job = await _queue().enqueue(
+            action=service.CHAT_TOOLS_ACTION,
+            target=f"setting:{installation.CHAT_TOOLS_KEY}",
+            user=user.preferred_username or user.sub,
+            params={},
+            callback=service.chat_tools_callback(
+                user=user.preferred_username or user.sub,
+                workspace_dir=settings.papaia_workspace_dir,
+                config_dir=settings.papaia_config_dir,
+            ),
+        )
+        job_id = job.id
+    return {**await _shown(settings), "job_id": job_id}

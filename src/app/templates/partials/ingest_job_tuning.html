@@ -1,0 +1,137 @@
+{#- The Tuning tab of a job: chunking variants built as sandboxes and measured with the gold set
+    of the job's collection. The component (ragTuning, static/js/pages/rag-quality-components.js)
+    loads its state from /api/v1/rag/tuning/jobs/<job>. -#}
+<div x-data="ragTuning()" class="flex flex-col gap-4">
+  <div x-show="loading" class="flex justify-center py-10"><span class="loading loading-spinner loading-md text-primary"></span></div>
+  <p x-cloak x-show="loadError" class="text-sm text-error" x-text="loadError"></p>
+
+  <template x-if="unavailable()">
+    <div class="alert alert-warning text-sm" role="status"><span x-text="reason"></span></div>
+  </template>
+
+  <template x-if="ready()">
+    <div class="flex flex-col gap-4">
+      <p class="text-sm text-pk-text-muted">{% trans %}The wizard builds a temporary collection for each chunking variant from a sample of up to ten files of this job, asks the questions of the collection's gold set against each, and ranks the variants. The temporary collections are removed after the measurement. The extraction engine cannot be varied here.{% endtrans %}</p>
+
+      <section class="card border border-base-300 bg-base-100" aria-labelledby="tuning-questions-title">
+        <div class="card-body gap-3 p-4">
+          <h2 id="tuning-questions-title" class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Questions{% endtrans %}</h2>
+          <p class="text-sm"><span x-text="questionsText()"></span> <a class="link" :href="searchHref()">{% trans %}Edit the gold set{% endtrans %}</a></p>
+          <div class="flex flex-wrap items-center gap-2" x-show="model.usable">
+            <button type="button" class="btn btn-outline btn-sm" :disabled="proposing" @click="propose()">
+              <span x-show="proposing" x-cloak class="loading loading-spinner loading-xs"></span>
+              {% trans %}Propose questions{% endtrans %}
+            </button>
+            <span class="text-xs text-pk-text-muted" x-text="modelText()"></span>
+          </div>
+          <p class="text-xs text-pk-text-muted" x-show="!model.usable" x-text="noModelText()"></p>
+          <div x-cloak x-show="proposals.length" class="flex flex-col gap-2">
+            <p class="text-xs text-pk-text-muted">{% trans %}Proposed by the model. Check each question before adding it: the expected document is the file the question was written from.{% endtrans %}</p>
+            <ul class="flex flex-col gap-1">
+              <template x-for="(item, index) in proposals" :key="item.key">
+                <li class="flex flex-wrap items-center gap-2 text-sm">
+                  <input type="checkbox" class="checkbox checkbox-sm" x-model="item.take" :aria-label="item.question">
+                  <span x-text="item.question"></span>
+                  <span class="font-mono text-xs text-pk-text-muted" x-text="item.file"></span>
+                </li>
+              </template>
+            </ul>
+            <div><button type="button" class="btn btn-primary btn-sm" :disabled="saving" @click="addProposals()">{% trans %}Add the chosen questions to the gold set{% endtrans %}</button></div>
+          </div>
+          <p x-cloak x-show="questionError" class="text-sm text-error" x-text="questionError"></p>
+        </div>
+      </section>
+
+      <section class="card border border-base-300 bg-base-100" aria-labelledby="tuning-variants-title">
+        <div class="card-body gap-3 p-4">
+          <h2 id="tuning-variants-title" class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Variants{% endtrans %}</h2>
+          <p class="text-xs text-pk-text-muted" x-text="currentText()"></p>
+          <div class="flex flex-wrap items-end gap-3">
+            <div class="form-control">
+              <label class="label py-1" for="tuning-sizes"><span class="label-text">{% trans %}Chunk sizes in words{% endtrans %}</span></label>
+              <input id="tuning-sizes" class="input input-bordered input-sm w-48 font-mono" x-model="sizes" placeholder="200, 400">
+            </div>
+            <div class="form-control">
+              <label class="label py-1" for="tuning-overlaps"><span class="label-text">{% trans %}Overlaps in words{% endtrans %}</span></label>
+              <input id="tuning-overlaps" class="input input-bordered input-sm w-48 font-mono" x-model="overlaps" placeholder="0, 50">
+            </div>
+            <div class="form-control">
+              <label class="label py-1" for="tuning-strategy"><span class="label-text">{% trans %}Strategy{% endtrans %}</span></label>
+              <select id="tuning-strategy" class="select select-bordered select-sm" x-model="strategy">
+                <option value="">{% trans %}As in the job{% endtrans %}</option>
+                <template x-for="name in strategies" :key="name"><option :value="name" x-text="name"></option></template>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" :disabled="!canStart()" @click="start()">{% trans %}Measure the variants{% endtrans %}</button>
+            <button type="button" class="btn btn-ghost btn-sm" x-show="running()" x-cloak @click="cancel()">{% trans %}Cancel{% endtrans %}</button>
+          </div>
+          <p class="text-xs text-pk-text-muted" x-text="gridText()"></p>
+          <p x-cloak x-show="startError" class="text-sm text-error" x-text="startError"></p>
+        </div>
+      </section>
+
+      <section class="card border border-base-300 bg-base-100" aria-labelledby="tuning-result-title" x-show="hasSession()" x-cloak>
+        <div class="card-body gap-3 p-4">
+          <h2 id="tuning-result-title" class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Result{% endtrans %}</h2>
+          <p class="text-sm" x-text="sessionText()"></p>
+          <template x-for="warning in warnings()" :key="warning"><p class="text-xs text-warning" x-text="warning"></p></template>
+          <p class="text-xs text-pk-text-muted" x-show="note()" x-text="note()"></p>
+          <div class="overflow-x-auto">
+            <table class="table table-sm">
+              <caption class="sr-only">{% trans %}Variants ranked by MRR{% endtrans %}</caption>
+              <thead>
+                <tr class="text-xs uppercase text-pk-text-muted">
+                  <th scope="col">{% trans %}Rank{% endtrans %}</th>
+                  <th scope="col">{% trans %}Words{% endtrans %}</th>
+                  <th scope="col">{% trans %}Overlap{% endtrans %}</th>
+                  <th scope="col">{% trans %}Strategy{% endtrans %}</th>
+                  <th scope="col">{% trans %}Chunks{% endtrans %}</th>
+                  <th scope="col">{% trans %}Hit@k{% endtrans %}</th>
+                  <th scope="col">{% trans %}MRR{% endtrans %}</th>
+                  <th scope="col">{% trans %}State{% endtrans %}</th>
+                  <th scope="col"><span class="sr-only">{% trans %}Actions{% endtrans %}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="variant in rows()" :key="variant.key">
+                  <tr>
+                    <td class="text-sm" x-text="rankOf(variant)"></td>
+                    <td class="font-mono text-sm" x-text="variant.words"></td>
+                    <td class="font-mono text-sm" x-text="variant.overlap"></td>
+                    <td class="text-sm" x-text="strategyText(variant)"></td>
+                    <td class="text-sm" x-text="chunksText(variant)"></td>
+                    <td class="text-sm" x-text="hitText(variant)"></td>
+                    <td class="text-sm" x-text="mrrText(variant)"></td>
+                    <td class="text-xs" x-text="stateText(variant)"></td>
+                    <td><button type="button" class="btn btn-outline btn-xs" x-show="canApply(variant)" @click="askApply(variant)">{% trans %}Apply{% endtrans %}</button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div class="flex flex-wrap items-center gap-2" x-show="canExplain()">
+            <button type="button" class="btn btn-outline btn-sm" :disabled="explaining" @click="explain()">
+              <span x-show="explaining" x-cloak class="loading loading-spinner loading-xs"></span>
+              {% trans %}Explain the result{% endtrans %}
+            </button>
+          </div>
+          <p class="whitespace-pre-wrap text-sm" x-show="explanation()" x-text="explanation()"></p>
+          <p x-cloak x-show="resultError" class="text-sm text-error" x-text="resultError"></p>
+        </div>
+      </section>
+
+      <dialog class="modal" x-ref="apply" aria-labelledby="tuning-apply-title">
+        <div class="modal-box">
+          <h3 id="tuning-apply-title" class="text-lg font-semibold">{% trans %}Apply this variant?{% endtrans %}</h3>
+          <p class="mt-2 text-sm" x-text="applyText()"></p>
+          <p class="mt-2 text-sm text-warning">{% trans %}The chunking of the job changes, so its next run reads and embeds every file again. That can take long and costs embedding capacity.{% endtrans %}</p>
+          <p x-cloak x-show="applyError" class="mt-2 text-sm text-error" x-text="applyError"></p>
+          <div class="modal-action">
+            <button type="button" class="btn btn-ghost btn-sm" @click="closeApply()">{% trans %}Cancel{% endtrans %}</button>
+            <button type="button" class="btn btn-primary btn-sm" :disabled="applying" @click="apply()">{% trans %}Apply to the job{% endtrans %}</button>
+          </div>
+        </div>
+      </dialog>
+    </div>
+  </template>
+</div>
