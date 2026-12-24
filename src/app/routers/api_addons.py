@@ -85,8 +85,8 @@ class InstallBody(BaseModel):
     catalog: str
     env: dict[str, str] = {}
     start: bool = True
-    # The version the operator was shown (the `revision` of the install plan). It names a
-    # directory, so only the two forms `stage_revision` makes are taken.
+    # The version the operator was shown (the `revision` of the install plan), in one of the
+    # two forms `stage_revision` makes.
     revision: str | None = Field(default=None, pattern=r"^(?:[0-9a-f]{12}|local-[0-9]{14})$")
     # `names.hash` of the install plan, when the core asks for a confirmation.
     accept_names: AcceptHash | None = None

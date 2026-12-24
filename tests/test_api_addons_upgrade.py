@@ -1034,12 +1034,12 @@ def test_a_confirmation_that_is_no_hash_is_refused(
     assert ctl.calls == []
 
 
-def test_a_revision_that_is_no_revision_names_no_directory(
+def test_a_revision_in_another_format_is_refused_on_install(
     client: TestClient, ctl: _FakeCtl
 ) -> None:
     _names_world()
 
-    assert _install(client, revision="../../x", accept_names=_SHOWN).status_code == 422
+    assert _install(client, revision="latest", accept_names=_SHOWN).status_code == 422
     assert ctl.calls == []
 
 
