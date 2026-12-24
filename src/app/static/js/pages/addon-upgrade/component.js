@@ -21,6 +21,8 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
   return {
     supported: supported, loading: supported, error: "", data: null, plan: null,
     values: {}, backup: true, submitting: false, applied: false,
+    // The opt-in for images the bill of materials does not list; the plan is made with it.
+    acceptImages: false,
     jobId: null, jobStatus: "", log: "",
 
     get missing() {
@@ -43,13 +45,25 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
         .filter(function (p) { return p && typeof p === "object" && "message" in p; });
     },
     get refusals() {
-      return this.parts.map(function (p) { return p.message; }).filter(Boolean);
+      var names = (this.plan && this.plan.names) || {};
+      return this.parts.map(function (p) { return p.message; }).filter(Boolean)
+        .concat(names.refusals || []);
+    },
+    get imagesRefused() {
+      var images = this.plan && this.plan.images;
+      return !!images && images.status === "refused";
+    },
+    // Nothing is started by this upgrade (the add-on is stopped), so its images were not
+    // checked; a later start refuses unlisted ones and has no opt-in of its own.
+    get imagesNotChecked() {
+      var images = this.plan && this.plan.images;
+      return !!images && images.status === "not-checked";
     },
     // The gate gives a reason also for a verdict that does not refuse: a manifest without a
     // requirement is UNKNOWN.
     get gateRefuses() {
       var refused = ["INCOMPATIBLE", "ERROR"].includes(this.plan.compat.status);
-      return this.plan.blocked && (refused || !this.refusals.length);
+      return this.plan.blocked && (refused || (!this.refusals.length && !this.imagesRefused));
     },
     get warnings() {
       return this.parts.reduce(
@@ -70,23 +84,32 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
       if (v === null || v === undefined) return "–";
       return Array.isArray(v) ? v.join(", ") : String(v);
     },
+    // The steps the new version adds to `install_notes`; an older core does not send them.
+    get newInstallNotes() {
+      return (this.plan && this.plan.manifest.install_notes_added) || [];
+    },
     get hasManualSteps() {
       var m = this.plan.manifest;
       return m.keycloak.clients_added.length || Object.keys(m.keycloak.mappers_added).length
-        || m.replace_secrets_added.length;
+        || m.replace_secrets_added.length || this.newInstallNotes.length;
     },
     // The label of the button: "Upgrade to {version}" in the language of the page.
     get applyLabel() {
-      return this.plan ? fmt(T.upgradeTo, { version: this.plan.candidate.version }) : "";
+      if (!this.plan) return "";
+      var confirming = this.plan.names && this.plan.names.confirmation_required;
+      return fmt(confirming ? T.confirmUpgradeTo : T.upgradeTo, { version: this.plan.candidate.version });
     },
 
     load: async function () {
       if (!this.supported) return;
+      var request = {};
+      if (this.data) request.revision = this.data.revision;
+      if (this.acceptImages) request.accept_unlisted_images = true;
       try {
         var r = await fetchImpl(base + "/upgrade-plan", {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-          body: "{}",
+          body: JSON.stringify(request),
         });
         if (authGuard(r)) return;
         if (!r.ok) { this.error = await messageOf(r); return; }
@@ -98,6 +121,14 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
       } finally {
         this.loading = false;
       }
+    },
+
+    // The plan again, after the image opt-in changed; nothing can be applied meanwhile.
+    replan: async function () {
+      this.submitting = true;
+      this.error = "";
+      await this.load();
+      this.submitting = false;
     },
 
     apply: async function () {
@@ -113,7 +144,14 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
         var r = await fetchImpl(base + "/upgrade", {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-          body: JSON.stringify({ env: env, revision: this.data.revision, backup: this.backup }),
+          // accept_names is the hash of exactly the shown names, only when one is asked for.
+          body: JSON.stringify({
+            env: env,
+            revision: this.data.revision,
+            backup: this.backup,
+            accept_names: this.plan.names && this.plan.names.confirmation_required ? this.plan.names.hash : undefined,
+            accept_unlisted_images: this.acceptImages || undefined,
+          }),
         });
         if (authGuard(r)) return;
         if (!r.ok) { this.error = await messageOf(r); this.submitting = false; return; }

@@ -166,3 +166,75 @@ test("a plan that is not blocked shows the warnings of the gate and of the data"
   assert.deepEqual(component.refusals, []);
   assert.deepEqual(component.warnings, ["of the gate", "left behind", "A was changed by hand"]);
 });
+
+const HASH = "sha256:" + "a".repeat(64);
+const NAMES = { hash: HASH, confirmation_required: true, refusals: [], images: [] };
+
+function applying(change, changes) {
+  const answers = {
+    "/api/v1/addons/paper%20less/upgrade-plan": () => reply(200, {
+      ...PLAN, plan: { ...PLAN.plan, needs_input: [], ...change }, ...changes,
+    }),
+    "/api/v1/addons/paper%20less/upgrade": () => reply(409, { detail: "review it again" }),
+  };
+  return setup((url) => answers[url]());
+}
+
+test("the upgrade sends the hash of the shown names only when one is asked for", async () => {
+  const confirmed = applying({ names: NAMES });
+  await confirmed.component.load();
+  await confirmed.component.apply();
+  assert.equal(JSON.parse(confirmed.sent[1].options.body).accept_names, HASH);
+  assert.equal(confirmed.component.error, "review it again");
+
+  const open = applying({ names: { ...NAMES, confirmation_required: false } });
+  await open.component.load();
+  await open.component.apply();
+  assert.deepEqual(Object.keys(JSON.parse(open.sent[1].options.body)).sort(), ["backup", "env", "revision"]);
+});
+
+test("a refusal of the namespace checks is shown with its reason", async () => {
+  const component = await loaded({
+    blocked: true,
+    compat: { status: "COMPATIBLE", warnings: [], reason: "" },
+    names: { ...NAMES, refusals: ["role acme-admin belongs to another add-on"] },
+  });
+  assert.deepEqual(component.refusals, ["role acme-admin belongs to another add-on"]);
+  assert.equal(component.gateRefuses, false);
+  assert.equal(component.canApply, false);
+});
+
+test("unlisted images are accepted only after the opt-in, which makes the plan again", async () => {
+  const { component, sent } = applying({ blocked: true, images: { status: "refused" } });
+  await component.load();
+  assert.equal(component.imagesRefused, true);
+  assert.equal(component.gateRefuses, false);
+  assert.deepEqual(JSON.parse(sent[0].options.body), {});
+  component.acceptImages = true;
+  await component.replan();
+  assert.deepEqual(JSON.parse(sent[1].options.body), { revision: "rev-1", accept_unlisted_images: true });
+  assert.equal(component.submitting, false);
+});
+
+test("a stopped add-on's images are not checked, so the opt-in is offered", async () => {
+  const { component } = applying({ images: { status: "not-checked" } });
+  await component.load();
+  assert.equal(component.imagesNotChecked, true);
+  assert.equal(component.imagesRefused, false);
+  const checked = applying({ images: { status: "verified" } });
+  await checked.component.load();
+  assert.equal(checked.component.imagesNotChecked, false);
+});
+
+test("steps the new version adds to the install notes are manual steps; an older core sends none", async () => {
+  const older = await loaded({});
+  assert.deepEqual(older.newInstallNotes, []);
+  assert.ok(!older.hasManualSteps);
+
+  const newer = await loaded({
+    manifest: { ...PLAN.plan.manifest, install_notes_added: ["Run the new import."] },
+  });
+  assert.deepEqual(newer.newInstallNotes, ["Run the new import."]);
+  assert.ok(newer.hasManualSteps);
+  assert.ok(newer.hasManifestChanges);
+});

@@ -107,7 +107,7 @@ CONVERTED = (
 # The Alpine components each page module registers (`Alpine.data`).
 COMPONENTS = {
     "addons.js": {"catalogRefresh", "addonControls"},
-    "catalogs.js": {"catalogRow"},
+    "catalogs.js": {"catalogRow", "catalogReview"},
     "services.js": {"stackControls", "serviceGroups", "serviceAddon", "stackRunner"},
     "modules.js": {"delegationOverview", "moduleInstall"},
     "nodes.js": set(),
