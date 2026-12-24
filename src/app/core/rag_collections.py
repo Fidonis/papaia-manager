@@ -479,6 +479,11 @@ class CollectionStore:
         self._roles_enforced = roles_enforced
         self._blocked = blocked
 
+    @property
+    def roles_enforced(self) -> bool:
+        """Whether this is the integrated Qdrant, the one the stack's MCP server reads."""
+        return self._roles_enforced
+
     # ── reading ─────────────────────────────────────────────────────────────
 
     async def snapshot(self) -> CollectionsView:
