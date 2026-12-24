@@ -59,6 +59,22 @@
 <div class="mb-4">{{ required_by_list(addon) }}</div>
 {% endif %}
 
+{# What the add-on leaves to the operator (`install_notes`), in the manifest of the installed
+   version. The manifest is foreign content, so every entry is autoescaped text. #}
+{% if addon.install_notes %}
+<div id="addon-install-notes" class="card bg-base-100 border border-base-300 mb-6">
+  <div class="card-body">
+    <h3 class="card-title text-base mb-1">{% trans %}To do by hand{% endtrans %}</h3>
+    <p class="text-xs text-pk-text-muted mb-2">{% trans %}The add-on lists these steps for after its installation. The manager does not run them.{% endtrans %}</p>
+    <ol class="list-decimal list-inside space-y-1 text-sm">
+      {% for note in addon.install_notes %}
+      <li class="whitespace-pre-wrap break-words">{{ note }}</li>
+      {% endfor %}
+    </ol>
+  </div>
+</div>
+{% endif %}
+
 {% if addon.actions %}
 {# Maintenance actions the add-on declares. The request carries only the action name;
    papaia-ctl looks it up in the manifest and runs it. A destructive one asks first, in a

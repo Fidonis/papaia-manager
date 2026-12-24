@@ -43,6 +43,7 @@ from app.core.components import components_for
 from app.core.ctl import CtlError, run_addon_action, run_addon_verb
 from app.core.envforms import EnvField, build_form, field_to_dict
 from app.core.envvalidate import EnvValidationError, coerce_env_values
+from app.core.install_notes import install_notes_at
 from app.core.jobs import JobContext, JobQueue
 from app.core.resolve import outdated_addons, resolve_catalog_addons, update_available
 from app.core.services import load_snapshot
@@ -522,6 +523,10 @@ async def install(
             history=next_history(before, sha),
         )
         ctx.log(f"[info] recorded in installed.yaml (version {ver})")
+        # Shown with the job, so the page that started the install can point at them; the
+        # core has printed them into the log as well.
+        if notes := install_notes_at(dest):
+            ctx.job.params["install_notes"] = notes
         _log_pruned(ctx, prune_after(
             settings.papaia_config_dir, settings.papaia_workspace_dir, name=name, catalog=_cat
         ))

@@ -3805,6 +3805,12 @@ msgstr "Protokoll-Mapper zum Keycloak-Client hinzufügen"
 msgid "Set the Keycloak client secret"
 msgstr "Keycloak-Client-Secret setzen"
 
+msgid "To do by hand"
+msgstr "Von Hand zu erledigen"
+
+msgid "The add-on lists these steps for after its installation. The manager does not run them."
+msgstr "Das Add-on nennt diese Schritte für die Zeit nach der Installation. Der Manager führt sie nicht aus."
+
 msgid "What changed"
 msgstr "Was sich ändert"
 
@@ -10795,6 +10801,10 @@ msgstr "Die Aktion „{action}“ ist fehlgeschlagen &mdash; <a class=\"underlin
 #, python-brace-format
 msgid "The action \"{action}\" finished &mdash; <a class=\"underline\" href=\"{href}\">view log</a>"
 msgstr "Die Aktion „{action}“ ist abgeschlossen &mdash; <a class=\"underline\" href=\"{href}\">Log ansehen</a>"
+
+#, python-brace-format
+msgid "Add-on \"{name}\" has steps to do by hand &mdash; <a class=\"underline\" href=\"{href}\">view them</a>"
+msgstr "Das Add-on „{name}“ nennt Schritte, die von Hand zu erledigen sind &mdash; <a class=\"underline\" href=\"{href}\">ansehen</a>"
 
 msgid "Voice"
 msgstr "Sprachein- und -ausgabe"

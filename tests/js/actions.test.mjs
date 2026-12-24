@@ -33,6 +33,7 @@ function setup(answer) {
       stackActionStarted: "Started.",
       catalogDeleted: 'Catalog "{name}" deleted.',
       catalogRefreshed: 'Catalog "{name}" refreshed.',
+      addonInstallNotes: '{name} <a href="{href}">steps</a>',
     },
     toaster: { show: (type, html) => shown.push([type, html]) },
     report: (failure) => reported.push(failure),
@@ -199,6 +200,23 @@ test("a refused maintenance action goes to the section; a session end is reporte
   const without = maintenance(() => reply(409, { detail: "Locked." }, "x"));
   assert.equal(await without.actions.addonMaintenanceAction("wiki", "check"), false);
   assert.equal(without.reported.length, 1);
+});
+
+test("a gallery install whose add-on has steps to do by hand links to the list", async () => {
+  const run = async (job) => {
+    const made = setup((url) =>
+      url.startsWith("/api/v1/jobs/") ? reply(200, job, "x") : reply(202, { job_id: "j-3" }, "x"),
+    );
+    assert.equal(await made.actions.galleryAction("paper less", "install", { catalog: "c" }), true);
+    await new Promise((resolve) => setImmediate(resolve));
+    return made.shown;
+  };
+  const shown = await run({ status: "succeeded", install_notes: ["<b>one</b>"] });
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0][0], "warning");
+  assert.equal(shown[0][1], 'paper less <a href="/addons/paper%20less">steps</a>');
+  assert.deepEqual(await run({ status: "succeeded" }), []);
+  assert.deepEqual(await run({ status: "failed", install_notes: [] }), []);
 });
 
 test("stageModule posts to the module's address with the token and returns where to go on", async () => {
