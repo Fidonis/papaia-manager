@@ -60,7 +60,7 @@ async def get_job_log(
 
 
 def _job_dict(job: Any) -> dict[str, Any]:
-    return {
+    data: dict[str, Any] = {
         "id": job.id,
         "action": job.action,
         "target": job.target,
@@ -71,3 +71,7 @@ def _job_dict(job: Any) -> dict[str, Any]:
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
         "exit_code": job.exit_code,
     }
+    # An add-on install leaves steps to do by hand (`install_notes` of the manifest).
+    if job.install_notes:
+        data["install_notes"] = job.install_notes
+    return data

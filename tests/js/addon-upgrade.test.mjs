@@ -166,3 +166,16 @@ test("a plan that is not blocked shows the warnings of the gate and of the data"
   assert.deepEqual(component.refusals, []);
   assert.deepEqual(component.warnings, ["of the gate", "left behind", "A was changed by hand"]);
 });
+
+test("steps the new version adds to the install notes are manual steps; an older core sends none", async () => {
+  const older = await loaded({});
+  assert.deepEqual(older.newInstallNotes, []);
+  assert.ok(!older.hasManualSteps);
+
+  const newer = await loaded({
+    manifest: { ...PLAN.plan.manifest, install_notes_added: ["Run the new import."] },
+  });
+  assert.deepEqual(newer.newInstallNotes, ["Run the new import."]);
+  assert.ok(newer.hasManualSteps);
+  assert.ok(newer.hasManifestChanges);
+});

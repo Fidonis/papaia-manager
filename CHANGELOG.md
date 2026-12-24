@@ -12,6 +12,11 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+### Added
+- The install notes of an add-on (`install_notes`, the steps to do by hand) are listed on the
+  page of the installed add-on; an install started from a gallery card links to them, and the
+  review of an upgrade lists the ones the new version adds (Fidonis/papaia#243).
+
 ## [1.13.0] - 2026-12-23
 
 Manager 1.13.0 brings the RAG administration, refreshes the add-on catalogs in the background and

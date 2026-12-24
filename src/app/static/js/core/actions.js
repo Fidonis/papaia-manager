@@ -125,11 +125,22 @@ export function createActions({
     return true;
   }
 
-  // Reloads the dashboard gallery after the job finishes.
+  // Reloads the dashboard gallery after the job finishes. An install whose add-on leaves
+  // steps to do by hand says so and links to the add-on's page, where the list is.
   function galleryAction(name, verb, body) {
     return addonPost(name, verb, body).then((data) => {
       if (!data) return false;
-      poll(data.job_id, () => swap("/partials/addons", "#addon-gallery"));
+      poll(data.job_id, (job) => {
+        swap("/partials/addons", "#addon-gallery");
+        if (job.install_notes && job.install_notes.length) {
+          const href = "/addons/" + encodeURIComponent(name);
+          const link = fmtHtml(' <a class="underline" href="{href}">{label}</a>', {
+            href,
+            label: texts.addonInstallNotesLink,
+          });
+          toaster.show("warning", fmtHtml(texts.addonInstallNotes, { name }) + link);
+        }
+      });
       return true;
     });
   }

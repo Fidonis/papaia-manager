@@ -664,6 +664,17 @@ def test_an_upgrade_of_a_catalog_that_moved_since_the_review_is_refused(
     assert queue.enqueued == []
 
 
+def test_the_new_install_notes_of_a_plan_are_read_like_the_installed_ones(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _world()
+    ctl.plan["manifest"] = {"install_notes_added": ["a\u202eb", "  ", "next\nline"]}
+
+    plan = _post(client, "paperless/upgrade-plan").json()["plan"]
+
+    assert plan["manifest"]["install_notes_added"] == ["a?b", "next\nline"]
+
+
 def test_upgrade_is_denied_to_a_plain_user_and_needs_the_csrf_token(
     client: TestClient, queue: _FakeQueue, ctl: _FakeCtl
 ) -> None:
