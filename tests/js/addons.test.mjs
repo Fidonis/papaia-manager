@@ -23,8 +23,9 @@ const NAMES = {
   hash: "sha256:" + "a".repeat(64), confirmation_required: true, refusals: [], images: ["web: x/y:1"],
 };
 
-// `planned` is what install-plan answers, `refusal` the body of a refused install or plan.
-function setup({ ok = true, confirmAnswer = true, win = null, planned = { supported: false }, refusal = null } = {}) {
+// `planned` is what install-plan answers, `refusal` the body of a refused install or plan,
+// `offers` the answers to the questions about realm roles, one per question.
+function setup({ ok = true, confirmAnswer = true, win = null, planned = { supported: false }, refusal = null, offers = [] } = {}) {
   const calls = [];
   const swaps = [];
   const polls = [];
@@ -40,6 +41,10 @@ function setup({ ok = true, confirmAnswer = true, win = null, planned = { suppor
     return Promise.resolve(ok);
   };
   const actions = {
+    ragRequest: (...args) => {
+      calls.push(["ragRequest", ...args]);
+      return Promise.resolve(offers.shift());
+    },
     addonAction: redraw("addonAction"),
     galleryAction: redraw("galleryAction"),
     send: (...args) => {
@@ -388,3 +393,66 @@ for (const planned of [{ supported: true, revision: "r1", names: NAMES }, { supp
     assert.deepEqual(calls.map((c) => c[0]), ["send"]);
   });
 }
+
+const OFFER = {
+  state: "listed",
+  confirm: "sha256:" + "b".repeat(64),
+  roles: [{ name: "docs-user", users: ["adam"], groups: [], included_in: [] }],
+};
+const answered = (data) => ({ ok: true, data });
+
+test("the uninstall dialog asks for the roles and ticks nothing", async () => {
+  const { component, calls } = setup({ offers: [answered(OFFER)] });
+  await component.openUninstall("docs");
+  assert.equal(component.$refs.uninstallModal.opened, 1);
+  assert.deepEqual(calls, [["ragRequest", "GET", "/api/v1/addons/docs/uninstall-roles"]]);
+  assert.deepEqual(component.roleOffer, OFFER);
+  assert.equal(component.rolesLoading, false);
+  assert.equal(component.deleteRoles, false);
+  await component.uninstall("detail", "docs");
+  assert.equal(component.$refs.uninstallModal.closed, 1);
+  assert.deepEqual(calls.at(-1), ["addonAction", "docs", "uninstall", {}]);
+});
+
+test("a ticked deletion sends the confirmation of the shown list", async () => {
+  const { component, calls } = setup({ offers: [answered(OFFER)] });
+  await component.openUninstall("docs");
+  component.deleteRoles = true;
+  await component.uninstall("gallery", "docs");
+  assert.deepEqual(calls.at(-1), ["galleryAction", "docs", "uninstall", { confirm_delete_roles: OFFER.confirm }]);
+});
+
+test("a tick is forgotten when a dialog opens again, and nothing is sent without a list", async () => {
+  const { component, calls } = setup({
+    offers: [answered(OFFER), answered({ state: "unlisted" }), { ok: false, handled: true }],
+  });
+  await component.openUninstall("docs");
+  component.deleteRoles = true;
+  await component.openUninstall("docs");
+  assert.equal(component.deleteRoles, false);
+  component.deleteRoles = true;
+  await component.uninstall("detail", "docs");
+  assert.deepEqual(calls.at(-1), ["addonAction", "docs", "uninstall", {}]);
+  await component.openUninstall("docs");
+  assert.deepEqual(component.roleOffer, { state: "unlisted" });
+});
+
+test("a late answer to an earlier dialog is dropped", async () => {
+  const { component } = setup({ offers: [answered(OFFER), answered({ state: "none" })] });
+  const first = component.openUninstall("docs");
+  const second = component.openRollback("docs");
+  await Promise.all([first, second]);
+  assert.deepEqual(component.roleOffer, { state: "none" });
+});
+
+test("the rollback asks for the roles and sends a ticked confirmation with the choice", async () => {
+  const { component, calls } = setup({ offers: [answered(OFFER)] });
+  await component.openRollback("docs");
+  assert.deepEqual(calls, [["ragRequest", "GET", "/api/v1/addons/docs/rollback-roles"]]);
+  component.mode = "code";
+  component.deleteRoles = true;
+  await component.rollback("docs");
+  assert.deepEqual(calls.at(-1), [
+    "addonAction", "docs", "rollback", { restore_data: false, confirm_delete_roles: OFFER.confirm },
+  ]);
+});

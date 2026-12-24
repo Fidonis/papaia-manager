@@ -13472,3 +13472,48 @@ msgstr "Das Add-on läuft nicht, deshalb werden seine Images jetzt nicht geprüf
 
 msgid "Afterwards, Roll back on the add-on's page cannot go back: that needs a confirmation of its own with papaia-ctl addon rollback, and is refused if this upgrade moves the add-on from another source to an attached Git catalog."
 msgstr "Danach führt „Zurückrollen“ auf der Seite des Add-ons nicht zurück: Der Weg zurück braucht eine eigene Bestätigung mit papaia-ctl addon rollback und wird abgelehnt, wenn dieses Upgrade das Add-on von einer anderen Quelle auf einen eingebundenen Git-Katalog umstellt."
+
+msgid "deleting realm roles needs the role that manages users and roles"
+msgstr "Realm-Rollen zu löschen braucht die Rolle, die Benutzer und Rollen verwaltet"
+
+msgid "The realm roles or who holds them changed since they were shown, or they cannot be listed now. Check the list and confirm again."
+msgstr "Die Realm-Rollen oder ihre Zuweisungen haben sich seit der Anzeige geändert, oder sie lassen sich gerade nicht auflisten. Prüfen Sie die Liste und bestätigen Sie erneut."
+
+msgid "The realm roles to delete changed since they were confirmed, or cannot be listed now. Nothing was changed."
+msgstr "Die zu löschenden Realm-Rollen haben sich seit der Bestätigung geändert oder lassen sich gerade nicht auflisten. Es wurde nichts geändert."
+
+msgid "Realm roles that can be deleted"
+msgstr "Realm-Rollen, die gelöscht werden können"
+
+msgid "Users:"
+msgstr "Benutzer:"
+
+msgid "Groups:"
+msgstr "Gruppen:"
+
+msgid "and more"
+msgstr "und weitere"
+
+msgid "Also held through these roles:"
+msgstr "Auch über diese Rollen vergeben:"
+
+msgid "Also delete these roles and every assignment of them"
+msgstr "Diese Rollen und alle ihre Zuweisungen mit löschen"
+
+msgid "This cannot be undone. Without it the roles stay."
+msgstr "Das lässt sich nicht rückgängig machen. Ohne diese Auswahl bleiben die Rollen erhalten."
+
+msgid "The realm roles cannot be listed now, so they stay."
+msgstr "Die Realm-Rollen lassen sich gerade nicht auflisten und bleiben deshalb erhalten."
+
+msgid "These realm roles stay:"
+msgstr "Diese Realm-Rollen bleiben erhalten:"
+
+msgid "Deleting them needs this role:"
+msgstr "Zum Löschen wird diese Rolle benötigt:"
+
+msgid "Looking up the realm roles…"
+msgstr "Realm-Rollen werden ermittelt…"
+
+msgid "Realm roles the new version drops"
+msgstr "Realm-Rollen, die die neue Version nicht mehr mitbringt"

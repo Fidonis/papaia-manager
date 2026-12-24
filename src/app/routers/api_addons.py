@@ -18,6 +18,7 @@ from app.core import core_catalogs, nodes
 from app.core import requirements as addon_requirements
 from app.core.actions import actions_at
 from app.core.addon_names import for_display, is_confirmed, name_changes
+from app.core.addon_roles import ROLLBACK, UNINSTALL, UPGRADE, ensure_unchanged
 from app.core.addon_upgrades import (
     InstallPlan,
     Staged,
@@ -73,7 +74,9 @@ from app.core.state import (
     load_deployment_yaml,
 )
 from app.i18n import gettext
+from app.routers.api_addon_roles import confirmed_roles, role_preview
 from app.routers.stack_guard import refuse_while_locked
+from app.routers.users_deps import KeycloakTransport
 
 router = APIRouter(prefix="/api/v1/addons")
 
@@ -122,6 +125,8 @@ class StopBody(BaseModel):
 
 class UninstallBody(BaseModel):
     clean_up: bool = False
+    # Also delete the add-on's realm roles: the `confirm` of the list that was shown.
+    confirm_delete_roles: AcceptHash | None = None
 
 
 class RestartBody(BaseModel):
@@ -141,6 +146,8 @@ class UpgradeBody(BaseModel):
     backup: bool = True
     accept_names: AcceptHash | None = None
     accept_unlisted_images: bool = False
+    # Also delete the realm roles the new version drops: the `confirm` of the list that was shown.
+    confirm_delete_roles: AcceptHash | None = None
 
     @model_validator(mode="after")
     def _images(self) -> UpgradeBody:
@@ -157,6 +164,9 @@ class RollbackBody(BaseModel):
     # False: the add-on goes back to the old code and keeps today's data. True: the data of the
     # restore point taken before the upgrade is restored too, and what was written since is lost.
     restore_data: bool = False
+    # Also delete the realm roles the earlier version does not declare: the `confirm` of the
+    # list that was shown.
+    confirm_delete_roles: AcceptHash | None = None
 
 
 class ActionBody(BaseModel):
@@ -934,20 +944,39 @@ async def uninstall(
     request: Request,
     user: AdminUser,
     settings: Annotated[Settings, Depends(get_settings)],
+    transport: KeycloakTransport,
 ) -> dict[str, str]:
     verify_csrf(request)
     refuse_while_locked(settings)
     _refuse_while_required(name, settings)
+    _roles: tuple[str, ...] = ()
+    if body.confirm_delete_roles is not None:
+        _roles = await confirmed_roles(
+            body.confirm_delete_roles, action=UNINSTALL, name=name, request=request,
+            user=user, settings=settings, transport=transport,
+        )
     queue = _queue()
     _username = _user_id(user)
     _clean = body.clean_up
     _recorded = load_installed(settings.papaia_config_dir).get(name)
     _catalog = _recorded.catalog if _recorded is not None else None
+    _params: dict[str, Any] = {"clean_up": _clean}
+    if _roles:
+        _params["delete_roles"] = list(_roles)
 
     async def _callback(ctx: JobContext) -> None:
         _refuse_while_required(name, settings)
         ctx.log(f"[ctl] papaia-ctl addon uninstall {name}")
         flags = ["--clean-up"] if _clean else []
+        if _roles:
+            await ensure_unchanged(
+                _roles,
+                name=name,
+                workspace_dir=settings.papaia_workspace_dir,
+                config_dir=settings.papaia_config_dir,
+            )
+            flags.append("--delete-roles")
+            ctx.log(f"[info] deletion of these realm roles is asked for: {', '.join(_roles)}")
         gen = await run_addon_verb(
             verb="uninstall",
             name=name,
@@ -968,13 +997,12 @@ async def uninstall(
             user=_username,
             action="uninstall",
             target=name,
-            params={"clean_up": _clean},
+            params=_params,
             job_id=ctx.job.id,
         )
 
     job = await queue.enqueue(
-        action="uninstall", target=name, user=_username,
-        params={"clean_up": _clean}, callback=_callback,
+        action="uninstall", target=name, user=_username, params=_params, callback=_callback,
     )
     return {"job_id": job.id, "status": "queued"}
 
@@ -1072,6 +1100,7 @@ async def upgrade_plan(
     request: Request,
     user: AdminUser,
     settings: Annotated[Settings, Depends(get_settings)],
+    transport: KeycloakTransport,
 ) -> dict[str, Any]:
     """What upgrading `name` to the catalog's version would change, without changing it.
 
@@ -1104,7 +1133,7 @@ async def upgrade_plan(
     candidate = str((plan.get("candidate") or {}).get("version", staged.version))
     if "names" in plan:
         plan["names"] = core_catalogs.printable(for_display(plan["names"]))
-    return {
+    answer: dict[str, Any] = {
         "revision": staged.revision,
         "plan": plan,
         "name_changes": core_catalogs.printable(changes),
@@ -1115,6 +1144,13 @@ async def upgrade_plan(
             for c in changelog_between(staged.path, current, candidate)
         ],
     }
+    # Only a core that says which roles the new version drops can delete them (core ADR 0049).
+    if plan.get("roles_dropped"):
+        answer["role_removal"] = await role_preview(
+            action=UPGRADE, name=name, request=request, user=user, settings=settings,
+            transport=transport, new_path=staged.path,
+        )
+    return answer
 
 
 @router.post("/{name}/upgrade", status_code=status.HTTP_202_ACCEPTED)
@@ -1124,6 +1160,7 @@ async def upgrade(
     request: Request,
     user: AdminUser,
     settings: Annotated[Settings, Depends(get_settings)],
+    transport: KeycloakTransport,
 ) -> dict[str, str]:
     """Move `name` to the catalog's version with `papaia-ctl addon upgrade`.
 
@@ -1177,6 +1214,13 @@ async def upgrade(
             detail={"field": missing[0], "message": gettext("a value is required")},
         )
 
+    _roles: tuple[str, ...] = ()
+    if body.confirm_delete_roles is not None:
+        _roles = await confirmed_roles(
+            body.confirm_delete_roles, action=UPGRADE, name=name, request=request,
+            user=user, settings=settings, transport=transport, new_path=staged.path,
+        )
+
     queue = _queue()
     _username = _user_id(user)
     _backup = body.backup
@@ -1190,10 +1234,23 @@ async def upgrade(
         "answered": sorted(answers),
         **_confirmed,
     }
+    if _roles:
+        _params["delete_roles"] = list(_roles)
 
     async def _callback(ctx: JobContext) -> None:
+        if _roles:
+            await ensure_unchanged(
+                _roles,
+                name=name,
+                workspace_dir=settings.papaia_workspace_dir,
+                config_dir=settings.papaia_config_dir,
+                new_path=staged.path,
+            )
         answers_file = write_answers_file(answers) if answers else None
         flags = [f"--path={staged.path}", "-y", *_flags]
+        if _roles:
+            flags.append("--delete-roles")
+            ctx.log(f"[info] deletion of these realm roles is asked for: {', '.join(_roles)}")
         if not _backup:
             flags.append("--no-backup")
         if answers_file is not None:
@@ -1254,6 +1311,7 @@ async def rollback(
     request: Request,
     user: AdminUser,
     settings: Annotated[Settings, Depends(get_settings)],
+    transport: KeycloakTransport,
 ) -> dict[str, str]:
     """One step back, with `papaia-ctl addon rollback`.
 
@@ -1283,6 +1341,13 @@ async def rollback(
             "the restore point taken before the upgrade no longer exists"
         ))
 
+    _roles: tuple[str, ...] = ()
+    if body.confirm_delete_roles is not None:
+        _roles = await confirmed_roles(
+            body.confirm_delete_roles, action=ROLLBACK, name=name, request=request,
+            user=user, settings=settings, transport=transport, new_path=previous.path,
+        )
+
     queue = _queue()
     _username = _user_id(user)
     _restore = body.restore_data
@@ -1293,9 +1358,27 @@ async def rollback(
         "restore_data": _restore,
         "restore_point": previous.restore_point if _restore else None,
     }
+    if _roles:
+        _params["delete_roles"] = list(_roles)
 
     async def _callback(ctx: JobContext) -> None:
         flags = ["-y"] + (["--restore-data"] if _restore else [])
+        if _roles:
+            # papaia-ctl goes back to what deployment.yaml names now, not at the request.
+            latest = previous_version(
+                settings.papaia_config_dir,
+                settings.papaia_workspace_dir,
+                deployment_entry(settings.papaia_config_dir, name),
+            )
+            await ensure_unchanged(
+                _roles,
+                name=name,
+                workspace_dir=settings.papaia_workspace_dir,
+                config_dir=settings.papaia_config_dir,
+                new_path=(latest or previous).path,
+            )
+            flags.append("--delete-roles")
+            ctx.log(f"[info] deletion of these realm roles is asked for: {', '.join(_roles)}")
         ctx.log(f"[ctl] papaia-ctl addon rollback {name}")
         try:
             gen = await run_addon_verb(

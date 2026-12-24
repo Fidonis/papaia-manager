@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/_csp.html" import data_island %}
 {% from "partials/_names_review.html" import names_review, unlisted_images_option %}
+{% from "partials/_role_removal.html" import role_removal %}
 
 {% block page_modules %}
 <script type="module" src="{{ asset_url('js/pages/addon-upgrade.js') }}"></script>
@@ -279,6 +280,15 @@
               </label>
             </div>
           </template>
+        </div>
+      </div>
+
+      {# ── Realm roles the new version drops (core ADR 0049) ──────── #}
+      <div class="card bg-base-100 border border-base-300"
+           x-show="data.role_removal && data.role_removal.state !== 'none' && !applied" x-cloak>
+        <div class="card-body gap-3">
+          <h3 class="card-title text-base">{% trans %}Realm roles the new version drops{% endtrans %}</h3>
+          {{ role_removal('data.role_removal', 'deleteRoles', heading=false) }}
         </div>
       </div>
 
