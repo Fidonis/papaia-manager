@@ -13,6 +13,9 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- The install notes of an add-on (`install_notes`, the steps to do by hand) are listed on the
+  page of the installed add-on; an install started from a gallery card links to them, and the
+  review of an upgrade lists the ones the new version adds (Fidonis/papaia#243).
 - With papAIa core 1.15.0, catalogs are attached, confirmed, refreshed and detached through
   `papaia-ctl catalog`. The dialog shows publisher, claimed namespaces, signing key and warnings
   before anything is accepted (#338).

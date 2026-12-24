@@ -48,6 +48,7 @@ from app.core.ingest import catalog as ingest_catalog
 from app.core.ingest import runs as ingest_runs
 from app.core.ingest.errors import IngestError, InvalidRequest, NotFound
 from app.core.ingest.uploads import new_store as new_upload_store
+from app.core.install_notes import install_notes_at
 from app.core.inventory import LINK_PROFILE, SELF_PROFILE
 from app.core.jobs import Job, JobQueue
 from app.core.module_catalog import module_json, read_catalog, workplace_integrations
@@ -2092,6 +2093,8 @@ async def _get_addon(
             deploy_entry,
         ),
         "env_fields": env_fields,
+        # What the installed version leaves to the operator after installing it.
+        "install_notes": install_notes_at(addon_path) if variant_inst else [],
         # Declared maintenance actions, offered while the add-on is installed and active, and
         # not in a distributed installation, where `papaia-ctl addon run` refuses them.
         "actions": actions_at(addon_path)

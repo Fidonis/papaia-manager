@@ -48,6 +48,7 @@ from app.core.components import components_for
 from app.core.ctl import CtlError, is_addon_name, run_addon_action, run_addon_verb
 from app.core.envforms import EnvField, build_form, field_to_dict
 from app.core.envvalidate import EnvValidationError, coerce_env_values
+from app.core.install_notes import install_notes, install_notes_at
 from app.core.jobs import JobContext, JobQueue
 from app.core.resolve import outdated_addons, resolve_catalog_addons, update_available
 from app.core.services import load_snapshot
@@ -659,6 +660,9 @@ async def install(
             history=next_history(before, sha),
         )
         ctx.log(f"[info] recorded in installed.yaml (version {ver})")
+        # Shown with the job, so the page that started the install can point at them; the
+        # core has printed them into the log as well.
+        ctx.job.install_notes = install_notes_at(dest)
         _log_pruned(ctx, prune_after(
             settings.papaia_config_dir, settings.papaia_workspace_dir, name=name, catalog=_cat
         ))
@@ -1075,6 +1079,12 @@ async def upgrade_plan(
         catalog=inst.catalog,
         extra=staged.path,
     )
+    # The new steps are texts of the add-on, read like the ones of an installed version.
+    delta = plan.get("manifest")
+    if isinstance(delta, dict) and "install_notes_added" in delta:
+        delta["install_notes_added"] = install_notes(
+            {"install_notes": delta["install_notes_added"]}
+        )
     fields = _addon_fields(name, staged.path, settings)
     asked = answerable_keys(plan)
     current = str((plan.get("current") or {}).get("version", inst.manifest_version))

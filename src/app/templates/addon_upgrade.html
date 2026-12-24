@@ -191,6 +191,10 @@
                 <template x-for="k in plan.manifest.replace_secrets_added" :key="k">
                   <li><span>{% trans %}Set the Keycloak client secret{% endtrans %}</span> <span class="font-mono" x-text="k"></span></li>
                 </template>
+                {# Steps the new version adds to `install_notes`, as the add-on wrote them. #}
+                <template x-for="(note, i) in newInstallNotes" :key="i">
+                  <li class="whitespace-pre-wrap break-words" x-text="note"></li>
+                </template>
               </ul>
             </div>
           </div>
@@ -319,6 +323,17 @@
           </div>
           <div class="alert alert-warning py-2" x-show="jobStatus === 'failed'" x-cloak>
             <span class="text-xs">{% trans %}The add-on may already run from the new version. Open the add-on page: if an earlier version is offered there, you can go back to it.{% endtrans %}</span>
+          </div>
+          {# The new steps again, next to the outcome, so they are not only found in the log. #}
+          <div id="upgrade-install-notes" class="alert alert-info py-2" x-show="jobStatus === 'succeeded' && newInstallNotes.length" x-cloak>
+            <div class="text-xs">
+              <p class="font-semibold">{% trans %}To do by hand after the upgrade:{% endtrans %}</p>
+              <ol class="list-decimal list-inside">
+                <template x-for="(note, i) in newInstallNotes" :key="i">
+                  <li class="whitespace-pre-wrap break-words" x-text="note"></li>
+                </template>
+              </ol>
+            </div>
           </div>
           <pre class="bg-base-200 rounded-lg p-3 text-xs overflow-x-auto max-h-96 overflow-y-auto" x-text="log"></pre>
           <div class="flex justify-end gap-2">

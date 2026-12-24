@@ -37,6 +37,9 @@ class Job:
     finished_at: datetime | None = None
     exit_code: int | None = None
     params: dict[str, Any] = field(default_factory=dict)
+    # What an add-on install leaves to do by hand. Not a parameter of the job: the parameters
+    # go into the audit log, and these are texts of the add-on.
+    install_notes: list[str] = field(default_factory=list)
 
 
 @dataclass

@@ -1156,6 +1156,13 @@ add-on's `.env`. The pinned tags are read from that file, so the pages need no
 Docker. The list is also `components` in the JSON of an add-on. A catalog whose
 manifests have no `components` shows nothing new.
 
+**Install notes.** An add-on can name steps the operator has to do by hand (`install_notes`
+in its manifest, a list or one text; papaia-ctl prints them at the end of
+`addon install`). The page of an installed add-on lists the ones of the installed
+version, an install started from a gallery card says that there are some and links to
+them, and the review of an upgrade lists the ones the new version adds. They are text
+of the add-on and are only shown, never run.
+
 **Requirements.** An add-on can require other add-ons (`requires.addons` in its
 manifest, by name or with a version range; papAIa 1.9.0 and newer). The gallery card
 and the add-on page show each requirement as a badge that links to the required

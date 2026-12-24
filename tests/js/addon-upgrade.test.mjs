@@ -225,3 +225,16 @@ test("a stopped add-on's images are not checked, so the opt-in is offered", asyn
   await checked.component.load();
   assert.equal(checked.component.imagesNotChecked, false);
 });
+
+test("steps the new version adds to the install notes are manual steps; an older core sends none", async () => {
+  const older = await loaded({});
+  assert.deepEqual(older.newInstallNotes, []);
+  assert.ok(!older.hasManualSteps);
+
+  const newer = await loaded({
+    manifest: { ...PLAN.plan.manifest, install_notes_added: ["Run the new import."] },
+  });
+  assert.deepEqual(newer.newInstallNotes, ["Run the new import."]);
+  assert.ok(newer.hasManualSteps);
+  assert.ok(newer.hasManifestChanges);
+});
