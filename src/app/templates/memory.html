@@ -101,10 +101,12 @@
 </div>
 
 {% call kit.section(_("Teams"), "memory-teams", description=_("The groups of the sign-in service. What a team keeps also counts in the groups below it.")) %}
-{% if teams %}
+{% if not overview.teams_on %}
+<div id="memory-teams-off">{{ kit.empty(_("The memory of teams is switched off. An administrator switches it on under “Settings › Installation”; its entries are kept."), symbol="user", compact=true) }}</div>
+{% elif teams %}
 <ul id="memory-team-tree" class="m-0 list-none divide-x-0 divide-y divide-solid divide-pk-border rounded-box border border-solid border-pk-border bg-pk-surface-raised px-5 py-1">{{ branch(teams) }}</ul>
 {% else %}
-{{ kit.empty(_("There is no team, or the memory of teams is switched off under “Settings › Installation”."), symbol="user", compact=true) }}
+{{ kit.empty(_("There is no team. A team is a group of the sign-in service that is not marked as technical."), symbol="user", compact=true) }}
 {% endif %}
 {% endcall %}
 {% endif %}

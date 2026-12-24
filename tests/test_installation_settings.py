@@ -83,7 +83,7 @@ class FakeCore:
         self.available: list[dict[str, Any]] | None = None
         # memory.*: None is a core that keeps no such settings.
         self.memory: dict[str, Any] | None = {
-            "company": "on", "teams": "on", "personal": "off", "learning": "off",
+            "company": "on", "teams": "on", "personal": "on", "learning": "off",
         }  # fmt: skip
 
     # -- what the core keeps ----------------------------------------------------------------
@@ -897,7 +897,7 @@ def test_servers_need_a_rendered_chat(client: TestClient, core: FakeCore, jobs: 
 # -- the switches of the memory -------------------------------------------------------------
 
 
-_SWITCHES = {"company": True, "teams": True, "personal": False, "learning": False}
+_SWITCHES = {"company": True, "teams": True, "personal": True, "learning": False}
 
 
 def test_the_memory_card_shows_the_switches_and_the_pointer(
@@ -910,6 +910,7 @@ def test_the_memory_card_shows_the_switches_and_the_pointer(
         assert ("checked" in control) is on, name
         # Works council and data protection belong to what is kept of persons.
         assert ("memory-legal" in control) is (name in ("personal", "learning")), name
+    assert "Learning is off in a new installation" in card
     assert "§ 87 (1) no. 6 BetrVG" in card and "not legal advice" in card
     assert 'id="memory-inactive"' in card and "papaia-ctl setup --memory" in card
     (config_dir / ".env").write_text("COMPOSE_PROFILES=memory\n", encoding="utf-8")
@@ -919,17 +920,17 @@ def test_the_memory_card_shows_the_switches_and_the_pointer(
 def test_only_a_switch_that_changes_reaches_the_core(
     client: TestClient, core: FakeCore, config_dir: Path
 ) -> None:
-    response = _put(client, "/memory", {**_SWITCHES, "teams": False, "personal": True})
+    response = _put(client, "/memory", {**_SWITCHES, "teams": False, "personal": False})
     assert response.status_code == 200
-    assert response.json()["memory"] == {**_SWITCHES, "teams": False, "personal": True}
+    assert response.json()["memory"] == {**_SWITCHES, "teams": False, "personal": False}
     assert _sets(core) == [
         ["settings-set", "--key=memory.teams", "--value=off"],
-        ["settings-set", "--key=memory.personal", "--value=on"],
+        ["settings-set", "--key=memory.personal", "--value=off"],
     ]
     [entry] = [e for e in _log(config_dir) if e["action"] == "settings.installation.memory"]
-    assert entry["params"] == {"memory.teams": "off", "memory.personal": "on"}
+    assert entry["params"] == {"memory.teams": "off", "memory.personal": "off"}
     # Nothing changed: nothing is written, neither there nor in the audit log.
-    assert _put(client, "/memory", {**_SWITCHES, "teams": False, "personal": True}).is_success
+    assert _put(client, "/memory", {**_SWITCHES, "teams": False, "personal": False}).is_success
     assert len(_sets(core)) == 2 and len(_log(config_dir)) == 1
 
 

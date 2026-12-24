@@ -38,7 +38,7 @@ def ident(number: int) -> str:
 class FakeMemory:
     def __init__(self, *, four_eyes: bool = False) -> None:
         self.four_eyes = four_eyes
-        self.company_on = True
+        self.company_on = self.teams_on = True
         self.judge_down = False
         # The person whose token the manager holds; her role as the service sees it.
         self.me = "u-mira"
@@ -146,7 +146,7 @@ class FakeMemory:
             return 200, self._scopes()
         scope = rest[0]
         if (scope == "company" and not self.company_on) or (
-            scope != "company" and scope not in self.editors
+            scope != "company" and (scope not in self.editors or not self.teams_on)
         ):
             raise Problem(404, "unknown_group")
         if method == "GET":
@@ -196,11 +196,11 @@ class FakeMemory:
             return sum(1 for s in self.suggestions if s["scope"] == scope)
 
         return {
-            "four_eyes": self.four_eyes,
+            "four_eyes": self.four_eyes, "teams_on": self.teams_on,
             "company": {"on": self.company_on, "can_edit": True, "waiting": count("company")},
             "teams": [
                 {**t, "waiting": count(t["id"]), "editors": sorted(self.editors[t["id"]])}
-                for t in sorted(self.teams, key=lambda t: t["path"])
+                for t in sorted(self.teams, key=lambda t: t["path"]) if self.teams_on
             ],
         }
 
@@ -209,6 +209,11 @@ class FakeMemory:
         keys = ("id", "version", "text", "kind", "binding", "data_class", "changed_at")
         return {**{k: row[k] for k in keys}, "etag": f'"{row["id"]}-{row["version"]}"'}
 
+    def _stale(self, suggestion: Mapping[str, Any]) -> bool:
+        entry = suggestion["entry_id"]
+        rows = self.versions.get((suggestion["scope"], entry), []) if entry else []
+        return bool(entry) and (len(rows) != suggestion["base"] or rows[-1]["withdrawn"])
+
     def _read(self, scope: str) -> dict[str, Any]:
         entries = [self._entry(r) for r in self.current(scope)]
         entries.sort(key=lambda e: (not e["binding"], e["kind"] == "fact"))
@@ -216,7 +221,7 @@ class FakeMemory:
             "scope": scope, "four_eyes": self.four_eyes, "entries": entries,
             "suggestions": [
                 {k: v for k, v in s.items() if k not in ("scope", "base")}
-                | {"mine": s["from"] == self.me}
+                | {"mine": s["from"] == self.me, "stale": self._stale(s)}
                 for s in self.suggestions if s["scope"] == scope
             ],
             "characters": sum(len(e["text"]) for e in entries),
@@ -301,8 +306,7 @@ class FakeMemory:
         if fields:
             raise Problem(422, "invalid", errors=[{"pointer": "", "code": "read_only"}])
         entry = found["entry_id"]
-        rows = self.versions.get((scope, entry), []) if entry else []
-        if entry and (len(rows) != found["base"] or rows[-1]["withdrawn"]):
+        if self._stale(found):
             raise Problem(412, "stale")
         row = self._version(
             scope, entry or self.new_id(), found, found["from"], self.me, found["withdraws"]

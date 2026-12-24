@@ -18,13 +18,13 @@ _ENTRY = {"id": _E, "etag": f'"{_E}-1"', "version": 1, "text": "Regel.", "kind":
           "binding": False, "data_class": "internal", "changed_at": "2026-12-23T08:15:00Z"}
 _IDEA = {"id": _E, "source": "member", "from": "u-ben", "mine": False, "text": "Idee.",
          "kind": "rule", "binding": False, "data_class": "internal", "entry_id": None,
-         "withdraws": False, "created_at": "2026-12-23T08:15:00Z"}
+         "withdraws": False, "created_at": "2026-12-23T08:15:00Z", "stale": False}
 _SCOPE = {"scope": "company", "four_eyes": True, "entries": [_ENTRY], "suggestions": [_IDEA],
           "characters": 6, "limits": {"entries": 100, "characters": 6000}}
 _TEAM = {"id": "t-1", "name": "Vertrieb", "path": "/Vertrieb", "depth": 1, "waiting": 0,
          "editors": ["u-ben"]}
-_ALL = {"four_eyes": True, "company": {"on": True, "can_edit": True, "waiting": 1},
-        "teams": [_TEAM]}
+_ALL = {"four_eyes": True, "teams_on": True,
+        "company": {"on": True, "can_edit": True, "waiting": 1}, "teams": [_TEAM]}
 
 
 class Service:
@@ -92,7 +92,7 @@ def test_an_entry_of_another_shape_is_not_shown(
 @pytest.mark.parametrize(
     ("place", "value"),
     [("source", "robot"), ("from", ""), ("from", "a b"), ("mine", None), ("entry_id", "x"),
-     ("withdraws", "no"), ("created_at", None)],
+     ("withdraws", "no"), ("created_at", None), ("stale", None)],
 )  # fmt: skip
 def test_a_suggestion_of_another_shape_is_not_shown(
     service: Service, caller: sm.Caller, place: str, value: object

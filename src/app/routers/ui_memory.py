@@ -287,11 +287,17 @@ def _state(reason: str) -> dict[str, str]:
                 "under “Settings › Installation”."
             ),
         ),
+        "teams_off": (
+            _("The memory of teams is switched off"),
+            _(
+                "Its entries are kept but reach no model. An administrator switches it on "
+                "under “Settings › Installation”."
+            ),
+        ),
         "scope_gone": (
             _("This memory does not exist"),
             _(
-                "The team may have been removed or marked as technical, or the memory of teams "
-                "is switched off."
+                "The team may have been removed or marked as technical."
             ),
         ),
         "gone": (
@@ -417,7 +423,7 @@ class Waiting:
 
     @property
     def can_accept(self) -> bool:
-        return not self.orphaned and not (self.is_change and self.item.mine)
+        return not (self.orphaned or self.item.stale or (self.is_change and self.item.mine))
 
     @property
     def model_line(self) -> str:
@@ -450,8 +456,13 @@ class Place:
         return self.data.id
 
 
-class CompanyOff(Exception):  # noqa: N818 - a state of the installation
-    """The memory of the company is switched off; the service answers 404 for it."""
+class SwitchedOff(Exception):  # noqa: N818 - a state of the installation
+    """The memory of the company or of teams is switched off; the service answers 404 for it.
+    `state` names the page that says so."""
+
+    def __init__(self, state: str) -> None:
+        super().__init__(state)
+        self.state = state
 
 
 async def _place(visit: Visit, scope: str) -> Place:
@@ -459,7 +470,9 @@ async def _place(visit: Visit, scope: str) -> Place:
     team = overview.team(scope)
     if scope == sm.COMPANY:
         if not overview.company_on:
-            raise CompanyOff
+            raise SwitchedOff("company_off")
+    elif not overview.teams_on:
+        raise SwitchedOff("teams_off")
     elif team is None:
         raise sm.Refusal("scope_gone")
     return Place(overview, team, await visit.ask(sm.read, scope))
@@ -469,7 +482,7 @@ async def _place_or_none(visit: Visit, scope: str) -> Place | None:
     """The same for a page that has something to say without it."""
     try:
         return await _place(visit, scope)
-    except (sm.Refusal, CompanyOff):
+    except (sm.Refusal, SwitchedOff):
         return None
 
 
@@ -588,7 +601,7 @@ def _render(
 
 
 def _state_page(visit: Visit, reason: str) -> HTMLResponse:
-    code = {"off": 200, "company_off": 404}.get(reason)
+    code = {"off": 200, "company_off": 404, "teams_off": 404}.get(reason)
     if code is None:
         code = _REFUSALS[reason][0]  # type: ignore[index]
     return _render(
@@ -625,8 +638,8 @@ def _shown(
             return _state_page(visit, "off")
         try:
             return await page(visit, *args, **kwargs)
-        except CompanyOff:
-            return _state_page(visit, "company_off")
+        except SwitchedOff as off:
+            return _state_page(visit, off.state)
         except sm.Refusal as refusal:
             return _state_page(visit, refusal.reason)
 
@@ -1247,6 +1260,8 @@ async def _editors_page(
     overview = await visit.ask(sm.overview)
     team = overview.team(scope)
     if team is None:
+        if scope != sm.COMPANY and not overview.teams_on:
+            raise SwitchedOff("teams_off")
         raise sm.Refusal("scope_gone")
     search = visit.request.query_params.get("q", "").strip()[:_MAX_SEARCH]
     named = {sub: Person(sub, None) for sub in team.editors}

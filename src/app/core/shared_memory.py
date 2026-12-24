@@ -156,6 +156,8 @@ class Suggestion(Content):
     entry_id: str | None
     withdraws: bool
     created_at: str
+    # The entry changed since: the change can only be rejected or taken back.
+    stale: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +173,7 @@ class Team:
 @dataclass(frozen=True, slots=True)
 class Overview:
     four_eyes: bool
+    teams_on: bool
     company_on: bool
     company_waiting: int
     teams: tuple[Team, ...]
@@ -520,6 +523,7 @@ def _suggestion(raw: dict[str, Any]) -> Suggestion:
         entry_id=None if raw.get("entry_id") is None else _match(raw, "entry_id", ID),
         withdraws=_flag(raw, "withdraws"),
         created_at=_match(raw, "created_at", _TIME),
+        stale=_flag(raw, "stale"),
     )
 
 
@@ -571,6 +575,7 @@ def overview(caller: Caller) -> Overview:
     company = _object(raw.get("company"))
     return Overview(
         four_eyes=_flag(raw, "four_eyes"),
+        teams_on=_flag(raw, "teams_on"),
         company_on=_flag(company, "on"),
         company_waiting=_count(company, "waiting"),
         teams=tuple(_team(t) for t in _list(raw, "teams", 10_000)),

@@ -83,7 +83,11 @@
 {% if w.orphaned %}
 {{ kit.alert(_("The entry this change is about was withdrawn in the meantime. The change can no longer be confirmed."), tone="warning") }}
 {{ words(w.item.text) }}
-{% elif w.item.withdraws %}
+{% else %}
+{% if w.item.stale %}
+{{ kit.alert(_("The entry changed after this change was proposed, so the change can no longer be confirmed. Take it back and make it again on the entry as it is now.") if w.item.mine else _("The entry changed after this change was proposed, so the change can no longer be confirmed. Reject it; it can be proposed again on the entry as it is now."), tone="warning") }}
+{% endif %}
+{% if w.item.withdraws %}
 <div class="space-y-2">
   <p class="font-semibold">{% trans %}The entry is to be withdrawn:{% endtrans %}</p>
   <p class="min-w-0 whitespace-pre-wrap break-words text-pk-text"><del class="line-through decoration-pk-error">{{ w.item.text }}</del></p>
@@ -91,12 +95,13 @@
 </div>
 {% elif w.old %}
 <div class="grid gap-4 md:grid-cols-2">
-  {{ side(_("Until now"), w.old, w.old_parts, "del") }}
+  {{ side(_("Now") if w.item.stale else _("Until now"), w.old, w.old_parts, "del") }}
   {{ side(_("New"), w.item, w.new_parts, "ins", w.old) }}
 </div>
 {% else %}
 {{ words(w.item.text) }}
 <div class="flex flex-wrap items-center gap-2">{{ group_badge(w.item.group) }}{{ class_badge(w.item.data_class) }}</div>
+{% endif %}
 {% endif %}
 {%- endmacro %}
 
@@ -121,7 +126,7 @@
     {{ who_and_when(w) }}
   </div>
   {{ proposal(w) }}
-  {% if w.is_change and w.item.mine %}
+  {% if w.is_change and w.item.mine and not w.item.stale and not w.orphaned %}
   <p class="text-sm" id="waiting-{{ w.item.id }}-own">
     {%- if four_eyes %}{% trans %}You proposed this change yourself. Another person with the role memory-editor has to confirm it.{% endtrans %}
     {%- else %}{% trans %}You proposed this change yourself, so you cannot confirm it. Four eyes are no longer needed: take it back and make it again, then it counts at once.{% endtrans %}{% endif -%}

@@ -13366,11 +13366,14 @@ msgstr "Das Gedächtnis des Unternehmens ist ausgeschaltet"
 msgid "Its entries are kept but reach no model. An administrator switches it on under “Settings › Installation”."
 msgstr "Die Einträge bleiben erhalten, erreichen aber kein Modell. Die Verwaltung schaltet es unter „Einstellungen › Installation“ ein."
 
+msgid "The memory of teams is switched off"
+msgstr "Das Gedächtnis der Teams ist ausgeschaltet"
+
 msgid "This memory does not exist"
 msgstr "Dieses Gedächtnis gibt es nicht"
 
-msgid "The team may have been removed or marked as technical, or the memory of teams is switched off."
-msgstr "Das Team wurde vielleicht entfernt oder als technisch gekennzeichnet, oder das Gedächtnis der Teams ist ausgeschaltet."
+msgid "The team may have been removed or marked as technical."
+msgstr "Das Team wurde vielleicht entfernt oder als technisch gekennzeichnet."
 
 msgid "This entry does not exist any more"
 msgstr "Diesen Eintrag gibt es nicht mehr"
@@ -13549,8 +13552,11 @@ msgstr "Teams"
 msgid "The groups of the sign-in service. What a team keeps also counts in the groups below it."
 msgstr "Die Gruppen des Anmeldedienstes. Was ein Team festhält, gilt auch in den Gruppen darunter."
 
-msgid "There is no team, or the memory of teams is switched off under “Settings › Installation”."
-msgstr "Es gibt kein Team, oder das Gedächtnis der Teams ist unter „Einstellungen › Installation“ ausgeschaltet."
+msgid "The memory of teams is switched off. An administrator switches it on under “Settings › Installation”; its entries are kept."
+msgstr "Das Gedächtnis der Teams ist ausgeschaltet. Die Verwaltung schaltet es unter „Einstellungen › Installation“ ein; die Einträge bleiben erhalten."
+
+msgid "There is no team. A team is a group of the sign-in service that is not marked as technical."
+msgstr "Es gibt kein Team. Ein Team ist eine Gruppe des Anmeldedienstes, die nicht als technisch gekennzeichnet ist."
 
 msgid "Withdraw this entry?"
 msgstr "Diesen Eintrag zurückziehen?"
@@ -13815,8 +13821,8 @@ msgstr "Schlägt aus dem, was eine Person in Chats schreibt, Einträge für ihr 
 msgid "To settle for persons and for learning"
 msgstr "Bei Personen und Lernen zu klären"
 
-msgid "Both process personal data of employees. Where there is a works council, it may have a say (§ 87 (1) no. 6 BetrVG: technical systems suited to monitoring behaviour or performance). Settle this with the works council and with whoever is responsible for data protection before it is used; until then leave both switched off."
-msgstr "Beides verarbeitet personenbezogene Daten von Beschäftigten. Gibt es einen Betriebsrat, kann er mitzubestimmen haben (§ 87 Abs. 1 Nr. 6 BetrVG: technische Einrichtungen, die sich zur Überwachung von Verhalten oder Leistung eignen). Klären Sie das vor der Nutzung mit dem Betriebsrat und mit der für den Datenschutz zuständigen Stelle und lassen Sie bis dahin beides ausgeschaltet."
+msgid "Both process personal data of employees. Learning is off in a new installation: switch it on only once it is settled with the works council, if there is one, and with whoever is responsible for data protection. A works council may have a say (§ 87 (1) no. 6 BetrVG: technical systems suited to monitoring behaviour or performance). The memory of persons is on from the start, because everybody writes its entries themselves; include it in the same talk."
+msgstr "Beides verarbeitet personenbezogene Daten von Beschäftigten. Das Lernen ist in einer neuen Installation aus: Schalten Sie es erst ein, wenn es mit dem Betriebsrat, falls es einen gibt, und mit der für den Datenschutz zuständigen Stelle geklärt ist. Ein Betriebsrat kann mitzubestimmen haben (§ 87 Abs. 1 Nr. 6 BetrVG: technische Einrichtungen, die sich zur Überwachung von Verhalten oder Leistung eignen). Das Gedächtnis der Personen ist von Anfang an ein, weil jede Person ihre Einträge selbst schreibt; besprechen Sie es am besten gleich mit."
 
 msgid "This is a pointer, not legal advice."
 msgstr "Das ist ein Hinweis, keine Rechtsberatung."
@@ -13840,8 +13846,17 @@ msgstr "Datenklasse geändert"
 msgid "The entry this change is about was withdrawn in the meantime. The change can no longer be confirmed."
 msgstr "Der Eintrag, um den es geht, wurde inzwischen zurückgezogen. Die Änderung lässt sich nicht mehr bestätigen."
 
+msgid "The entry changed after this change was proposed, so the change can no longer be confirmed. Take it back and make it again on the entry as it is now."
+msgstr "Der Eintrag wurde geändert, nachdem diese Änderung vorgeschlagen war. Sie lässt sich nicht mehr bestätigen. Nehmen Sie sie zurück und nehmen Sie die Änderung am heutigen Stand neu vor."
+
+msgid "The entry changed after this change was proposed, so the change can no longer be confirmed. Reject it; it can be proposed again on the entry as it is now."
+msgstr "Der Eintrag wurde geändert, nachdem diese Änderung vorgeschlagen war. Sie lässt sich nicht mehr bestätigen. Lehnen Sie sie ab; am heutigen Stand kann sie neu vorgeschlagen werden."
+
 msgid "The entry is to be withdrawn:"
 msgstr "Dieser Eintrag soll zurückgezogen werden:"
+
+msgid "Now"
+msgstr "Jetzt"
 
 msgid "Until now"
 msgstr "Bisher"

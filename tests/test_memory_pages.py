@@ -382,6 +382,22 @@ def test_a_company_that_is_off_is_no_link_and_has_no_page(
     assert "The memory of the company is switched off" in response.text
 
 
+def test_teams_that_are_off_are_not_taken_for_no_teams(
+    client: TestClient, memory: FakeMemory
+) -> None:
+    memory.teams_on = False
+    session = _as(client)
+    body = session.get("/memory").text
+    assert "The memory of teams is switched off." in body and "There is no team." not in body
+    for path in (_TEAM, f"{_TEAM}/new", f"{_TEAM}/editors"):
+        response = session.get(path)
+        assert response.status_code == 404
+        assert "The memory of teams is switched off" in response.text, path
+    memory.teams_on, memory.teams = True, []
+    body = session.get("/memory").text
+    assert "There is no team." in body and "switched off" not in body
+
+
 def test_a_scope_groups_its_entries_and_shows_what_is_used(
     client: TestClient, memory: FakeMemory
 ) -> None:
@@ -911,6 +927,30 @@ def test_a_change_of_an_entry_that_moved_on_cannot_be_confirmed(
     memory._version("company", entry, memory.current("company")[0], "u-ben", None, True)  # noqa: SLF001
     card = _one(_soup(session.get("/memory/inbox")), "article.pk-card:has(.pk-alert)")
     assert "withdrawn in the meantime" in card.text and card.select("form") == []
+
+
+@pytest.mark.parametrize(("author", "advice", "button"), [
+    ("u-anna", "Reject it; it can be proposed again", "Reject"),
+    (_ME, "Take it back and make it again", "Take back"),
+])  # fmt: skip
+@pytest.mark.parametrize("withdraws", [True, False])
+def test_an_outdated_change_says_so_before_the_click(
+    client: TestClient, memory: FakeMemory, author: str, advice: str, button: str, withdraws: bool
+) -> None:
+    memory.four_eyes = True
+    entry = memory.add_entry("company", "Alt.")
+    memory.suggest("company", "Neu.", sub=author, source="change", entry=entry,
+                   withdraws=withdraws)  # fmt: skip
+    session = _as(client)
+    assert "can no longer be confirmed" not in session.get("/memory/inbox").text
+    memory._version("company", entry, {**memory.current("company")[0], "text": "Weiter."},  # noqa: SLF001
+                    "u-ben", None)  # fmt: skip
+    for page in ("/memory/inbox", _COMPANY):
+        card = _one(_soup(session.get(page)), "article:has(.pk-alert)")
+        assert advice in card.text
+        # No confirmation is offered, and no reason that no longer counts.
+        assert card.select("form") == [] and "has to confirm it" not in card.text
+        assert card.select_one("a.pk-btn").text.startswith(button)  # type: ignore[union-attr]
 
 
 def test_a_withdrawal_that_waits_is_shown_as_one(client: TestClient, memory: FakeMemory) -> None:
