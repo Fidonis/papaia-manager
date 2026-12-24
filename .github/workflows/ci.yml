@@ -126,6 +126,7 @@ jobs:
           ../tests/test_upgrade_scripts.py
           ../tests/test_addons_services_scripts.py
           ../tests/test_rag_browser.py
+          ../tests/test_memory_browser.py
       - name: Every page of the manager
         run: >-
           scripts/csp-check.sh 57882 "${RUNNER_TEMP}/csp-report.json" "${GITHUB_STEP_SUMMARY}"

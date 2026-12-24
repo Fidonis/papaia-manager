@@ -39,6 +39,7 @@ SERVICES: dict[str, tuple[str, str]] = {
     "KNOWLEDGE_MAP_URL": ("http", ""),
     "LITELLM_URL": ("http", ""),
     "PREFS_URL": ("http", ""),
+    "MEMORY_URL": ("http", ""),
     "RAG_SEARCH_URL": ("http", "/mcp"),
     "AUDIT_INGEST_URL": ("https", "/v1/ingest"),
     "AUDIT_READ_URL": ("https", ""),

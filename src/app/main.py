@@ -69,6 +69,7 @@ from app.routers import (
     ui_ingest,
     ui_knowledge_map,
     ui_mail,
+    ui_memory,
     ui_models,
     ui_module_audit,
     ui_nodes,
@@ -134,6 +135,7 @@ def create_app() -> FastAPI:
     app.include_router(ui_ingest.router)
     app.include_router(ui_rag.router)
     app.include_router(ui_mail.router)
+    app.include_router(ui_memory.router)
     app.include_router(ui_models.router)
     app.include_router(ui_nodes.router)
     app.include_router(ui_notifications.router)

@@ -24,7 +24,13 @@ from papaia_kit.ui.prefs import SIDEBAR_COOKIE
 from app import client_texts, csp, shell
 from app.auth.csrf import get_csrf_token
 from app.auth.oidc import OIDCClaims
-from app.auth.roles import is_admin, is_auditor, is_confirmer, is_identity_admin
+from app.auth.roles import (
+    is_admin,
+    is_auditor,
+    is_confirmer,
+    is_identity_admin,
+    is_memory_editor,
+)
 from app.config import Settings, get_settings
 from app.core import prefs
 from app.core.ingest import display
@@ -259,6 +265,7 @@ def pk_shell(
         nodes=nodes_enabled(context),
         auditor=user is not None and is_auditor(user, settings),
         confirmer=user is not None and is_confirmer(user, settings),
+        memory=user is not None and is_memory_editor(user),
     )
     csrf = context.get("csrf_token")
     theme, sidebar, path = "system", "pinned", "/"

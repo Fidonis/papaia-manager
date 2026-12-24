@@ -81,6 +81,15 @@
     reloadWith(text("msgLifetime"));
   });
 
+  onSubmit("memory-form", async () => {
+    const body = {};
+    for (const name of ["company", "teams", "personal", "learning"]) {
+      body[name] = document.getElementById(`memory-${name}`).checked;
+    }
+    const data = await send("/memory", { json: body });
+    if (data) reloadWith(text("msgMemory"));
+  });
+
   function chatToolsSaved(data) {
     if (data.job_id) {
       reloadWith(text("msgChatTools"));

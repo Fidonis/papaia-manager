@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{#
+  Memory (routers/ui_memory.py): company and teams, what waits, and whether a change needs a
+  second person. Also the page that stands in while nothing can be shown (`state`) and the one
+  that explains how the core's profile is switched on (`off`).
+#}
+{% import "pk/components.html" as kit with context %}
+{% import "partials/_memory.html" as memory with context %}
+
+{% block page_title %}{% trans %}Memory{% endtrans %}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("What every model knows about the company and its teams, in every conversation")) }}{% endblock %}
+{% block page_modules %}{{ memory.memory_module() }}{% endblock %}
+
+{% macro branch(nodes) %}
+{% for node in nodes %}
+<li>
+  <div class="relative flex items-center gap-4 py-3">
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+    <div class="min-w-0 flex-1 basis-48">
+      <p class="break-words font-semibold"><a class="pk-list-link" href="/memory/scopes/{{ node.team.id }}">{{ node.team.name }}</a></p>
+      <p class="break-words text-sm text-pk-text-muted">
+        {%- if node.team.editors %}{% trans count=node.team.editors | length %}{{ count }} person may edit it in My area{% pluralize %}{{ count }} persons may edit it in My area{% endtrans %}
+        {%- else %}{% trans %}Edited only here{% endtrans %}{% endif -%}
+      </p>
+    </div>
+    {% if node.team.waiting %}{{ kit.badge(_("%(count)s waiting", count=node.team.waiting), tone="warning", symbol="inbox") }}{% endif %}
+    </div>
+    <span class="flex shrink-0 text-pk-text-muted">{{ kit.icon("chevron-right") }}</span>
+  </div>
+  {% if node.children %}
+  <ul class="mb-3 ml-1 mr-0 mt-0 list-none divide-x-0 divide-y divide-solid divide-pk-border border-0 border-l-2 border-solid border-pk-border p-0 pl-4 sm:ml-2 sm:pl-6">{{ branch(node.children) }}</ul>
+  {% endif %}
+</li>
+{% endfor %}
+{% endmacro %}
+
+{% block content %}
+{% call kit.stack(gap="lg") %}
+{{ memory.messages() }}
+
+{% if off %}
+<section id="memory-off" class="max-w-3xl space-y-4" aria-labelledby="memory-off-title">
+  <h2 id="memory-off-title">{% trans %}Memory is not switched on yet{% endtrans %}</h2>
+  <p>{% trans %}With it, every model of this installation knows the rules and facts of the company and of teams, without anybody repeating them. Persons can also keep a memory of their own, which only they see.{% endtrans %}</p>
+  <p>{% trans %}An administrator switches it on, on the host:{% endtrans %}</p>
+  <ol class="list-decimal space-y-2 pl-6">
+    <li><code class="break-words">papaia-ctl setup --memory</code></li>
+    <li><code class="break-words">papaia-ctl start</code></li>
+  </ol>
+  <p>{% trans %}Then reload this page. What counts is chosen under “Settings › Installation”.{% endtrans %}</p>
+</section>
+
+{% elif state %}
+<section id="memory-state" class="max-w-3xl space-y-4" aria-labelledby="memory-state-title" data-reason="{{ state.reason }}">
+  <h2 id="memory-state-title">{{ state.heading }}</h2>
+  <p>{{ state.text }}</p>
+  {% if state.reason not in ("no_role", "unauthenticated") %}
+  <div>{{ kit.button(_("To the overview of the memory"), href="/memory") }}</div>
+  {% endif %}
+</section>
+
+{% else %}
+{{ memory.private_note() }}
+
+<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+  {% if overview.company_on %}
+  {% call kit.card(_("Company"), "memory-company", href="/memory/scopes/company") %}
+  <div class="space-y-3">
+    <p>{% trans %}Counts for everybody and in every conversation.{% endtrans %}</p>
+    {% if overview.company_waiting %}{{ kit.badge(_("%(count)s waiting", count=overview.company_waiting), tone="warning", symbol="inbox") }}{% endif %}
+  </div>
+  {% endcall %}
+  {% else %}
+  {% call kit.card(_("Company"), "memory-company") %}
+  <div class="space-y-3">
+    <p>{% trans %}An administrator switched it off under “Settings › Installation”. Its entries are kept but reach no model.{% endtrans %}</p>
+    {{ kit.badge(_("off"), symbol="circle-x") }}
+  </div>
+  {% endcall %}
+  {% endif %}
+
+  {% call kit.card(_("To decide"), "memory-inbox", href="/memory/inbox") %}
+  <div class="space-y-3">
+    <p>{% trans %}Suggestions of members and changes that wait for a second person.{% endtrans %}</p>
+    {% if overview.waiting %}{{ kit.badge(_("%(count)s waiting", count=overview.waiting), tone="warning", symbol="inbox") }}
+    {% else %}{{ kit.badge(_("Nothing waits"), symbol="check") }}{% endif %}
+  </div>
+  {% endcall %}
+
+  {% call kit.card(_("Four-eyes principle"), "memory-four-eyes") %}
+  <div class="space-y-3">
+    {% if overview.four_eyes %}
+    <p>{% trans %}Every change waits until another person with this right confirms it. Until then the models read what counted before.{% endtrans %}</p>
+    {{ kit.badge(_("on"), tone="success", symbol="shield-check") }}
+    {% else %}
+    <p>{% trans %}A change counts as soon as you save it. Nobody else has to confirm it.{% endtrans %}</p>
+    {{ kit.badge(_("off"), symbol="circle-x") }}
+    {% endif %}
+  </div>
+  {% endcall %}
+</div>
+
+{% call kit.section(_("Teams"), "memory-teams", description=_("The groups of the sign-in service. What a team keeps also counts in the groups below it.")) %}
+{% if teams %}
+<ul id="memory-team-tree" class="m-0 list-none divide-x-0 divide-y divide-solid divide-pk-border rounded-box border border-solid border-pk-border bg-pk-surface-raised px-5 py-1">{{ branch(teams) }}</ul>
+{% else %}
+{{ kit.empty(_("There is no team, or the memory of teams is switched off under “Settings › Installation”."), symbol="user", compact=true) }}
+{% endif %}
+{% endcall %}
+{% endif %}
+{% endcall %}
+{% endblock %}

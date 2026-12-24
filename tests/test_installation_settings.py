@@ -81,6 +81,10 @@ class FakeCore:
         # chat.default_mcp_servers and the servers the chat defines (None: never rendered).
         self.servers: list[str] | None = None
         self.available: list[dict[str, Any]] | None = None
+        # memory.*: None is a core that keeps no such settings.
+        self.memory: dict[str, Any] | None = {
+            "company": "on", "teams": "on", "personal": "off", "learning": "off",
+        }  # fmt: skip
 
     # -- what the core keeps ----------------------------------------------------------------
 
@@ -144,6 +148,8 @@ class FakeCore:
                     "servers_default": self.servers is None,
                     "available_mcp_servers": self.available,
                 }} if self.chat_tools else {}),
+                **({} if self.memory is None
+                   else {"memory": {"installed": True, **self.memory}}),
             }), ""
         if command == "settings-set":
             return self._set(flags["key"], flags["value"])
@@ -200,6 +206,11 @@ class FakeCore:
             return 0, "", ""
         if key == "chat.default_tools":
             self.tools = [] if value == "none" else value.split(",")
+            self._row("config_changed", key, "allowed")
+            return 0, "", ""
+        if key.startswith("memory."):
+            assert self.memory is not None and value in ("on", "off")
+            self.memory[key.split(".", 1)[1]] = value
             self._row("config_changed", key, "allowed")
             return 0, "", ""
         if key == "branding.logo":
@@ -881,3 +892,75 @@ def test_servers_need_a_rendered_chat(client: TestClient, core: FakeCore, jobs: 
     res = _put(client, "/chat-tools", {"tools": [], "servers": ["mcp-wiki"]})
 
     assert res.status_code == 409
+
+
+# -- the switches of the memory -------------------------------------------------------------
+
+
+_SWITCHES = {"company": True, "teams": True, "personal": False, "learning": False}
+
+
+def test_the_memory_card_shows_the_switches_and_the_pointer(
+    client: TestClient, core: FakeCore, config_dir: Path
+) -> None:
+    body = _dora(client).get("/settings/installation").text
+    card = body.split('id="installation-memory"', 1)[1].split("</section>", 1)[0]
+    for name, on in _SWITCHES.items():
+        control = card.split(f'id="memory-{name}"', 1)[1].split(">", 1)[0]
+        assert ("checked" in control) is on, name
+        # Works council and data protection belong to what is kept of persons.
+        assert ("memory-legal" in control) is (name in ("personal", "learning")), name
+    assert "§ 87 (1) no. 6 BetrVG" in card and "not legal advice" in card
+    assert 'id="memory-inactive"' in card and "papaia-ctl setup --memory" in card
+    (config_dir / ".env").write_text("COMPOSE_PROFILES=memory\n", encoding="utf-8")
+    assert 'id="memory-inactive"' not in _dora(client).get("/settings/installation").text
+
+
+def test_only_a_switch_that_changes_reaches_the_core(
+    client: TestClient, core: FakeCore, config_dir: Path
+) -> None:
+    response = _put(client, "/memory", {**_SWITCHES, "teams": False, "personal": True})
+    assert response.status_code == 200
+    assert response.json()["memory"] == {**_SWITCHES, "teams": False, "personal": True}
+    assert _sets(core) == [
+        ["settings-set", "--key=memory.teams", "--value=off"],
+        ["settings-set", "--key=memory.personal", "--value=on"],
+    ]
+    [entry] = [e for e in _log(config_dir) if e["action"] == "settings.installation.memory"]
+    assert entry["params"] == {"memory.teams": "off", "memory.personal": "on"}
+    # Nothing changed: nothing is written, neither there nor in the audit log.
+    assert _put(client, "/memory", {**_SWITCHES, "teams": False, "personal": True}).is_success
+    assert len(_sets(core)) == 2 and len(_log(config_dir)) == 1
+
+
+@pytest.mark.parametrize("memory", [None, {}, {"company": "on"}, {
+    "company": "on", "teams": "on", "personal": True, "learning": "off"}])  # fmt: skip
+def test_a_core_without_the_switches_is_never_guessed_at(
+    client: TestClient, core: FakeCore, memory: dict[str, Any] | None
+) -> None:
+    core.memory = memory
+    body = _dora(client).get("/settings/installation").text
+    assert "keeps no switches for the memory yet" in body and 'id="memory-form"' not in body
+    assert _put(client, "/memory", _SWITCHES).status_code == 409
+    assert _sets(core) == []
+
+
+@pytest.mark.parametrize("body", [{}, {"company": True}, {**_SWITCHES, "learning": "on"},
+                                  {**_SWITCHES, "other": True}])  # fmt: skip
+def test_the_memory_switches_take_nothing_else(
+    client: TestClient, core: FakeCore, body: dict[str, Any]
+) -> None:
+    assert _put(client, "/memory", body).status_code == 422
+    assert _sets(core) == []
+
+
+def test_the_memory_switches_need_the_platform_s_role_and_the_csrf_token(
+    client: TestClient, core: FakeCore
+) -> None:
+    for roles in (("admin",), ("papaia-admin",), ("memory-editor", "user")):
+        response = _as(client, *roles).put(
+            f"{_BASE}/memory", json=_SWITCHES, headers={"X-CSRF-Token": _CSRF}
+        )
+        assert response.status_code == 403, roles
+    assert _dora(client).put(f"{_BASE}/memory", json=_SWITCHES).status_code == 403
+    assert core.calls == []

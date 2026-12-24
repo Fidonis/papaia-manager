@@ -1,10 +1,11 @@
 """REST API -- the installation's settings, kept by the core (Settings -> Installation).
 
 Name, suffix, logo and contact point of the installation, the four-eyes rule
-(`approvals.four_eyes`) and the delegation lifetime. The manager stores none of them: each
-route checks the request, then hands the values to the core's own command, which checks them
-again, applies the security profile, writes its own `papaia.audit/1` row and renders the
-platform catalog every module reads (`app.core.installation`).
+(`approvals.four_eyes`), the switches of the memory (`memory.*`) and the delegation
+lifetime. The manager stores none of them: each route checks the request, then hands the
+values to the core's own command, which checks them again, applies the security profile,
+writes its own `papaia.audit/1` row and renders the platform catalog every module reads
+(`app.core.installation`).
 
 Every route needs the manager's administrator role and the platform's administration role
 (`PlatformAdmin`), and every write the session's CSRF token. Each write leaves one entry in
@@ -64,6 +65,13 @@ class ChatToolsBody(_Strict):
         Field(default=None, max_length=64)
     )
     default: bool = False
+
+
+class MemoryBody(_Strict):
+    company: bool
+    teams: bool
+    personal: bool
+    learning: bool
 
 
 class LifetimeBody(_Strict):
@@ -250,6 +258,37 @@ async def put_four_eyes(
         {"four_eyes": body.four_eyes},
         installation.apply(_paths(settings), [("approvals.four_eyes", body.four_eyes)]),
     )
+    return await _shown(settings)
+
+
+@router.put(f"{BASE}/memory")
+async def put_memory(
+    request: Request,
+    body: MemoryBody,
+    user: PlatformAdmin,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """What counts of the memory: the entries of the company, of teams and of persons, and
+    whether the installation learns from conversations. Only a switch that changes is handed
+    to the core, so its audit log names what somebody really switched."""
+    verify_csrf(request)
+    now = (await _shown(settings)).get("memory")
+    if now is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=_("The core of this installation keeps no switches for the memory yet."),
+        )
+    wanted = body.model_dump()
+    changes: list[tuple[str, str | None]] = [
+        (f"memory.{name}", "on" if wanted[name] else "off")
+        for name in installation.MEMORY_SWITCHES
+        if wanted[name] != now[name]
+    ]
+    if changes:
+        await _run(
+            settings, user, "settings.installation.memory", "memory", dict(changes),
+            installation.apply(_paths(settings), changes),
+        )
     return await _shown(settings)
 
 

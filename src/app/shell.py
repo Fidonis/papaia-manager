@@ -79,6 +79,7 @@ class NavFlags:
     nodes: bool = False
     auditor: bool = False
     confirmer: bool = False
+    memory: bool = False
 
 
 def own_module() -> dict[str, Any]:
@@ -144,7 +145,9 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
     (`contract/admin-map.yaml`: /modules, /backup, /users, /settings, /audit) are rows here. An
     account without the admin role sees the overview only, and an auditor the review group with
     the inventory (Bestand) and the permission report as well; a confirming person the requests
-    for information and erasure (Betroffenenanträge) in the same group.
+    for information and erasure (Betroffenenanträge) in the same group. The memory of the
+    company and of teams (Gedächtnis) stands beside the knowledge map, for its editors only:
+    an administrator without that role does not see it.
     """
     _ = gettext
     review_rows: list[NavRow] = []
@@ -158,8 +161,18 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
             NavRow("/person-requests", _("Data subject requests"), ("/person-requests",), "inbox")
         )
     review: list[tuple[str, list[NavRow]]] = [(_("Review"), review_rows)] if review_rows else []
+    knowledge_rows: list[NavRow] = []
+    if flags.admin and flags.knowledge_map:
+        knowledge_rows.append(
+            NavRow("/knowledge-map", _("AI Map"), ("/knowledge-map",), "presentation")
+        )
+    if flags.memory:
+        knowledge_rows.append(NavRow("/memory", _("Memory"), ("/memory",), "sticky-note"))
+    knowledge: list[tuple[str, list[NavRow]]] = (
+        [(_("Knowledge"), knowledge_rows)] if knowledge_rows else []
+    )
     if not flags.admin:
-        return review
+        return knowledge + review
     groups: list[tuple[str, list[NavRow]]] = [
         (
             _("Monitor"),
@@ -195,13 +208,7 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
                 ],
             )
         )
-    if flags.knowledge_map:
-        groups.append(
-            (
-                _("Knowledge"),
-                [NavRow("/knowledge-map", _("AI Map"), ("/knowledge-map",), "presentation")],
-            )
-        )
+    groups += knowledge
     system = [
         NavRow("/backup", _("Backup / Restore"), ("/backup",), "archive"),
         NavRow("/upgrade", _("Upgrade"), ("/upgrade",), "arrow-up-to-line"),

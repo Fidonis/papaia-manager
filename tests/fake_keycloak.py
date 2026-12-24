@@ -51,6 +51,8 @@ class FakeKeycloak:
             "default-roles-papaia": ["offline_access", "uma_authorization"],
         }
         self.sessions: dict[str, list[dict[str, Any]]] = {}
+        # The paths of the groups a user is a direct member of, by user id.
+        self.groups: dict[str, list[str]] = {}
         # Clients by clientId, with their internal ids; offline sessions (delegations) per
         # clientId, as Keycloak lists them under /clients/<id>/offline-sessions.
         self.clients: dict[str, str] = {
@@ -383,6 +385,14 @@ class FakeKeycloak:
         if rest == "/role-mappings/realm/composite" and method == "GET":
             return httpx.Response(
                 200, json=[self.roles[n] for n in sorted(self._effective(user_id))]
+            )
+        if rest == "/groups" and method == "GET":
+            return httpx.Response(
+                200,
+                json=[
+                    {"id": p, "name": p.rsplit("/", 1)[-1], "path": p}
+                    for p in self.groups.get(user_id, [])
+                ],
             )
         if rest == "/sessions" and method == "GET":
             return httpx.Response(200, json=self.sessions.get(user_id, []))

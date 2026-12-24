@@ -1,0 +1,159 @@
+{#
+  Building blocks of the pages under "Memory" (routers/ui_memory.py), from the kit's patterns.
+  Texts of entries and names of teams are other people's words: they are only ever printed as
+  text (autoescape), never marked safe. Import with context: the kit's macros need pk_lang and
+  pk_csrf, and `person`, `group_titles`, `class_title` come from the route.
+#}
+{% import "pk/components.html" as kit with context %}
+
+{# What the last action did, or why it did nothing. The page script puts the focus here. #}
+{% macro messages() -%}
+{% if problem %}
+<div id="memory-problem" data-memory-focus tabindex="-1" class="[&>.pk-alert]:mb-0">{{ kit.alert(problem.text, tone=problem.tone) }}</div>
+{% elif notice %}
+<div id="memory-notice" data-memory-focus tabindex="-1" class="[&>.pk-alert]:mb-0">{{ kit.alert(notice, tone="success") }}</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro group_badge(group) -%}
+{{ kit.badge(kind_titles[group], tone={"binding": "info", "rule": "neutral", "fact": "neutral"}[group], symbol={"binding": "lock", "rule": "flag", "fact": "info"}[group]) }}
+{%- endmacro %}
+
+{% macro class_badge(data_class) -%}
+{{ kit.badge(class_title(data_class), symbol={"public": "cloud", "internal": "house", "confidential": "key"}[data_class]) }}
+{%- endmacro %}
+
+{# An entry's text. #}
+{% macro words(text) -%}
+<p class="min-w-0 whitespace-pre-wrap break-words text-pk-text">{{ text }}</p>
+{%- endmacro %}
+
+{# A text in the pieces of a comparison. What differs is underlined or struck through, so the
+   difference does not hang on colour; ins and del say it to a screen reader. #}
+{% macro compared(parts, tag) -%}
+<p class="min-w-0 whitespace-pre-wrap break-words text-pk-text">
+{%- for piece, changed in parts -%}
+{%- if changed and piece.strip() -%}
+{%- if tag == "del" -%}<del class="line-through decoration-pk-error">{{ piece }}</del>
+{%- else -%}<ins class="rounded-sm bg-pk-success/15 font-semibold underline decoration-pk-success underline-offset-4">{{ piece }}</ins>{%- endif -%}
+{%- else -%}{{ piece }}{%- endif -%}
+{%- endfor -%}
+</p>
+{%- endmacro %}
+
+{# The line a model reads, exactly as papaia-memory writes it. #}
+{% macro model_line(line, id=None) -%}
+<div class="min-w-0 space-y-1"{% if id %} id="{{ id }}"{% endif %}>
+  <p class="text-sm text-pk-text-muted">{% trans %}The model reads:{% endtrans %}</p>
+  <p class="rounded-btn border border-solid border-pk-border bg-pk-surface-page px-3 py-2 text-sm"><code class="whitespace-pre-wrap break-words" lang="en">{{ line }}</code></p>
+</div>
+{%- endmacro %}
+
+{# How much of a limit is used, in words and as a bar. #}
+{% macro usage(id, label, used, limit) -%}
+<div class="min-w-0 space-y-1">
+  <p id="{{ id }}" class="flex flex-wrap justify-between gap-x-4 text-sm">
+    <span class="text-pk-text-muted">{{ label }}</span>
+    <span class="tabular-nums">{% trans used=kit.number(used), limit=kit.number(limit) %}{{ used }} of {{ limit }}{% endtrans %}</span>
+  </p>
+  <progress class="progress {{ 'progress-warning' if limit and used >= limit * 0.9 else 'progress-secondary' }} block h-2 w-full" value="{{ [used, limit] | min }}" max="{{ limit }}" aria-labelledby="{{ id }}"></progress>
+</div>
+{%- endmacro %}
+
+{# One side of a comparison: the text with its kind and data class. #}
+{% macro side(title, content, parts, tag, other=None) -%}
+<div class="min-w-0 space-y-3 rounded-btn border border-solid border-pk-border p-4">
+  <h4 class="text-sm font-semibold text-pk-text-muted">{{ title }}</h4>
+  {{ compared(parts, tag) }}
+  <div class="flex flex-wrap items-center gap-2">
+    {{ group_badge(content.group) }}{{ class_badge(content.data_class) }}
+    {% if other and (other.group != content.group or other.data_class != content.data_class) %}
+    <span class="text-sm">
+      {%- if other.group != content.group and other.data_class != content.data_class %}{% trans %}Kind and data class changed{% endtrans %}
+      {%- elif other.group != content.group %}{% trans %}Kind changed{% endtrans %}
+      {%- else %}{% trans %}Data class changed{% endtrans %}{% endif -%}
+    </span>
+    {% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{# What a suggestion says, without the decision: old beside new, or the idea. #}
+{% macro proposal(w) -%}
+{% if w.orphaned %}
+{{ kit.alert(_("The entry this change is about was withdrawn in the meantime. The change can no longer be confirmed."), tone="warning") }}
+{{ words(w.item.text) }}
+{% elif w.item.withdraws %}
+<div class="space-y-2">
+  <p class="font-semibold">{% trans %}The entry is to be withdrawn:{% endtrans %}</p>
+  <p class="min-w-0 whitespace-pre-wrap break-words text-pk-text"><del class="line-through decoration-pk-error">{{ w.item.text }}</del></p>
+  <div class="flex flex-wrap items-center gap-2">{{ group_badge(w.item.group) }}{{ class_badge(w.item.data_class) }}</div>
+</div>
+{% elif w.old %}
+<div class="grid gap-4 md:grid-cols-2">
+  {{ side(_("Until now"), w.old, w.old_parts, "del") }}
+  {{ side(_("New"), w.item, w.new_parts, "ins", w.old) }}
+</div>
+{% else %}
+{{ words(w.item.text) }}
+<div class="flex flex-wrap items-center gap-2">{{ group_badge(w.item.group) }}{{ class_badge(w.item.data_class) }}</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro who_and_when(w) -%}
+<p class="text-sm text-pk-text-muted">
+  {%- if w.is_change %}{% trans %}Proposed by{% endtrans %}{% else %}{% trans %}Suggested by{% endtrans %}{% endif %}:
+  <span class="text-pk-text">{{ person(w.item.sub) }}</span> · {{ kit.datetime(w.item.created_at, "log", "UTC") }} UTC</p>
+{%- endmacro %}
+
+{# A suggestion with its decision. `back` names the list it is on. #}
+{% macro waiting_card(w, back, four_eyes, with_place=True) -%}
+{% set base = "/memory/scopes/" ~ w.scope ~ "/suggestions/" ~ w.item.id %}
+{% if with_place %}
+{% set title = w.team if w.team is not none else _("Company") %}
+{% elif not w.is_change %}{% set title = _("Suggestion of a member") %}
+{% elif w.item.withdraws %}{% set title = _("Withdrawal") %}
+{% elif w.item.entry_id %}{% set title = _("Change of an entry") %}
+{% else %}{% set title = _("New entry") %}{% endif %}
+<article class="pk-card" aria-labelledby="waiting-{{ w.item.id }}">
+  <div class="space-y-1">
+    <h3 id="waiting-{{ w.item.id }}" class="break-words">{{ title }}</h3>
+    {{ who_and_when(w) }}
+  </div>
+  {{ proposal(w) }}
+  {% if w.is_change and w.item.mine %}
+  <p class="text-sm" id="waiting-{{ w.item.id }}-own">
+    {%- if four_eyes %}{% trans %}You proposed this change yourself. Another person with the role memory-editor has to confirm it.{% endtrans %}
+    {%- else %}{% trans %}You proposed this change yourself, so you cannot confirm it. Four eyes are no longer needed: take it back and make it again, then it counts at once.{% endtrans %}{% endif -%}
+  </p>
+  {% endif %}
+  <div class="flex flex-wrap items-start gap-2">
+    {% if w.can_accept %}
+    {% call kit.form(action=base ~ "/accept") %}
+    <input type="hidden" name="key" value="{{ w.key }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <input type="hidden" name="source" value="{{ w.item.source }}">
+    {{ kit.button(named(_("Confirm") if w.is_change else _("Take over"), w.item.text), variant="primary", type="submit", size="sm", symbol="check") }}
+    {% endcall %}
+    {% endif %}
+    {% if not w.is_change %}
+    {{ kit.button(named(_("Change and take over"), w.item.text), href=base ~ "/accept", size="sm", symbol="pencil") }}
+    {% endif %}
+    {{ kit.button(named(_("Take back") if w.is_change and w.item.mine else _("Reject"), w.item.text), href=base ~ "/reject?back=" ~ back, variant="ghost", size="sm", symbol="undo-2" if w.is_change and w.item.mine else "close") }}
+  </div>
+</article>
+{%- endmacro %}
+
+{# A label with what it is about, for those who hear the buttons one after the other. #}
+{% macro named(label, text) -%}
+{{ label }}<span class="pk-sr-only">: {{ text | truncate(60, False, "…", 0) }}</span>
+{%- endmacro %}
+
+{# Whose memory never shows up here. #}
+{% macro private_note() -%}
+{{ kit.alert(_("Only what counts for the company and for teams is shown here. No page shows you or an administrator the memory of a person; everybody keeps their own in My area."), tone="info") }}
+{%- endmacro %}
+
+{% macro memory_module() -%}
+<script type="module" src="{{ asset_url('js/pages/memory.js') }}"></script>
+{%- endmacro %}

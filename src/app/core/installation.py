@@ -1,6 +1,6 @@
 """The installation's name, suffix, logo and contact point, the four-eyes rule, the
-delegation lifetime and the tools of a new chat, kept by the core; all but the tools are
-published in the platform catalog.
+delegation lifetime, the tools of a new chat and the switches of the memory, kept by the
+core; all but the tools and the memory are published in the platform catalog.
 
 The manager stores none of them. Every change goes through the core's own commands
 (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`), which check the value
@@ -51,6 +51,9 @@ CHAT_TOOLS = ("webSearch", "fileSearch")
 # The tool servers of a new chat (`chat.default_mcp_servers`): any server the chat defines; the
 # core preselects each only for the models whose route class covers what it returns.
 CHAT_SERVERS_KEY = "chat.default_mcp_servers"
+# What counts of the memory (core profile `memory`), each `on` or `off`: the settings
+# `memory.<name>` of the core, shown in this order.
+MEMORY_SWITCHES = ("company", "teams", "personal", "learning")
 # The longest answer of `settings-show` or `delegation-lifetime --show` that is read as JSON.
 MAX_SHOW_BYTES = 64 * 1024
 
@@ -219,6 +222,7 @@ async def show(paths: Paths) -> dict[str, Any]:
             "default": chat.get("default") is True,
             **_chat_servers(chat),
         },
+        "memory": _memory(shown.get("memory")),
         "delegations": {
             "idle_days": lifetime.get("idle_days"),
             "max_days": lifetime.get("max_days"),
@@ -228,6 +232,14 @@ async def show(paths: Paths) -> dict[str, Any]:
             "max_limit": bound.get("max_days"),
         },
     }
+
+
+def _memory(raw: Any) -> dict[str, bool] | None:
+    """The switches of the memory; None when the core does not show all of them: it is older
+    than the setting, and guessing one would switch it with the next save."""
+    if not isinstance(raw, dict) or any(raw.get(k) not in ("on", "off") for k in MEMORY_SWITCHES):
+        return None
+    return {k: raw[k] == "on" for k in MEMORY_SWITCHES}
 
 
 def _refreshed(paths: Paths) -> None:

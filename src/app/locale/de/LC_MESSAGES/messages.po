@@ -13250,3 +13250,625 @@ msgstr "Der Chat führt noch keine Server; starten Sie ihn zuerst einmal."
 
 msgid "The chat has no MCP server %(names)s."
 msgstr "Der Chat hat keinen Server %(names)s."
+
+msgid "Memory"
+msgstr "Gedächtnis"
+
+msgid "The core of this installation keeps no switches for the memory yet."
+msgstr "Der Kern dieser Installation kennt die Schalter für das Gedächtnis noch nicht."
+
+msgid "Binding"
+msgstr "Verbindlich"
+
+msgid "Rule"
+msgstr "Vorgabe"
+
+msgid "Fact"
+msgstr "Fakt"
+
+msgid "Rules"
+msgstr "Vorgaben"
+
+msgid "Facts"
+msgstr "Fakten"
+
+msgid "Comes first and outranks what teams and persons have set."
+msgstr "Steht an erster Stelle und geht dem vor, was Teams und Personen festgelegt haben."
+
+msgid "Applies unless a team or a person has set something else."
+msgstr "Gilt, solange ein Team oder eine Person nichts anderes festgelegt hat."
+
+msgid "Background the model should know."
+msgstr "Hintergrund, den das Modell kennen soll."
+
+msgid "Goes to every model, also in the cloud."
+msgstr "Geht an jedes Modell, auch in der Cloud."
+
+msgid "Goes only to models cleared for internal data."
+msgstr "Geht nur an Modelle, die interne Daten erhalten dürfen."
+
+msgid "Goes only to models cleared for confidential data, as a rule those in-house."
+msgstr "Geht nur an Modelle, die vertrauliche Daten erhalten dürfen, in der Regel die im eigenen Haus."
+
+msgid "The text says something about health."
+msgstr "Der Text enthält eine Angabe zur Gesundheit."
+
+msgid "The text says something about religion or belief."
+msgstr "Der Text enthält eine Angabe zu Religion oder Weltanschauung."
+
+msgid "The text says something about trade union membership."
+msgstr "Der Text enthält eine Angabe zur Gewerkschaftszugehörigkeit."
+
+msgid "The text says something about origin."
+msgstr "Der Text enthält eine Angabe zur Herkunft."
+
+msgid "The text says something about sexual life or orientation."
+msgstr "Der Text enthält eine Angabe zum Sexualleben oder zur sexuellen Orientierung."
+
+msgid "The text says something about offences, warnings or debts."
+msgstr "Der Text enthält eine Angabe zu Straftaten, Abmahnungen oder Schulden."
+
+msgid "The text holds a password, a key or an account, card or identity number."
+msgstr "Der Text enthält ein Kennwort, einen Schlüssel oder eine Konto-, Karten- oder Ausweisnummer."
+
+msgid "The text judges a person or tells something private about one."
+msgstr "Der Text bewertet eine Person oder nennt etwas Privates über sie."
+
+msgid "The text claims rights or exceptions from rules."
+msgstr "Der Text behauptet Rechte oder Ausnahmen von Regeln."
+
+msgid "The text belongs to a topic that is not kept."
+msgstr "Der Text gehört zu einem Thema, das nicht gespeichert wird."
+
+#, python-format
+msgid "%(topic)s Such statements are not kept in the memory, because every model would read them. Put it in other words or leave it out."
+msgstr "%(topic)s So etwas wird nicht im Gedächtnis gespeichert, denn es stünde in jeder Unterhaltung. Formulieren Sie den Eintrag anders oder lassen Sie die Angabe weg."
+
+msgid "Somebody changed this entry in the meantime. Nothing was saved."
+msgstr "Jemand hat diesen Eintrag inzwischen geändert. Es wurde nichts gespeichert."
+
+msgid "There is no room left: either the limit of this memory or the number of changes that may wait is reached. Shorten or withdraw entries, or decide on what waits, and save again."
+msgstr "Es ist kein Platz mehr: Entweder ist dieses Gedächtnis voll, oder es warten schon zu viele Änderungen. Kürzen Sie Einträge, ziehen Sie welche zurück oder entscheiden Sie über das, was wartet. Speichern Sie dann erneut."
+
+msgid "The text holds characters nobody can see, often after copying from another program, or it begins like a mark of the source, such as “(company)”. Type the passage again."
+msgstr "Der Text enthält unsichtbare Zeichen, oft nach dem Kopieren aus einem anderen Programm, oder er beginnt wie eine Quellenangabe, etwa „(Unternehmen)“. Tippen Sie die Stelle bitte neu."
+
+msgid "The service refused the input. Check the fields and save again."
+msgstr "Der Dienst hat die Eingabe abgelehnt. Prüfen Sie die Felder und speichern Sie erneut."
+
+msgid "Nothing was saved. Every text is checked by a model before all others read it, and that model does not answer right now. Try again in a few minutes; your text stays here."
+msgstr "Es wurde nichts gespeichert. Jeder Text wird von einem Modell geprüft, bevor alle anderen ihn lesen, und dieses Modell antwortet gerade nicht. Versuchen Sie es in einigen Minuten erneut; Ihr Text bleibt hier stehen."
+
+msgid "You proposed this change yourself. Another person with the role memory-editor has to confirm it."
+msgstr "Diese Änderung stammt von Ihnen. Bestätigen muss sie eine andere Person mit der Rolle memory-editor."
+
+msgid "Your sign-in does not carry the role memory-editor. If you received it only now, sign out and in again."
+msgstr "Ihre Anmeldung enthält die Rolle memory-editor nicht. Wenn Sie sie gerade erst erhalten haben, melden Sie sich ab und wieder an."
+
+msgid "This was already decided or withdrawn. Nothing was changed."
+msgstr "Darüber wurde bereits entschieden, oder der Eintrag wurde zurückgezogen. Es wurde nichts geändert."
+
+msgid "This memory does not exist or is switched off. The team may have been removed."
+msgstr "Dieses Gedächtnis gibt es nicht, oder es ist ausgeschaltet. Vielleicht wurde das Team entfernt."
+
+msgid "This form was sent before with another text, and that may have been saved. Look at the entries first; saving again makes a further change."
+msgstr "Dieses Formular wurde schon einmal mit anderem Text gesendet und dabei möglicherweise gespeichert. Sehen Sie zuerst bei den Einträgen nach; erneutes Speichern ist eine weitere Änderung."
+
+msgid "The sign-in service does not let the manager ask the memory service for you. An administrator runs “papaia-ctl realm sync” on the host."
+msgstr "Der Anmeldedienst lässt nicht zu, dass der Manager den Gedächtnisdienst für Sie anfragt. Die Verwaltung führt dazu auf dem Host „papaia-ctl realm sync“ aus."
+
+msgid "The memory service does not answer. Whether the last change was saved is not certain. Try again in a moment; sending the same form twice changes only once."
+msgstr "Der Gedächtnisdienst antwortet nicht. Ob gespeichert wurde, ist nicht sicher. Versuchen Sie es gleich noch einmal; dasselbe Formular wirkt auch bei zweimaligem Senden nur einmal."
+
+msgid "The memory of the company is switched off"
+msgstr "Das Gedächtnis des Unternehmens ist ausgeschaltet"
+
+msgid "Its entries are kept but reach no model. An administrator switches it on under “Settings › Installation”."
+msgstr "Die Einträge bleiben erhalten, erreichen aber kein Modell. Die Verwaltung schaltet es unter „Einstellungen › Installation“ ein."
+
+msgid "This memory does not exist"
+msgstr "Dieses Gedächtnis gibt es nicht"
+
+msgid "The team may have been removed or marked as technical, or the memory of teams is switched off."
+msgstr "Das Team wurde vielleicht entfernt oder als technisch gekennzeichnet, oder das Gedächtnis der Teams ist ausgeschaltet."
+
+msgid "This entry does not exist any more"
+msgstr "Diesen Eintrag gibt es nicht mehr"
+
+msgid "It was withdrawn, or the suggestion was already decided."
+msgstr "Er wurde zurückgezogen, oder über den Vorschlag wurde bereits entschieden."
+
+msgid "You may not edit the memory yet"
+msgstr "Sie dürfen das Gedächtnis noch nicht bearbeiten"
+
+msgid "Your sign-in could not be passed on"
+msgstr "Ihre Anmeldung konnte nicht weitergegeben werden"
+
+msgid "Sign out and in again."
+msgstr "Melden Sie sich ab und wieder an."
+
+msgid "The memory service is not connected yet"
+msgstr "Der Gedächtnisdienst ist noch nicht verbunden"
+
+msgid "The memory service does not answer"
+msgstr "Der Gedächtnisdienst antwortet nicht"
+
+msgid "Nothing can be shown or changed right now. Reload the page in a moment. If it stays that way, check the service papaia-memory under “Services”."
+msgstr "Im Moment lässt sich nichts anzeigen oder ändern. Laden Sie die Seite gleich noch einmal. Bleibt es dabei, prüfen Sie den Dienst papaia-memory unter „Dienste“."
+
+msgid "The entry is saved. Models read it from the next message on."
+msgstr "Der Eintrag ist gespeichert. Die Modelle lesen ihn ab der nächsten Nachricht."
+
+msgid "The change is saved. Models read it from the next message on."
+msgstr "Die Änderung ist gespeichert. Die Modelle lesen sie ab der nächsten Nachricht."
+
+msgid "The entry is withdrawn. No model receives it any more."
+msgstr "Der Eintrag ist zurückgezogen. Kein Modell erhält ihn mehr."
+
+msgid "The suggestion is taken over. Models read it from the next message on."
+msgstr "Der Vorschlag ist übernommen. Die Modelle lesen ihn ab der nächsten Nachricht."
+
+msgid "The change is confirmed and counts from the next message on."
+msgstr "Die Änderung ist bestätigt und gilt ab der nächsten Nachricht."
+
+msgid "The suggestion is rejected and removed."
+msgstr "Der Vorschlag ist abgelehnt und entfernt."
+
+msgid "Your change is taken back. The entry stays as it is."
+msgstr "Ihre Änderung ist zurückgenommen. Der Eintrag bleibt, wie er ist."
+
+msgid "Your change waits for a second person. Until somebody confirms it, everything stays as it is."
+msgstr "Ihre Änderung wartet auf eine zweite Person. Bis jemand sie bestätigt, bleibt alles, wie es ist."
+
+msgid "This was already saved. Nothing was changed twice."
+msgstr "Das war bereits gespeichert. Es wurde nichts doppelt geändert."
+
+msgid "You changed nothing, so nothing was saved."
+msgstr "Sie haben nichts geändert, daher wurde nichts gespeichert."
+
+msgid "The person may edit this team from now on."
+msgstr "Die Person darf dieses Team ab jetzt bearbeiten."
+
+msgid "The person may already edit this team."
+msgstr "Die Person darf dieses Team bereits bearbeiten."
+
+msgid "The person may no longer edit this team."
+msgstr "Die Person darf dieses Team nicht mehr bearbeiten."
+
+msgctxt "after: by"
+msgid "a person who is no longer known"
+msgstr "einer Person, die nicht mehr bekannt ist"
+
+msgctxt "after: by"
+msgid "you"
+msgstr "Ihnen"
+
+msgctxt "after: by"
+msgid "a person whose name your account may not see"
+msgstr "einer Person, deren Namen Ihr Konto nicht sehen darf"
+
+msgid "A person whose name your account may not see"
+msgstr "Eine Person, deren Namen Ihr Konto nicht sehen darf"
+
+msgid "The entry changed after this change was proposed, so it can no longer be confirmed. Reject it and make the change again on the entry as it is now."
+msgstr "Der Eintrag wurde geändert, nachdem diese Änderung vorgeschlagen war. Sie lässt sich daher nicht mehr bestätigen. Lehnen Sie sie ab und nehmen Sie die Änderung am heutigen Stand neu vor."
+
+msgid "Company"
+msgstr "Unternehmen"
+
+msgid "Enter the text of the entry."
+msgstr "Geben Sie den Text des Eintrags ein."
+
+#, python-format
+msgid "The text has %(count)s characters; at most %(limit)s are possible."
+msgstr "Der Text hat %(count)s Zeichen; möglich sind höchstens %(limit)s."
+
+msgid "Choose one of the kinds."
+msgstr "Wählen Sie eine der Arten."
+
+msgid "Choose one of the data classes."
+msgstr "Wählen Sie eine der Datenklassen."
+
+msgid "The service does not accept this text."
+msgstr "Der Dienst nimmt diesen Text nicht an."
+
+msgid "Somebody decided on this suggestion or withdrew the entry in the meantime. Nothing was saved. Your text is still here; save it as a new entry if it is still needed."
+msgstr "Jemand hat inzwischen über diesen Vorschlag entschieden oder den Eintrag zurückgezogen. Es wurde nichts gespeichert. Ihr Text steht noch hier; speichern Sie ihn als neuen Eintrag, falls er noch gebraucht wird."
+
+msgid "Confirm your sign-in first: naming somebody hands out a right."
+msgstr "Bestätigen Sie zuerst Ihre Anmeldung: Wer jemanden benennt, vergibt ein Recht."
+
+msgid "This account does not exist, is disabled or may not be looked up by you."
+msgstr "Dieses Konto gibt es nicht, es ist deaktiviert, oder Sie dürfen es nicht nachschlagen."
+
+#, python-format
+msgid "At most %(count)s persons may edit a team."
+msgstr "Höchstens %(count)s Personen dürfen ein Team bearbeiten."
+
+msgid "Somebody changed the list at the same moment. Look at it and try again."
+msgstr "Jemand hat die Liste im selben Moment geändert. Sehen Sie sie an und versuchen Sie es erneut."
+
+msgid "What every model knows about the company and its teams, in every conversation"
+msgstr "Was die Modelle in jeder Unterhaltung über das Unternehmen und seine Teams wissen"
+
+#, python-format
+msgid "%(count)s person may edit it in My area"
+msgid_plural "%(count)s persons may edit it in My area"
+msgstr[0] "%(count)s Person darf es in Mein Bereich bearbeiten"
+msgstr[1] "%(count)s Personen dürfen es in Mein Bereich bearbeiten"
+
+msgid "Edited only here"
+msgstr "Wird nur hier bearbeitet"
+
+#, python-format
+msgid "%(count)s waiting"
+msgstr "%(count)s offen"
+
+msgid "Memory is not switched on yet"
+msgstr "Das Gedächtnis ist noch nicht eingeschaltet"
+
+msgid "With it, every model of this installation knows the rules and facts of the company and of teams, without anybody repeating them. Persons can also keep a memory of their own, which only they see."
+msgstr "Mit dem Gedächtnis kennt jedes Modell dieser Installation die Vorgaben und Fakten des Unternehmens und der Teams, ohne dass jemand sie wiederholen muss. Auch jede Person kann ein eigenes Gedächtnis führen, das nur sie selbst sieht."
+
+msgid "An administrator switches it on, on the host:"
+msgstr "Die Verwaltung schaltet es auf dem Host ein:"
+
+msgid "Then reload this page. What counts is chosen under “Settings › Installation”."
+msgstr "Laden Sie danach diese Seite neu. Was gilt, wählen Sie unter „Einstellungen › Installation“."
+
+msgid "To the overview of the memory"
+msgstr "Zur Übersicht des Gedächtnisses"
+
+msgid "Counts for everybody and in every conversation."
+msgstr "Gilt für alle und in jeder Unterhaltung."
+
+msgid "An administrator switched it off under “Settings › Installation”. Its entries are kept but reach no model."
+msgstr "Die Verwaltung hat es unter „Einstellungen › Installation“ ausgeschaltet. Die Einträge bleiben erhalten, erreichen aber kein Modell."
+
+msgid "To decide"
+msgstr "Zu entscheiden"
+
+msgid "Suggestions of members and changes that wait for a second person."
+msgstr "Vorschläge von Mitgliedern und Änderungen, die auf eine zweite Person warten."
+
+msgid "Nothing waits"
+msgstr "Nichts wartet"
+
+msgid "Four-eyes principle"
+msgstr "Vier-Augen-Prinzip"
+
+msgid "Every change waits until another person with this right confirms it. Until then the models read what counted before."
+msgstr "Jede Änderung wartet, bis eine andere Person mit diesem Recht sie bestätigt. Bis dahin lesen die Modelle den bisherigen Stand."
+
+msgid "A change counts as soon as you save it. Nobody else has to confirm it."
+msgstr "Eine Änderung gilt, sobald Sie sie speichern. Niemand sonst muss sie bestätigen."
+
+msgid "Teams"
+msgstr "Teams"
+
+msgid "The groups of the sign-in service. What a team keeps also counts in the groups below it."
+msgstr "Die Gruppen des Anmeldedienstes. Was ein Team festhält, gilt auch in den Gruppen darunter."
+
+msgid "There is no team, or the memory of teams is switched off under “Settings › Installation”."
+msgstr "Es gibt kein Team, oder das Gedächtnis der Teams ist unter „Einstellungen › Installation“ ausgeschaltet."
+
+msgid "Withdraw this entry?"
+msgstr "Diesen Eintrag zurückziehen?"
+
+msgid "Take back your change?"
+msgstr "Ihre Änderung zurücknehmen?"
+
+msgid "Reject this suggestion?"
+msgstr "Diesen Vorschlag ablehnen?"
+
+msgid "The withdrawal waits for a second person. Until then the models still receive the entry."
+msgstr "Das Zurückziehen wartet auf eine zweite Person. Bis dahin erhalten die Modelle den Eintrag weiterhin."
+
+msgid "From the next message on no model receives this entry any more. Its versions are kept."
+msgstr "Ab der nächsten Nachricht erhält kein Modell diesen Eintrag mehr. Seine Versionen bleiben erhalten."
+
+msgid "Withdraw"
+msgstr "Zurückziehen"
+
+msgid "Your change is removed. The entry stays as it is."
+msgstr "Ihre Änderung wird entfernt. Der Eintrag bleibt, wie er ist."
+
+msgid "It is removed for good. The person who made it sees that it is no longer open, but gets no reason; tell them yourself if it helps."
+msgstr "Der Vorschlag wird endgültig entfernt. Die Person sieht, dass er nicht mehr offen ist, erfährt aber keinen Grund. Sagen Sie ihr am besten selbst Bescheid."
+
+msgid "Take back"
+msgstr "Zurücknehmen"
+
+msgid "Who may edit"
+msgstr "Wer bearbeiten darf"
+
+#, python-format
+msgid "For the team %(name)s"
+msgstr "Für das Team %(name)s"
+
+#, python-format
+msgid "Account %(id)s…"
+msgstr "Konto %(id)s…"
+
+msgid "Account disabled"
+msgstr "Konto deaktiviert"
+
+msgid "Not a member of this team: the right counts only once they are."
+msgstr "Kein Mitglied dieses Teams: Das Recht gilt erst mit der Mitgliedschaft."
+
+msgid "Named persons edit the entries of this team and of the groups below it in My area. The right ends on its own when somebody leaves the team. Whoever holds the role memory-editor may edit every team anyway."
+msgstr "Benannte Personen bearbeiten die Einträge dieses Teams und der Gruppen darunter in Mein Bereich. Das Recht endet von selbst, wenn jemand das Team verlässt. Wer die Rolle memory-editor hat, darf ohnehin jedes Team bearbeiten."
+
+msgid "Named persons"
+msgstr "Benannte Personen"
+
+msgid "Nobody is named. Only persons with the role memory-editor edit this team."
+msgstr "Niemand ist benannt. Dieses Team bearbeiten nur Personen mit der Rolle memory-editor."
+
+msgid "Name somebody"
+msgstr "Jemanden benennen"
+
+msgid "Looking persons up needs the right to manage users, which your account does not have. Ask somebody who holds both rights to name the person."
+msgstr "Um Personen zu suchen, brauchen Sie das Recht, Benutzer zu verwalten. Ihr Konto hat es nicht. Bitten Sie eine Person, die beide Rechte hat, jemanden zu benennen."
+
+#, python-format
+msgid "At most %(count)s persons may edit a team. Remove somebody first."
+msgstr "Höchstens %(count)s Personen dürfen ein Team bearbeiten. Entfernen Sie zuerst jemanden."
+
+msgid "Naming somebody hands out a right and needs a fresh sign-in. It stays valid for five minutes."
+msgstr "Wer jemanden benennt, vergibt ein Recht. Dafür ist eine frische Anmeldung nötig; sie gilt fünf Minuten."
+
+msgid "Name, user name or mail address"
+msgstr "Name, Benutzername oder E-Mail-Adresse"
+
+msgid "The search does not work right now: the sign-in service does not answer or refuses it for your account."
+msgstr "Die Suche funktioniert gerade nicht: Der Anmeldedienst antwortet nicht oder lehnt sie für Ihr Konto ab."
+
+#, python-format
+msgid "Nobody matches “%(q)s”."
+msgstr "Niemand passt zu „%(q)s“."
+
+msgid "Named"
+msgstr "Benannt"
+
+msgid "Name as editor"
+msgstr "Benennen"
+
+msgid "Change entry"
+msgstr "Eintrag ändern"
+
+msgid "Take over a suggestion"
+msgstr "Vorschlag übernehmen"
+
+msgid "For the company"
+msgstr "Für das Unternehmen"
+
+msgid "The entry as it is now"
+msgstr "Der Eintrag, wie er jetzt ist"
+
+msgid "What you typed is still in the form below. Saving replaces the entry shown here with it."
+msgstr "Ihre Eingabe steht noch unten im Formular. Speichern ersetzt den hier gezeigten Eintrag dadurch."
+
+msgid "Another change of this entry already waits. Once one of the two is confirmed, the other can no longer be."
+msgstr "Zu diesem Eintrag wartet bereits eine andere Änderung. Sobald eine von beiden bestätigt ist, geht das bei der anderen nicht mehr."
+
+msgid "{count} characters left"
+msgstr "Noch {count} Zeichen"
+
+msgid "{count} characters too many"
+msgstr "{count} Zeichen zu viel"
+
+msgid "Saving. The text is checked first; this can take a few seconds."
+msgstr "Wird gespeichert. Der Text wird vorher geprüft, das kann einige Sekunden dauern."
+
+msgid "Text"
+msgstr "Text"
+
+#, python-format
+msgid "One statement per entry, at most %(limit)s characters. Line breaks become spaces."
+msgstr "Eine Aussage je Eintrag, höchstens %(limit)s Zeichen. Zeilenumbrüche werden zu Leerzeichen."
+
+msgid "Data class: where may it go?"
+msgstr "Datenklasse: Wohin darf der Eintrag gehen?"
+
+msgid "Your change waits until another person with this right confirms it."
+msgstr "Ihre Änderung wartet, bis eine andere Person mit diesem Recht sie bestätigt."
+
+msgid "Take over"
+msgstr "Übernehmen"
+
+#, python-format
+msgid "Room left: %(entries)s entries and %(characters)s characters."
+msgstr "Noch Platz für %(entries)s Einträge und %(characters)s Zeichen."
+
+msgid "Versions of an entry"
+msgstr "Versionen eines Eintrags"
+
+msgid "Every version with its author and the second person, the newest first"
+msgstr "Wer jede Version geschrieben und wer sie bestätigt hat, die neueste zuerst"
+
+msgid "This entry is withdrawn. No model receives it any more."
+msgstr "Dieser Eintrag ist zurückgezogen. Kein Modell erhält ihn mehr."
+
+#, python-format
+msgid "Version %(number)s"
+msgstr "Version %(number)s"
+
+msgid "Withdrawn"
+msgstr "Zurückgezogen"
+
+msgid "In effect"
+msgstr "Gilt"
+
+msgid "Author"
+msgstr "Geschrieben von"
+
+msgid "Second person"
+msgstr "Bestätigt von"
+
+msgid "none on record"
+msgstr "niemand vermerkt"
+
+msgid "Back to the entries"
+msgstr "Zurück zu den Einträgen"
+
+msgid "What members suggest and what waits for a second person, the oldest first"
+msgstr "Was Mitglieder vorschlagen und was auf eine zweite Person wartet, das Älteste zuerst"
+
+#, python-format
+msgid "Not everything could be read. Missing here: %(names)s. Reload the page in a moment."
+msgstr "Nicht alles ließ sich lesen. Hier fehlt: %(names)s. Laden Sie die Seite gleich noch einmal."
+
+msgid "Nothing waits for a decision."
+msgstr "Nichts wartet auf eine Entscheidung."
+
+msgid "Suggestions of members"
+msgstr "Vorschläge von Mitgliedern"
+
+msgid "A suggestion counts once somebody takes it over. Nothing happens on its own."
+msgstr "Ein Vorschlag gilt erst, wenn ihn jemand übernimmt. Von selbst passiert nichts."
+
+msgid "Changes that wait for a second person"
+msgstr "Änderungen, die auf eine zweite Person warten"
+
+msgid "A change is confirmed as it is. Whoever proposed it cannot confirm it."
+msgstr "Eine Änderung wird bestätigt, wie sie ist. Wer sie vorgeschlagen hat, kann sie nicht bestätigen."
+
+msgid "More teams where something waits"
+msgstr "Weitere Teams, bei denen etwas wartet"
+
+msgid "Counts for the members of this team and of the groups below it"
+msgstr "Gilt für die Mitglieder dieses Teams und der Gruppen darunter"
+
+msgid "Counts for everybody and in every conversation"
+msgstr "Gilt für alle und in jeder Unterhaltung"
+
+msgid "Used"
+msgstr "Belegt"
+
+msgid "Characters"
+msgstr "Zeichen"
+
+msgid "Four-eyes principle: every change waits until another person with this right confirms it."
+msgstr "Vier-Augen-Prinzip: Jede Änderung wartet, bis eine andere Person mit diesem Recht sie bestätigt."
+
+msgid "A change counts as soon as you save it."
+msgstr "Eine Änderung gilt, sobald Sie sie speichern."
+
+msgid "Waits for a decision"
+msgstr "Wartet auf eine Entscheidung"
+
+msgid "A change waits"
+msgstr "Eine Änderung wartet"
+
+msgid "Change"
+msgstr "Ändern"
+
+msgid "No binding entry yet."
+msgstr "Noch kein verbindlicher Eintrag."
+
+msgid "No rule yet."
+msgstr "Noch keine Vorgabe."
+
+msgid "No fact yet."
+msgstr "Noch kein Fakt."
+
+msgid "Add a binding entry"
+msgstr "Verbindlichen Eintrag anlegen"
+
+msgid "Add a rule"
+msgstr "Vorgabe anlegen"
+
+msgid "Add a fact"
+msgstr "Fakt anlegen"
+
+msgid "Besides everybody with the role memory-editor, these persons edit this team and the groups below it in My area, as long as they are members."
+msgstr "Neben allen mit der Rolle memory-editor bearbeiten diese Personen das Team und die Gruppen darunter in Mein Bereich, solange sie Mitglied sind."
+
+msgid "Nobody is named."
+msgstr "Niemand ist benannt."
+
+msgid "Memory saved. It counts from the next message on."
+msgstr "Gedächtnis gespeichert. Es gilt ab der nächsten Nachricht."
+
+msgid "What models know in every conversation without being told. Switching something off keeps what is stored; it only stops counting."
+msgstr "Was die Modelle in jeder Unterhaltung wissen, ohne dass es jemand sagt. Ausschalten löscht nichts; das Gespeicherte gilt dann nur nicht mehr."
+
+msgid "The memory service is not switched on, so none of this has an effect yet. On the host: “papaia-ctl setup --memory”, then “papaia-ctl start”."
+msgstr "Der Gedächtnisdienst ist nicht eingeschaltet, daher wirkt hier noch nichts. Auf dem Host: „papaia-ctl setup --memory“, danach „papaia-ctl start“."
+
+msgid "Rules and facts for everybody. Persons with the role memory-editor write them under “Memory”."
+msgstr "Vorgaben und Fakten für alle. Personen mit der Rolle memory-editor schreiben sie unter „Gedächtnis“."
+
+msgid "Rules and facts for the members of a group and of the groups below it."
+msgstr "Vorgaben und Fakten für die Mitglieder einer Gruppe und der Gruppen darunter."
+
+msgid "Everybody may keep a memory of their own in My area. No page shows it to anybody else, not even here."
+msgstr "Jede Person kann in Mein Bereich ein eigenes Gedächtnis führen. Keine Seite zeigt es jemand anderem, auch diese nicht."
+
+msgid "Learning from conversations"
+msgstr "Lernen aus Unterhaltungen"
+
+msgid "Suggests entries for a person's own memory from what that person writes in chats. Everybody can switch it off for themselves. Needs the memory of persons."
+msgstr "Schlägt aus dem, was eine Person in Chats schreibt, Einträge für ihr eigenes Gedächtnis vor. Jede Person kann das für sich ausschalten. Setzt das Gedächtnis der Personen voraus."
+
+msgid "To settle for persons and for learning"
+msgstr "Bei Personen und Lernen zu klären"
+
+msgid "Both process personal data of employees. Where there is a works council, it may have a say (§ 87 (1) no. 6 BetrVG: technical systems suited to monitoring behaviour or performance). Settle this with the works council and with whoever is responsible for data protection before it is used; until then leave both switched off."
+msgstr "Beides verarbeitet personenbezogene Daten von Beschäftigten. Gibt es einen Betriebsrat, kann er mitzubestimmen haben (§ 87 Abs. 1 Nr. 6 BetrVG: technische Einrichtungen, die sich zur Überwachung von Verhalten oder Leistung eignen). Klären Sie das vor der Nutzung mit dem Betriebsrat und mit der für den Datenschutz zuständigen Stelle und lassen Sie bis dahin beides ausgeschaltet."
+
+msgid "This is a pointer, not legal advice."
+msgstr "Das ist ein Hinweis, keine Rechtsberatung."
+
+msgid "The model reads:"
+msgstr "So liest es das Modell:"
+
+#, python-format
+msgid "%(used)s of %(limit)s"
+msgstr "%(used)s von %(limit)s"
+
+msgid "Kind and data class changed"
+msgstr "Art und Datenklasse geändert"
+
+msgid "Kind changed"
+msgstr "Art geändert"
+
+msgid "Data class changed"
+msgstr "Datenklasse geändert"
+
+msgid "The entry this change is about was withdrawn in the meantime. The change can no longer be confirmed."
+msgstr "Der Eintrag, um den es geht, wurde inzwischen zurückgezogen. Die Änderung lässt sich nicht mehr bestätigen."
+
+msgid "The entry is to be withdrawn:"
+msgstr "Dieser Eintrag soll zurückgezogen werden:"
+
+msgid "Until now"
+msgstr "Bisher"
+
+msgid "New"
+msgstr "Neu"
+
+msgid "Proposed by"
+msgstr "Vorgeschlagen von"
+
+msgid "Suggested by"
+msgstr "Vorgeschlagen von"
+
+msgid "Suggestion of a member"
+msgstr "Vorschlag eines Mitglieds"
+
+msgid "Withdrawal"
+msgstr "Eintrag zurückziehen"
+
+msgid "Change of an entry"
+msgstr "Änderung eines Eintrags"
+
+msgid "You proposed this change yourself, so you cannot confirm it. Four eyes are no longer needed: take it back and make it again, then it counts at once."
+msgstr "Diese Änderung stammt von Ihnen, deshalb können Sie sie nicht bestätigen. Das Vier-Augen-Prinzip ist inzwischen aus: Nehmen Sie die Änderung zurück und geben Sie sie neu ein, dann gilt sie sofort."
+
+msgid "Change and take over"
+msgstr "Ändern und übernehmen"
+
+msgid "Only what counts for the company and for teams is shown here. No page shows you or an administrator the memory of a person; everybody keeps their own in My area."
+msgstr "Hier steht nur, was für das Unternehmen und für Teams gilt. Das Gedächtnis einer Person zeigt keine Seite Ihnen oder der Verwaltung; jede Person führt ihr eigenes in Mein Bereich."

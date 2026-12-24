@@ -348,7 +348,7 @@ def test_every_navigation_row_has_a_symbol_of_the_sprite() -> None:
     sprite = (ui_dist_dir() / "icons" / "sprite.svg").read_text(encoding="utf-8")
     known = set(re.findall(r'<symbol id="pk-icon-([^"]+)"', sprite))
     rows = [row for _heading, rows in shell.nav_groups(flags, str) for row in rows]
-    assert len(rows) == 24
+    assert len(rows) == 25
     assert {row.symbol for row in rows} <= known
 
 

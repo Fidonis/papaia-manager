@@ -285,6 +285,67 @@ pages:
     needs_neighbours: true
     person: emil
   - module: manager
+    path: /memory
+    title_key: manager.memory
+    nav_group: manager.knowledge
+    kinds: [liste, zustand]
+    needs_neighbours: true
+    person: mira
+  - module: manager
+    path: /memory/inbox
+    title_key: manager.memory_inbox
+    kinds: [liste, zustand]
+    needs_neighbours: true
+    person: mira
+  - module: manager
+    path: "/memory/scopes/{scope}"
+    title_key: manager.memory_scope
+    kinds: [liste]
+    needs_neighbours: true
+    person: mira
+  - module: manager
+    path: "/memory/scopes/{scope}/new"
+    title_key: manager.memory_new
+    kinds: [formular]
+    needs_neighbours: true
+    person: mira
+  - module: manager
+    path: "/memory/scopes/{scope}/entries/{entry_id}/edit"
+    title_key: manager.memory_edit
+    kinds: [formular]
+    needs_neighbours: true
+    person: mira
+  - module: manager
+    path: "/memory/scopes/{scope}/suggestions/{suggestion_id}/accept"
+    title_key: manager.memory_accept
+    kinds: [formular]
+    needs_neighbours: true
+    person: mira
+  - module: manager
+    path: "/memory/scopes/{scope}/entries/{entry_id}/history"
+    title_key: manager.memory_history
+    kinds: [liste]
+    needs_neighbours: true
+    person: mira
+  - module: manager
+    path: "/memory/scopes/{scope}/entries/{entry_id}/withdraw"
+    title_key: manager.memory_withdraw
+    kinds: [zerstörend]
+    needs_neighbours: true
+    person: mira
+  - module: manager
+    path: "/memory/scopes/{scope}/suggestions/{suggestion_id}/reject"
+    title_key: manager.memory_reject
+    kinds: [zerstörend]
+    needs_neighbours: true
+    person: mira
+  - module: manager
+    path: "/memory/scopes/{scope}/editors"
+    title_key: manager.memory_editors
+    kinds: [liste, formular]
+    needs_neighbours: true
+    person: mira
+  - module: manager
     path: /settings
     title_key: manager.settings
     nav_group: manager.system
@@ -350,6 +411,10 @@ leitweg:
   - name: confirm_a_data_subject_request
     steps:
       - {step: 1, action: "„Betroffenenanträge“ in der Navigation öffnen und Anmeldung bestätigen", path: /person-requests}
+  - name: change_a_rule_of_the_company
+    steps:
+      - {step: 1, action: "„Gedächtnis“ in der Navigation öffnen, Unternehmen wählen", path: /memory}
+      - {step: 2, action: Eintrag ändern und speichern, path: "/memory/scopes/{scope}/entries/{entry_id}/edit"}
   - name: read_the_permission_report
     steps:
       - {step: 1, action: "„Berechtigungsbericht“ in der Navigation öffnen, Ansicht wählen und herunterladen", path: /access-report}

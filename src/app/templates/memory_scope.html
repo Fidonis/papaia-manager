@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{# The entries of the company or of a team (routers/ui_memory.py). #}
+{% set scope_name = place.team.name if place.team else _("Company") %}
+{% set scope_href = "/memory/scopes/" ~ place.id %}
+{% set breadcrumb = [{"label": _("Memory"), "href": "/memory"}, {"label": scope_name}] %}
+{% import "pk/components.html" as kit with context %}
+{% import "partials/_memory.html" as memory with context %}
+
+{% block page_title %}{{ place.team.name if place.team else _("Company") }}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("Counts for the members of this team and of the groups below it") if place.team else _("Counts for everybody and in every conversation")) }}{% endblock %}
+{% block page_modules %}{{ memory.memory_module() }}{% endblock %}
+{% block page_actions %}
+{% call kit.cluster() %}
+{% if place.team %}{{ kit.button(_("Who may edit"), href=scope_href ~ "/editors", symbol="user", id="memory-editors-link") }}{% endif %}
+{{ kit.button(_("New entry"), href=scope_href ~ "/new", variant="primary", symbol="plus", id="memory-new") }}
+{% endcall %}
+{% endblock %}
+
+{% block content %}
+{% call kit.stack(gap="lg") %}
+{{ memory.messages() }}
+
+<section aria-label="{{ _('Used') }}" class="space-y-4">
+  <div class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+    {{ memory.usage("memory-used-entries", _("Entries"), place.data.entries | length, place.data.max_entries) }}
+    {{ memory.usage("memory-used-characters", _("Characters"), place.data.characters, place.data.max_characters) }}
+  </div>
+  <p class="text-sm text-pk-text-muted">
+    {%- if place.data.four_eyes %}{% trans %}Four-eyes principle: every change waits until another person with this right confirms it.{% endtrans %}
+    {%- else %}{% trans %}A change counts as soon as you save it.{% endtrans %}{% endif -%}
+  </p>
+</section>
+
+{% if waiting %}
+{% call kit.section(_("Waits for a decision"), "memory-waiting", count=waiting | length) %}
+<div class="space-y-4">{% for w in waiting %}{{ memory.waiting_card(w, back, place.data.four_eyes, with_place=False) }}{% endfor %}</div>
+{% endcall %}
+{% endif %}
+
+{% for group in groups %}
+{% call kit.section(group_titles[group], "memory-group-" ~ group, description=group_notes[group]) %}
+{% if by_group[group] %}
+<ul class="m-0 list-none divide-x-0 divide-y divide-solid divide-pk-border rounded-box border border-solid border-pk-border bg-pk-surface-raised p-0">
+  {% for entry in by_group[group] %}
+  <li id="entry-{{ entry.id }}" class="space-y-3 px-5 py-4">
+    {{ memory.words(entry.text) }}
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-pk-text-muted">
+        {{ memory.class_badge(entry.data_class) }}
+        <span>{{ class_notes[entry.data_class] }}</span>
+        {% if entry.id in changing %}{{ kit.badge(_("A change waits"), tone="warning", symbol="clock") }}{% endif %}
+      </div>
+      <div class="flex flex-wrap gap-2">
+        {{ kit.button(memory.named(_("Change"), entry.text), href=scope_href ~ "/entries/" ~ entry.id ~ "/edit", size="sm", symbol="pencil") }}
+        {{ kit.button(memory.named(_("Versions"), entry.text), href=scope_href ~ "/entries/" ~ entry.id ~ "/history", variant="ghost", size="sm", symbol="history") }}
+        {{ kit.button(memory.named(_("Withdraw"), entry.text), href=scope_href ~ "/entries/" ~ entry.id ~ "/withdraw", variant="ghost", size="sm", symbol="archive") }}
+      </div>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ kit.empty({"binding": _("No binding entry yet."), "rule": _("No rule yet."), "fact": _("No fact yet.")}[group], symbol="sticky-note", compact=true, action={"label": {"binding": _("Add a binding entry"), "rule": _("Add a rule"), "fact": _("Add a fact")}[group], "href": scope_href ~ "/new?group=" ~ group}) }}
+{% endif %}
+{% endcall %}
+{% endfor %}
+
+{% if place.team %}
+{% call kit.section(_("Who may edit"), "memory-scope-editors", description=_("Besides everybody with the role memory-editor, these persons edit this team and the groups below it in My area, as long as they are members.")) %}
+{% if place.team.editors %}
+<ul class="m-0 flex list-none flex-wrap gap-2 p-0">{% for sub in place.team.editors %}<li>{{ kit.badge(listed(sub), symbol="user") }}</li>{% endfor %}</ul>
+{% else %}
+<p>{% trans %}Nobody is named.{% endtrans %}</p>
+{% endif %}
+{% endcall %}
+{% endif %}
+{% endcall %}
+{% endblock %}
