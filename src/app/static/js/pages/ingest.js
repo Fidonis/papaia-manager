@@ -21,6 +21,7 @@ import {
   rowMatches,
   showWaitingToast,
 } from "./ingest-components.js";
+import { createCurationDialog, createReviewSelection, unblock } from "./ingest-curation-components.js";
 
 const island = readIsland("ingest-page");
 const page = island.page;
@@ -34,7 +35,7 @@ const LISTS = {
   orphans: { target: "#orphan-list", url: "/partials/ingest/orphans" },
   job: { target: "#job-tab" },
 };
-const TABS = ["overview", "runs", "files", "config", "tuning"];
+const TABS = ["overview", "runs", "files", "quality", "config", "tuning"];
 
 // The dropdown menus of a row stay open while the focus rests in them; close on a choice.
 function closeMenu() {
@@ -84,6 +85,10 @@ const env = {
   closeMenu,
   afterRunsDeleted: reloadList,
   afterOrphanRemoved: reloadList,
+  job: values.job || "",
+  approved: new Set(),
+  openCuration: (detail) => window.dispatchEvent(new CustomEvent("ingest-curate", { detail: detail })),
+  afterCuration: refreshAfterCuration,
 };
 const verbs = createVerbs(env);
 
@@ -98,6 +103,12 @@ function jobTab(name, query) {
   history.replaceState(null, "", "#" + name);
   window.htmx.ajax("GET", "/partials/ingest/jobs/" + encodeURIComponent(values.job) + "/" + name + (query || ""),
     { target: "#job-tab", swap: "innerHTML" });
+}
+
+// A decision was made on the Files tab, whose table is asked again with its filter, or on Quality.
+function refreshAfterCuration() {
+  if (document.getElementById("files-table")) window.htmx.trigger("#files-status", "change");
+  else jobTab("quality");
 }
 
 // -- the job list: search and chips ---------------------------------------------------------------
@@ -158,6 +169,8 @@ const VERBS = {
     uploadClients().filter((name) => name !== el.dataset.client), afterVerb(el)),
   abort: (el) => verbs.abort(el.dataset.runId, reloadList),
   "delete-runs": () => openDeleteRuns(),
+  curate: (el) => env.openCuration({ kind: el.dataset.kind, sources: [el.dataset.source], names: [el.dataset.name] }),
+  unblock: (el) => unblock(env, el.dataset.source),
   tab: (el) => jobTab(el.dataset.tabName, el.dataset.tabQuery || ""),
   "files-status": (el) => {
     const select = document.getElementById("files-status");
@@ -256,6 +269,8 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("runDialog", () => createRunDialog(env));
   Alpine.data("deleteJobDialog", () => createDeleteJobDialog(env));
   Alpine.data("deleteRunsDialog", () => createDeleteRunsDialog(env));
+  Alpine.data("reviewSelection", () => createReviewSelection(env));
+  Alpine.data("curationDialog", () => createCurationDialog(env));
   Alpine.data("deleteOrphan", () => createDeleteOrphan(env));
   Alpine.data("catalogDefaults", () => createCatalogDefaults(env, values.defaults || {}));
   Alpine.data("rawEditor", () => createRawEditor(env, values.raw || {}));

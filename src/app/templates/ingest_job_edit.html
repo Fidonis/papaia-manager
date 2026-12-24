@@ -507,6 +507,16 @@
           <p class="text-xs text-error" x-show="err('document_metadata')" x-text="err('document_metadata')"></p>
         </fieldset>
       </template>
+      <template x-if="reviewOffered">
+        <div>
+        {% call field(_('Approval before indexing'), 'review', _('Documents that wait are listed on the Quality tab of the job, where an administrator approves or rejects them. What is searchable already stays so.')) %}
+        <select id="field-review" class="select select-bordered select-sm" x-model="job.review"
+                x-effect="sync($el, job.review)" :class="err('review') ? 'select-error' : ''">
+          <template x-for="r in reviews" :key="r.value"><option :value="r.value" x-text="r.text"></option></template>
+        </select>
+        {% endcall %}
+        </div>
+      </template>
       {% call field(_('Address pattern of results'), 'source_template', _('How the source address of a point is built. It must contain {label} and {rel_path}.')) %}
       <input id="field-source-template" type="text" class="input input-bordered input-sm font-mono" x-model="job.source_template" spellcheck="false">
       {% endcall %}
