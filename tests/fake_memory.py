@@ -354,4 +354,9 @@ def organisation(*, four_eyes: bool = True, me: str = "u-mira") -> FakeMemory:
                    sub="kc-anna", source="change", entry=greeting)  # fmt: skip
     memory.suggest(SALES, "Angebote gelten 14 Tage.", sub=me, source="change", entry=offer)
     memory.suggest(SALES, "Der Außendienst fährt dienstags.", sub="kc-carla", kind="fact")
+    # What came about by itself: one that counts already, one that waits.
+    memory.add_entry("company", "Rechnungen gehen über DATEV.", kind="fact",
+                     data_class="confidential", author=None, expires="2027-03-24")  # fmt: skip
+    memory.suggest(SALES, "Angebote stehen in Pipedrive.", sub=None, source="gathered",
+                   kind="fact", data_class="confidential")  # fmt: skip
     return memory

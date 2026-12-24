@@ -35,6 +35,7 @@ import difflib
 import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from functools import partial
 from typing import Annotated, Any
 
@@ -44,6 +45,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from markupsafe import Markup
 from papaia_kit.correlation import new_correlation_id
+from papaia_kit.ui.formats import FormatError, format_moment
 
 from app.auth.csrf import get_csrf_token, verify_csrf
 from app.auth.deps import MemoryEditor, stepped_up
@@ -400,6 +402,16 @@ def word_diff(old: str, new: str) -> tuple[Parts, Parts]:
     return left, right
 
 
+def _day(iso: str) -> str:
+    """A calendar day such as `2027-03-24` the way the page's language writes it."""
+    language = frame_language(i18n_runtime.locale_state().locale)
+    try:
+        noon = datetime.fromisoformat(iso).replace(hour=12, tzinfo=UTC)
+        return format_moment(noon, kind="log", lang=language, time_zone="UTC").date
+    except (ValueError, FormatError):
+        return iso
+
+
 @dataclass(frozen=True, slots=True)
 class Waiting:
     """A suggestion or change as the pages show it, with the entry it is about."""
@@ -588,6 +600,7 @@ def _render(
         "class_notes": _class_notes(),
         "class_title": class_title,
         "new_key": sm.new_key,
+        "day": _day,
         "pk_lang": frame_language(i18n_runtime.locale_state().locale),
         "pk_csrf": get_csrf_token(request),
     }

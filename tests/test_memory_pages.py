@@ -1345,6 +1345,7 @@ def test_an_entry_that_came_by_itself_says_so_and_is_kept_with_one_click(
     http = _as(client)
     row = _one(_soup(http.get("/memory/scopes/company")), f"#entry-{entry}")
     assert "Came about by itself, ends on" in row.text
+    assert "2027" in _one(row, 'time[datetime="2027-03-24"]').text and "12:00" not in row.text
     history = http.get(f"/memory/scopes/company/entries/{entry}/history").text
     assert "nobody, it came about by itself" in history
     form = _one(row, f'form[action="/memory/scopes/company/entries/{entry}/keep"]')

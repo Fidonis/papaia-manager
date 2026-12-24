@@ -25,7 +25,7 @@
 
 {# An entry nobody wrote: it says so, and when it ends. #}
 {% macro gathered_note(entry) -%}
-{% if entry.gathered_until %}<span class="text-sm text-pk-text-muted">{% trans %}Came about by itself, ends on{% endtrans %} {{ kit.datetime(entry.gathered_until ~ "T12:00:00Z", "due", "UTC") }}</span>{% endif %}
+{% if entry.gathered_until %}<span class="text-sm text-pk-text-muted">{% trans %}Came about by itself, ends on{% endtrans %} <time datetime="{{ entry.gathered_until }}">{{ day(entry.gathered_until) }}</time></span>{% endif %}
 {%- endmacro %}
 
 {# An entry's text. #}
