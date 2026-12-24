@@ -161,14 +161,15 @@ export function installCatalogPage(doc, { texts, actions, fetchImpl, htmx, alert
     const attached = form.dataset.attached === "true";
     const ref = type === "git" ? el("edit-ref").value : "";
     const body = { enabled: el("edit-enabled").checked };
-    if (type === "git") body.auto_refresh = el("edit-auto-refresh").checked;
-    if (!attached) {
-      if (type === "git") {
+    // Where an attached catalog comes from is the core's to change, so it is not sent.
+    if (type === "git") {
+      if (!attached) {
         body.url = el("edit-url").value;
         body.ref = ref;
-      } else {
-        body.path = el("edit-path").value;
       }
+      body.auto_refresh = el("edit-auto-refresh").checked;
+    } else if (!attached) {
+      body.path = el("edit-path").value;
     }
     return actions.catalogUpdate(name, body).then(function (ok) {
       if (!ok) return undefined;
