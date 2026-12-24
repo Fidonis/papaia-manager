@@ -138,8 +138,8 @@ msgstr "Dieses Modul ist bereits installiert."
 msgid "The bill of materials is not verified or names no source for this module, so it cannot be installed from here."
 msgstr "Die Stückliste ist nicht geprüft oder nennt keine Quelle für dieses Modul, deshalb lässt es sich hier nicht installieren."
 
-msgid "The version that was reviewed is gone. Review the upgrade again."
-msgstr "Die geprüfte Version ist nicht mehr vorhanden. Prüfen Sie das Upgrade erneut."
+msgid "The version that was reviewed is gone. Review it again."
+msgstr "Die geprüfte Version ist nicht mehr vorhanden. Prüfen Sie erneut."
 
 #, python-format
 msgid "%(name)s is no longer in catalog %(catalog)s"
@@ -149,8 +149,8 @@ msgstr "%(name)s ist nicht mehr im Katalog %(catalog)s"
 msgid "The catalog %(catalog)s has no commit to take a version from."
 msgstr "Der Katalog %(catalog)s hat keinen Commit, aus dem eine Version entnommen werden könnte."
 
-msgid "The catalog changed since this upgrade was reviewed. Review the upgrade again."
-msgstr "Der Katalog hat sich seit der Prüfung dieses Upgrades geändert. Prüfen Sie das Upgrade erneut."
+msgid "The catalog changed since it was reviewed. Review it again."
+msgstr "Der Katalog hat sich seit der Prüfung geändert. Prüfen Sie erneut."
 
 #, python-format
 msgid "%(name)s is not in catalog %(catalog)s at revision %(revision)s"
@@ -13250,3 +13250,212 @@ msgstr "Der Chat führt noch keine Server; starten Sie ihn zuerst einmal."
 
 msgid "The chat has no MCP server %(names)s."
 msgstr "Der Chat hat keinen Server %(names)s."
+
+msgid "A catalog address or name must not start with a hyphen."
+msgstr "Adresse oder Name eines Katalogs dürfen nicht mit einem Bindestrich beginnen."
+
+#, python-format
+msgid "papaia-ctl catalog %(verb)s did not finish within %(seconds)s seconds."
+msgstr "papaia-ctl catalog %(verb)s ist nicht innerhalb von %(seconds)s Sekunden fertig geworden."
+
+msgid "The publisher key is not a PEM public key."
+msgstr "Der Schlüssel des Herausgebers ist kein öffentlicher PEM-Schlüssel."
+
+msgid "The confirmation is not a hash of papaia-ctl."
+msgstr "Die Bestätigung ist keine Prüfsumme von papaia-ctl."
+
+msgid "The names this add-on brings have to be confirmed. Review it again."
+msgstr "Die Namen, die dieses Add-on mitbringt, müssen bestätigt werden. Prüfen Sie erneut."
+
+msgid "The names this version brings have to be confirmed. Review it again."
+msgstr "Die Namen, die diese Version mitbringt, müssen bestätigt werden. Prüfen Sie erneut."
+
+#, python-format
+msgid "catalog %(name)r is attached already"
+msgstr "Katalog %(name)r ist bereits eingebunden"
+
+#, python-format
+msgid "catalog %(name)r is not attached"
+msgstr "Katalog %(name)r ist nicht eingebunden"
+
+#, python-format
+msgid "Attaching catalogs needs papAIa core %(version)s or newer."
+msgstr "Zum Einbinden von Katalogen ist der papAIa-Core %(version)s oder neuer erforderlich."
+
+msgid "Nothing was changed: the catalog has to be confirmed."
+msgstr "Nichts wurde geändert: Der Katalog muss bestätigt werden."
+
+msgid "The catalog of the modules belongs to the platform and is not attached."
+msgstr "Der Katalog der Module gehört zur Plattform und wird nicht eingebunden."
+
+msgid "An attached catalog keeps its source. Change its branch with Review changes, or delete it and add it again."
+msgstr "Ein eingebundener Katalog behält seine Quelle. Ändern Sie den Branch über „Änderungen prüfen“, oder löschen Sie ihn und fügen Sie ihn neu hinzu."
+
+msgid "Names of the new version"
+msgstr "Namen der neuen Version"
+
+msgid "This upgrade needs your confirmation of the source and names shown here. Upgrading accepts exactly these."
+msgstr "Dieses Upgrade braucht Ihre Bestätigung der hier gezeigten Quelle und Namen. Mit dem Upgrade akzeptieren Sie genau diese."
+
+msgid "Compared with the installed version"
+msgstr "Gegenüber der installierten Version"
+
+msgid "The installed version could not be described; the full list of the new version is shown."
+msgstr "Die installierte Version konnte nicht beschrieben werden; gezeigt wird die vollständige Liste der neuen Version."
+
+msgid "Roles, service accounts, audiences and images stay as they are."
+msgstr "Rollen, Dienstkonten, Audiences und Images bleiben unverändert."
+
+msgid "Realm role"
+msgstr "Realm-Rolle"
+
+msgid "Service account"
+msgstr "Dienstkonto"
+
+msgid "Audience"
+msgstr "Audience"
+
+msgid "Image"
+msgstr "Image"
+
+msgid "The image check refuses this version."
+msgstr "Die Image-Prüfung lehnt diese Version ab."
+
+#, python-brace-format
+msgid "Confirm and upgrade to {version}"
+msgstr "Bestätigen und auf {version} aktualisieren"
+
+msgid "This catalog is attached: its address stays. Another branch is shown for confirmation before it applies."
+msgstr "Dieser Katalog ist eingebunden: Seine Adresse bleibt. Ein anderer Branch wird vor der Übernahme zur Bestätigung gezeigt."
+
+msgid "Confirm what is accepted"
+msgstr "Übernahme bestätigen"
+
+msgid "Nothing has changed yet. Confirming accepts exactly what is shown here."
+msgstr "Noch wurde nichts geändert. Mit der Bestätigung akzeptieren Sie genau das hier Gezeigte."
+
+msgid "What would be accepted is not what was shown before. Check it again."
+msgstr "Was akzeptiert würde, ist nicht das zuvor Gezeigte. Prüfen Sie es erneut."
+
+msgid "Content"
+msgstr "Inhalt"
+
+msgid "Publisher"
+msgstr "Herausgeber"
+
+msgid "not named"
+msgstr "nicht genannt"
+
+msgid "Signing key"
+msgstr "Signaturschlüssel"
+
+msgid "none: the names are not signed"
+msgstr "keiner: Die Namen sind nicht signiert"
+
+msgid "Claimed namespaces"
+msgstr "Beanspruchte Namensräume"
+
+msgid "This catalog counts as the catalog of the platform: its add-ons may use the names of the platform."
+msgstr "Dieser Katalog gilt als Katalog der Plattform: Seine Add-ons dürfen die Namen der Plattform verwenden."
+
+msgid "Changed since it was accepted"
+msgstr "Seit der Bestätigung geändert"
+
+msgid "Names of its add-ons"
+msgstr "Namen seiner Add-ons"
+
+msgid "Publisher key (PEM, only for a signed catalog)"
+msgstr "Schlüssel des Herausgebers (PEM, nur bei signiertem Katalog)"
+
+msgid "-----BEGIN PUBLIC KEY-----"
+msgstr "-----BEGIN PUBLIC KEY-----"
+
+msgid "Show with this key"
+msgstr "Mit diesem Schlüssel anzeigen"
+
+msgid "Check what the add-on brings. Nothing is installed yet."
+msgstr "Prüfen Sie, was das Add-on mitbringt. Noch wird nichts installiert."
+
+msgid "The add-on cannot be installed."
+msgstr "Das Add-on kann nicht installiert werden."
+
+msgid "This add-on needs your confirmation of the source and names shown here. Confirming accepts exactly these."
+msgstr "Dieses Add-on braucht Ihre Bestätigung der hier gezeigten Quelle und Namen. Mit der Bestätigung akzeptieren Sie genau diese."
+
+msgid "Confirm and install"
+msgstr "Bestätigen und installieren"
+
+msgid "Catalog"
+msgstr "Katalog"
+
+msgid "Installed now from"
+msgstr "Derzeit installiert aus"
+
+msgid "also added to"
+msgstr "zusätzlich Teil von"
+
+msgid "own name"
+msgstr "eigener Name"
+
+msgid "Roles:"
+msgstr "Rollen:"
+
+msgid "Audiences:"
+msgstr "Audiences:"
+
+msgid "Effects:"
+msgstr "Wirkungen:"
+
+msgid "Realm management roles:"
+msgstr "Realm-Management-Rollen:"
+
+msgid "Audiences"
+msgstr "Audiences"
+
+msgid "Functions:"
+msgstr "Funktionen:"
+
+msgid "Also accept images the signed bill of materials does not list"
+msgstr "Auch Images akzeptieren, die die signierte Stückliste nicht führt"
+
+msgid "Needed for an add-on of another publisher. The images shown above are accepted as they are now; nothing vouches for them but this confirmation."
+msgstr "Nötig für Add-ons anderer Herausgeber. Die oben gezeigten Images werden in ihrem jetzigen Stand akzeptiert; außer dieser Bestätigung bürgt nichts für sie."
+
+msgid "attached"
+msgstr "eingebunden"
+
+msgid "Review changes"
+msgstr "Änderungen prüfen"
+
+msgid "Attach"
+msgstr "Einbinden"
+
+msgid "Publisher:"
+msgstr "Herausgeber:"
+
+msgid "Namespaces:"
+msgstr "Namensräume:"
+
+msgid "Key:"
+msgstr "Schlüssel:"
+
+msgid "not signed"
+msgstr "nicht signiert"
+
+msgid "The catalog changed and waits for a confirmation; nothing of it was taken over:"
+msgstr "Der Katalog hat sich geändert und wartet auf eine Bestätigung; nichts davon wurde übernommen:"
+
+msgid "Identity"
+msgstr "Identität"
+
+msgid "Serial"
+msgstr "Seriennummer"
+
+msgid "A directory does not say who wrote its content."
+msgstr "Ein Verzeichnis sagt nicht, wer seinen Inhalt geschrieben hat."
+
+msgid "The add-on is not running, so its images are not checked now. Starting it refuses images the bill of materials does not list."
+msgstr "Das Add-on läuft nicht, deshalb werden seine Images jetzt nicht geprüft. Beim Start werden Images abgelehnt, die die Stückliste nicht aufführt."
+
+msgid "Afterwards, Roll back on the add-on's page cannot go back: that needs a confirmation of its own with papaia-ctl addon rollback, and is refused if this upgrade moves the add-on to another source."
+msgstr "Danach führt „Zurückrollen“ auf der Seite des Add-ons nicht zurück: Der Weg zurück braucht eine eigene Bestätigung mit papaia-ctl addon rollback und wird abgelehnt, wenn dieses Upgrade das Add-on auf eine andere Quelle umstellt."

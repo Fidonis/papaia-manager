@@ -21,6 +21,7 @@
 #}
 {% from "partials/_env_fields.html" import env_input %}
 {% from "partials/_actions.html" import overflow_menu %}
+{% from "partials/_names_review.html" import names_review, unlisted_images_option %}
 
 {# The active add-ons that require this one: papaia-ctl refuses Remove and Uninstall while
    one is there. #}
@@ -258,10 +259,11 @@
 {# Split fields into primary (operator action needed) and secondary (sensible defaults). #}
 {% set primary_fields = addon.env_fields | selectattr('prompt_on_install') | list %}
 {% set secondary_fields = addon.env_fields | rejectattr('prompt_on_install') | list %}
-<dialog x-ref="installModal" class="modal">
+<dialog x-ref="installModal" class="modal" @close="dropReview()">
   <div class="modal-box">
     <h3 class="text-lg font-bold mb-4">{% trans name=addon.name %}Install {{ name }}{% endtrans %}</h3>
-    <form @submit.prevent="install($el, '{{ fn }}', '{{ addon.name }}', '{{ addon.catalog }}')">
+    <pre class="mb-3 text-xs text-error whitespace-pre-wrap break-words" x-show="installRefusal" x-cloak x-text="installRefusal" role="alert"></pre>
+    <form x-show="!review" @submit.prevent="install($el, '{{ fn }}', '{{ addon.name }}', '{{ addon.catalog }}')">
 
       {# Primary fields — required, auto-generated, or explicitly annotated #}
       {% for f in primary_fields %}
@@ -313,9 +315,33 @@
                 @click="$refs.installModal.close()">
           {% trans %}Cancel{% endtrans %}
         </button>
-        <button type="submit" class="btn btn-primary btn-sm">{% trans %}Install{% endtrans %}</button>
+        <button type="submit" class="btn btn-primary btn-sm" :disabled="busy">{% trans %}Install{% endtrans %}</button>
       </div>
     </form>
+
+    {# What the add-on brings, before anything is installed (core 1.15.0, ADR 0049). #}
+    <template x-if="review">
+      <div>
+        <p class="text-sm text-pk-text-muted mb-3">{% trans %}Check what the add-on brings. Nothing is installed yet.{% endtrans %}</p>
+        <div class="alert alert-error mb-3" x-show="review.names.refusals.length">
+          <div class="text-xs min-w-0">
+            <p class="font-semibold">{% trans %}The add-on cannot be installed.{% endtrans %}</p>
+            <template x-for="text in review.names.refusals" :key="text"><p class="break-words" x-text="text"></p></template>
+          </div>
+        </div>
+        {{ names_review('review.names') }}
+        <div class="mt-3">{{ unlisted_images_option('acceptImages') }}</div>
+        <p class="mt-3 text-sm" x-show="review.names.confirmation_required">{% trans %}This add-on needs your confirmation of the source and names shown here. Confirming accepts exactly these.{% endtrans %}</p>
+        <div class="modal-action">
+          <button type="button" class="btn btn-ghost btn-sm" @click="dropReview()">{% trans %}Back{% endtrans %}</button>
+          <button type="button" class="btn btn-primary btn-sm" :disabled="busy || review.names.refusals.length > 0"
+                  @click="confirmInstall('{{ fn }}', '{{ addon.name }}')">
+            <span x-show="review.names.confirmation_required">{% trans %}Confirm and install{% endtrans %}</span>
+            <span x-show="!review.names.confirmation_required">{% trans %}Install{% endtrans %}</span>
+          </button>
+        </div>
+      </div>
+    </template>
   </div>
   <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
 </dialog>

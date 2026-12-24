@@ -1,0 +1,84 @@
+{# What an add-on brings, as papaia-ctl describes it (core ADR 0049): the `names` document of
+   `addon install|upgrade --dry-run --json`. `names` is the Alpine expression that holds it in
+   the component around the call. Every value is filled in with x-text, so what an add-on
+   declares never becomes markup. #}
+{% macro names_review(names) %}
+<div class="text-sm space-y-3 min-w-0">
+  <dl class="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
+    <dt class="text-pk-text-muted">{% trans %}Source{% endtrans %}</dt>
+    <dd class="font-mono break-all" x-text="{{ names }}.source"></dd>
+    <dt class="text-pk-text-muted">{% trans %}Identity{% endtrans %}</dt>
+    <dd class="font-mono break-all" x-text="{{ names }}.identity"></dd>
+    <dt class="text-pk-text-muted">{% trans %}Content{% endtrans %}</dt>
+    <dd class="font-mono break-all" x-text="{{ names }}.content"></dd>
+    <dt class="text-pk-text-muted" x-show="{{ names }}.catalog_content">{% trans %}Catalog{% endtrans %}</dt>
+    <dd class="font-mono break-all" x-show="{{ names }}.catalog_content" x-text="{{ names }}.catalog_content"></dd>
+    <dt class="text-pk-text-muted" x-show="{{ names }}.previous_identity && {{ names }}.previous_identity !== {{ names }}.identity">{% trans %}Installed now from{% endtrans %}</dt>
+    <dd class="font-mono break-all text-warning" x-show="{{ names }}.previous_identity && {{ names }}.previous_identity !== {{ names }}.identity" x-text="{{ names }}.previous_identity"></dd>
+  </dl>
+
+  <div x-show="{{ names }}.roles.length">
+    <p class="font-semibold">{% trans %}Realm roles{% endtrans %}</p>
+    <ul class="text-xs space-y-1">
+      <template x-for="role in {{ names }}.roles" :key="role.name">
+        <li class="break-words">
+          <span class="font-mono" x-text="role.name"></span>
+          <span class="badge badge-warning badge-xs" x-show="role.admin"><span>{% trans %}also added to{% endtrans %}</span> <span class="font-mono" x-text="{{ names }}.composite"></span></span>
+          <span class="badge badge-outline badge-xs" x-show="!role.platform">{% trans %}own name{% endtrans %}</span>
+        </li>
+      </template>
+    </ul>
+  </div>
+
+  <div x-show="{{ names }}.service_accounts.length">
+    <p class="font-semibold">{% trans %}Service accounts{% endtrans %}</p>
+    <ul class="text-xs space-y-1">
+      <template x-for="account in {{ names }}.service_accounts" :key="account.id">
+        <li class="break-words">
+          <span class="font-mono" x-text="account.id"></span>
+          <span class="badge badge-outline badge-xs" x-show="!account.platform">{% trans %}own name{% endtrans %}</span>
+          <span class="block text-pk-text-muted" x-show="account.roles.length"><span>{% trans %}Roles:{% endtrans %}</span> <span class="font-mono" x-text="account.roles.join(', ')"></span></span>
+          <span class="block text-pk-text-muted" x-show="account.audiences.length"><span>{% trans %}Audiences:{% endtrans %}</span> <span class="font-mono" x-text="account.audiences.join(', ')"></span></span>
+          <span class="block text-pk-text-muted" x-show="account.effects.length"><span>{% trans %}Effects:{% endtrans %}</span> <span class="font-mono" x-text="account.effects.join(', ')"></span></span>
+          <span class="block text-warning" x-show="account.realm_management_roles.length"><span>{% trans %}Realm management roles:{% endtrans %}</span> <span class="font-mono" x-text="account.realm_management_roles.join(', ')"></span></span>
+        </li>
+      </template>
+    </ul>
+  </div>
+
+  <div x-show="{{ names }}.audiences.length">
+    <p class="font-semibold">{% trans %}Audiences{% endtrans %}</p>
+    <ul class="text-xs space-y-1">
+      <template x-for="audience in {{ names }}.audiences" :key="audience.audience">
+        <li class="break-words">
+          <span class="font-mono" x-text="audience.audience"></span>
+          <span class="badge badge-outline badge-xs" x-show="!audience.platform">{% trans %}own name{% endtrans %}</span>
+          <span class="block text-pk-text-muted" x-show="audience.effects.length"><span>{% trans %}Effects:{% endtrans %}</span> <span class="font-mono" x-text="audience.effects.join(', ')"></span></span>
+          <span class="block text-pk-text-muted" x-show="audience.tools.length"><span>{% trans %}Functions:{% endtrans %}</span> <span class="font-mono" x-text="audience.tools.join(', ')"></span></span>
+        </li>
+      </template>
+    </ul>
+  </div>
+
+  <div x-show="{{ names }}.images.length">
+    <p class="font-semibold">{% trans %}Images{% endtrans %}</p>
+    <ul class="text-xs font-mono">
+      <template x-for="image in {{ names }}.images" :key="image"><li class="break-all" x-text="image"></li></template>
+    </ul>
+  </div>
+</div>
+{% endmacro %}
+
+{# The opt-in for images the signed bill of materials does not list. `model` is the Alpine
+   property it sets; never on by itself. #}
+{% macro unlisted_images_option(model, change='') %}
+<label class="flex items-start gap-2 text-sm">
+  <input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="{{ model }}"{% if change %} @change="{{ change }}"{% endif %}>
+  <span>
+    {% trans %}Also accept images the signed bill of materials does not list{% endtrans %}
+    <span class="block text-xs text-pk-text-muted">
+      {% trans %}Needed for an add-on of another publisher. The images shown above are accepted as they are now; nothing vouches for them but this confirmation.{% endtrans %}
+    </span>
+  </span>
+</label>
+{% endmacro %}

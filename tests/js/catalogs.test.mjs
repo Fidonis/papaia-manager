@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { catalogRow, installCatalogPage } from "../../src/app/static/js/pages/catalogs.js";
+import { catalogReview, catalogRow, installCatalogPage } from "../../src/app/static/js/pages/catalogs.js";
 
 class ClassList {
   constructor() { this.names = new Set(); }
@@ -28,7 +28,7 @@ function page({ status = 201, body = {} } = {}) {
   const ids = {};
   for (const id of ["add-catalog-modal", "edit-catalog-modal", "catalog-type-select", "edit-name", "edit-type",
     "edit-url", "edit-ref", "edit-path", "edit-enabled", "edit-field-url", "edit-field-ref", "edit-field-path",
-    "edit-auto-refresh", "edit-field-auto-refresh"]) {
+    "edit-auto-refresh", "edit-field-auto-refresh", "edit-attached-hint"]) {
     ids[id] = element();
   }
   for (const id of ["field-url", "field-ref", "field-path"]) {
@@ -52,9 +52,15 @@ function page({ status = 201, body = {} } = {}) {
   const alerts = [];
   const swaps = [];
   const updates = [];
+  const asked = [];
+  const posted = [];
   const api = installCatalogPage(doc, {
     texts: { addFailed: "Add catalog failed:" },
     actions: {
+      send: (...a) => {
+        posted.push(a);
+        return Promise.resolve({ ok: false, failure: { status, body } });
+      },
       authGuard: () => false,
       catalogUpdate: (name, b) => { updates.push([name, b]); return Promise.resolve(true); },
     },
@@ -64,8 +70,9 @@ function page({ status = 201, body = {} } = {}) {
     },
     htmx: () => ({ ajax: (...a) => swaps.push(a) }),
     alert: (t) => alerts.push(t),
+    ask: (detail) => asked.push(detail),
   });
-  return { ids, named, open, close, api, sent, alerts, swaps, updates };
+  return { ids, named, open, close, api, sent, alerts, swaps, updates, asked, posted };
 }
 
 test("the buttons open and close their dialogs", () => {
@@ -148,5 +155,104 @@ test("a row refreshes with its job id, deletes only after yes and opens the edit
   row.edit({ dataset: { name: "disk", type: "local", url: "", ref: "", path: "/srv", enabled: "false" } });
   row.edit({ dataset: { name: "main", type: "git", url: "u", ref: "", path: "", enabled: "true", autoRefresh: "false" } });
   // A row without the attribute (an older page) keeps the refresh on.
-  assert.deepEqual(opened, [["disk", "local", "", "", "/srv", false, true], ["main", "git", "u", "", "", true, false]]);
+  assert.deepEqual(opened, [
+    ["disk", "local", "", "", "/srv", false, true, false],
+    ["main", "git", "u", "", "", true, false, false],
+  ]);
+});
+
+const PROPOSAL = { catalog: "extra", confirmation: "sha256:" + "a".repeat(64) };
+
+test("an add that needs a confirmation hands the proposal to the review", async () => {
+  const { ids, asked, alerts, swaps } = page({ status: 409, body: { detail: { proposal: PROPOSAL } } });
+  ids["add-catalog-form"].fire("submit", { preventDefault() {} });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(asked, [{
+    url: "/api/v1/catalogs",
+    body: { name: "extra", type: "git", url: "https://git.example.test/a.git", ref: "main" },
+    proposal: PROPOSAL,
+  }]);
+  assert.deepEqual(alerts, []);
+  assert.deepEqual(swaps, []);
+});
+
+test("attach without a proposal tells the reason", async () => {
+  const { api, asked, alerts, posted } = page({ status: 409, body: { detail: "handle 'extra' is taken" } });
+  assert.equal(await api.catalogRequest("extra", "attach"), false);
+  assert.deepEqual(posted, [["POST", "/api/v1/catalogs/extra/attach", {}]]);
+  assert.deepEqual(alerts, ["handle 'extra' is taken"]);
+  assert.deepEqual(asked, []);
+});
+
+test("a new branch of an attached catalog goes through confirm, not the update", async () => {
+  const { ids, api, updates, posted, asked } = page({ status: 409, body: { detail: { proposal: PROPOSAL } } });
+  api.openEditCatalogModal("extra", "git", "https://git.example.test/a.git", "main", "", true, true, true);
+  assert.equal(ids["edit-url"].readOnly, true);
+  ids["edit-ref"].value = "next";
+  ids["edit-catalog-form"].fire("submit", { preventDefault() {} });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(updates, [["extra", { enabled: true, auto_refresh: true }]]);
+  assert.deepEqual(posted, [["POST", "/api/v1/catalogs/extra/confirm", { ref: "next" }]]);
+  assert.equal(asked[0].proposal, PROPOSAL);
+});
+
+function review(answers) {
+  const posted = [];
+  const swaps = [];
+  const component = catalogReview({
+    actions: {
+      send: (...a) => {
+        posted.push(a);
+        return Promise.resolve(answers.shift());
+      },
+    },
+    htmx: () => ({ ajax: (...a) => swaps.push(a) }),
+  });
+  component.$refs = { dialog: element() };
+  return { component, posted, swaps };
+}
+const refused = (detail) => ({ ok: false, failure: { status: 409, body: { detail } } });
+
+test("confirming sends the request again with the hash of the shown proposal", async () => {
+  const { component, posted, swaps } = review([{ ok: true }]);
+  component.open({ url: "/api/v1/catalogs", body: { name: "extra" }, proposal: PROPOSAL });
+  await component.accept();
+  assert.deepEqual(posted, [["POST", "/api/v1/catalogs", { name: "extra", accept: PROPOSAL.confirmation }]]);
+  assert.equal(component.$refs.dialog.closed, 1);
+  assert.equal(swaps.length, 1);
+});
+
+test("another proposal is shown and has to be confirmed again", async () => {
+  const next = { ...PROPOSAL, confirmation: "sha256:" + "b".repeat(64) };
+  const { component, posted } = review([refused({ proposal: next }), { ok: true }]);
+  component.open({ url: "/u", body: {}, proposal: PROPOSAL });
+  await component.accept();
+  assert.equal(component.changed, true);
+  assert.equal(component.proposal, next);
+  assert.equal(posted.length, 1);
+  await component.accept();
+  assert.equal(posted[1][2].accept, next.confirmation);
+});
+
+test("a typed key is checked before anything can be confirmed with it", async () => {
+  const signed = { ...PROPOSAL, key: "SHA256:x", confirmation: "sha256:" + "c".repeat(64) };
+  const { component, posted } = review([refused({ proposal: signed })]);
+  component.open({ url: "/u", body: {}, proposal: PROPOSAL });
+  component.key = "-----BEGIN PUBLIC KEY-----";
+  assert.equal(component.keyChanged, true);
+  await component.accept();
+  assert.equal(posted.length, 0);
+  await component.check();
+  assert.deepEqual(posted[0][2], { key: "-----BEGIN PUBLIC KEY-----" });
+  assert.equal(component.keyChanged, false);
+  assert.equal(component.changed, false);
+  assert.equal(component.proposal, signed);
+});
+
+test("a refusal in the review keeps it open with the reason", async () => {
+  const { component } = review([refused("namespace 'acme' is claimed")]);
+  component.open({ url: "/u", body: {}, proposal: PROPOSAL });
+  await component.accept();
+  assert.equal(component.error, "namespace 'acme' is claimed");
+  assert.equal(component.$refs.dialog.closed, 0);
 });

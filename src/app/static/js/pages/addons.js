@@ -55,7 +55,8 @@ export function refreshAllCatalogs({ actions, fetchImpl, htmx }) {
   return fetchImpl("/api/v1/catalogs")
     .then((r) => (actions.authGuard(r) || !r.ok ? [] : r.json()))
     .then((catalogs) => Promise.all(
-      catalogs.filter((c) => c.type === "git" && c.enabled).map((c) => actions.catalogAction(c.name, "refresh")),
+      catalogs.filter((c) => (c.type === "git" || c.attached) && c.enabled)
+        .map((c) => actions.catalogAction(c.name, "refresh")),
     ))
     .then(() => htmx().ajax("GET", "/partials/addons", { target: "#addon-gallery", swap: "innerHTML" }));
 }
@@ -95,6 +96,11 @@ export function addonControls({ actions, htmx, describe, win }) {
     // The configuration editor.
     editMode: false,
     dirty: false,
+    // The review of an install (core 1.15.0): what papaia-ctl says the add-on brings, and the
+    // request it was made for. `installRefusal` is why papaia-ctl or the manager refused.
+    review: null,
+    installRefusal: "",
+    acceptImages: false,
 
     // A verb without a dialog (start, stop) or after its dialog (remove, uninstall). The
     // buttons stay locked once the job runs: the swap that follows replaces them.
@@ -130,11 +136,65 @@ export function addonControls({ actions, htmx, describe, win }) {
     },
 
     // The install form (`form`): the fields worth sending and whether to start afterwards.
+    // First what the add-on brings is asked for and shown; a core without that answer
+    // installs at once.
     install(form, fn, name, catalog) {
       const env = installEnv(form.querySelectorAll("[data-env-key]"));
       const start = form.querySelector("[name=start]").checked;
-      this.$refs.installModal.close();
-      return this.run(fn, name, "install", { catalog, env, start });
+      const request = { catalog, env, start };
+      this.busy = true;
+      this.installRefusal = "";
+      return actions.send("POST", "/api/v1/addons/" + name + "/install-plan", { catalog }).then(async (result) => {
+        this.busy = false;
+        if (!result.ok) {
+          this.refuseInstall(result.failure);
+          return undefined;
+        }
+        const plan = await result.response.json();
+        if (!plan.supported) {
+          this.$refs.installModal.close();
+          return this.run(fn, name, "install", request);
+        }
+        this.acceptImages = false;
+        this.review = { names: plan.names, request: { ...request, revision: plan.revision } };
+        return undefined;
+      });
+    },
+
+    // Installs what was reviewed. `accept_names` is the hash of exactly the shown names, sent
+    // only when a confirmation is asked for. A refusal drops the review: what is confirmed
+    // next is shown again first.
+    confirmInstall(fn, name) {
+      const { names, request } = this.review;
+      const body = { ...request, accept_unlisted_images: this.acceptImages };
+      if (names.confirmation_required) body.accept_names = names.hash;
+      this.busy = true;
+      this.activeVerb = "install";
+      this.installRefusal = "";
+      return verbAction(fn)(name, "install", body, (failure) => this.refuseInstall(failure)).then((ok) => {
+        if (ok) {
+          this.$refs.installModal.close();
+          return;
+        }
+        this.busy = false;
+        this.activeVerb = "";
+        this.review = null;
+      });
+    },
+
+    refuseInstall(failure) {
+      const detail = failure.body && failure.body.detail;
+      if (typeof detail === "string") {
+        this.installRefusal = detail;
+        return;
+      }
+      const parts = describe(failure);
+      this.installRefusal = parts.what + " " + parts.todo;
+    },
+
+    dropReview() {
+      this.review = null;
+      this.acceptImages = false;
     },
 
     // A maintenance action the add-on declares. A destructive one runs only from its dialog
