@@ -34,9 +34,17 @@ from app.routers.rag_deps import HttpTransport, JobsServiceDep, RagAdmin, get_st
 router = APIRouter(prefix="/api/v1/rag/collections")
 
 
-async def _tell_the_map(settings: Settings, user: OIDCClaims, transport: Any) -> None:
+async def _tell_the_map(
+    settings: Settings, user: OIDCClaims, store: CollectionStore, transport: Any
+) -> None:
     """Bring `platform/rag-collections.json` of the knowledge map up to date after a change
-    of grants or a class. Never raises: the change has happened."""
+    of grants or a class. Never raises: the change has happened.
+
+    The file describes the integrated Qdrant alone (the one whose roles are enforced, under
+    whatever connection name): after a change on another one nothing reads the integrated
+    one."""
+    if not store.roles_enforced:
+        return
     from app.main import _job_queue  # noqa: PLC0415 - set when the app starts
 
     await rag_collections_file.refresh(
@@ -183,7 +191,7 @@ async def create_collection(
             }
         ),
     )
-    await _tell_the_map(settings, user, transport)
+    await _tell_the_map(settings, user, store, transport)
     return {"name": body.name, "vector_size": body.vector_size, "data_class": body.data_class}
 
 
@@ -209,7 +217,7 @@ async def set_roles(
             {"connection": store.connection, "roles": _roles_param(body.roles)}
         ),
     )
-    await _tell_the_map(settings, user, transport)
+    await _tell_the_map(settings, user, store, transport)
     return {"name": name, "roles": _roles_param(body.roles)}
 
 
@@ -244,7 +252,7 @@ async def set_data_class(
             },
         )
     if previous != body.data_class:
-        await _tell_the_map(settings, user, transport)
+        await _tell_the_map(settings, user, store, transport)
     return {"name": name, "data_class": body.data_class, "previous": previous}
 
 
@@ -291,7 +299,7 @@ async def delete_collection(
         target=name,
         params={"connection": store.connection},
     )
-    await _tell_the_map(settings, user, transport)
+    await _tell_the_map(settings, user, store, transport)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
