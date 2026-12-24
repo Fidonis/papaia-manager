@@ -14,9 +14,14 @@ means visible to the administrators only.
 
 The file is written shortly after the manager started, then every hour, and after a change
 of grants or a class on the Collections page. If it cannot be written after such a change it
-is deleted, so that a grant that was taken away does not stay on the map. While the knowledge
-map is switched on, a change of classes, roles or the day of a last run queues a render of the
-map; if that render fails, the file is deleted, so that the next pass queues it again.
+is deleted, so that a grant that was taken away does not stay on the map.
+
+A render records what it took from the file (`rag_collections` in the map's lints.yaml). Where
+that differs from the file in classes, roles or the day of a last run, a render is queued, but
+only while a container of the knowledge map runs: `start` would otherwise bring up a map that
+was stopped by hand, and a stopped one reads the file at its next start. A core that records
+nothing does not read the file, so nothing is queued for it. A render that did not bring the
+record up to date is not tried again for a day, unless classes or roles change once more.
 """
 from __future__ import annotations
 
@@ -26,14 +31,17 @@ import json
 import logging
 import os
 import secrets
+import time
 import unicodedata
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from app.config import Settings
-from app.core import data_classes, knowledge_map_jobs
+from app.core import data_classes, knowledge_map_jobs, services
 from app.core import knowledge_map as km
 from app.core.config import modules
 from app.core.ingest import catalog, jobspec
@@ -41,7 +49,7 @@ from app.core.ingest.client import IngestClient
 from app.core.ingest.display import parse_iso
 from app.core.ingest.errors import IngestError
 from app.core.ingest.jobs_service import JobsService
-from app.core.jobs import JobCallback, JobContext, JobQueue, JobStatus
+from app.core.jobs import JobContext, JobQueue, JobStatus
 from app.core.qdrant import QdrantClient, tls_verify
 from app.core.rag import rag_active, rag_backend, rag_secrets
 from app.core.rag_collections import ACCESS_LEVELS, CollectionStore, RoleGrant
@@ -61,10 +69,16 @@ MAX_NAME = 255
 # How far back a job's successful runs are searched for one that was no dry run.
 RUNS_PER_JOB = 20
 FILE_MODE = 0o600
+# After a render that left the record behind, for the same classes and roles.
+RETRY_FAILED_RENDER = 24 * 3600.0
+# Container states in which the knowledge map is switched on and was not stopped by hand.
+RUNNING_STATES = ("running", "restarting")
 
 # One writer at a time: a pass that read the grants before a change must not be the one that
 # writes last.
 _LOCK = asyncio.Lock()
+# Per config directory: (classes and roles, time) of the render that left the record behind.
+_FAILED: dict[str, tuple[dict[str, tuple[str, ...]], float]] = {}
 
 
 class Unavailable(Exception):  # noqa: N818 - reads as the state it names
@@ -231,64 +245,106 @@ def _rows(data: bytes | None) -> list[dict[str, Any]]:
         return []
 
 
-def _shown(data: bytes | None) -> dict[str, tuple[str, ...]] | None:
-    """What a render of the map takes of a file: class, read roles and the day of the last
-    run, per collection. None without a file."""
-    if data is None:
+def _shown_row(row: Mapping[str, Any]) -> tuple[str, ...]:
+    """What the map shows of one entry: class, day of the last run, read roles."""
+    roles = row.get("read_roles")
+    return (
+        str(row.get("data_class")),
+        str(row.get("last_success_at") or "")[:10],
+        *map(str, roles if isinstance(roles, list) else []),
+    )
+
+
+def _shown(data: bytes | None) -> dict[str, tuple[str, ...]]:
+    """What a render of the map takes of a file, per collection; nothing without a file."""
+    return {str(row["collection"]): _shown_row(row) for row in _rows(data)}
+
+
+def _rendered(config_dir: str) -> dict[str, tuple[str, ...]] | None:
+    """What the core says its last render of the map took from the file, or None where it
+    says nothing: a core that does not read the file, or a map that was never rendered."""
+    lints = Path(config_dir) / km.MAP_DIR / "lints.yaml"
+    try:
+        document = yaml.safe_load(lints.read_text(encoding="utf-8"))
+        rows = document["rag_collections"]["collections"]
+        return {str(name): _shown_row(row) for name, row in rows.items()}
+    except (OSError, ValueError, yaml.YAMLError, KeyError, TypeError, AttributeError):
         return None
-    return {
-        str(row["collection"]): (
-            str(row.get("data_class")),
-            str(row.get("last_success_at") or "")[:10],
-            *map(str, row.get("read_roles") or []),
-        )
-        for row in _rows(data)
-    }
 
 
-def _remove(path: Path) -> None:
-    with contextlib.suppress(OSError):
-        path.unlink(missing_ok=True)
+def _without_days(shown: Mapping[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+    return {name: (row[0], *row[2:]) for name, row in shown.items()}
 
 
-async def _forget(path: Path) -> None:
-    """Delete the file the map was not rendered from: the next pass then sees a difference."""
-    async with _LOCK:
-        _remove(path)
+async def _map_running(settings: Settings) -> bool:
+    """Whether a container of the knowledge map runs. Not knowing counts as not running."""
+    snapshot = await asyncio.get_running_loop().run_in_executor(
+        None,
+        services.load_snapshot,
+        settings.papaia_config_dir,
+        settings.papaia_workspace_dir,
+    )
+    return any(
+        container.state in RUNNING_STATES
+        for module in snapshot.core
+        if km.PROFILE in module.profiles
+        for container in module.containers
+    )
+
+
+async def _due(settings: Settings) -> dict[str, tuple[str, ...]] | None:
+    """What a render would have to take from the file, or None when none is to be run."""
+    config_dir = settings.papaia_config_dir
+    if km.PROFILE not in modules.active(config_dir):
+        return None
+    rendered = _rendered(config_dir)
+    wanted = _shown(_read(file_path(config_dir)))
+    if rendered is None or rendered == wanted:
+        return None
+    failed = _FAILED.get(config_dir)
+    if (
+        failed is not None
+        and failed[0] == _without_days(wanted)
+        and time.monotonic() - failed[1] < RETRY_FAILED_RENDER
+    ):
+        return None
+    return wanted if await _map_running(settings) else None
 
 
 async def _queue_render(settings: Settings, queue: JobQueue | None, user: str) -> None:
     config_dir = settings.papaia_config_dir
-    if queue is None or km.PROFILE not in modules.active(config_dir):
+    if queue is None:
         return
     action = knowledge_map_jobs.RENDER_ACTION
     # A render that has not started yet reads this file; one that runs may have read it.
     if any(j.action == action and j.status is JobStatus.QUEUED for j in queue.list_jobs()):
         return
+    if await _due(settings) is None:
+        return
     render = knowledge_map_jobs.render_callback(
         user=user, workspace_dir=settings.papaia_workspace_dir, config_dir=config_dir
     )
 
-    def _retry_later(callback: JobCallback) -> JobCallback:
-        async def _callback(ctx: JobContext) -> None:
-            try:
-                await callback(ctx)
-            except Exception:
-                await _forget(file_path(config_dir))
-                raise
+    async def _render_if_still_due(ctx: JobContext) -> None:
+        # Asked again: the map may have been stopped or rendered while the job waited.
+        wanted = await _due(settings)
+        if wanted is None:
+            ctx.log("[info] the AI map is not running or already up to date; nothing to do")
+            return
+        try:
+            await render(ctx)
+        finally:
+            if _rendered(config_dir) == wanted:
+                _FAILED.pop(config_dir, None)
+            else:
+                _FAILED[config_dir] = (_without_days(wanted), time.monotonic())
 
-        return _callback
-
-    try:
-        await queue.enqueue(
-            action=action,
-            target="knowledge-map:collections",
-            user=user,
-            callback=_retry_later(render),
-        )
-    except Exception:
-        await _forget(file_path(config_dir))
-        raise
+    await queue.enqueue(
+        action=action,
+        target="knowledge-map:collections",
+        user=user,
+        callback=_render_if_still_due,
+    )
 
 
 async def refresh(
@@ -300,15 +356,15 @@ async def refresh(
     transport: Any = None,
     now: datetime | None = None,
 ) -> bool:
-    """Write the file, and queue a render of the map if what it shows of the file changed.
-    Returns whether the file is current. Never raises."""
+    """Write the file, and queue a render of the map if one is due. Returns whether the file
+    is current. Never raises."""
     if not rag_active(settings.papaia_config_dir):
         return True
     path = file_path(settings.papaia_config_dir)
     try:
         async with _LOCK:
             previous = _read(path)
-            written: bytes | None = None
+            current = False
             try:
                 known = {
                     str(row["collection"]): str(row["last_success_at"])
@@ -316,17 +372,14 @@ async def refresh(
                     if row.get("last_success_at")
                 }
                 collections = await collect(settings, transport=transport, known=known)
-                data = document(collections, now or datetime.now(UTC))
-                _write(path, data)
-                written = data
+                _write(path, document(collections, now or datetime.now(UTC)))
+                current = True
             except Exception as exc:  # noqa: BLE001 - whatever fails, the file is not current
                 log.warning("%s is not written: %s", REL_PATH, exc)
-                if not after_change or previous is None:
-                    return False
-                path.unlink(missing_ok=True)
-        if _shown(previous) != _shown(written):
-            await _queue_render(settings, queue, user)
-        return written is not None
+                if after_change:
+                    path.unlink(missing_ok=True)
+        await _queue_render(settings, queue, user)
+        return current
     except Exception:
         log.exception("%s could not be brought up to date", REL_PATH)
         return False

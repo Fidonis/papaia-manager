@@ -18,9 +18,10 @@ based on merged pull requests; this file mirrors the published releases.
   review of an upgrade lists the ones the new version adds (Fidonis/papaia#243).
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
-  collection that an ingest job fills (Fidonis/papaia#951). A change of classes, of roles or of
-  the day of a last run queues a render of the map
-  (`papaia-ctl start --profiles=knowledge-map`), without anyone asking for it.
+  collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of
+  classes, of roles or of the day of a last run queues a render of it
+  (`papaia-ctl start --profiles=knowledge-map`), without anyone asking for it; a stopped map is
+  not started.
 
 ## [1.13.0] - 2026-12-23
 

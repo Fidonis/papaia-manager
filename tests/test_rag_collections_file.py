@@ -43,7 +43,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from itsdangerous import TimestampSigner  # noqa: E402
 
 from app.config import Settings, get_settings  # noqa: E402
-from app.core import knowledge_map_jobs, rag_collections_file  # noqa: E402
+from app.core import knowledge_map_jobs, rag_collections_file, services  # noqa: E402
 from app.core.config.service import StepFailedError  # noqa: E402
 from app.core.jobs import Job, JobCallback, JobContext, JobQueue, JobStatus  # noqa: E402
 from app.core.rag_collections import acl_point_id, meta_point_id  # noqa: E402
@@ -181,6 +181,73 @@ def _file(config_dir: Path) -> Path:
     return config_dir / "platform" / "rag-collections.json"
 
 
+def _record(config_dir: Path) -> None:
+    """What a core that reads the file writes down at a render."""
+    rows = []
+    if _file(config_dir).is_file():
+        rows = json.loads(_file(config_dir).read_text(encoding="utf-8"))["collections"]
+    lints = config_dir / "knowledge-map" / "lints.yaml"
+    lints.parent.mkdir(parents=True, exist_ok=True)
+    taken = {row["collection"]: {k: v for k, v in row.items() if k != "collection"}
+             for row in rows}
+    lints.write_text(
+        yaml.safe_dump({"rag_collections": {"state": "ok", "collections": taken}}),
+        encoding="utf-8",
+    )
+
+
+class Map:
+    """The knowledge map as the manager sees it: its container, and what `start` does."""
+
+    def __init__(self, config_dir: Path, tmp_path: Path) -> None:
+        self.config_dir = config_dir
+        self.tmp_path = tmp_path
+        self.state = "running"
+        self.starts = 0
+        # What the next `start` does: render the map, and then succeed or fail.
+        self.renders = True
+        self.fails = False
+
+    def snapshot(self, config_dir: str, workspace_dir: str) -> services.StackSnapshot:
+        container = services.ServiceContainer(
+            name="papaia-knowledge-map", service="knowledge-map-mcp", role="mcp-server",
+            state=self.state, status_text="",
+        )
+        module = services.ServiceModule(
+            name="papaia-knowledge-map", containers=[container], profiles=("knowledge-map",)
+        )
+        return services.StackSnapshot(core=[module])
+
+    async def start(self, *args: Any, **kwargs: Any) -> None:
+        self.starts += 1
+        if self.renders:
+            _record(self.config_dir)
+        if self.fails:
+            raise StepFailedError("no success")
+
+    async def run(self, queue: Queue) -> None:
+        """Run every job that waits, as the worker does."""
+        for job in reversed(queue.list_jobs()):
+            if job.status is not JobStatus.QUEUED:
+                continue
+            context = JobContext(job=job, log_path=self.tmp_path / f"{job.id}.log")
+            try:
+                await queue.callbacks[job.id](context)
+            except StepFailedError:
+                job.status = JobStatus.FAILED
+            else:
+                job.status = JobStatus.SUCCEEDED
+
+
+@pytest.fixture
+def the_map(config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Map:
+    fake = Map(config_dir, tmp_path)
+    monkeypatch.setattr(services, "load_snapshot", fake.snapshot)
+    monkeypatch.setattr(knowledge_map_jobs, "_verb", fake.start)
+    _record(config_dir)  # rendered once, before there was a file
+    return fake
+
+
 def _rows(config_dir: Path) -> dict[str, dict[str, Any]]:
     document = json.loads(_file(config_dir).read_text(encoding="utf-8"))
     return {row["collection"]: row for row in document["collections"]}
@@ -239,11 +306,14 @@ async def test_a_render_is_queued_only_when_the_map_would_show_something_else(
     qdrant: FakeQdrant,
     ingest: FakeIngest,
     config_dir: Path,
+    the_map: Map,
 ) -> None:
     action = knowledge_map_jobs.RENDER_ACTION
     await _refresh(settings, queue, transport)
     assert queue.queued() == [action]
-    queue.list_jobs()[0].status = JobStatus.SUCCEEDED
+    await _refresh(settings, queue, transport)  # the queued one reads the file when it runs
+    assert queue.queued() == [action]
+    await the_map.run(queue)
     ingest.seed_run("legal", "2026-12-24T09:30:00+00:00")
     await _refresh(settings, queue, transport)  # a later run of the same day: no render
     assert queue.queued() == [action]
@@ -251,52 +321,117 @@ async def test_a_render_is_queued_only_when_the_map_would_show_something_else(
     ingest.seed_run("legal", "2026-12-25T02:00:00+00:00")
     await _refresh(settings, queue, transport)  # the first run of another day
     assert queue.queued() == [action, action]
-    for job in queue.list_jobs():
-        job.status = JobStatus.SUCCEEDED
+    await the_map.run(queue)
     _grant(qdrant, "staff", "handbook")
     await _refresh(settings, queue, transport)
     assert queue.queued() == [action] * 3
-    _grant(qdrant, "board", "handbook")
-    await _refresh(settings, queue, transport)  # the queued one reads the file when it runs
-    assert queue.queued() == [action] * 3
+    await the_map.run(queue)
+    assert the_map.starts == 3
 
 
-async def test_a_render_that_failed_is_queued_again(
+async def test_a_render_that_was_lost_is_queued_after_a_restart(
     settings: Settings,
     queue: Queue,
     transport: httpx.MockTransport,
     config_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
+    the_map: Map,
 ) -> None:
-    outcome: list[Exception | None] = [StepFailedError("no render"), None]
+    await _refresh(settings, queue, transport)  # queued, but the manager stops
+    restarted = Queue(str(config_dir))
+    await _refresh(settings, restarted, transport)
+    assert restarted.queued() == [knowledge_map_jobs.RENDER_ACTION]
 
-    async def _verb(*args: Any, **kwargs: Any) -> None:
-        error = outcome.pop(0)
-        if error is not None:
-            raise error
 
-    monkeypatch.setattr(knowledge_map_jobs, "_verb", _verb)
-
-    async def _run_last() -> None:
-        job = queue.list_jobs()[0]
-        context = JobContext(job=job, log_path=tmp_path / f"{job.id}.log")
-        await queue.callbacks[job.id](context)
-
+@pytest.mark.parametrize("state", ["exited", "created", "paused", ""])
+async def test_a_map_that_is_not_running_is_not_started(
+    settings: Settings,
+    queue: Queue,
+    transport: httpx.MockTransport,
+    the_map: Map,
+    state: str,
+) -> None:
+    the_map.state = state
     await _refresh(settings, queue, transport)
-    with pytest.raises(StepFailedError):
-        await _run_last()
-    queue.list_jobs()[0].status = JobStatus.FAILED
-    assert not _file(config_dir).exists()
-
+    assert queue.queued() == []
+    the_map.state = "running"
     await _refresh(settings, queue, transport)
-    assert queue.queued() == [knowledge_map_jobs.RENDER_ACTION] * 2
-    await _run_last()
-    assert _file(config_dir).is_file()
+    assert queue.queued() == [knowledge_map_jobs.RENDER_ACTION]
+    the_map.state = state  # stopped while the job waited
+    await the_map.run(queue)
+    assert the_map.starts == 0
+    assert queue.list_jobs()[0].status is JobStatus.SUCCEEDED
+
+
+async def test_no_render_for_a_core_that_does_not_read_the_file(
+    settings: Settings,
+    queue: Queue,
+    transport: httpx.MockTransport,
+    config_dir: Path,
+    the_map: Map,
+) -> None:
+    (config_dir / "knowledge-map" / "lints.yaml").write_text("findings: []\n", encoding="utf-8")
+    assert await _refresh(settings, queue, transport) is True
+    assert _file(config_dir).is_file() and queue.queued() == []
+
+
+@pytest.mark.parametrize("renders", [True, False], ids=["a later step fails", "no render"])
+async def test_a_start_that_fails_is_not_repeated_every_pass(
+    settings: Settings,
+    queue: Queue,
+    transport: httpx.MockTransport,
+    qdrant: FakeQdrant,
+    ingest: FakeIngest,
+    config_dir: Path,
+    the_map: Map,
+    monkeypatch: pytest.MonkeyPatch,
+    renders: bool,
+) -> None:
+    the_map.fails, the_map.renders = True, renders
+    for hour in range(4):
+        if hour == 2:
+            ingest.seed_run("legal", "2026-12-25T02:00:00+00:00")
+            the_map.renders, the_map.fails = renders, True
+        await _refresh(settings, queue, transport)
+        await the_map.run(queue)
+        assert _file(config_dir).is_file()
+    # Where the map was rendered, the new day is worth one more; where not, nothing is.
+    assert the_map.starts == (2 if renders else 1)
+    if not renders:
+        _grant(qdrant, "staff", "handbook")  # another change of roles is tried at once
+        await _refresh(settings, queue, transport)
+        await the_map.run(queue)
+        assert the_map.starts == 2
+        monkeypatch.setattr(rag_collections_file, "RETRY_FAILED_RENDER", 0)  # a day later
+        the_map.fails, the_map.renders = False, True
+        await _refresh(settings, queue, transport)
+        await the_map.run(queue)
+        assert the_map.starts == 3
+        await _refresh(settings, queue, transport)
+        await the_map.run(queue)
+        assert the_map.starts == 3
+
+
+async def test_a_file_of_another_shape_does_not_stop_the_render(
+    settings: Settings,
+    queue: Queue,
+    transport: httpx.MockTransport,
+    config_dir: Path,
+    the_map: Map,
+) -> None:
+    _file(config_dir).parent.mkdir(parents=True, exist_ok=True)
+    _file(config_dir).write_text(
+        '{"collections": [{"collection": "contracts", "read_roles": 5}]}', encoding="utf-8"
+    )
+    assert await _refresh(settings, queue, transport) is True
+    assert queue.queued() == [knowledge_map_jobs.RENDER_ACTION]
 
 
 async def test_no_render_while_the_knowledge_map_is_off(
-    settings: Settings, queue: Queue, transport: httpx.MockTransport, config_dir: Path
+    settings: Settings,
+    queue: Queue,
+    transport: httpx.MockTransport,
+    config_dir: Path,
+    the_map: Map,
 ) -> None:
     (config_dir / ".env").write_text("COMPOSE_PROFILES=librechat,rag\n", encoding="utf-8")
     assert await _refresh(settings, queue, transport) is True
@@ -331,9 +466,10 @@ async def test_the_file_is_deleted_when_it_cannot_follow_a_change(
     transport: httpx.MockTransport,
     qdrant: FakeQdrant,
     config_dir: Path,
+    the_map: Map,
 ) -> None:
     await _refresh(settings, queue, transport)
-    queue.list_jobs()[0].status = JobStatus.SUCCEEDED
+    await the_map.run(queue)
     qdrant.down = True
     assert await _refresh(settings, queue, transport, after_change=True) is False
     assert not _file(config_dir).exists()

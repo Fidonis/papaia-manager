@@ -622,12 +622,17 @@ for each collection of the integrated Qdrant that an ingest job fills, its data 
 roles that may read it and the end of the last successful ingest run. The core's knowledge map
 takes its entries `rag.<collection>` from it; group and person grants are not part of it. The
 file is written two minutes after the manager started, then every hour, and after a collection
-was created, deleted or changed in its roles or class on this page. If classes, roles or the
-day of a last run differ from the file before and the knowledge map is on, the manager queues
-the job `knowledge-map-render` (`papaia-ctl start --profiles=knowledge-map`); the time of a
-later run on the same day reaches the map with its next render. If the file cannot be written
-after a change, or a queued render fails, the file is deleted: the map then does not keep a
-role that was taken away, and the next pass renders again.
+was created, deleted or changed in its roles or class on this page. If the file cannot be
+written after such a change, it is deleted: the map then does not keep a role that was taken
+away.
+
+The core records what its last render took from the file (`rag_collections` in
+`knowledge-map/lints.yaml`). Where that differs in classes, roles or the day of a last run, and
+a container of the knowledge map runs, the manager queues the job `knowledge-map-render`
+(`papaia-ctl start --profiles=knowledge-map`); the time of a later run on the same day reaches
+the map with its next render. A map that is stopped is not started; it reads the file at its
+next start. A render that did not bring the record up to date is tried again after a day at
+the earliest. With a core that records nothing, no render is queued.
 
 A data class above `internal` can only be recorded while the ingester runs as qdrant-ingest
 1.4.0 or later (recognised by its `named_sources` feature): an older one rewrites the
