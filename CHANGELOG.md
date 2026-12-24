@@ -16,6 +16,11 @@ based on merged pull requests; this file mirrors the published releases.
 - The install notes of an add-on (`install_notes`, the steps to do by hand) are listed on the
   page of the installed add-on; an install started from a gallery card links to them, and the
   review of an upgrade lists the ones the new version adds (Fidonis/papaia#243).
+- While the RAG system is on, the manager writes `platform/rag-collections.json` for the
+  knowledge map of the core: data class, read roles and last successful ingest run of each
+  collection that an ingest job fills (Fidonis/papaia#951). A change of classes, of roles or of
+  the day of a last run queues a render of the map
+  (`papaia-ctl start --profiles=knowledge-map`), without anyone asking for it.
 
 ## [1.13.0] - 2026-12-23
 
