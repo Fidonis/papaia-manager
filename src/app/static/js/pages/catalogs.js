@@ -213,12 +213,15 @@ export function catalogReview({ actions, htmx }) {
     shownKey: "",
     url: "",
     body: {},
+    // Counts the reviews, so that an answer to an earlier one does not land in a later one.
+    review: 0,
 
     get keyChanged() {
       return this.key.trim() !== this.shownKey;
     },
 
     open({ url, body, proposal }) {
+      this.review += 1;
       this.url = url;
       this.body = body;
       this.proposal = proposal;
@@ -251,13 +254,16 @@ export function catalogReview({ actions, htmx }) {
       if (accept) body.accept = accept;
       this.busy = true;
       this.error = "";
+      const asked = this.review;
       const result = await actions.send("POST", this.url, body);
-      this.busy = false;
+      const later = asked !== this.review;
+      if (!later) this.busy = false;
       if (result.ok) {
-        this.close();
+        if (!later) this.close();
         htmx().ajax("GET", "/partials/catalogs", { target: "#catalog-list", swap: "innerHTML" });
         return;
       }
+      if (later) return;
       const proposal = proposalOf(result.failure);
       if (!proposal) {
         this.error = reasonOf(result.failure);

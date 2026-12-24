@@ -375,3 +375,16 @@ test("refreshing the catalogs fetches each enabled git catalog and redraws the g
   assert.deepEqual(refreshed.length, 1);
   assert.deepEqual(ended, [1]);
 });
+
+for (const planned of [{ supported: true, revision: "r1", names: NAMES }, { supported: false }]) {
+  test(`an answer after the dialog was closed is dropped (names: ${planned.supported})`, async () => {
+    const { component, calls } = setup({ planned });
+    const form = { querySelectorAll: () => [], querySelector: () => ({ checked: true }) };
+    const pending = component.install(form, "detail", "wiki", "main");
+    component.closeInstall();
+    await pending;
+    assert.equal(component.review, null);
+    assert.equal(component.busy, false);
+    assert.deepEqual(calls.map((c) => c[0]), ["send"]);
+  });
+}

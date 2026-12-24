@@ -12,6 +12,7 @@ import os
 import tempfile
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +41,7 @@ from itsdangerous import TimestampSigner  # noqa: E402
 from app import main as app_main  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.core import core_catalogs, runner  # noqa: E402
-from app.core.catalog_refresh import load_state  # noqa: E402
+from app.core.catalog_refresh import load_state, record_result  # noqa: E402
 from app.core.catalogs import load_registry  # noqa: E402
 from app.core.jobs import JobContext, JobQueue  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -58,6 +59,7 @@ class _Core:
         self.calls: list[list[str]] = []
         self.detach_refusal: str | None = None
         self.refresh_wants_confirmation = False
+        self.nothing_to_confirm = False
 
     def _proposal(self, name: str, **extra: Any) -> dict[str, Any]:
         return {
@@ -86,6 +88,8 @@ class _Core:
             return 0, {"status": "added"}, ""
         name = rest[0]
         if verb == "confirm":
+            if self.nothing_to_confirm:
+                return 0, {"status": "unchanged"}, ""
             if options.get("accept") != _SHOWN:
                 return 4, self._proposal(name, ref=options.get("ref")), ""
             self.attached[name] = options.get("ref", self.attached[name])
@@ -362,3 +366,18 @@ def test_an_attached_catalog_is_not_refreshed_while_an_upgrade_runs(
     assert response.status_code == 409
     assert "upgrade is still running" in response.json()["detail"]
     assert core.made("refresh") == []
+
+
+def test_a_review_that_finds_nothing_ends_the_waiting_note(
+    client: TestClient, core: _Core, config_dir: str
+) -> None:
+    _create(client, accept=_SHOWN)
+    record_result(
+        config_dir, "acme", trigger="manual", at=datetime.now(UTC), pending="new namespace"
+    )
+    core.nothing_to_confirm = True
+
+    response = _post(client, "/acme/confirm")
+
+    assert response.json()["status"] == "unchanged", response.text
+    assert load_state(config_dir)["acme"].pending is None

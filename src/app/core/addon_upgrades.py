@@ -251,17 +251,26 @@ def _split_plan_output(lines: list[str]) -> tuple[dict[str, Any] | None, list[st
     """The plan JSON in the output of `addon upgrade --dry-run --json`, and the other lines.
 
     stderr is merged into the stream, so the document is looked for rather than assumed to
-    be all of it: it starts at the first line that is a lone `{`."""
-    try:
-        start = lines.index("{")
-    except ValueError:
+    be all of it: it starts at the line that is a lone `{`. There has to be exactly one: a
+    reason that quotes a manifest can bring a second one, and which of the two is the plan
+    cannot be told then."""
+    if lines.count("{") != 1:
         return None, lines
+    start = lines.index("{")
     text = "\n".join(lines[start:])
     try:
         document, end = json.JSONDecoder().raw_decode(text)
     except ValueError:
         return None, lines
     return document, lines[:start] + text[end:].splitlines()
+
+
+def _no_plan(lines: list[str], failure: CtlError | None) -> UpgradeError:
+    """Why there is no plan, in what papaia-ctl printed ahead of any document."""
+    said = lines[: lines.index("{")] if "{" in lines else lines
+    return UpgradeError(
+        refusal_message(said) or (str(failure) if failure else _("no plan was produced"))
+    )
 
 
 def parse_plan_output(lines: list[str]) -> dict[str, Any] | None:
@@ -322,9 +331,7 @@ async def fetch_plan(
         failure = exc
     plan, beside = _split_plan_output(lines)
     if plan is None:
-        raise UpgradeError(
-            refusal_message(lines) or (str(failure) if failure else _("no plan was produced"))
-        )
+        raise _no_plan(lines, failure)
     if plan.get("blocked") and not _reasons(plan) and (message := refusal_message(beside)):
         plan["output"] = {"message": message, "warnings": []}
     return plan
@@ -367,10 +374,9 @@ async def fetch_install_plan(
         failure = exc
     document, _beside = _split_plan_output(lines)
     names = None if document is None else document.get("names")
-    if not isinstance(names, dict):
-        raise UpgradeError(
-            refusal_message(lines) or (str(failure) if failure else _("no plan was produced"))
-        )
+    # A dry run that failed has a document only to say which names it refuses.
+    if not isinstance(names, dict) or (failure is not None and not names.get("refusals")):
+        raise _no_plan(lines, failure)
     return InstallPlan(names)
 
 

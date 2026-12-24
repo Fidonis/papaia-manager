@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.auth.csrf import verify_csrf
 from app.auth.deps import AdminUser
@@ -45,7 +45,7 @@ from app.core.catalogs import (
     load_registry,
 )
 from app.core.components import components_for
-from app.core.ctl import CtlError, run_addon_action, run_addon_verb
+from app.core.ctl import CtlError, is_addon_name, run_addon_action, run_addon_verb
 from app.core.envforms import EnvField, build_form, field_to_dict
 from app.core.envvalidate import EnvValidationError, coerce_env_values
 from app.core.jobs import JobContext, JobQueue
@@ -74,6 +74,12 @@ router = APIRouter(prefix="/api/v1/addons")
 AcceptHash = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 
 
+def _reviewed_images(accept_unlisted_images: bool, revision: str | None) -> None:
+    """Images are accepted as they were shown, so only together with the reviewed version."""
+    if accept_unlisted_images and revision is None:
+        raise ValueError("accept_unlisted_images needs the revision that was reviewed")
+
+
 class InstallBody(BaseModel):
     catalog: str
     env: dict[str, str] = {}
@@ -85,6 +91,11 @@ class InstallBody(BaseModel):
     accept_names: AcceptHash | None = None
     # Also accept images whose repositories the signed bill of materials does not list.
     accept_unlisted_images: bool = False
+
+    @model_validator(mode="after")
+    def _images(self) -> InstallBody:
+        _reviewed_images(self.accept_unlisted_images, self.revision)
+        return self
 
 
 class InstallPlanBody(BaseModel):
@@ -116,6 +127,11 @@ class UpgradeBody(BaseModel):
     backup: bool = True
     accept_names: AcceptHash | None = None
     accept_unlisted_images: bool = False
+
+    @model_validator(mode="after")
+    def _images(self) -> UpgradeBody:
+        _reviewed_images(self.accept_unlisted_images, self.revision)
+        return self
 
 
 class UpgradePlanBody(BaseModel):
@@ -464,7 +480,10 @@ def _install_catalog(name: str, catalog_name: str, settings: Settings) -> Catalo
             status_code=404,
             detail=gettext("catalog %(catalog)r not found or disabled") % {"catalog": catalog_name},
         )
-    if not (catalog_scan_path(catalog, settings.papaia_workspace_dir) / name).exists():
+    # The form of the name first: the install plan uses it before papaia-ctl has seen it.
+    if not is_addon_name(name) or not (
+        catalog_scan_path(catalog, settings.papaia_workspace_dir) / name
+    ).exists():
         raise HTTPException(
             status_code=404,
             detail=gettext(
@@ -492,7 +511,7 @@ async def _stage_for_install(
             config_dir=settings.papaia_config_dir,
         )
     except UpgradeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=core_catalogs.printable(str(exc))) from exc
     return staged, plan
 
 
@@ -1005,7 +1024,7 @@ async def _stage_and_plan(
             accept_unlisted_images=accept_unlisted_images,
         )
     except UpgradeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=core_catalogs.printable(str(exc))) from exc
     return inst, entry, staged, plan
 
 
@@ -1096,7 +1115,7 @@ async def upgrade(
     )
 
     if plan.get("blocked"):
-        raise HTTPException(status_code=409, detail=blocked_reason(plan))
+        raise HTTPException(status_code=409, detail=core_catalogs.printable(blocked_reason(plan)))
     if plan.get("in_place"):
         raise HTTPException(status_code=409, detail=gettext(
             "addon %(name)r already runs from this directory"

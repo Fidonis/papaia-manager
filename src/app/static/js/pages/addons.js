@@ -101,6 +101,8 @@ export function addonControls({ actions, htmx, describe, win }) {
     review: null,
     installRefusal: "",
     acceptImages: false,
+    // Counts the closed install dialogs, so that an answer that comes too late is dropped.
+    closed: 0,
 
     // A verb without a dialog (start, stop) or after its dialog (remove, uninstall). The
     // buttons stay locked once the job runs: the swap that follows replaces them.
@@ -144,13 +146,16 @@ export function addonControls({ actions, htmx, describe, win }) {
       const request = { catalog, env, start };
       this.busy = true;
       this.installRefusal = "";
+      const asked = this.closed;
       return actions.send("POST", "/api/v1/addons/" + name + "/install-plan", { catalog }).then(async (result) => {
+        const plan = result.ok ? await result.response.json() : null;
         this.busy = false;
-        if (!result.ok) {
+        // The dialog was closed while waiting: nothing is installed and nothing is kept.
+        if (asked !== this.closed) return undefined;
+        if (!plan) {
           this.refuseInstall(result.failure);
           return undefined;
         }
-        const plan = await result.response.json();
         if (!plan.supported) {
           this.$refs.installModal.close();
           return this.run(fn, name, "install", request);
@@ -195,6 +200,11 @@ export function addonControls({ actions, htmx, describe, win }) {
     dropReview() {
       this.review = null;
       this.acceptImages = false;
+    },
+
+    closeInstall() {
+      this.closed += 1;
+      this.dropReview();
     },
 
     // A maintenance action the add-on declares. A destructive one runs only from its dialog

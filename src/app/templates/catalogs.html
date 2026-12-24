@@ -162,7 +162,7 @@
             <p class="font-semibold">{% trans %}Names of its add-ons{% endtrans %}</p>
             <ul class="text-xs max-h-48 overflow-y-auto">
               <template x-for="e in proposal.entries" :key="e.kind + ' ' + e.name">
-                <li class="break-words"><span class="font-mono" x-text="e.name"></span> <span class="badge badge-ghost badge-xs" x-text="e.kind"></span> <span class="text-pk-text-muted" x-text="e.owner + ': ' + e.purpose"></span></li>
+                <li class="break-words"><span class="font-mono" x-text="e.name"></span> <span class="badge badge-ghost badge-xs" x-text="e.kind"></span> <span class="text-pk-text-muted"><span x-text="e.owner"></span><span x-show="e.modules.length">, <span x-text="e.modules.join(', ')"></span></span><span x-text="': ' + e.purpose"></span></span></li>
               </template>
             </ul>
           </div>

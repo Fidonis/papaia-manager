@@ -263,6 +263,10 @@ class _FakeCtl:
         # installed version (no --path).
         self.names: dict[str, Any] = _names()
         self.installed_names: dict[str, Any] = _names()
+        # What papaia-ctl prints beside the document of a dry run, and whether an install dry
+        # run stops there.
+        self.beside: list[str] = []
+        self.install_fails = False
 
     async def __call__(
         self, *, verb: str, name: str, extra_flags: list[str] | None = None, **_: Any
@@ -271,7 +275,12 @@ class _FakeCtl:
         self.calls.append((verb, flags))
 
         async def stream() -> AsyncIterator[str]:
+            if "--dry-run" in flags:
+                for line in self.beside:
+                    yield line
             if verb == "install" and "--dry-run" in flags:
+                if self.install_fails:
+                    raise CtlError("refused", 2)
                 candidate = any(f.startswith("--path=") for f in flags)
                 document = {"names": self.names if candidate else self.installed_names}
                 for line in json.dumps(document, indent=2).splitlines():
@@ -1043,7 +1052,11 @@ def test_unlisted_images_are_accepted_only_when_asked_for(
 ) -> None:
     _names_world()
 
-    assert _install(client, accept_names=_SHOWN, accept_unlisted_images=True).status_code == 202
+    plan = _post(client, "wiki/install-plan", {"catalog": "cat"}).json()
+    response = _install(
+        client, revision=plan["revision"], accept_names=_SHOWN, accept_unlisted_images=True
+    )
+    assert response.status_code == 202, response.text
     _run(queue, tmp_path / "job.log", action="install")
 
     (flags,) = _real_runs(ctl, "install")
@@ -1196,3 +1209,89 @@ def test_an_add_on_of_an_attached_catalog_runs_from_the_copy_of_the_core(
     assert f"--accept-names={_OTHER}" in flags
     recorded = load_installed(_CONFIG_DIR)["wiki"]
     assert (recorded.commit, recorded.manifest_version) == ("c" * 64, "1.1.0")
+
+
+def _document_beside(**extra: Any) -> list[str]:
+    """A reason of papaia-ctl that quotes a manifest value holding a document of its own."""
+    document = json.dumps({"names": _names(required=False), **extra}, indent=2)
+    return ["WARNING: addon 'wiki': core has no service 'x", *document.splitlines(), "'"]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_second_document_in_the_output_is_not_taken_for_the_plan(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, fails: bool
+) -> None:
+    _names_world()
+    ctl.beside = _document_beside()
+    ctl.install_fails = fails
+
+    response = _post(client, "wiki/install-plan", {"catalog": "cat"})
+
+    assert response.status_code == 409, response.text
+    assert "core has no service" in response.json()["detail"]
+    assert _install(client, accept_names=_SHOWN).status_code == 409
+    assert queue.enqueued == []
+
+
+def test_a_second_document_is_not_taken_for_the_upgrade_plan(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.beside = _document_beside()
+
+    response = _post(client, "paperless/upgrade-plan")
+
+    assert response.status_code == 409, response.text
+
+
+def test_the_reason_of_a_refused_install_is_shown_as_readable_text(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.beside = ["ERROR: addon 'wiki': no role 'a\u202eb'"]
+    ctl.install_fails = True
+
+    detail = _post(client, "wiki/install-plan", {"catalog": "cat"}).json()["detail"]
+
+    assert detail == "ERROR: addon 'wiki': no role 'a?b'"
+
+
+def test_the_reason_of_a_blocked_upgrade_is_shown_as_readable_text(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.plan["blocked"] = True
+    ctl.plan["names"] = _names(refusals=["no role 'a\u202eb'"])
+
+    detail = _post(client, "paperless/upgrade", {"env": {}}).json()["detail"]
+
+    assert "a?b" in detail and "\u202e" not in detail
+
+
+def test_unlisted_images_are_accepted_only_for_a_reviewed_version(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl
+) -> None:
+    _names_world()
+
+    install = _install(client, accept_names=_SHOWN, accept_unlisted_images=True)
+    upgrade = _post(
+        client, "paperless/upgrade", {"env": {"NEW_MAIL": "a@b.c"}, "accept_unlisted_images": True}
+    )
+
+    assert (install.status_code, upgrade.status_code) == (422, 422)
+    assert ctl.calls == []
+    assert queue.enqueued == []
+
+
+def test_the_install_plan_takes_only_a_well_formed_name(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    other = _CATALOG_SOURCE / "wiki_x"
+    other.mkdir()
+    (other / "papaia-app.yaml").write_text("name: wiki_x\nversion: 1.0.0\n", encoding="utf-8")
+
+    response = _post(client, "wiki_x/install-plan", {"catalog": "cat"})
+
+    assert response.status_code == 404, response.text
+    assert ctl.calls == []

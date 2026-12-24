@@ -469,6 +469,11 @@ async def run_addon_verb(
     return _stream_subprocess(cmd, env)
 
 
+def is_addon_name(name: str) -> bool:
+    """Whether `name` has the form papaia-ctl takes for an add-on."""
+    return _ADDON_NAME_RE.fullmatch(name) is not None
+
+
 def papaia_ctl_path(workspace_dir: str) -> Path:
     """Absolute path of the papaia-ctl entrypoint in the mounted workspace."""
     return Path(workspace_dir) / "papaia" / "tools" / "papaia-ctl"

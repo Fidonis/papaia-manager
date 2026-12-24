@@ -227,6 +227,9 @@ async def confirm_catalog(
     ))
     _refuse_unconfirmed(outcome)
     await core_catalogs.sync_attached(settings.papaia_config_dir, settings.papaia_workspace_dir)
+    if outcome.status == "unchanged":
+        # Looked at just now with nothing to confirm: the note of an earlier refresh is over.
+        record_result(settings.papaia_config_dir, name, trigger=MANUAL, at=datetime.now(UTC))
     if outcome.status == "updated":
         forget(settings.papaia_config_dir, name)
         invalidate_outdated_count()

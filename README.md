@@ -1829,6 +1829,7 @@ GET  /api/v1/addons/{name}/env-form
 POST /api/v1/addons/{name}/install-plan    # {catalog} → {supported, revision, names}; installs nothing
 POST /api/v1/addons/{name}/install         # {catalog, env?, start?, revision?, accept_names?, accept_unlisted_images?} → 202;
                                            #   409 if a name is refused or the confirmation is missing or not that of the plan
+                                           #   422 for accept_unlisted_images without revision (the upgrade as well)
 POST /api/v1/addons/{name}/start           # → 202
 POST /api/v1/addons/{name}/stop            # {clean_up?} → 202
 POST /api/v1/addons/{name}/restart         # {clean_up?} stop then start → 202

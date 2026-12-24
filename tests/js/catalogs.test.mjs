@@ -256,3 +256,16 @@ test("a refusal in the review keeps it open with the reason", async () => {
   assert.equal(component.error, "namespace 'acme' is claimed");
   assert.equal(component.$refs.dialog.closed, 0);
 });
+
+test("an answer to an earlier review does not change the one shown now", async () => {
+  const stale = { ...PROPOSAL, confirmation: "sha256:" + "d".repeat(64) };
+  const later = { ...PROPOSAL, catalog: "other" };
+  const { component } = review([refused({ proposal: stale })]);
+  component.open({ url: "/u", body: {}, proposal: PROPOSAL });
+  const pending = component.accept();
+  component.open({ url: "/v", body: {}, proposal: later });
+  await pending;
+  assert.equal(component.proposal, later);
+  assert.equal(component.changed, false);
+  assert.equal(component.url, "/v");
+});
