@@ -1881,7 +1881,7 @@ POST /api/v1/addons/{name}/uninstall       # {clean_up?, confirm_delete_roles?} 
                                            #   409 if the list is no longer that one (upgrade and rollback the same)
 POST /api/v1/addons/{name}/actions/{action} # run an action the manifest declares → 202; 404 if undeclared or the add-on is not active, 409 in a distributed installation
 GET  /api/v1/addons/upgrades                # {supported, upgrades: [{name, installed, available, catalog}]}
-POST /api/v1/addons/{name}/upgrade-plan     # {revision?, accept_unlisted_images?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, name_changes, form, role_removal?}
+POST /api/v1/addons/{name}/upgrade-plan     # {revision?, accept_unlisted_images?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, name_changes, form, role_removal}
 POST /api/v1/addons/{name}/upgrade          # {env?, revision?, backup?, accept_names?, accept_unlisted_images?, confirm_delete_roles?} → 202; 409 if the gate refuses or the confirmation is missing, 422 for a missing value
 POST /api/v1/addons/{name}/rollback        # {restore_data?, confirm_delete_roles?} → 202; 409 without an earlier version
 POST /api/v1/addons/{name}/save-config     # → 202
