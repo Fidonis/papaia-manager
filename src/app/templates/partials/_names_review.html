@@ -20,7 +20,7 @@
   <div x-show="{{ names }}.roles.length">
     <p class="font-semibold">{% trans %}Realm roles{% endtrans %}</p>
     <ul class="text-xs space-y-1">
-      <template x-for="role in {{ names }}.roles" :key="role.name">
+      <template x-for="(role, i) in {{ names }}.roles" :key="i">
         <li class="break-words">
           <span class="font-mono" x-text="role.name"></span>
           <span class="badge badge-warning badge-xs" x-show="role.admin"><span>{% trans %}also added to{% endtrans %}</span> <span class="font-mono" x-text="{{ names }}.composite"></span></span>
@@ -33,7 +33,7 @@
   <div x-show="{{ names }}.service_accounts.length">
     <p class="font-semibold">{% trans %}Service accounts{% endtrans %}</p>
     <ul class="text-xs space-y-1">
-      <template x-for="account in {{ names }}.service_accounts" :key="account.id">
+      <template x-for="(account, i) in {{ names }}.service_accounts" :key="i">
         <li class="break-words">
           <span class="font-mono" x-text="account.id"></span>
           <span class="badge badge-outline badge-xs" x-show="!account.platform">{% trans %}own name{% endtrans %}</span>
@@ -49,7 +49,7 @@
   <div x-show="{{ names }}.audiences.length">
     <p class="font-semibold">{% trans %}Audiences{% endtrans %}</p>
     <ul class="text-xs space-y-1">
-      <template x-for="audience in {{ names }}.audiences" :key="audience.audience">
+      <template x-for="(audience, i) in {{ names }}.audiences" :key="i">
         <li class="break-words">
           <span class="font-mono" x-text="audience.audience"></span>
           <span class="badge badge-outline badge-xs" x-show="!audience.platform">{% trans %}own name{% endtrans %}</span>
@@ -63,7 +63,7 @@
   <div x-show="{{ names }}.images.length">
     <p class="font-semibold">{% trans %}Images{% endtrans %}</p>
     <ul class="text-xs font-mono">
-      <template x-for="image in {{ names }}.images" :key="image"><li class="break-all" x-text="image"></li></template>
+      <template x-for="(image, i) in {{ names }}.images" :key="i"><li class="break-all" x-text="image"></li></template>
     </ul>
   </div>
 </div>

@@ -62,7 +62,7 @@
       <div x-show="refusals.length" x-cloak class="alert alert-error">
         <div class="text-sm min-w-0">
           <p class="font-semibold">{% trans %}The upgrade cannot run yet.{% endtrans %}</p>
-          <template x-for="text in refusals" :key="text">
+          <template x-for="(text, i) in refusals" :key="i">
             <pre class="mt-2 text-xs whitespace-pre-wrap break-words" x-text="text"></pre>
           </template>
         </div>

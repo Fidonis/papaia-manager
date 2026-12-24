@@ -326,7 +326,7 @@
         <div class="alert alert-error mb-3" x-show="review.names.refusals.length">
           <div class="text-xs min-w-0">
             <p class="font-semibold">{% trans %}The add-on cannot be installed.{% endtrans %}</p>
-            <template x-for="text in review.names.refusals" :key="text"><p class="break-words" x-text="text"></p></template>
+            <template x-for="(text, i) in review.names.refusals" :key="i"><p class="break-words" x-text="text"></p></template>
           </div>
         </div>
         {{ names_review('review.names') }}

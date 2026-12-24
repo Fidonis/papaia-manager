@@ -149,13 +149,13 @@
           <p class="text-xs text-warning" x-show="proposal.local">{% trans %}A directory does not say who wrote its content.{% endtrans %}</p>
           <p class="text-xs text-warning" x-show="proposal.platform">{% trans %}This catalog counts as the catalog of the platform: its add-ons may use the names of the platform.{% endtrans %}</p>
           <div class="alert alert-warning py-2" x-show="proposal.warnings.length">
-            <ul class="text-xs list-disc list-inside"><template x-for="w in proposal.warnings" :key="w"><li x-text="w"></li></template></ul>
+            <ul class="text-xs list-disc list-inside"><template x-for="(w, i) in proposal.warnings" :key="i"><li x-text="w"></li></template></ul>
           </div>
           <div x-show="proposal.reasons.length || proposal.changes.length">
             <p class="font-semibold">{% trans %}Changed since it was accepted{% endtrans %}</p>
             <ul class="text-xs list-disc list-inside">
-              <template x-for="r in proposal.reasons" :key="r"><li x-text="r"></li></template>
-              <template x-for="line in proposal.changes" :key="line"><li class="font-mono break-all" x-text="line"></li></template>
+              <template x-for="(r, i) in proposal.reasons" :key="i"><li x-text="r"></li></template>
+              <template x-for="(line, i) in proposal.changes" :key="i"><li class="font-mono break-all" x-text="line"></li></template>
             </ul>
           </div>
           <div x-show="proposal.entries.length">

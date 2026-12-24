@@ -251,9 +251,8 @@ def _split_plan_output(lines: list[str]) -> tuple[dict[str, Any] | None, list[st
     """The plan JSON in the output of `addon upgrade --dry-run --json`, and the other lines.
 
     stderr is merged into the stream, so the document is looked for rather than assumed to
-    be all of it: it starts at the line that is a lone `{`. There has to be exactly one: a
-    reason that quotes a manifest can bring a second one, and which of the two is the plan
-    cannot be told then."""
+    be all of it: it starts at the line that is a lone `{`. There has to be exactly one; with
+    a second one it cannot be told which of the two is the plan."""
     if lines.count("{") != 1:
         return None, lines
     start = lines.index("{")
@@ -330,7 +329,8 @@ async def fetch_plan(
     except CtlError as exc:
         failure = exc
     plan, beside = _split_plan_output(lines)
-    if plan is None:
+    # A dry run that failed has a plan only to say what blocks the upgrade.
+    if plan is None or (failure is not None and not plan.get("blocked")):
         raise _no_plan(lines, failure)
     if plan.get("blocked") and not _reasons(plan) and (message := refusal_message(beside)):
         plan["output"] = {"message": message, "warnings": []}

@@ -1212,9 +1212,9 @@ def test_an_add_on_of_an_attached_catalog_runs_from_the_copy_of_the_core(
 
 
 def _document_beside(**extra: Any) -> list[str]:
-    """A reason of papaia-ctl that quotes a manifest value holding a document of its own."""
+    """Lines beside the plan that hold a document of their own."""
     document = json.dumps({"names": _names(required=False), **extra}, indent=2)
-    return ["WARNING: addon 'wiki': core has no service 'x", *document.splitlines(), "'"]
+    return ["WARNING: addon 'wiki': something to say", *document.splitlines()]
 
 
 @pytest.mark.parametrize("fails", [False, True])
@@ -1228,7 +1228,7 @@ def test_a_second_document_in_the_output_is_not_taken_for_the_plan(
     response = _post(client, "wiki/install-plan", {"catalog": "cat"})
 
     assert response.status_code == 409, response.text
-    assert "core has no service" in response.json()["detail"]
+    assert "something to say" in response.json()["detail"]
     assert _install(client, accept_names=_SHOWN).status_code == 409
     assert queue.enqueued == []
 
@@ -1295,3 +1295,18 @@ def test_the_install_plan_takes_only_a_well_formed_name(
 
     assert response.status_code == 404, response.text
     assert ctl.calls == []
+
+
+def test_a_failed_upgrade_dry_run_that_blocks_nothing_is_no_plan(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.refusal = [
+        "ERROR: the dry run stopped",
+        *json.dumps({"blocked": False}, indent=2).splitlines(),
+    ]
+
+    response = _post(client, "paperless/upgrade-plan")
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == "ERROR: the dry run stopped"
