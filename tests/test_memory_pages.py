@@ -1332,6 +1332,7 @@ def test_what_several_persons_said_waits_without_them_and_is_taken_over(
     card = _one(page, f'[aria-labelledby="waiting-{item}"]')
     assert "Came about by itself" in card.text
     assert "who they were is not kept" in card.text and "Suggested by" not in card.text
+    assert "UTC" not in card.text  # the service tells the day alone
     form = _one(card, f'form[action="{_TEAM}/suggestions/{item}/accept"]')
     assert http.post(form["action"], data=_hidden(form)).status_code == 303
     assert memory.texts(SALES) == ["Angebote stehen in Pipedrive."]

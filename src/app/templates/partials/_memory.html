@@ -112,9 +112,9 @@
 
 {% macro who_and_when(w) -%}
 <p class="text-sm text-pk-text-muted">
-  {%- if w.item.source == "gathered" %}{% trans %}Mentioned by several persons in the chat; who they were is not kept{% endtrans %} · {% else %}
-  {%- if w.is_change %}{% trans %}Proposed by{% endtrans %}{% else %}{% trans %}Suggested by{% endtrans %}{% endif %}:
-  <span class="text-pk-text">{{ person(w.item.sub) }}</span> · {% endif %}{{ kit.datetime(w.item.created_at, "log", "UTC") }} UTC</p>
+  {%- if w.item.source == "gathered" %}{% trans %}Mentioned by several persons in the chat; who they were is not kept{% endtrans %} · <time datetime="{{ w.item.created_at[:10] }}">{{ day(w.item.created_at[:10]) }}</time>
+  {%- else %}{% if w.is_change %}{% trans %}Proposed by{% endtrans %}{% else %}{% trans %}Suggested by{% endtrans %}{% endif %}:
+  <span class="text-pk-text">{{ person(w.item.sub) }}</span> · {{ kit.datetime(w.item.created_at, "log", "UTC") }} UTC{% endif %}</p>
 {%- endmacro %}
 
 {# A suggestion with its decision. `back` names the list it is on. #}
