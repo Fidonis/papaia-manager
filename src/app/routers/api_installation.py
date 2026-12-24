@@ -67,11 +67,21 @@ class ChatToolsBody(_Strict):
     default: bool = False
 
 
+class GatherBody(_Strict):
+    company: Literal["off", "review", "auto"]
+    teams: Literal["off", "review", "auto"]
+    min_company: int = Field(ge=2, le=100)
+    min_team: int = Field(ge=2, le=100)
+    consent: Literal["opt_out", "opt_in"]
+
+
 class MemoryBody(_Strict):
     company: bool
     teams: bool
     personal: bool
     learning: bool
+    # Only with a core that knows the settings; without it they stay as they are.
+    gather: GatherBody | None = None
 
 
 class LifetimeBody(_Strict):
@@ -269,7 +279,8 @@ async def put_memory(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, Any]:
     """What counts of the memory: the entries of the company, of teams and of persons, and
-    whether the installation learns from conversations. Only a switch that changes is handed
+    whether the installation learns from conversations, for persons and for what several of
+    them say about the company or a team. Only a switch that changes is handed
     to the core, so its audit log names what somebody really switched."""
     verify_csrf(request)
     now = (await _shown(settings)).get("memory")
@@ -284,6 +295,17 @@ async def put_memory(
         for name in installation.MEMORY_SWITCHES
         if wanted[name] != now[name]
     ]
+    if body.gather is not None:
+        if "gather" not in now:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=_("The core of this installation keeps no switches for the memory yet."),
+            )
+        changes += [
+            (f"memory.gather_{name}", str(value))
+            for name, value in body.gather.model_dump().items()
+            if value != now["gather"][name]
+        ]
     if changes:
         await _run(
             settings, user, "settings.installation.memory", "memory", dict(changes),

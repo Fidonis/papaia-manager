@@ -224,7 +224,8 @@ _GETS = [
     f"{_TEAM}/editors",
 ]  # fmt: skip
 _POSTS = [
-    f"{_COMPANY}/new", f"{_COMPANY}/entries/{_E}/edit", f"{_COMPANY}/entries/{_E}/withdraw",
+    f"{_COMPANY}/new", f"{_COMPANY}/entries/{_E}/edit", f"{_COMPANY}/entries/{_E}/keep",
+    f"{_COMPANY}/entries/{_E}/withdraw",
     f"{_COMPANY}/suggestions/{_S}/accept", f"{_COMPANY}/suggestions/{_S}/reject",
     f"{_TEAM}/editors/add", f"{_TEAM}/editors/remove",
 ]  # fmt: skip
@@ -1312,3 +1313,48 @@ def test_every_field_and_button_has_a_name_and_ids_are_unique(
         # Heard one after the other, buttons of a list still say what they are about.
         names = [b.get_text(" ", strip=True) for b in main.select("a.pk-btn, button.pk-btn")]
         assert len(names) == len(set(names)), (path, names)
+
+
+# -- what came about by itself ----------------------------------------------------------------
+
+
+def _hidden(form: Tag) -> dict[str, str]:
+    return {str(i["name"]): str(i["value"]) for i in form.select("input[type=hidden]")}
+
+
+def test_what_several_persons_said_waits_without_them_and_is_taken_over(
+    client: TestClient, memory: FakeMemory
+) -> None:
+    item = memory.suggest(SALES, "Angebote stehen in Pipedrive.", sub=None, source="gathered",
+                          kind="fact", data_class="confidential")
+    http = _as(client)
+    page = _soup(http.get(_TEAM))
+    card = _one(page, f'[aria-labelledby="waiting-{item}"]')
+    assert "Came about by itself" in card.text
+    assert "who they were is not kept" in card.text and "Suggested by" not in card.text
+    form = _one(card, f'form[action="{_TEAM}/suggestions/{item}/accept"]')
+    assert http.post(form["action"], data=_hidden(form)).status_code == 303
+    assert memory.texts(SALES) == ["Angebote stehen in Pipedrive."]
+
+
+def test_an_entry_that_came_by_itself_says_so_and_is_kept_with_one_click(
+    client: TestClient, memory: FakeMemory
+) -> None:
+    entry = memory.add_entry("company", "Rechnungen gehen über DATEV.", kind="fact",
+                             data_class="confidential", author=None, expires="2027-03-24")
+    http = _as(client)
+    row = _one(_soup(http.get("/memory/scopes/company")), f"#entry-{entry}")
+    assert "Came about by itself, ends on" in row.text
+    history = http.get(f"/memory/scopes/company/entries/{entry}/history").text
+    assert "nobody, it came about by itself" in history
+    form = _one(row, f'form[action="/memory/scopes/company/entries/{entry}/keep"]')
+    assert http.post(form["action"], data=_hidden(form)).status_code == 303
+    row = _one(_soup(http.get("/memory/scopes/company")), f"#entry-{entry}")
+    assert "Came about by itself" not in row.text and row.select('form[action$="/keep"]') == []
+
+
+def test_a_suggestion_without_a_person_is_only_taken_from_the_gathering(
+    client: TestClient, memory: FakeMemory
+) -> None:
+    memory.suggest(SALES, "Von niemandem.", sub=None)
+    assert "Von niemandem." not in _as(client).get(_TEAM).text

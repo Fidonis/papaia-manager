@@ -74,15 +74,16 @@ class FakeMemory:
     def add_entry(
         self, scope: str, text: str, *, kind: str = "rule", binding: bool = False,
         data_class: str = "internal", author: str | None = "",
-        approved_by: str | None = None,
+        approved_by: str | None = None, expires: str | None = None,
     ) -> str:  # fmt: skip
         entry = self.new_id()
         values = {"text": text, "kind": kind, "binding": binding, "data_class": data_class}
-        self._version(scope, entry, values, self.author if author == "" else author, approved_by)
+        self._version(scope, entry, values, self.author if author == "" else author, approved_by,
+                      expires=expires)
         return entry
 
     def suggest(
-        self, scope: str, text: str, *, sub: str = "u-ben", source: str = "member",
+        self, scope: str, text: str, *, sub: str | None = "u-ben", source: str = "member",
         kind: str = "rule", binding: bool = False, data_class: str = "internal",
         entry: str | None = None, withdraws: bool = False,
     ) -> str:  # fmt: skip
@@ -207,7 +208,8 @@ class FakeMemory:
     @staticmethod
     def _entry(row: Mapping[str, Any]) -> dict[str, Any]:
         keys = ("id", "version", "text", "kind", "binding", "data_class", "changed_at")
-        return {**{k: row[k] for k in keys}, "etag": f'"{row["id"]}-{row["version"]}"'}
+        return {**{k: row[k] for k in keys}, "gathered": bool(row.get("expires")),
+                "expires": row.get("expires"), "etag": f'"{row["id"]}-{row["version"]}"'}
 
     def _stale(self, suggestion: Mapping[str, Any]) -> bool:
         entry = suggestion["entry_id"]
@@ -233,7 +235,7 @@ class FakeMemory:
 
     def _version(
         self, scope: str, entry: str, values: Mapping[str, Any], author: str | None,
-        approved_by: str | None, withdrawn: bool = False,
+        approved_by: str | None, withdrawn: bool = False, expires: str | None = None,
     ) -> dict[str, Any]:  # fmt: skip
         rows = self.versions.get((scope, entry), [])
         others = [r for r in self.current(scope) if r["id"] != entry]
@@ -247,7 +249,7 @@ class FakeMemory:
         row = {
             **{k: values[k] for k in ("text", "kind", "binding", "data_class")},
             "id": entry, "version": len(rows) + 1, "changed_at": _NOW, "author": author,
-            "approved_by": approved_by, "withdrawn": withdrawn,
+            "approved_by": approved_by, "withdrawn": withdrawn, "expires": expires,
         }  # fmt: skip
         self.versions[(scope, entry)] = [*rows, row]
         return row
@@ -298,7 +300,7 @@ class FakeMemory:
         if action == "reject":
             self.suggestions.remove(found)
             return {"deleted": 1}
-        if found["source"] == "member":
+        if found["source"] != "change":
             self.suggestions.remove(found)
             return self._save(scope, {**found, **fields}, None)
         if found["from"] == self.me:

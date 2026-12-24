@@ -48,9 +48,17 @@
       <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-pk-text-muted">
         {{ memory.class_badge(entry.data_class) }}
         <span>{{ class_notes[entry.data_class] }}</span>
+        {{ memory.gathered_note(entry) }}
         {% if entry.id in changing %}{{ kit.badge(_("A change waits"), tone="warning", symbol="clock") }}{% endif %}
       </div>
       <div class="flex flex-wrap gap-2">
+        {% if entry.gathered_until %}
+        {% call kit.form(action=scope_href ~ "/entries/" ~ entry.id ~ "/keep") %}
+        <input type="hidden" name="key" value="{{ new_key() }}">
+        <input type="hidden" name="etag" value="{{ entry.etag }}">
+        {{ kit.button(memory.named(_("Keep"), entry.text), variant="primary", type="submit", size="sm", symbol="check") }}
+        {% endcall %}
+        {% endif %}
         {{ kit.button(memory.named(_("Change"), entry.text), href=scope_href ~ "/entries/" ~ entry.id ~ "/edit", size="sm", symbol="pencil") }}
         {{ kit.button(memory.named(_("Versions"), entry.text), href=scope_href ~ "/entries/" ~ entry.id ~ "/history", variant="ghost", size="sm", symbol="history") }}
         {{ kit.button(memory.named(_("Withdraw"), entry.text), href=scope_href ~ "/entries/" ~ entry.id ~ "/withdraw", variant="ghost", size="sm", symbol="archive") }}

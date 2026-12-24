@@ -587,6 +587,7 @@ def _render(
         "group_notes": _group_notes(),
         "class_notes": _class_notes(),
         "class_title": class_title,
+        "new_key": sm.new_key,
         "pk_lang": frame_language(i18n_runtime.locale_state().locale),
         "pk_csrf": get_csrf_token(request),
     }
@@ -1030,6 +1031,22 @@ async def update_entry(scope: str, entry_id: str, visit: VisitDep) -> Response:
         )
     except sm.Refusal as refusal:
         return await _refused_entry(visit, scope, draft, refusal)
+    return _done(visit, _notice_of(written, "changed"), _scope_href(scope))
+
+
+@router.post(_ENTRY + "/keep", response_class=HTMLResponse)
+async def keep_entry(scope: str, entry_id: str, visit: VisitDep) -> Response:
+    """An entry that came about by itself stays: saved as it is, by somebody."""
+    form = await _form(visit.request, "etag", "key")
+    try:
+        written = await _change(
+            visit, "entry_update", scope, entry_id,
+            lambda: visit.ask(
+                sm.update, scope, entry_id, {}, key=form.get("key", ""), etag=form.get("etag", "")
+            ),
+        )
+    except sm.Refusal as refusal:
+        return await _listed(visit, scope, form, refusal)
     return _done(visit, _notice_of(written, "changed"), _scope_href(scope))
 
 

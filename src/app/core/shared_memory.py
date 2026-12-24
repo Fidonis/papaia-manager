@@ -77,6 +77,7 @@ ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 ETAG = re.compile(r'"[A-Za-z0-9._-]{1,128}"')
 SUB = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@|+-]{0,254}")
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z")
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _FIELD = re.compile(r"/[a-z_]{1,32}")
 _CODE = re.compile(r"[a-z_]{1,32}")
 # What an entry may not hold, as papaia-memory decides it (its text.py): characters a page does
@@ -135,6 +136,8 @@ class Entry(Content):
     etag: str
     version: int
     changed_at: str
+    # The day an entry that came about by itself ends, unless an editor saves it.
+    gathered_until: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,11 +150,12 @@ class Version(Entry):
 
 @dataclass(frozen=True, slots=True)
 class Suggestion(Content):
-    """The idea of a member (`source` `member`) or a change that waits for a second person."""
+    """The idea of a member (`source` `member`), what several persons said (`gathered`, without
+    who they were) or a change that waits for a second person."""
 
     id: str
     source: str
-    sub: str
+    sub: str | None
     mine: bool
     entry_id: str | None
     withdraws: bool
@@ -508,17 +512,21 @@ def _entry_fields(raw: dict[str, Any]) -> dict[str, Any]:
         "etag": _match(raw, "etag", ETAG),
         "version": _count(raw, "version"),
         "changed_at": _match(raw, "changed_at", _TIME),
+        "gathered_until": _match(raw, "expires", _DAY) if raw.get("gathered") else None,
     }
 
 
 def _suggestion(raw: dict[str, Any]) -> Suggestion:
-    if raw.get("source") not in ("member", "change"):
+    # Only what several persons said comes without one.
+    if raw.get("source") not in ("member", "change", "gathered") or (
+        raw["source"] == "gathered"
+    ) != (raw.get("from") is None):
         raise Refusal("unavailable")
     return Suggestion(
         **_content(raw),
         id=_match(raw, "id", ID),
         source=raw["source"],
-        sub=_match(raw, "from", SUB),
+        sub=_person(raw, "from"),
         mine=_flag(raw, "mine"),
         entry_id=None if raw.get("entry_id") is None else _match(raw, "entry_id", ID),
         withdraws=_flag(raw, "withdraws"),

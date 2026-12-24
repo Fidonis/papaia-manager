@@ -13887,3 +13887,51 @@ msgstr "Ändern und übernehmen"
 
 msgid "Only what counts for the company and for teams is shown here. No page shows you or an administrator the memory of a person; everybody keeps their own in My area."
 msgstr "Hier steht nur, was für das Unternehmen und für Teams gilt. Das Gedächtnis einer Person zeigt keine Seite Ihnen oder der Verwaltung; jede Person führt ihr eigenes in Mein Bereich."
+
+msgid "Knowledge that comes about by itself"
+msgstr "Wissen, das von selbst entsteht"
+
+msgid "When several persons mention the same thing about the company or a team in the chat, it is put into one sentence. Nobody sees it before that, and nothing keeps who said it. Only works while “Learning from conversations” is on."
+msgstr "Erwähnen mehrere Personen im Chat dasselbe über das Unternehmen oder ein Team, wird daraus ein Satz. Vorher sieht es niemand, und danach ist nirgends gespeichert, wer es gesagt hat. Wirkt nur, solange „Lernen aus Unterhaltungen“ eingeschaltet ist."
+
+msgid "For teams"
+msgstr "Für Teams"
+
+msgid "Do not gather"
+msgstr "Nicht sammeln"
+
+msgid "Suggest it, a person decides"
+msgstr "Vorschlagen, ein Mensch entscheidet"
+
+msgid "Take it over without a decision"
+msgstr "Ohne Entscheidung übernehmen"
+
+msgid "Persons needed for the company"
+msgstr "Nötige Personen für das Unternehmen"
+
+msgid "Persons needed for a team"
+msgstr "Nötige Personen für ein Team"
+
+msgid "Without a decision only plain facts count, marked as such, and they end after 90 days unless somebody saves them. Rules, contradictions and everything under four eyes still wait for a person. What is taken over reaches every conversation of the company or the team, so a wrong sentence does too."
+msgstr "Ohne Entscheidung zählen nur einfache Tatsachen. Sie sind gekennzeichnet und enden nach 90 Tagen, wenn niemand sie speichert. Regeln, Widersprüche und alles unter dem Vier-Augen-Prinzip warten weiter auf einen Menschen. Was übernommen wird, erreicht jedes Gespräch im Unternehmen oder im Team, ein falscher Satz also auch."
+
+msgid "Who takes part"
+msgstr "Wer macht mit"
+
+msgid "Everybody, until they step out in My area"
+msgstr "Alle, bis sie in Mein Bereich aussteigen"
+
+msgid "Only those who join in My area"
+msgstr "Nur, wer in Mein Bereich zustimmt"
+
+msgid "Mentioned by several persons in the chat; who they were is not kept"
+msgstr "Von mehreren Personen im Chat erwähnt; wer es war, ist nicht gespeichert"
+
+msgid "Came about by itself"
+msgstr "Von selbst entstanden"
+
+msgid "Came about by itself, ends on"
+msgstr "Von selbst entstanden, endet am"
+
+msgid "nobody, it came about by itself"
+msgstr "niemand, von selbst entstanden"

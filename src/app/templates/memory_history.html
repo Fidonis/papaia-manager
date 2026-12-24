@@ -32,7 +32,7 @@
   <div class="flex flex-wrap items-center gap-2">{{ memory.group_badge(v.group) }}{{ memory.class_badge(v.data_class) }}</div>
   {% endif %}
   <dl class="m-0 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-    <div><dt class="text-pk-text-muted">{% trans %}Author{% endtrans %}</dt><dd class="m-0">{{ person(v.author) }}</dd></div>
+    <div><dt class="text-pk-text-muted">{% trans %}Author{% endtrans %}</dt><dd class="m-0">{% if v.gathered_until %}{% trans %}nobody, it came about by itself{% endtrans %}{% else %}{{ person(v.author) }}{% endif %}</dd></div>
     <div><dt class="text-pk-text-muted">{% trans %}Second person{% endtrans %}</dt><dd class="m-0">
       {%- if v.approved_by %}{{ person(v.approved_by) }}{% else %}{% trans %}none on record{% endtrans %}{% endif -%}
     </dd></div>

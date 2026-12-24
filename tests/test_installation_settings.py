@@ -209,7 +209,7 @@ class FakeCore:
             self._row("config_changed", key, "allowed")
             return 0, "", ""
         if key.startswith("memory."):
-            assert self.memory is not None and value in ("on", "off")
+            assert self.memory is not None
             self.memory[key.split(".", 1)[1]] = value
             self._row("config_changed", key, "allowed")
             return 0, "", ""
@@ -915,6 +915,59 @@ def test_the_memory_card_shows_the_switches_and_the_pointer(
     assert 'id="memory-inactive"' in card and "papaia-ctl setup --memory" in card
     (config_dir / ".env").write_text("COMPOSE_PROFILES=memory\n", encoding="utf-8")
     assert 'id="memory-inactive"' not in _dora(client).get("/settings/installation").text
+
+
+_GATHER = {"company": "review", "teams": "review", "min_company": 3, "min_team": 2,
+           "consent": "opt_out"}
+
+
+@pytest.fixture
+def gathers(core: FakeCore) -> FakeCore:
+    assert core.memory is not None
+    core.memory.update({f"gather_{k}": str(v) for k, v in _GATHER.items()})
+    return core
+
+
+def test_both_ways_of_gathering_are_offered_with_what_they_mean(
+    client: TestClient, gathers: FakeCore
+) -> None:
+    body = _dora(client).get("/settings/installation").text
+    card = body.split('id="memory-gather"', 1)[1].split("</fieldset>", 1)[0]
+    assert "Suggest it, a person decides" in card and "Take it over without a decision" in card
+    assert "end after 90 days" in card and "so a wrong sentence does too" in card
+    assert card.count('value="review" selected') == 2 and 'value="opt_out" selected' in card
+
+
+def test_only_what_changes_of_the_gathering_reaches_the_core(
+    client: TestClient, gathers: FakeCore
+) -> None:
+    wanted = {**_GATHER, "company": "auto", "min_company": 5}
+    response = _put(client, "/memory", {**_SWITCHES, "gather": wanted})
+    assert response.status_code == 200, response.text
+    assert response.json()["memory"]["gather"] == wanted
+    assert _sets(gathers) == [
+        ["settings-set", "--key=memory.gather_company", "--value=auto"],
+        ["settings-set", "--key=memory.gather_min_company", "--value=5"],
+    ]
+    # A page that does not know the settings leaves them alone.
+    assert _put(client, "/memory", _SWITCHES).is_success and len(_sets(gathers)) == 2
+
+
+@pytest.mark.parametrize("change", [
+    {"company": "on"}, {"min_team": 1}, {"min_company": 101}, {"consent": "all"}, {"other": 1}])
+def test_the_gathering_takes_only_known_values(
+    client: TestClient, gathers: FakeCore, change: dict[str, Any]
+) -> None:
+    body = {**_SWITCHES, "gather": {**_GATHER, **change}}
+    assert _put(client, "/memory", body).status_code == 422 and _sets(gathers) == []
+
+
+def test_a_core_without_the_gathering_is_not_asked_for_it(
+    client: TestClient, core: FakeCore
+) -> None:
+    assert 'id="memory-gather"' not in _dora(client).get("/settings/installation").text
+    assert _put(client, "/memory", {**_SWITCHES, "gather": _GATHER}).status_code == 409
+    assert _sets(core) == []
 
 
 def test_only_a_switch_that_changes_reaches_the_core(

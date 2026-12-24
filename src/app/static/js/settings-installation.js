@@ -86,6 +86,16 @@
     for (const name of ["company", "teams", "personal", "learning"]) {
       body[name] = document.getElementById(`memory-${name}`).checked;
     }
+    if (document.getElementById("memory-gather")) {
+      const value = (name) => document.getElementById(`gather-${name}`).value;
+      body.gather = {
+        company: value("company"),
+        teams: value("teams"),
+        min_company: Number(value("min_company")),
+        min_team: Number(value("min_team")),
+        consent: value("consent"),
+      };
+    }
     const data = await send("/memory", { json: body });
     if (data) reloadWith(text("msgMemory"));
   });

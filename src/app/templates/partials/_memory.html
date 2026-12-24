@@ -23,6 +23,11 @@
 {{ kit.badge(class_title(data_class), symbol={"public": "cloud", "internal": "house", "confidential": "key"}[data_class]) }}
 {%- endmacro %}
 
+{# An entry nobody wrote: it says so, and when it ends. #}
+{% macro gathered_note(entry) -%}
+{% if entry.gathered_until %}<span class="text-sm text-pk-text-muted">{% trans %}Came about by itself, ends on{% endtrans %} {{ kit.datetime(entry.gathered_until ~ "T12:00:00Z", "due", "UTC") }}</span>{% endif %}
+{%- endmacro %}
+
 {# An entry's text. #}
 {% macro words(text) -%}
 <p class="min-w-0 whitespace-pre-wrap break-words text-pk-text">{{ text }}</p>
@@ -107,8 +112,9 @@
 
 {% macro who_and_when(w) -%}
 <p class="text-sm text-pk-text-muted">
+  {%- if w.item.source == "gathered" %}{% trans %}Mentioned by several persons in the chat; who they were is not kept{% endtrans %} · {% else %}
   {%- if w.is_change %}{% trans %}Proposed by{% endtrans %}{% else %}{% trans %}Suggested by{% endtrans %}{% endif %}:
-  <span class="text-pk-text">{{ person(w.item.sub) }}</span> · {{ kit.datetime(w.item.created_at, "log", "UTC") }} UTC</p>
+  <span class="text-pk-text">{{ person(w.item.sub) }}</span> · {% endif %}{{ kit.datetime(w.item.created_at, "log", "UTC") }} UTC</p>
 {%- endmacro %}
 
 {# A suggestion with its decision. `back` names the list it is on. #}
@@ -116,6 +122,7 @@
 {% set base = "/memory/scopes/" ~ w.scope ~ "/suggestions/" ~ w.item.id %}
 {% if with_place %}
 {% set title = w.team if w.team is not none else _("Company") %}
+{% elif w.item.source == "gathered" %}{% set title = _("Came about by itself") %}
 {% elif not w.is_change %}{% set title = _("Suggestion of a member") %}
 {% elif w.item.withdraws %}{% set title = _("Withdrawal") %}
 {% elif w.item.entry_id %}{% set title = _("Change of an entry") %}
