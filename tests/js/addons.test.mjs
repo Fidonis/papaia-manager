@@ -19,7 +19,12 @@ function dialog() {
   return { opened: 0, closed: 0, showModal() { this.opened += 1; }, close() { this.closed += 1; } };
 }
 
-function setup({ ok = true, confirmAnswer = true, win = null } = {}) {
+const NAMES = {
+  hash: "sha256:" + "a".repeat(64), confirmation_required: true, refusals: [], images: ["web: x/y:1"],
+};
+
+// `planned` is what install-plan answers, `refusal` the body of a refused install or plan.
+function setup({ ok = true, confirmAnswer = true, win = null, planned = { supported: false }, refusal = null } = {}) {
   const calls = [];
   const swaps = [];
   const polls = [];
@@ -27,9 +32,22 @@ function setup({ ok = true, confirmAnswer = true, win = null } = {}) {
     calls.push([label, ...args]);
     return Promise.resolve(ok);
   };
+  const failure = { status: 409, body: refusal, network: false };
+  const redraw = (label) => (...args) => {
+    calls.push([label, ...args.filter((a) => typeof a !== "function")]);
+    const onRefused = args.find((a) => typeof a === "function");
+    if (!ok && onRefused) onRefused(failure);
+    return Promise.resolve(ok);
+  };
   const actions = {
-    addonAction: verb("addonAction"),
-    galleryAction: verb("galleryAction"),
+    addonAction: redraw("addonAction"),
+    galleryAction: redraw("galleryAction"),
+    send: (...args) => {
+      calls.push(["send", ...args]);
+      return Promise.resolve(planned
+        ? { ok: true, response: { json: () => Promise.resolve(planned) } }
+        : { ok: false, failure });
+    },
     addonMaintenanceAction: verb("addonMaintenanceAction"),
     addonPost: (...args) => {
       calls.push(["addonPost", ...args]);
@@ -46,6 +64,7 @@ function setup({ ok = true, confirmAnswer = true, win = null } = {}) {
     actions,
     htmx,
     win,
+    describe: () => ({ what: "Something changed meanwhile.", todo: "Reload." }),
     confirm: (text) => {
       asked.push(text);
       return confirmAnswer;
@@ -120,18 +139,69 @@ test("remove and uninstall close their dialog first", async () => {
   ]);
 });
 
-test("install sends the catalog, the fields and the start choice", async () => {
+const installForm = () => ({
+  querySelectorAll: () => [input({ envKey: "URL", example: "" }, "https://wiki")],
+  querySelector: () => ({ checked: false }),
+});
+const PLAN_CALL = ["send", "POST", "/api/v1/addons/wiki/install-plan", { catalog: "main" }];
+const REQUEST = { catalog: "main", env: { URL: "https://wiki" }, start: false };
+
+test("a core without a names document installs at once", async () => {
   const { component, calls } = setup();
-  const form = {
-    querySelectorAll: () => [input({ envKey: "URL", example: "" }, "https://wiki")],
-    querySelector: () => ({ checked: false }),
-  };
-  await component.install(form, "gallery", "wiki", "main");
+  await component.install(installForm(), "gallery", "wiki", "main");
   assert.equal(component.$refs.installModal.closed, 1);
-  assert.deepEqual(calls, [
-    ["galleryAction", "wiki", "install", { catalog: "main", env: { URL: "https://wiki" }, start: false }],
-  ]);
+  assert.deepEqual(calls, [PLAN_CALL, ["galleryAction", "wiki", "install", REQUEST]]);
   assert.equal(component.activeVerb, "install");
+});
+
+test("the install form first shows what the add-on brings and installs nothing", async () => {
+  const { component, calls } = setup({ planned: { supported: true, revision: "r1", names: NAMES } });
+  await component.install(installForm(), "detail", "wiki", "main");
+  assert.deepEqual(calls, [PLAN_CALL]);
+  assert.equal(component.$refs.installModal.closed, 0);
+  assert.equal(component.review.names, NAMES);
+  assert.equal(component.busy, false);
+  assert.equal(component.acceptImages, false);
+});
+
+test("the confirmation sends the hash of the shown names and the reviewed version", async () => {
+  const { component, calls } = setup({ planned: { supported: true, revision: "r1", names: NAMES } });
+  await component.install(installForm(), "detail", "wiki", "main");
+  component.acceptImages = true;
+  await component.confirmInstall("detail", "wiki");
+  assert.deepEqual(calls.at(-1), ["addonAction", "wiki", "install",
+    { ...REQUEST, revision: "r1", accept_unlisted_images: true, accept_names: NAMES.hash }]);
+  assert.equal(component.$refs.installModal.closed, 1);
+});
+
+test("without a required confirmation no hash is sent and no image accepted", async () => {
+  const names = { ...NAMES, confirmation_required: false };
+  const { component, calls } = setup({ planned: { supported: true, revision: "r1", names } });
+  await component.install(installForm(), "gallery", "wiki", "main");
+  await component.confirmInstall("gallery", "wiki");
+  assert.deepEqual(calls.at(-1)[3], { ...REQUEST, revision: "r1", accept_unlisted_images: false });
+});
+
+test("a refused plan is shown with its reason", async () => {
+  const { component, calls } = setup({ planned: null, refusal: { detail: "namespace 'acme' is taken" } });
+  await component.install(installForm(), "detail", "wiki", "main");
+  assert.equal(component.installRefusal, "namespace 'acme' is taken");
+  assert.equal(component.review, null);
+  assert.equal(component.busy, false);
+  assert.equal(calls.length, 1);
+});
+
+test("a refused confirmation drops the review, so the next one is shown again", async () => {
+  const { component } = setup({
+    ok: false, planned: { supported: true, revision: "r1", names: NAMES }, refusal: { detail: "confirm again" },
+  });
+  await component.install(installForm(), "detail", "wiki", "main");
+  await component.confirmInstall("detail", "wiki");
+  assert.equal(component.installRefusal, "confirm again");
+  assert.equal(component.review, null);
+  assert.equal(component.busy, false);
+  assert.equal(component.activeVerb, "");
+  assert.equal(component.$refs.installModal.closed, 0);
 });
 
 function pageAt(search) {
@@ -305,3 +375,16 @@ test("refreshing the catalogs fetches each enabled git catalog and redraws the g
   assert.deepEqual(refreshed.length, 1);
   assert.deepEqual(ended, [1]);
 });
+
+for (const planned of [{ supported: true, revision: "r1", names: NAMES }, { supported: false }]) {
+  test(`an answer after the dialog was closed is dropped (names: ${planned.supported})`, async () => {
+    const { component, calls } = setup({ planned });
+    const form = { querySelectorAll: () => [], querySelector: () => ({ checked: true }) };
+    const pending = component.install(form, "detail", "wiki", "main");
+    component.closeInstall();
+    await pending;
+    assert.equal(component.review, null);
+    assert.equal(component.busy, false);
+    assert.deepEqual(calls.map((c) => c[0]), ["send"]);
+  });
+}
