@@ -394,21 +394,20 @@ async def test_a_start_that_fails_is_not_repeated_every_pass(
         await _refresh(settings, queue, transport)
         await the_map.run(queue)
         assert _file(config_dir).is_file()
-    # Where the map was rendered, the new day is worth one more; where not, nothing is.
-    assert the_map.starts == (2 if renders else 1)
-    if not renders:
-        _grant(qdrant, "staff", "handbook")  # another change of roles is tried at once
-        await _refresh(settings, queue, transport)
-        await the_map.run(queue)
-        assert the_map.starts == 2
-        monkeypatch.setattr(rag_collections_file, "RETRY_FAILED_RENDER", 0)  # a day later
-        the_map.fails, the_map.renders = False, True
-        await _refresh(settings, queue, transport)
-        await the_map.run(queue)
-        assert the_map.starts == 3
-        await _refresh(settings, queue, transport)
-        await the_map.run(queue)
-        assert the_map.starts == 3
+    assert the_map.starts == 1  # the new day alone is not worth another failed job
+    _grant(qdrant, "staff", "handbook")  # a change of roles is tried at once
+    await _refresh(settings, queue, transport)
+    await the_map.run(queue)
+    assert the_map.starts == 2
+    monkeypatch.setattr(rag_collections_file, "RETRY_FAILED_RENDER", 0)  # a day later
+    the_map.fails, the_map.renders = False, True
+    ingest.seed_run("legal", "2026-12-26T02:00:00+00:00")
+    await _refresh(settings, queue, transport)
+    await the_map.run(queue)
+    assert the_map.starts == 3
+    await _refresh(settings, queue, transport)
+    await the_map.run(queue)
+    assert the_map.starts == 3
 
 
 async def test_a_file_of_another_shape_does_not_stop_the_render(

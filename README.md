@@ -631,8 +631,8 @@ The core records what its last render took from the file (`rag_collections` in
 a container of the knowledge map runs, the manager queues the job `knowledge-map-render`
 (`papaia-ctl start --profiles=knowledge-map`); the time of a later run on the same day reaches
 the map with its next render. A map that is stopped is not started; it reads the file at its
-next start. A render that did not bring the record up to date is tried again after a day at
-the earliest. With a core that records nothing, no render is queued.
+next start. After a job that failed, a new day alone queues nothing for a day, while a change
+of classes or roles is rendered at once. With a core that records nothing, no render is queued.
 
 A data class above `internal` can only be recorded while the ingester runs as qdrant-ingest
 1.4.0 or later (recognised by its `named_sources` feature): an older one rewrites the

@@ -20,8 +20,9 @@ A render records what it took from the file (`rag_collections` in the map's lint
 that differs from the file in classes, roles or the day of a last run, a render is queued, but
 only while a container of the knowledge map runs: `start` would otherwise bring up a map that
 was stopped by hand, and a stopped one reads the file at its next start. A core that records
-nothing does not read the file, so nothing is queued for it. A render that did not bring the
-record up to date is not tried again for a day, unless classes or roles change once more.
+nothing does not read the file, so nothing is queued for it. After a job that failed, or
+left the record behind, a new day alone queues nothing for a day; a change of classes or roles
+is rendered at once.
 """
 from __future__ import annotations
 
@@ -69,7 +70,7 @@ MAX_NAME = 255
 # How far back a job's successful runs are searched for one that was no dry run.
 RUNS_PER_JOB = 20
 FILE_MODE = 0o600
-# After a render that left the record behind, for the same classes and roles.
+# After a job that failed or left the record behind, for the same classes and roles.
 RETRY_FAILED_RENDER = 24 * 3600.0
 # Container states in which the knowledge map is switched on and was not stopped by hand.
 RUNNING_STATES = ("running", "restarting")
@@ -77,7 +78,7 @@ RUNNING_STATES = ("running", "restarting")
 # One writer at a time: a pass that read the grants before a change must not be the one that
 # writes last.
 _LOCK = asyncio.Lock()
-# Per config directory: (classes and roles, time) of the render that left the record behind.
+# Per config directory: (classes and roles, time) of the last render job that did not end well.
 _FAILED: dict[str, tuple[dict[str, tuple[str, ...]], float]] = {}
 
 
@@ -327,14 +328,18 @@ async def _queue_render(settings: Settings, queue: JobQueue | None, user: str) -
 
     async def _render_if_still_due(ctx: JobContext) -> None:
         # Asked again: the map may have been stopped or rendered while the job waited.
+        services.invalidate_snapshot()
         wanted = await _due(settings)
         if wanted is None:
             ctx.log("[info] the AI map is not running or already up to date; nothing to do")
             return
+        succeeded = False
         try:
             await render(ctx)
+            succeeded = True
         finally:
-            if _rendered(config_dir) == wanted:
+            # A `start` can fail after its render; every new day would then fail again.
+            if succeeded and _rendered(config_dir) == wanted:
                 _FAILED.pop(config_dir, None)
             else:
                 _FAILED[config_dir] = (_without_days(wanted), time.monotonic())
