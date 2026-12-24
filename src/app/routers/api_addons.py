@@ -7,7 +7,8 @@ from typing import Annotated, Any
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from fastapi import Path as PathParam
+from pydantic import BaseModel, Field
 
 from app.auth.csrf import verify_csrf
 from app.auth.deps import AdminUser
@@ -40,7 +41,7 @@ from app.core.catalogs import (
     load_registry,
 )
 from app.core.components import components_for
-from app.core.ctl import CtlError, run_addon_action, run_addon_verb
+from app.core.ctl import ADDON_NAME_PATTERN, CtlError, run_addon_action, run_addon_verb
 from app.core.envforms import EnvField, build_form, field_to_dict
 from app.core.envvalidate import EnvValidationError, coerce_env_values
 from app.core.jobs import JobContext, JobQueue
@@ -63,6 +64,12 @@ from app.i18n import gettext
 from app.routers.stack_guard import refuse_while_locked
 
 router = APIRouter(prefix="/api/v1/addons")
+
+
+# The forms the manager makes itself: `stage_revision` names a version by twelve hex digits
+# of the catalog commit or `local-<timestamp>`, and papaia-ctl takes only such add-on names.
+Revision = Annotated[str, Field(pattern=r"^(?:[0-9a-f]{12}|local-[0-9]{14})$")]
+AddonName = Annotated[str, PathParam(pattern=ADDON_NAME_PATTERN)]
 
 
 class InstallBody(BaseModel):
@@ -90,14 +97,14 @@ class UpgradeBody(BaseModel):
     env: dict[str, str] = {}
     # The version the operator reviewed (the `revision` of the plan). If the catalog has moved on
     # the upgrade is refused instead of applying something that was not shown.
-    revision: str | None = None
+    revision: Revision | None = None
     # A restore point of the add-on is taken first. Turning it off is for an operator who has a
     # backup of their own.
     backup: bool = True
 
 
 class UpgradePlanBody(BaseModel):
-    revision: str | None = None
+    revision: Revision | None = None
 
 
 class RollbackBody(BaseModel):
@@ -430,7 +437,7 @@ async def env_form(
 
 @router.post("/{name}/install", status_code=status.HTTP_202_ACCEPTED)
 async def install(
-    name: str,
+    name: AddonName,
     body: InstallBody,
     request: Request,
     user: AdminUser,
@@ -891,7 +898,7 @@ async def _stage_and_plan(
 
 @router.post("/{name}/upgrade-plan")
 async def upgrade_plan(
-    name: str,
+    name: AddonName,
     body: UpgradePlanBody,
     request: Request,
     user: AdminUser,
@@ -931,7 +938,7 @@ async def upgrade_plan(
 
 @router.post("/{name}/upgrade", status_code=status.HTTP_202_ACCEPTED)
 async def upgrade(
-    name: str,
+    name: AddonName,
     body: UpgradeBody,
     request: Request,
     user: AdminUser,

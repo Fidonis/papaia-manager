@@ -664,6 +664,70 @@ def test_an_upgrade_of_a_catalog_that_moved_since_the_review_is_refused(
     assert queue.enqueued == []
 
 
+@pytest.mark.parametrize("route", ["upgrade-plan", "upgrade"])
+@pytest.mark.parametrize(
+    "revision",
+    [
+        "",
+        "latest",
+        "1.1.0",
+        "0123456789a",
+        "0123456789abc",
+        "0123456789AB",
+        "local-2026",
+        "local-20260101000000 ",
+        "local-20260101000000\n",
+    ],
+)
+def test_a_revision_in_another_format_is_refused(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, route: str, revision: str
+) -> None:
+    _world()
+
+    response = _post(client, f"paperless/{route}", {"revision": revision})
+
+    assert response.status_code == 422, response.text
+    assert ctl.calls == []
+    assert queue.enqueued == []
+
+
+@pytest.mark.parametrize("route", ["upgrade-plan", "upgrade"])
+@pytest.mark.parametrize("revision", ["0123456789ab", "local-20200101000000"])
+def test_both_revision_formats_are_accepted(
+    client: TestClient, ctl: _FakeCtl, route: str, revision: str
+) -> None:
+    _world()
+
+    response = _post(client, f"paperless/{route}", {"revision": revision})
+
+    # Past the check of the request: no version is staged under this revision.
+    assert response.status_code == 409, response.text
+
+
+@pytest.mark.parametrize("route", ["install", "upgrade-plan", "upgrade"])
+@pytest.mark.parametrize(
+    "name", ["Paperless", "paper_less", "paperless.old", "a" * 33, "-paperless"]
+)
+def test_an_add_on_name_in_another_format_is_refused(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, route: str, name: str
+) -> None:
+    _world()
+
+    response = _post(client, f"{name}/{route}", {"catalog": "cat"})
+
+    assert response.status_code == 422, response.text
+    assert ctl.calls == []
+    assert queue.enqueued == []
+
+
+def test_a_well_formed_name_reaches_the_catalog(client: TestClient, ctl: _FakeCtl) -> None:
+    _world()
+
+    response = _post(client, f"{'a' * 32}/install", {"catalog": "cat"})
+
+    assert response.status_code == 404, response.text
+
+
 def test_upgrade_is_denied_to_a_plain_user_and_needs_the_csrf_token(
     client: TestClient, queue: _FakeQueue, ctl: _FakeCtl
 ) -> None:

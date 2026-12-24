@@ -12,6 +12,10 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+### Fixed
+- Install and upgrade requests are checked for the format of the add-on name and of the
+  reviewed revision; other values are refused with 422.
+
 ## [1.13.0] - 2026-12-23
 
 Manager 1.13.0 brings the RAG administration, refreshes the add-on catalogs in the background and
