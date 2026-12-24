@@ -110,7 +110,7 @@ async def role_preview(
     return {
         "state": "listed",
         "roles": [asdict(use) for use in uses],
-        "confirm": fingerprint(uses),
+        "confirm": fingerprint(action, name, uses),
     }
 
 

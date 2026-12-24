@@ -257,10 +257,16 @@ def test_a_role_with_more_holders_than_are_named_says_so(
 
 def test_the_confirmation_changes_with_the_roles_and_with_who_holds_them() -> None:
     keycloak = _realm()
-    first = addon_roles.fingerprint(_describe(keycloak, ["docs-user"]))
+
+    def confirm(role: str, action: str = "uninstall", name: str = "docs") -> str:
+        return addon_roles.fingerprint(action, name, _describe(keycloak, [role]))
+
+    first = confirm("docs-user")
 
     assert first.startswith("sha256:") and len(first) == len("sha256:") + 64
-    assert first == addon_roles.fingerprint(_describe(keycloak, ["docs-user"]))
+    assert first == confirm("docs-user")
+    assert first != confirm("docs-user", action="rollback")
+    assert first != confirm("docs-user", name="other")
+    assert first != confirm("docs-admin")
     keycloak.add_user("late", roles=("docs-user",))
-    assert first != addon_roles.fingerprint(_describe(keycloak, ["docs-user"]))
-    assert first != addon_roles.fingerprint(_describe(keycloak, ["docs-admin"]))
+    assert first != confirm("docs-user")

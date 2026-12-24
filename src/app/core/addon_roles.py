@@ -154,7 +154,10 @@ async def ensure_unchanged(
         )
 
 
-def fingerprint(uses: Sequence[RoleUse]) -> str:
-    """What a person confirms: the hash of exactly the roles and holders that were shown."""
-    canonical = json.dumps([asdict(use) for use in uses], sort_keys=True, separators=(",", ":"))
+def fingerprint(action: str, name: str, uses: Sequence[RoleUse]) -> str:
+    """What a person confirms: the hash of `action` on add-on `name` with exactly the roles and
+    holders that were shown, so the confirmation counts for nothing else."""
+    canonical = json.dumps(
+        [action, name, [asdict(use) for use in uses]], sort_keys=True, separators=(",", ":")
+    )
     return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()

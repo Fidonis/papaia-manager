@@ -939,7 +939,7 @@ def _log_pruned(ctx: JobContext, pruned: Pruned) -> None:
 
 @router.post("/{name}/uninstall", status_code=status.HTTP_202_ACCEPTED)
 async def uninstall(
-    name: str,
+    name: AddonName,
     body: UninstallBody,
     request: Request,
     user: AdminUser,

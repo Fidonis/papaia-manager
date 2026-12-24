@@ -145,6 +145,8 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
         var v = (self.values[k] || "").trim();
         if (v) env[k] = v;
       });
+      // The confirmation of exactly the shown roles and who holds them.
+      var confirmRoles = this.deleteRoles && roles && roles.state === "listed" ? roles.confirm : undefined;
       try {
         var r = await fetchImpl(base + "/upgrade", {
           method: "POST",
@@ -156,12 +158,18 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
             backup: this.backup,
             accept_names: this.plan.names && this.plan.names.confirmation_required ? this.plan.names.hash : undefined,
             accept_unlisted_images: this.acceptImages || undefined,
-            // The confirmation of exactly the shown roles and who holds them.
-            confirm_delete_roles: this.deleteRoles && roles && roles.state === "listed" ? roles.confirm : undefined,
+            confirm_delete_roles: confirmRoles,
           }),
         });
         if (authGuard(r)) return;
-        if (!r.ok) { this.error = await messageOf(r); this.submitting = false; return; }
+        if (!r.ok) {
+          this.error = await messageOf(r);
+          // The confirmed list may be out of date: the plan is asked for again, which unticks
+          // the box, and the refusal stays on the page.
+          if (r.status === 409 && confirmRoles) await this.load();
+          this.submitting = false;
+          return;
+        }
         var job = await r.json();
         this.jobId = job.job_id;
         this.jobStatus = "queued";

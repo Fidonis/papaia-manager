@@ -380,6 +380,43 @@ def test_a_confirmation_of_another_list_is_refused(
     assert queue.enqueued == []
 
 
+def test_a_confirmation_counts_only_for_the_dialog_it_came_from(
+    client: TestClient, queue: _FakeQueue, review: _Review, tmp_path: Path
+) -> None:
+    _core("_addon_review_roles() {\n}\n_addon_review_dropped_roles() {\n}\n")
+    previous = tmp_path / "1"
+    previous.mkdir()
+    (_CONFIG / "deployment.yaml").write_text(
+        yaml.safe_dump({"addons": [{
+            "name": "docs", "path": "/versions/2", "active": True,
+            "previous": {"path": str(previous), "version": "1.0.0"},
+        }]}),
+        encoding="utf-8",
+    )
+    rollback = _as(client, IDENTITY_ADMIN).get("/api/v1/addons/docs/rollback-roles").json()
+    # The same roles with the same holders, confirmed for the rollback.
+    assert rollback["roles"] == _offer(client)["roles"]
+
+    response = _uninstall(client, {"confirm_delete_roles": rollback["confirm"]})
+
+    assert response.status_code == 409
+    assert queue.enqueued == []
+
+
+def test_a_malformed_name_is_refused_before_the_core_is_asked(
+    client: TestClient, queue: _FakeQueue, review: _Review
+) -> None:
+    response = _as(client, IDENTITY_ADMIN).post(
+        "/api/v1/addons/Bad_Name/uninstall",
+        json={"confirm_delete_roles": "sha256:" + "0" * 64},
+        headers={"X-CSRF-Token": _CSRF},
+    )
+
+    assert response.status_code == 422
+    assert review.asked == []
+    assert queue.enqueued == []
+
+
 def test_a_confirmation_needs_the_role_for_users_and_roles(
     client: TestClient, queue: _FakeQueue, review: _Review
 ) -> None:
