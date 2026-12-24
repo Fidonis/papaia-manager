@@ -44,9 +44,11 @@ from itsdangerous import TimestampSigner  # noqa: E402
 
 from app import main as app_main  # noqa: E402
 from app.config import Settings, get_settings  # noqa: E402
+from app.core.audit import audit_path  # noqa: E402
 from app.core.catalogs import Catalog, CatalogRegistry, save_registry  # noqa: E402
+from app.core.ctl import CtlError  # noqa: E402
 from app.core.install_notes import install_notes, install_notes_at  # noqa: E402
-from app.core.jobs import Job, JobCallback, JobContext  # noqa: E402
+from app.core.jobs import Job, JobCallback, JobContext, JobQueue, JobStatus  # noqa: E402
 from app.core.snapshots import managed_snapshot_path, record_installed  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.routers import api_addons, ui  # noqa: E402
@@ -62,6 +64,9 @@ _CSRF = "test-csrf-token-value"
         ("Create a user.\nThen sign in.\n", ["Create a user.\nThen sign in."]),
         (["", "   ", None, "one"], ["one"]),
         ([3, True], ["3", "True"]),
+        # Control and direction characters are not seen but change what is; line breaks stay.
+        (["a\u202eb\x07c\u200bd"], ["a?b?c?d"]),
+        ("one\r\n\ttwo\u00a0three", ["one\n\ttwo\u00a0three"]),
         ({"a": "b"}, []),
         (7, []),
         (None, []),
@@ -246,3 +251,42 @@ def test_a_job_without_steps_has_no_such_field(
     _write_addon(world["workspace"] / "catalog-source" / "paperless", "2.0.0", None)
     job = _run_install(app, monkeypatch, tmp_path)
     assert "install_notes" not in job
+
+
+def test_a_failed_start_keeps_the_steps_out_of_the_audit_log(
+    app: FastAPI, world: dict[str, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    queue = JobQueue(str(world["config"]))
+    monkeypatch.setattr(app_main, "_job_queue", queue)
+
+    async def fake_verb(**kwargs: Any) -> AsyncIterator[str]:
+        async def lines() -> AsyncIterator[str]:
+            if kwargs["verb"] == "start":
+                raise CtlError("start failed", 1)
+            yield "ok"
+
+        return lines()
+
+    monkeypatch.setattr(api_addons, "run_addon_verb", fake_verb)
+
+    async def run() -> Job:
+        response = _admin(app).post(
+            "/api/v1/addons/paperless/install",
+            json={"catalog": "cat"},
+            headers={"X-CSRF-Token": _CSRF},
+        )
+        assert response.status_code == 202, response.text
+        job = queue.get_job(response.json()["job_id"])
+        assert job is not None
+        worker = asyncio.create_task(queue._worker())
+        await queue._queue.join()
+        worker.cancel()
+        return job
+
+    job = asyncio.run(run())
+
+    assert job.status == JobStatus.FAILED
+    assert _job_dict(job)["install_notes"] == ["a step of the catalog's newer version"]
+    audit = audit_path(str(world["config"])).read_text(encoding="utf-8")
+    assert '"install"' in audit
+    assert "newer version" not in audit

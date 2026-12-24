@@ -72,6 +72,6 @@ def _job_dict(job: Any) -> dict[str, Any]:
         "exit_code": job.exit_code,
     }
     # An add-on install leaves steps to do by hand (`install_notes` of the manifest).
-    if notes := job.params.get("install_notes"):
-        data["install_notes"] = notes
+    if job.install_notes:
+        data["install_notes"] = job.install_notes
     return data
