@@ -203,7 +203,7 @@
           <div class="card-body gap-3">
             <h3 class="card-title text-base">{% trans %}Names of the new version{% endtrans %}</h3>
             <p class="alert alert-warning py-2 text-xs" x-show="plan.names.confirmation_required">{% trans %}This upgrade needs your confirmation of the source and names shown here. Upgrading accepts exactly these.{% endtrans %}</p>
-            <p class="text-xs text-warning" x-show="plan.names.confirmation_required">{% trans %}Afterwards, Roll back on the add-on's page cannot go back: that needs a confirmation of its own with papaia-ctl addon rollback, and is refused if this upgrade moves the add-on to another source.{% endtrans %}</p>
+            <p class="text-xs text-warning" x-show="plan.names.confirmation_required">{% trans %}Afterwards, Roll back on the add-on's page cannot go back: that needs a confirmation of its own with papaia-ctl addon rollback, and is refused if this upgrade moves the add-on from another source to an attached Git catalog.{% endtrans %}</p>
             <div class="text-sm">
               <p class="font-semibold">{% trans %}Compared with the installed version{% endtrans %}</p>
               <p class="text-xs text-pk-text-muted" x-show="data.name_changes === null">{% trans %}The installed version could not be described; the full list of the new version is shown.{% endtrans %}</p>

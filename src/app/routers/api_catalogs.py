@@ -343,6 +343,9 @@ async def refresh_catalog(
             status_code=404,
             detail=_("catalog %(name)r not found") % {"name": name},
         )
+    if catalog.core is not None:
+        # `papaia-ctl catalog refresh` changes what the core holds.
+        await require_idle_stack()
 
     from app.main import _job_queue  # noqa: PLC0415
 

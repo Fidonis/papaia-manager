@@ -13457,5 +13457,5 @@ msgstr "Ein Verzeichnis sagt nicht, wer seinen Inhalt geschrieben hat."
 msgid "The add-on is not running, so its images are not checked now. Starting it refuses images the bill of materials does not list."
 msgstr "Das Add-on läuft nicht, deshalb werden seine Images jetzt nicht geprüft. Beim Start werden Images abgelehnt, die die Stückliste nicht aufführt."
 
-msgid "Afterwards, Roll back on the add-on's page cannot go back: that needs a confirmation of its own with papaia-ctl addon rollback, and is refused if this upgrade moves the add-on to another source."
-msgstr "Danach führt „Zurückrollen“ auf der Seite des Add-ons nicht zurück: Der Weg zurück braucht eine eigene Bestätigung mit papaia-ctl addon rollback und wird abgelehnt, wenn dieses Upgrade das Add-on auf eine andere Quelle umstellt."
+msgid "Afterwards, Roll back on the add-on's page cannot go back: that needs a confirmation of its own with papaia-ctl addon rollback, and is refused if this upgrade moves the add-on from another source to an attached Git catalog."
+msgstr "Danach führt „Zurückrollen“ auf der Seite des Add-ons nicht zurück: Der Weg zurück braucht eine eigene Bestätigung mit papaia-ctl addon rollback und wird abgelehnt, wenn dieses Upgrade das Add-on von einer anderen Quelle auf einen eingebundenen Git-Katalog umstellt."

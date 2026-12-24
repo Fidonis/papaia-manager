@@ -349,3 +349,16 @@ def test_the_core_is_left_alone_while_an_upgrade_runs(
     assert response.status_code == 409
     assert "upgrade is still running" in response.json()["detail"]
     assert core.made("add") == []
+
+
+def test_an_attached_catalog_is_not_refreshed_while_an_upgrade_runs(
+    client: TestClient, core: _Core, running: set[str]
+) -> None:
+    assert _create(client, accept=_SHOWN).status_code == 201
+    running.add("upgrade")
+
+    response = client.post("/api/v1/catalogs/acme/refresh", headers={"X-CSRF-Token": _CSRF})
+
+    assert response.status_code == 409
+    assert "upgrade is still running" in response.json()["detail"]
+    assert core.made("refresh") == []

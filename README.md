@@ -1119,15 +1119,16 @@ report; `catalogs.yaml` keeps what the manager displays.
   which is never ticked by itself (`--accept-unlisted-images`).
 
 Deleting an attached catalog detaches it first, which the core refuses while an
-add-on of it is installed. Adding, attaching, confirming and deleting an attached
-catalog wait while a restore, an upgrade or a stack action runs. With an older
-core the catalogs work as before.
+add-on of it is installed. Adding, attaching, confirming, refreshing and deleting
+an attached catalog are refused while a restore, an upgrade or a stack action
+runs. With an older core the catalogs work as before.
 
 *Going back.* **Roll back** passes no confirmation of names. Where the core asks
 for one (an add-on with names of its own, or of an attached catalog of another
 publisher) the job fails with the core's message and changes nothing; run
-`papaia-ctl addon rollback --accept-names=`. An upgrade that moved an add-on to
-another source cannot be rolled back at all. The upgrade review says so before.
+`papaia-ctl addon rollback --accept-names=`. An add-on that an upgrade moved from
+another source to an attached Git catalog cannot be rolled back at all: the core
+refuses the way back. The upgrade review says so before.
 
 The add-on's volumes stay on an uninstall, and on papAIa
 1.11.0 and newer so do its configuration files (`addons/<name>/` in the config
