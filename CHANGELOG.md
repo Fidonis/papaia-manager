@@ -26,6 +26,10 @@ based on merged pull requests; this file mirrors the published releases.
 - A box, never ticked by itself, accepts images the signed bill of materials does not list, which an
   add-on of another publisher needs (#338).
 
+### Fixed
+- Install and upgrade requests are checked for the format of the add-on name and of the
+  reviewed revision; other values are refused with 422.
+
 ### Upgrade notes
 - A catalog the manager already lists keeps working as before until it is attached (**Attach** on the
   Catalogs page). With core 1.15.0 a catalog added from now on is attached.

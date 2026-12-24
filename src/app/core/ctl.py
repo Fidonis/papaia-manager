@@ -301,7 +301,8 @@ TRUNCATION_MARKER = "... [truncated]"
 HISTORY_COUNT_TIMEOUT_SECONDS = 60.0
 MAX_HISTORY_EMAIL_LENGTH = 254
 
-_ADDON_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+ADDON_NAME_PATTERN = r"^[a-z0-9][a-z0-9-]{0,31}$"
+_ADDON_NAME_RE = re.compile(ADDON_NAME_PATTERN)
 
 # Restore selectors, mirroring the grammar in the core's tools/lib/backup.py.
 # The prefix is mandatory there because `librechat` is at once a module, a

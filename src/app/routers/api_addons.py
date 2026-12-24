@@ -7,6 +7,7 @@ from typing import Annotated, Any
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import Path as PathParam
 from pydantic import BaseModel, Field, model_validator
 
 from app.auth.csrf import verify_csrf
@@ -45,7 +46,13 @@ from app.core.catalogs import (
     load_registry,
 )
 from app.core.components import components_for
-from app.core.ctl import CtlError, is_addon_name, run_addon_action, run_addon_verb
+from app.core.ctl import (
+    ADDON_NAME_PATTERN,
+    CtlError,
+    is_addon_name,
+    run_addon_action,
+    run_addon_verb,
+)
 from app.core.envforms import EnvField, build_form, field_to_dict
 from app.core.envvalidate import EnvValidationError, coerce_env_values
 from app.core.install_notes import install_notes, install_notes_at
@@ -81,13 +88,19 @@ def _reviewed_images(accept_unlisted_images: bool, revision: str | None) -> None
         raise ValueError("accept_unlisted_images needs the revision that was reviewed")
 
 
+# The forms the manager makes itself: `stage_revision` names a version by twelve hex digits
+# of the catalog commit or `local-<timestamp>`, and papaia-ctl takes only such add-on names.
+Revision = Annotated[str, Field(pattern=r"^(?:[0-9a-f]{12}|local-[0-9]{14})$")]
+AddonName = Annotated[str, PathParam(pattern=ADDON_NAME_PATTERN)]
+
+
 class InstallBody(BaseModel):
     catalog: str
     env: dict[str, str] = {}
     start: bool = True
     # The version the operator was shown (the `revision` of the install plan), in one of the
     # two forms `stage_revision` makes.
-    revision: str | None = Field(default=None, pattern=r"^(?:[0-9a-f]{12}|local-[0-9]{14})$")
+    revision: Revision | None = None
     # `names.hash` of the install plan, when the core asks for a confirmation.
     accept_names: AcceptHash | None = None
     # Also accept images whose repositories the signed bill of materials does not list.
@@ -122,7 +135,7 @@ class UpgradeBody(BaseModel):
     env: dict[str, str] = {}
     # The version the operator reviewed (the `revision` of the plan). If the catalog has moved on
     # the upgrade is refused instead of applying something that was not shown.
-    revision: str | None = None
+    revision: Revision | None = None
     # A restore point of the add-on is taken first. Turning it off is for an operator who has a
     # backup of their own.
     backup: bool = True
@@ -136,7 +149,7 @@ class UpgradeBody(BaseModel):
 
 
 class UpgradePlanBody(BaseModel):
-    revision: str | None = None
+    revision: Revision | None = None
     accept_unlisted_images: bool = False
 
 
@@ -553,7 +566,7 @@ async def install_plan(
 
 @router.post("/{name}/install", status_code=status.HTTP_202_ACCEPTED)
 async def install(
-    name: str,
+    name: AddonName,
     body: InstallBody,
     request: Request,
     user: AdminUser,
@@ -1054,7 +1067,7 @@ async def _name_changes(
 
 @router.post("/{name}/upgrade-plan")
 async def upgrade_plan(
-    name: str,
+    name: AddonName,
     body: UpgradePlanBody,
     request: Request,
     user: AdminUser,
@@ -1106,7 +1119,7 @@ async def upgrade_plan(
 
 @router.post("/{name}/upgrade", status_code=status.HTTP_202_ACCEPTED)
 async def upgrade(
-    name: str,
+    name: AddonName,
     body: UpgradeBody,
     request: Request,
     user: AdminUser,
