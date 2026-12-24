@@ -7,16 +7,19 @@ from typing import Annotated, Any
 
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 from app.auth.csrf import verify_csrf
 from app.auth.deps import AdminUser
 from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
-from app.core import nodes
+from app.core import core_catalogs, nodes
 from app.core import requirements as addon_requirements
 from app.core.actions import actions_at
+from app.core.addon_names import for_display, is_confirmed, name_changes
 from app.core.addon_upgrades import (
+    InstallPlan,
+    Staged,
     UpgradeError,
     answerable_keys,
     blocked_reason,
@@ -24,6 +27,7 @@ from app.core.addon_upgrades import (
     core_requirement_message,
     core_supports_upgrades,
     deployment_entry,
+    fetch_install_plan,
     fetch_plan,
     invalidate_outdated_count,
     next_history,
@@ -36,11 +40,12 @@ from app.core.addon_upgrades import (
 )
 from app.core.audit import write_audit_entry
 from app.core.catalogs import (
+    Catalog,
     catalog_scan_path,
     load_registry,
 )
 from app.core.components import components_for
-from app.core.ctl import CtlError, run_addon_action, run_addon_verb
+from app.core.ctl import CtlError, is_addon_name, run_addon_action, run_addon_verb
 from app.core.envforms import EnvField, build_form, field_to_dict
 from app.core.envvalidate import EnvValidationError, coerce_env_values
 from app.core.install_notes import install_notes, install_notes_at
@@ -66,10 +71,36 @@ from app.routers.stack_guard import refuse_while_locked
 router = APIRouter(prefix="/api/v1/addons")
 
 
+# What a person confirmed: the hash papaia-ctl showed, passed on as it came (core ADR 0049).
+AcceptHash = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
+
+
+def _reviewed_images(accept_unlisted_images: bool, revision: str | None) -> None:
+    """Images are accepted as they were shown, so only together with the reviewed version."""
+    if accept_unlisted_images and revision is None:
+        raise ValueError("accept_unlisted_images needs the revision that was reviewed")
+
+
 class InstallBody(BaseModel):
     catalog: str
     env: dict[str, str] = {}
     start: bool = True
+    # The version the operator was shown (the `revision` of the install plan), in one of the
+    # two forms `stage_revision` makes.
+    revision: str | None = Field(default=None, pattern=r"^(?:[0-9a-f]{12}|local-[0-9]{14})$")
+    # `names.hash` of the install plan, when the core asks for a confirmation.
+    accept_names: AcceptHash | None = None
+    # Also accept images whose repositories the signed bill of materials does not list.
+    accept_unlisted_images: bool = False
+
+    @model_validator(mode="after")
+    def _images(self) -> InstallBody:
+        _reviewed_images(self.accept_unlisted_images, self.revision)
+        return self
+
+
+class InstallPlanBody(BaseModel):
+    catalog: str
 
 
 class StopBody(BaseModel):
@@ -95,10 +126,18 @@ class UpgradeBody(BaseModel):
     # A restore point of the add-on is taken first. Turning it off is for an operator who has a
     # backup of their own.
     backup: bool = True
+    accept_names: AcceptHash | None = None
+    accept_unlisted_images: bool = False
+
+    @model_validator(mode="after")
+    def _images(self) -> UpgradeBody:
+        _reviewed_images(self.accept_unlisted_images, self.revision)
+        return self
 
 
 class UpgradePlanBody(BaseModel):
     revision: str | None = None
+    accept_unlisted_images: bool = False
 
 
 class RollbackBody(BaseModel):
@@ -213,6 +252,7 @@ def _addon_summary(
         catalog_version=manifest.get("version"),
         running_projects=running,
         workspace_dir=workspace_dir,
+        config_dir=config_dir,
     )
     return {
         "key": key or name,
@@ -429,6 +469,88 @@ async def env_form(
     return [field_to_dict(f) for f in fields]
 
 
+def _install_catalog(name: str, catalog_name: str, settings: Settings) -> Catalog:
+    """The enabled catalog `catalog_name` that holds the add-on `name`, or 404."""
+    registry = load_registry(settings.papaia_config_dir)
+    catalog = next(
+        (c for c in registry.catalogs if c.name == catalog_name and c.enabled),
+        None,
+    )
+    if catalog is None:
+        raise HTTPException(
+            status_code=404,
+            detail=gettext("catalog %(catalog)r not found or disabled") % {"catalog": catalog_name},
+        )
+    # The form of the name first: the install plan uses it before papaia-ctl has seen it.
+    if not is_addon_name(name) or not (
+        catalog_scan_path(catalog, settings.papaia_workspace_dir) / name
+    ).exists():
+        raise HTTPException(
+            status_code=404,
+            detail=gettext(
+                "addon %(name)r not found in catalog %(name2)r"
+            ) % {"name": name, "name2": catalog.name},
+        )
+    return catalog
+
+
+async def _stage_for_install(
+    name: str, catalog: Catalog, revision: str | None, settings: Settings
+) -> tuple[Staged, InstallPlan]:
+    """Stage the catalog's version of `name` and ask papaia-ctl what names it brings."""
+    try:
+        staged = await stage_revision(
+            catalog=catalog,
+            workspace_dir=settings.papaia_workspace_dir,
+            name=name,
+            revision=revision,
+        )
+        plan = await fetch_install_plan(
+            name=name,
+            candidate=staged.path,
+            workspace_dir=settings.papaia_workspace_dir,
+            config_dir=settings.papaia_config_dir,
+        )
+    except UpgradeError as exc:
+        raise HTTPException(status_code=409, detail=core_catalogs.printable(str(exc))) from exc
+    return staged, plan
+
+
+@router.post("/{name}/install-plan")
+async def install_plan(
+    name: str,
+    body: InstallPlanBody,
+    request: Request,
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """What installing `name` would bring, without installing it: the names document of
+    `addon install --dry-run --json`, and the staged version it is about.
+
+    `supported` is false for a core without that document; the add-on is installed directly
+    then."""
+    verify_csrf(request)
+    if not core_catalogs.core_supports_catalogs(settings.papaia_workspace_dir):
+        return {"supported": False}
+    await core_catalogs.sync_attached(settings.papaia_config_dir, settings.papaia_workspace_dir)
+    catalog = _install_catalog(name, body.catalog, settings)
+    staged, plan = await _stage_for_install(name, catalog, None, settings)
+    prune_after(
+        settings.papaia_config_dir,
+        settings.papaia_workspace_dir,
+        name=name,
+        catalog=catalog.name,
+        extra=staged.path,
+    )
+    return {
+        "supported": True,
+        "revision": staged.revision,
+        "version": staged.version,
+        "catalog": catalog.name,
+        "names": core_catalogs.printable(for_display(plan.names)),
+    }
+
+
 @router.post("/{name}/install", status_code=status.HTTP_202_ACCEPTED)
 async def install(
     name: str,
@@ -439,24 +561,31 @@ async def install(
 ) -> dict[str, str]:
     verify_csrf(request)
     refuse_while_locked(settings)
-    registry = load_registry(settings.papaia_config_dir)
-    catalog = next(
-        (c for c in registry.catalogs if c.name == body.catalog and c.enabled),
-        None,
-    )
-    if catalog is None:
-        raise HTTPException(
-            status_code=404,
-            detail=gettext("catalog %(catalog)r not found or disabled") % {"catalog": body.catalog},
-        )
-    clone = catalog_scan_path(catalog, settings.papaia_workspace_dir)
-    if not (clone / name).exists():
-        raise HTTPException(
-            status_code=404,
-            detail=gettext(
-                "addon %(name)r not found in catalog %(name2)r"
-            ) % {"name": name, "name2": catalog.name},
-        )
+    await core_catalogs.sync_attached(settings.papaia_config_dir, settings.papaia_workspace_dir)
+    catalog = _install_catalog(name, body.catalog, settings)
+
+    # From core 1.15.0 on the names the add-on brings are checked here as well, so a refusal or
+    # a missing confirmation is the answer of this request and not a failed job.
+    reviewed: Staged | None = None
+    _flags: list[str] = []
+    _confirmed: dict[str, Any] = {}
+    if core_catalogs.core_supports_catalogs(settings.papaia_workspace_dir):
+        reviewed, plan = await _stage_for_install(name, catalog, body.revision, settings)
+        if plan.refusals:
+            raise HTTPException(
+                status_code=409,
+                detail=core_catalogs.printable("\n".join(plan.refusals)),
+            )
+        if not is_confirmed(plan.names, body.accept_names):
+            raise HTTPException(status_code=409, detail=gettext(
+                "The names this add-on brings have to be confirmed. Review it again."
+            ))
+        if body.accept_names is not None:
+            _flags.append(f"--accept-names={body.accept_names}")
+            _confirmed["accept_names"] = body.accept_names
+        if body.accept_unlisted_images:
+            _flags.append("--accept-unlisted-images")
+            _confirmed["accept_unlisted_images"] = True
 
     queue = _queue()
     _cat = catalog.name
@@ -464,20 +593,28 @@ async def install(
     _username = _user_id(user)
 
     _core_env = _load_core_env(settings.papaia_config_dir)
+    _source = (
+        reviewed.path
+        if reviewed is not None
+        else catalog_scan_path(catalog, settings.papaia_workspace_dir) / name
+    )
     _env = (
-        _validate_env(build_form(clone / name, core_env=_core_env), dict(body.env))
+        _validate_env(build_form(_source, core_env=_core_env), dict(body.env))
         if body.env
         else {}
     )
+    _params = {"catalog": _cat, "start": _start, **_confirmed}
 
     async def _callback(ctx: JobContext) -> None:
-        ctx.log(f"[info] materializing snapshot for {name!r} from {_cat!r}")
-        try:
-            staged = await stage_revision(
-                catalog=catalog, workspace_dir=settings.papaia_workspace_dir, name=name
-            )
-        except UpgradeError as exc:
-            raise RuntimeError(str(exc)) from exc
+        staged = reviewed
+        if staged is None:
+            ctx.log(f"[info] materializing snapshot for {name!r} from {_cat!r}")
+            try:
+                staged = await stage_revision(
+                    catalog=catalog, workspace_dir=settings.papaia_workspace_dir, name=name
+                )
+            except UpgradeError as exc:
+                raise RuntimeError(str(exc)) from exc
         dest, sha, ver = staged.path, staged.commit, staged.version
         ctx.log(f"[info] snapshot at {dest} (revision {staged.revision})")
 
@@ -508,7 +645,7 @@ async def install(
             name=name,
             workspace_dir=settings.papaia_workspace_dir,
             config_dir=settings.papaia_config_dir,
-            extra_flags=[f"--path={dest}"],
+            extra_flags=[f"--path={dest}", *_flags],
         )
         async for line in gen:
             ctx.log(line)
@@ -546,7 +683,7 @@ async def install(
             user=_username,
             action="install",
             target=name,
-            params={"catalog": _cat, "start": _start},
+            params=_params,
             job_id=ctx.job.id,
         )
         ctx.log("[info] done")
@@ -555,7 +692,7 @@ async def install(
         action="install",
         target=name,
         user=_username,
-        params={"catalog": _cat, "start": _start},
+        params=dict(_params),
         callback=_callback,
     )
     return {"job_id": job.id, "status": "queued"}
@@ -871,9 +1008,10 @@ def _upgradable(name: str, settings: Settings) -> tuple[Any, dict[str, Any], Any
 
 
 async def _stage_and_plan(
-    name: str, revision: str | None, settings: Settings
+    name: str, revision: str | None, settings: Settings, *, accept_unlisted_images: bool = False
 ) -> tuple[Any, Any, Any, dict[str, Any]]:
     """Stage the catalog's version of `name` and ask papaia-ctl what upgrading to it would do."""
+    await core_catalogs.sync_attached(settings.papaia_config_dir, settings.papaia_workspace_dir)
     inst, entry, catalog = _upgradable(name, settings)
     try:
         staged = await stage_revision(
@@ -887,10 +1025,31 @@ async def _stage_and_plan(
             candidate=staged.path,
             workspace_dir=settings.papaia_workspace_dir,
             config_dir=settings.papaia_config_dir,
+            accept_unlisted_images=accept_unlisted_images,
         )
     except UpgradeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(status_code=409, detail=core_catalogs.printable(str(exc))) from exc
     return inst, entry, staged, plan
+
+
+async def _name_changes(
+    name: str, plan: dict[str, Any], settings: Settings
+) -> list[dict[str, str]] | None:
+    """What the new version adds, drops or changes of the names of the installed one; None when
+    there is no `names` document or papaia-ctl cannot describe the installed version."""
+    names = plan.get("names")
+    if not isinstance(names, dict):
+        return None
+    try:
+        installed = await fetch_install_plan(
+            name=name,
+            candidate=None,
+            workspace_dir=settings.papaia_workspace_dir,
+            config_dir=settings.papaia_config_dir,
+        )
+    except UpgradeError:
+        return None
+    return name_changes(installed.names, names)
 
 
 @router.post("/{name}/upgrade-plan")
@@ -909,7 +1068,10 @@ async def upgrade_plan(
     components added."""
     verify_csrf(request)
     _require_core_upgrades(settings)
-    inst, entry, staged, plan = await _stage_and_plan(name, body.revision, settings)
+    inst, entry, staged, plan = await _stage_and_plan(
+        name, body.revision, settings, accept_unlisted_images=body.accept_unlisted_images
+    )
+    changes = await _name_changes(name, plan, settings)
     prune_after(
         settings.papaia_config_dir,
         settings.papaia_workspace_dir,
@@ -927,9 +1089,12 @@ async def upgrade_plan(
     asked = answerable_keys(plan)
     current = str((plan.get("current") or {}).get("version", inst.manifest_version))
     candidate = str((plan.get("candidate") or {}).get("version", staged.version))
+    if "names" in plan:
+        plan["names"] = core_catalogs.printable(for_display(plan["names"]))
     return {
         "revision": staged.revision,
         "plan": plan,
+        "name_changes": core_catalogs.printable(changes),
         "installed_version": inst.manifest_version,
         "form": [field_to_dict(f) for f in fields if f.key in asked],
         "changelog": [
@@ -955,14 +1120,30 @@ async def upgrade(
     verify_csrf(request)
     refuse_while_locked(settings)
     _require_core_upgrades(settings)
-    inst, entry, staged, plan = await _stage_and_plan(name, body.revision, settings)
+    inst, entry, staged, plan = await _stage_and_plan(
+        name, body.revision, settings, accept_unlisted_images=body.accept_unlisted_images
+    )
 
     if plan.get("blocked"):
-        raise HTTPException(status_code=409, detail=blocked_reason(plan))
+        raise HTTPException(status_code=409, detail=core_catalogs.printable(blocked_reason(plan)))
     if plan.get("in_place"):
         raise HTTPException(status_code=409, detail=gettext(
             "addon %(name)r already runs from this directory"
         ) % {"name": name})
+
+    names = plan.get("names")
+    if isinstance(names, dict) and not is_confirmed(names, body.accept_names):
+        raise HTTPException(status_code=409, detail=gettext(
+            "The names this version brings have to be confirmed. Review it again."
+        ))
+    _flags: list[str] = []
+    _confirmed: dict[str, Any] = {}
+    if body.accept_names is not None and isinstance(names, dict):
+        _flags.append(f"--accept-names={body.accept_names}")
+        _confirmed["accept_names"] = body.accept_names
+    if body.accept_unlisted_images:
+        _flags.append("--accept-unlisted-images")
+        _confirmed["accept_unlisted_images"] = True
 
     asked = answerable_keys(plan)
     unknown = sorted(set(body.env) - asked)
@@ -994,11 +1175,12 @@ async def upgrade(
         "revision": staged.revision,
         "backup": _backup,
         "answered": sorted(answers),
+        **_confirmed,
     }
 
     async def _callback(ctx: JobContext) -> None:
         answers_file = write_answers_file(answers) if answers else None
-        flags = [f"--path={staged.path}", "-y"]
+        flags = [f"--path={staged.path}", "-y", *_flags]
         if not _backup:
             flags.append("--no-backup")
         if answers_file is not None:

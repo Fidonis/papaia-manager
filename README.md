@@ -1080,6 +1080,56 @@ with another or a changed file, one that cannot be read, and one without that
 list (written by a manager before 1.12.0) stays, and the job log names its path
 and the reason. What is in it is the operator's to move or delete.
 
+**Attached catalogs and the names an add-on brings.** From papAIa 1.15.0 a
+catalog is attached to the installation, and an add-on's names are confirmed
+before it is installed or upgraded (core ADR 0049). The manager runs
+`papaia-ctl catalog add`, `confirm`, `refresh` and `detach` and shows what they
+report; `catalogs.yaml` keeps what the manager displays.
+
+- *Catalogs of other publishers.* **Add catalog** first shows what would be
+  accepted: source, branch and content, the publisher, the claimed namespaces
+  with a warning for a short or broad claim, the signing key, the names of its
+  add-ons and, later, what changed. Nothing is attached until **Confirm**, which
+  accepts exactly what is shown. A catalog the manager already lists is attached
+  with **Attach**; the catalog `suite` of the modules is not attached. A catalog
+  attached on the host appears in the list as well.
+- *Catalog registers.* An attached catalog declares its namespaces and names in
+  its `names.yaml`. papaia-ctl refuses a namespace or name that collides with the
+  platform, another catalog or an installed add-on, and the refusal is shown with
+  its reason. A refresh takes over only what needs no confirmation; anything else
+  leaves the catalog as it was, its row says what is waiting, and **Review
+  changes** shows it. A changed branch goes the same way.
+- *Installation register.* What was confirmed is recorded by the core. The install
+  dialog and the upgrade review show the realm roles (and which are also added to
+  `papaia-admin`), the service accounts with their roles, audiences and effects,
+  the audiences with their tools, the images, the source and the content, and on
+  an upgrade what differs from the installed version. The confirmation passes the
+  hash of exactly that list to papaia-ctl (`--accept-names=`); the manager never
+  supplies or replaces a hash, and if the list changed meanwhile the request is
+  refused.
+- *Signing keys.* A signed catalog is checked against its publisher's public key,
+  which is pasted into the confirmation dialog. The core keeps the key: a catalog
+  once signed stays signed, and another key is confirmed like any other change.
+  The access token of a private Git repository is read from the variable that
+  `auth.token_env` in `catalogs.yaml` names; it has to be set in the manager's
+  environment.
+- *Images.* An image whose repository the signed bill of materials does not list
+  is refused. An add-on of another publisher is installed or upgraded only with
+  the box **Also accept images the signed bill of materials does not list**,
+  which is never ticked by itself (`--accept-unlisted-images`).
+
+Deleting an attached catalog detaches it first, which the core refuses while an
+add-on of it is installed. Adding, attaching, confirming, refreshing and deleting
+an attached catalog are refused while a restore, an upgrade or a stack action
+runs. With an older core the catalogs work as before.
+
+*Going back.* **Roll back** passes no confirmation of names. Where the core asks
+for one (an add-on with names of its own, or of an attached catalog of another
+publisher) the job fails with the core's message and changes nothing; run
+`papaia-ctl addon rollback --accept-names=`. An add-on that an upgrade moved from
+another source to an attached Git catalog cannot be rolled back at all: the core
+refuses the way back. The upgrade review says so before.
+
 The add-on's volumes stay on an uninstall, and on papAIa
 1.11.0 and newer so do its configuration files (`addons/<name>/` in the config
 directory, with its generated passwords), so installing it again uses both; older
@@ -1687,7 +1737,10 @@ GET    /audit?module=<id>                 # 303 to /audit/modules/<id> (kit admi
 GET    /audit/modules/<id>?page_token=    # a module's rows in papaia-audit, pseudonymous; auditor
 
 GET    /api/v1/catalogs
-POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?, auto_refresh?}
+POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?, auto_refresh?, key?, accept?}
+                                          #   core 1.15.0: 409 with detail.proposal until accept is its confirmation
+POST   /api/v1/catalogs/{name}/attach     # {key?, accept?} attach a listed catalog, same 409
+POST   /api/v1/catalogs/{name}/confirm    # {ref?, key?, accept?} take over what an attached catalog changed, same 409
 PUT    /api/v1/catalogs/{name}             # changed fields, auto_refresh among them
 DELETE /api/v1/catalogs/{name}
 POST   /api/v1/catalogs/{name}/refresh     # → 202 {job_id}
@@ -1780,7 +1833,10 @@ GET  /api/v1/addons                        # each add-on with its status, its bu
                                            #   (`requirements_met`, `requirements_enforced`) and `required_by`
 GET  /api/v1/addons/{name}
 GET  /api/v1/addons/{name}/env-form
-POST /api/v1/addons/{name}/install         # → 202
+POST /api/v1/addons/{name}/install-plan    # {catalog} → {supported, revision, names}; installs nothing
+POST /api/v1/addons/{name}/install         # {catalog, env?, start?, revision?, accept_names?, accept_unlisted_images?} → 202;
+                                           #   409 if a name is refused or the confirmation is missing or not that of the plan
+                                           #   422 for accept_unlisted_images without revision (the upgrade as well)
 POST /api/v1/addons/{name}/start           # → 202
 POST /api/v1/addons/{name}/stop            # {clean_up?} → 202
 POST /api/v1/addons/{name}/restart         # {clean_up?} stop then start → 202
@@ -1789,8 +1845,8 @@ POST /api/v1/addons/{name}/remove          # stop and remove the containers, the
 POST /api/v1/addons/{name}/uninstall       # → 202; 409 while an active add-on requires it
 POST /api/v1/addons/{name}/actions/{action} # run an action the manifest declares → 202; 404 if undeclared or the add-on is not active, 409 in a distributed installation
 GET  /api/v1/addons/upgrades                # {supported, upgrades: [{name, installed, available, catalog}]}
-POST /api/v1/addons/{name}/upgrade-plan     # {revision?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, form}
-POST /api/v1/addons/{name}/upgrade          # {env?, revision?, backup?} → 202; 409 if the gate refuses, 422 for a missing value
+POST /api/v1/addons/{name}/upgrade-plan     # {revision?, accept_unlisted_images?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, name_changes, form}
+POST /api/v1/addons/{name}/upgrade          # {env?, revision?, backup?, accept_names?, accept_unlisted_images?} → 202; 409 if the gate refuses or the confirmation is missing, 422 for a missing value
 POST /api/v1/addons/{name}/rollback        # {restore_data?} → 202; 409 without an earlier version
 POST /api/v1/addons/{name}/save-config     # → 202
 POST /api/v1/addons/{name}/check           # synchronous compatibility check

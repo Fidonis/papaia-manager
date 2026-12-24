@@ -179,16 +179,31 @@ async def stage_revision(
     the same, and the version the add-on runs from may be it. For a local catalog, which is a
     working directory and has no commit, every staging is a new directory.
 
+    An attached catalog is not copied: the add-on runs from the core's own copy of the content
+    it accepted, which is never changed, and only there counts as that catalog's (ADR 0049).
+
     `revision` is what the operator reviewed. If the catalog has moved on since, this refuses
     rather than upgrade to something that was not shown."""
     source = catalog_scan_path(catalog, workspace_dir) / name
+    if catalog.core is not None:
+        commit = catalog.core.content.removeprefix("sha256:")
+        current = commit[:12]
+        if revision and revision != current:
+            raise UpgradeError(_("The catalog changed since it was reviewed. Review it again."))
+        if not (source / "papaia-app.yaml").is_file():
+            raise UpgradeError(
+                _("%(name)s is no longer in catalog %(catalog)s") % {
+                    "name": name, "catalog": catalog.name,
+                }
+            )
+        return Staged(current, commit, source, manifest_version_of(source))
     if catalog.type == "local":
         if revision:
             path = managed_snapshot_path(workspace_dir, catalog.name, name, revision)
             if (path / "papaia-app.yaml").is_file():
                 return Staged(revision, "local", path, manifest_version_of(path))
             raise UpgradeError(
-                _("The version that was reviewed is gone. Review the upgrade again.")
+                _("The version that was reviewed is gone. Review it again.")
             )
         if not (source / "papaia-app.yaml").is_file():
             raise UpgradeError(
@@ -213,7 +228,7 @@ async def stage_revision(
     current = sha[:12]
     if revision and revision != current:
         raise UpgradeError(
-            _("The catalog changed since this upgrade was reviewed. Review the upgrade again.")
+            _("The catalog changed since it was reviewed. Review it again.")
         )
     path = managed_snapshot_path(workspace_dir, catalog.name, name, current)
     if not (path / "papaia-app.yaml").is_file():
@@ -236,17 +251,25 @@ def _split_plan_output(lines: list[str]) -> tuple[dict[str, Any] | None, list[st
     """The plan JSON in the output of `addon upgrade --dry-run --json`, and the other lines.
 
     stderr is merged into the stream, so the document is looked for rather than assumed to
-    be all of it: it starts at the first line that is a lone `{`."""
-    try:
-        start = lines.index("{")
-    except ValueError:
+    be all of it: it starts at the line that is a lone `{`. There has to be exactly one; with
+    a second one it cannot be told which of the two is the plan."""
+    if lines.count("{") != 1:
         return None, lines
+    start = lines.index("{")
     text = "\n".join(lines[start:])
     try:
         document, end = json.JSONDecoder().raw_decode(text)
     except ValueError:
         return None, lines
     return document, lines[:start] + text[end:].splitlines()
+
+
+def _no_plan(lines: list[str], failure: CtlError | None) -> UpgradeError:
+    """Why there is no plan, in what papaia-ctl printed ahead of any document."""
+    said = lines[: lines.index("{")] if "{" in lines else lines
+    return UpgradeError(
+        refusal_message(said) or (str(failure) if failure else _("no plan was produced"))
+    )
 
 
 def parse_plan_output(lines: list[str]) -> dict[str, Any] | None:
@@ -278,6 +301,7 @@ async def fetch_plan(
     workspace_dir: str,
     config_dir: str,
     force: bool = False,
+    accept_unlisted_images: bool = False,
 ) -> dict[str, Any]:
     """What `addon upgrade` would do with `candidate`, as papaia-ctl reports it.
 
@@ -288,6 +312,8 @@ async def fetch_plan(
     flags = ["--dry-run", "--json", f"--path={candidate}"]
     if force:
         flags.append("--force")
+    if accept_unlisted_images:
+        flags.append("--accept-unlisted-images")
     lines: list[str] = []
     failure: CtlError | None = None
     try:
@@ -303,13 +329,55 @@ async def fetch_plan(
     except CtlError as exc:
         failure = exc
     plan, beside = _split_plan_output(lines)
-    if plan is None:
-        raise UpgradeError(
-            refusal_message(lines) or (str(failure) if failure else _("no plan was produced"))
-        )
+    # A dry run that failed has a plan only to say what blocks the upgrade.
+    if plan is None or (failure is not None and not plan.get("blocked")):
+        raise _no_plan(lines, failure)
     if plan.get("blocked") and not _reasons(plan) and (message := refusal_message(beside)):
         plan["output"] = {"message": message, "warnings": []}
     return plan
+
+
+@dataclass(frozen=True)
+class InstallPlan:
+    """What `addon install --dry-run` says about the names of an add-on (core ADR 0049)."""
+
+    names: dict[str, Any]
+
+    @property
+    def refusals(self) -> list[str]:
+        return [str(reason) for reason in self.names.get("refusals") or []]
+
+
+async def fetch_install_plan(
+    *, name: str, candidate: Path | None, workspace_dir: str, config_dir: str
+) -> InstallPlan:
+    """What installing `candidate` would bring, as papaia-ctl reports it; without a candidate,
+    what the registered directory of an installed add-on brings. Changes nothing.
+
+    Raises `UpgradeError` with papaia-ctl's message when it stops before it can say."""
+    flags = ["--dry-run", "--json"]
+    if candidate is not None:
+        flags.append(f"--path={candidate}")
+    lines: list[str] = []
+    failure: CtlError | None = None
+    try:
+        stream = await run_addon_verb(
+            verb="install",
+            name=name,
+            workspace_dir=workspace_dir,
+            config_dir=config_dir,
+            extra_flags=flags,
+        )
+        async for line in stream:
+            lines.append(line)
+    except CtlError as exc:
+        failure = exc
+    document, _beside = _split_plan_output(lines)
+    names = None if document is None else document.get("names")
+    # A dry run that failed has a document only to say which names it refuses.
+    if not isinstance(names, dict) or (failure is not None and not names.get("refusals")):
+        raise _no_plan(lines, failure)
+    return InstallPlan(names)
 
 
 def _reasons(plan: Mapping[str, Any]) -> list[str]:
@@ -322,6 +390,8 @@ def _reasons(plan: Mapping[str, Any]) -> list[str]:
     gate = plan.get("compat") or {}
     found = [gate.get("reason")] if gate.get("status") in ("INCOMPATIBLE", "ERROR") else []
     found += [part.get("message") for part in plan.values() if isinstance(part, dict)]
+    # The namespace checks of the names the new version brings (core 1.15.0).
+    found += (plan.get("names") or {}).get("refusals") or []
     return [str(reason) for reason in found if reason]
 
 

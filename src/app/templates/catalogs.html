@@ -98,6 +98,7 @@
         <label class="label" for="edit-path"><span class="label-text">{% trans %}Path{% endtrans %}</span></label>
         <input id="edit-path" name="path" type="text" class="input input-bordered">
       </div>
+      <p id="edit-attached-hint" class="text-xs text-pk-text-muted mb-3 hidden">{% trans %}This catalog is attached: its address stays. Another branch is shown for confirmation before it applies.{% endtrans %}</p>
       <div class="form-control mb-3">
         <label class="label cursor-pointer justify-start gap-3">
           <input id="edit-enabled" name="enabled" type="checkbox" class="checkbox">
@@ -121,6 +122,70 @@
   </div>
   <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
 </dialog>
+
+<!-- What papaia-ctl would accept: shown before a catalog is attached or confirmed -->
+<div x-data="catalogReview" @catalog-review.window="open($event.detail)">
+  <dialog x-ref="dialog" class="modal">
+    <div class="modal-box max-w-2xl">
+      <h3 class="text-lg font-bold mb-1">{% trans %}Confirm what is accepted{% endtrans %}</h3>
+      <p class="text-sm text-pk-text-muted mb-3">{% trans %}Nothing has changed yet. Confirming accepts exactly what is shown here.{% endtrans %}</p>
+      <template x-if="proposal">
+        <div class="text-sm space-y-3">
+          <p class="alert alert-warning py-2 text-xs" x-show="changed" role="alert">{% trans %}What would be accepted is not what was shown before. Check it again.{% endtrans %}</p>
+          <dl class="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
+            <dt class="text-pk-text-muted">{% trans %}Name{% endtrans %}</dt><dd x-text="proposal.catalog"></dd>
+            <dt class="text-pk-text-muted">{% trans %}Source{% endtrans %}</dt><dd class="font-mono break-all" x-text="proposal.source"></dd>
+            <dt class="text-pk-text-muted" x-show="proposal.ref">{% trans %}Branch{% endtrans %}</dt><dd class="font-mono" x-show="proposal.ref" x-text="proposal.ref"></dd>
+            <dt class="text-pk-text-muted">{% trans %}Content{% endtrans %}</dt><dd class="font-mono break-all" x-text="proposal.content"></dd>
+            <dt class="text-pk-text-muted" x-show="proposal.serial">{% trans %}Serial{% endtrans %}</dt>
+            <dd class="font-mono" x-show="proposal.serial" x-text="proposal.serial"></dd>
+            <dt class="text-pk-text-muted">{% trans %}Publisher{% endtrans %}</dt>
+            <dd><span x-text="proposal.publisher"></span> <span class="text-pk-text-muted" x-text="proposal.contact"></span><span x-show="!proposal.publisher">{% trans %}not named{% endtrans %}</span></dd>
+            <dt class="text-pk-text-muted">{% trans %}Signing key{% endtrans %}</dt>
+            <dd class="font-mono break-all"><span x-text="proposal.key"></span><span x-show="!proposal.key" class="font-sans text-warning">{% trans %}none: the names are not signed{% endtrans %}</span></dd>
+            <dt class="text-pk-text-muted">{% trans %}Claimed namespaces{% endtrans %}</dt>
+            <dd class="font-mono break-all"><span x-text="proposal.namespaces.join(', ')"></span><span x-show="!proposal.namespaces.length" class="font-sans">{% trans %}none{% endtrans %}</span></dd>
+          </dl>
+          <p class="text-xs text-warning" x-show="proposal.local">{% trans %}A directory does not say who wrote its content.{% endtrans %}</p>
+          <p class="text-xs text-warning" x-show="proposal.platform">{% trans %}This catalog counts as the catalog of the platform: its add-ons may use the names of the platform.{% endtrans %}</p>
+          <div class="alert alert-warning py-2" x-show="proposal.warnings.length">
+            <ul class="text-xs list-disc list-inside"><template x-for="(w, i) in proposal.warnings" :key="i"><li x-text="w"></li></template></ul>
+          </div>
+          <div x-show="proposal.reasons.length || proposal.changes.length">
+            <p class="font-semibold">{% trans %}Changed since it was accepted{% endtrans %}</p>
+            <ul class="text-xs list-disc list-inside">
+              <template x-for="(r, i) in proposal.reasons" :key="i"><li x-text="r"></li></template>
+              <template x-for="(line, i) in proposal.changes" :key="i"><li class="font-mono break-all" x-text="line"></li></template>
+            </ul>
+          </div>
+          <div x-show="proposal.entries.length">
+            <p class="font-semibold">{% trans %}Names of its add-ons{% endtrans %}</p>
+            <ul class="text-xs max-h-48 overflow-y-auto">
+              <template x-for="e in proposal.entries" :key="e.kind + ' ' + e.name">
+                <li class="break-words"><span class="font-mono" x-text="e.name"></span> <span class="badge badge-ghost badge-xs" x-text="e.kind"></span> <span class="text-pk-text-muted"><span x-text="e.owner"></span><span x-show="e.modules.length">, <span x-text="e.modules.join(', ')"></span></span><span x-text="': ' + e.purpose"></span></span></li>
+              </template>
+            </ul>
+          </div>
+        </div>
+      </template>
+      <div class="form-control mt-3">
+        <label class="label" for="review-key"><span class="label-text">{% trans %}Publisher key (PEM, only for a signed catalog){% endtrans %}</span></label>
+        <textarea id="review-key" class="textarea textarea-bordered font-mono text-xs" rows="3" x-model="key"
+                  placeholder="{{ _('-----BEGIN PUBLIC KEY-----') }}"></textarea>
+      </div>
+      <pre class="mt-3 text-xs text-error whitespace-pre-wrap break-words" x-show="error" x-text="error" role="alert"></pre>
+      <div class="modal-action">
+        <button type="button" class="btn btn-ghost" @click="close()">{% trans %}Cancel{% endtrans %}</button>
+        <button type="button" class="btn btn-outline" x-show="keyChanged" :disabled="busy" @click="check()">{% trans %}Show with this key{% endtrans %}</button>
+        <button type="button" class="btn btn-primary" :disabled="busy || keyChanged || !proposal" @click="accept()">
+          <span x-cloak x-show="busy" class="loading loading-spinner loading-xs"></span>
+          {% trans %}Confirm{% endtrans %}
+        </button>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>{% trans %}close{% endtrans %}</button></form>
+  </dialog>
+</div>
 {{ data_island("catalogs-texts", {
   "addFailed": _('Add catalog failed:'),
 }) }}
