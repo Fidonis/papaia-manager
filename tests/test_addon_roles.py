@@ -270,3 +270,43 @@ def test_the_confirmation_changes_with_the_roles_and_with_who_holds_them() -> No
     assert first != confirm("docs-admin")
     keycloak.add_user("late", roles=("docs-user",))
     assert first != confirm("docs-user")
+
+
+# ── A run that papaia-ctl refused ────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("confirmed", "exit_code", "now", "explained", "asked"),
+    [
+        (("docs-old",), 2, None, True, 1),
+        # Refused for another reason: the roles can still be listed.
+        (("docs-old",), 2, ("docs-old",), False, 1),
+        (("docs-old",), 3, None, False, 0),
+        ((), 2, None, False, 0),
+    ],
+)
+def test_a_refusal_is_reported_as_an_unlisted_one_only_when_it_is(
+    monkeypatch: pytest.MonkeyPatch, confirmed: tuple[str, ...], exit_code: int,
+    now: tuple[str, ...] | None, explained: bool, asked: int,
+) -> None:
+    calls: list[str] = []
+
+    async def listed(*, name: str, **_: Any) -> tuple[str, ...] | None:
+        calls.append(name)
+        return now
+
+    monkeypatch.setattr(addon_roles, "roles_to_delete", listed)
+    failure = CtlError("papaia-ctl exited", exit_code)
+
+    async def run() -> None:
+        async with addon_roles.explaining_role_refusal(
+            confirmed, name="docs", workspace_dir="w", config_dir="c"
+        ):
+            raise failure
+
+    with pytest.raises(CtlError) as raised:
+        asyncio.run(run())
+
+    assert (raised.value is not failure) is explained
+    assert raised.value.exit_code == exit_code
+    assert len(calls) == asked

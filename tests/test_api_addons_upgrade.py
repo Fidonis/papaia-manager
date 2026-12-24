@@ -1405,6 +1405,8 @@ class _Roles:
         }
         self.keycloak.add_user("adam", roles=("docs-old",))
         self.dropped = ["docs-old"]
+        # The core cannot say which roles these are.
+        self.unlisted = False
         # The version directory each review was asked about.
         self.asked: list[str | None] = []
 
@@ -1413,6 +1415,8 @@ class _Roles:
 
     async def review(self, *, plan_file: str, new_path: str | None = None, **_: Any) -> Any:
         self.asked.append(new_path)
+        if self.unlisted:
+            return 11, "", ""
         self._write(plan_file)
         return (10 if self.dropped else 0), "", ""
 
@@ -1501,14 +1505,25 @@ def test_the_upgrade_review_lists_the_dropped_roles_with_their_holders(
     assert roles.asked == [str(staged)]
 
 
-def test_an_upgrade_that_drops_nothing_asks_nothing(
+def test_an_upgrade_that_drops_nothing_shows_no_roles(
     client: TestClient, ctl: _FakeCtl, roles: _Roles
 ) -> None:
     _world()
     _core_steps(_UNINSTALL_STEP, _DROPPED_STEP)
+    roles.dropped = []
 
-    assert "role_removal" not in _reviewed(client)
-    assert roles.asked == []
+    assert _reviewed(client)["role_removal"] == {"state": "none"}
+
+
+def test_an_upgrade_whose_dropped_roles_cannot_be_told_says_so(
+    client: TestClient, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    # The plan of such a version names no dropped role.
+    _world()
+    _core_steps(_UNINSTALL_STEP, _DROPPED_STEP)
+    roles.unlisted = True
+
+    assert _reviewed(client)["role_removal"] == {"state": "unlisted"}
 
 
 @pytest.mark.parametrize("confirm", [False, True])
@@ -1578,6 +1593,49 @@ def test_an_upgrade_job_whose_dropped_roles_changed_upgrades_nothing(
 
     assert [f for verb, f in ctl.calls if verb == "upgrade" and "--dry-run" not in f] == []
     assert ctl.answers_path is None
+
+
+def _refusing_ctl(monkeypatch: pytest.MonkeyPatch, roles: _Roles) -> None:
+    """papaia-ctl that can no longer list the roles when the job runs it."""
+
+    async def run(**_: Any) -> AsyncIterator[str]:
+        async def stream() -> AsyncIterator[str]:
+            roles.unlisted = True
+            yield "refused"
+            raise CtlError("papaia-ctl exited with code 2", 2)
+
+        return stream()
+
+    monkeypatch.setattr(api_addons, "run_addon_verb", run)
+
+
+def test_an_upgrade_refused_for_want_of_the_list_says_so(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+    plan = _reviewed(client)
+    body = _upgrade_body(plan, plan["role_removal"]["confirm"])
+    assert _identity_post(client, "paperless/upgrade", body).status_code == 202
+    _refusing_ctl(monkeypatch, roles)
+
+    with pytest.raises(CtlError, match="roles cannot be listed now"):
+        _run(queue, tmp_path / "job.log", action="upgrade")
+
+
+def test_a_rollback_refused_for_want_of_the_list_says_so(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    old = _droppable_rollback(_UNINSTALL_STEP, _DROPPED_STEP)
+    body = {"confirm_delete_roles": _rollback_offer(client)["confirm"]}
+    assert _identity_post(client, "paperless/rollback", body).status_code == 202
+    _refusing_ctl(monkeypatch, roles)
+
+    with pytest.raises(CtlError, match="roles cannot be listed now"):
+        _run(queue, tmp_path / "job.log", action="rollback")
+
+    assert roles.asked[-1] == str(old)
 
 
 def _droppable_rollback(*steps: str) -> Path:

@@ -467,3 +467,24 @@ def test_a_job_whose_roles_changed_uninstalls_nothing(
 
     assert calls == []
     assert _audit() == []
+
+
+def test_an_uninstall_refused_for_want_of_the_list_says_so(
+    client: TestClient, queue: _FakeQueue, review: _Review, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    confirm = _offer(client)["confirm"]
+    assert _uninstall(client, {"confirm_delete_roles": confirm}).status_code == 202
+
+    async def run(**_: Any) -> AsyncIterator[str]:
+        async def stream() -> AsyncIterator[str]:
+            review.code = 11
+            yield "refused"
+            raise CtlError("papaia-ctl exited with code 2", 2)
+
+        return stream()
+
+    monkeypatch.setattr(api_addons, "run_addon_verb", run)
+
+    with pytest.raises(CtlError, match="roles cannot be listed now"):
+        _run(queue, tmp_path)

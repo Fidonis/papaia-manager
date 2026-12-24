@@ -13,7 +13,8 @@ import hashlib
 import json
 import logging
 import tempfile
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -39,6 +40,8 @@ _REVIEW_STEPS = {
 # The exit statuses of the review commands that answer the question.
 _NOTHING_TO_DELETE = 0
 _LISTED = 10
+# The exit status with which papaia-ctl refuses a verb.
+_REFUSED = 2
 
 # How many users and groups are named per role; the core counts up to as many.
 MEMBER_LIMIT = 1000
@@ -152,6 +155,37 @@ async def ensure_unchanged(
             ),
             exit_code=1,
         )
+
+
+@asynccontextmanager
+async def explaining_role_refusal(
+    confirmed: tuple[str, ...],
+    *,
+    name: str,
+    workspace_dir: str,
+    config_dir: str,
+    new_path: Path | None = None,
+) -> AsyncIterator[None]:
+    """Around the run of papaia-ctl in a job. With `--delete-roles` (`confirmed` not empty) it
+    refuses before changing anything when it cannot list the roles. It exits the same way for
+    other reasons, so the core is asked again before the failure is reported as that one."""
+    try:
+        yield
+    except CtlError as exc:
+        if (
+            confirmed
+            and exc.exit_code == _REFUSED
+            and await roles_to_delete(
+                name=name, workspace_dir=workspace_dir, config_dir=config_dir, new_path=new_path
+            )
+            is None
+        ):
+            raise CtlError(
+                "papaia-ctl refused, and the realm roles cannot be listed now. Try again later, "
+                "or repeat the action without deleting them.",
+                exit_code=exc.exit_code,
+            ) from exc
+        raise
 
 
 def fingerprint(action: str, name: str, uses: Sequence[RoleUse]) -> str:

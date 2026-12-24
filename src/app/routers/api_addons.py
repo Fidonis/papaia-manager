@@ -18,7 +18,13 @@ from app.core import core_catalogs, nodes
 from app.core import requirements as addon_requirements
 from app.core.actions import actions_at
 from app.core.addon_names import for_display, is_confirmed, name_changes
-from app.core.addon_roles import ROLLBACK, UNINSTALL, UPGRADE, ensure_unchanged
+from app.core.addon_roles import (
+    ROLLBACK,
+    UNINSTALL,
+    UPGRADE,
+    ensure_unchanged,
+    explaining_role_refusal,
+)
 from app.core.addon_upgrades import (
     InstallPlan,
     Staged,
@@ -977,15 +983,21 @@ async def uninstall(
             )
             flags.append("--delete-roles")
             ctx.log(f"[info] deletion of these realm roles is asked for: {', '.join(_roles)}")
-        gen = await run_addon_verb(
-            verb="uninstall",
+        async with explaining_role_refusal(
+            _roles,
             name=name,
             workspace_dir=settings.papaia_workspace_dir,
             config_dir=settings.papaia_config_dir,
-            extra_flags=flags,
-        )
-        async for line in gen:
-            ctx.log(line)
+        ):
+            gen = await run_addon_verb(
+                verb="uninstall",
+                name=name,
+                workspace_dir=settings.papaia_workspace_dir,
+                config_dir=settings.papaia_config_dir,
+                extra_flags=flags,
+            )
+            async for line in gen:
+                ctx.log(line)
         remove_installed(settings.papaia_config_dir, name)
         ctx.log("[info] removed from installed.yaml")
         if _catalog is not None:
@@ -1144,12 +1156,12 @@ async def upgrade_plan(
             for c in changelog_between(staged.path, current, candidate)
         ],
     }
-    # Only a core that says which roles the new version drops can delete them (core ADR 0049).
-    if plan.get("roles_dropped"):
-        answer["role_removal"] = await role_preview(
-            action=UPGRADE, name=name, request=request, user=user, settings=settings,
-            transport=transport, new_path=staged.path,
-        )
+    # Asked even when the plan names no dropped role: the plan names none when they cannot be
+    # told, and only the core's review says so. A core without that step is not asked.
+    answer["role_removal"] = await role_preview(
+        action=UPGRADE, name=name, request=request, user=user, settings=settings,
+        transport=transport, new_path=staged.path,
+    )
     return answer
 
 
@@ -1258,15 +1270,22 @@ async def upgrade(
         ctx.log(f"[info] upgrading {name!r} from {_from} to {staged.version} ({staged.revision})")
         ctx.log(f"[ctl] papaia-ctl addon upgrade {name}")
         try:
-            gen = await run_addon_verb(
-                verb="upgrade",
+            async with explaining_role_refusal(
+                _roles,
                 name=name,
                 workspace_dir=settings.papaia_workspace_dir,
                 config_dir=settings.papaia_config_dir,
-                extra_flags=flags,
-            )
-            async for line in gen:
-                ctx.log(line)
+                new_path=staged.path,
+            ):
+                gen = await run_addon_verb(
+                    verb="upgrade",
+                    name=name,
+                    workspace_dir=settings.papaia_workspace_dir,
+                    config_dir=settings.papaia_config_dir,
+                    extra_flags=flags,
+                )
+                async for line in gen:
+                    ctx.log(line)
         finally:
             if answers_file is not None:
                 answers_file.unlink(missing_ok=True)
@@ -1363,6 +1382,7 @@ async def rollback(
 
     async def _callback(ctx: JobContext) -> None:
         flags = ["-y"] + (["--restore-data"] if _restore else [])
+        target = previous.path
         if _roles:
             # papaia-ctl goes back to what deployment.yaml names now, not at the request.
             latest = previous_version(
@@ -1370,26 +1390,34 @@ async def rollback(
                 settings.papaia_workspace_dir,
                 deployment_entry(settings.papaia_config_dir, name),
             )
+            target = (latest or previous).path
             await ensure_unchanged(
                 _roles,
                 name=name,
                 workspace_dir=settings.papaia_workspace_dir,
                 config_dir=settings.papaia_config_dir,
-                new_path=(latest or previous).path,
+                new_path=target,
             )
             flags.append("--delete-roles")
             ctx.log(f"[info] deletion of these realm roles is asked for: {', '.join(_roles)}")
         ctx.log(f"[ctl] papaia-ctl addon rollback {name}")
         try:
-            gen = await run_addon_verb(
-                verb="rollback",
+            async with explaining_role_refusal(
+                _roles,
                 name=name,
                 workspace_dir=settings.papaia_workspace_dir,
                 config_dir=settings.papaia_config_dir,
-                extra_flags=flags,
-            )
-            async for line in gen:
-                ctx.log(line)
+                new_path=target,
+            ):
+                gen = await run_addon_verb(
+                    verb="rollback",
+                    name=name,
+                    workspace_dir=settings.papaia_workspace_dir,
+                    config_dir=settings.papaia_config_dir,
+                    extra_flags=flags,
+                )
+                async for line in gen:
+                    ctx.log(line)
         finally:
             if sync_installed_after_rollback(
                 settings.papaia_config_dir,
