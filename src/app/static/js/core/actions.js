@@ -134,7 +134,11 @@ export function createActions({
         swap("/partials/addons", "#addon-gallery");
         if (job.install_notes && job.install_notes.length) {
           const href = "/addons/" + encodeURIComponent(name);
-          toaster.show("warning", fmtHtml(texts.addonInstallNotes, { name, href }));
+          const link = fmtHtml(' <a class="underline" href="{href}">{label}</a>', {
+            href,
+            label: texts.addonInstallNotesLink,
+          });
+          toaster.show("warning", fmtHtml(texts.addonInstallNotes, { name }) + link);
         }
       });
       return true;

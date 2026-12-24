@@ -33,7 +33,8 @@ function setup(answer) {
       stackActionStarted: "Started.",
       catalogDeleted: 'Catalog "{name}" deleted.',
       catalogRefreshed: 'Catalog "{name}" refreshed.',
-      addonInstallNotes: '{name} <a href="{href}">steps</a>',
+      addonInstallNotes: "{name} has steps.",
+      addonInstallNotesLink: "View <steps>",
     },
     toaster: { show: (type, html) => shown.push([type, html]) },
     report: (failure) => reported.push(failure),
@@ -214,7 +215,10 @@ test("a gallery install whose add-on has steps to do by hand links to the list",
   const shown = await run({ status: "succeeded", install_notes: ["<b>one</b>"] });
   assert.equal(shown.length, 1);
   assert.equal(shown[0][0], "warning");
-  assert.equal(shown[0][1], 'paper less <a href="/addons/paper%20less">steps</a>');
+  assert.equal(
+    shown[0][1],
+    'paper less has steps. <a class="underline" href="/addons/paper%20less">View &lt;steps&gt;</a>',
+  );
   assert.deepEqual(await run({ status: "succeeded" }), []);
   assert.deepEqual(await run({ status: "failed", install_notes: [] }), []);
 });
