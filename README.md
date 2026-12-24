@@ -616,6 +616,24 @@ Group and person grants and the identity filter need qdrant-mcp-rbac 0.7.0 or la
 server skips every grant that carries their markers, so switching the identity filter on there
 takes every role's access to the collection away.
 
+While the RAG system is on, the manager writes `platform/rag-collections.json` into the
+config directory (`papaia.rag-collections/1`, described in the core's `docs/knowledge-map.md`):
+for each collection of the integrated Qdrant that an ingest job fills, its data class, the realm
+roles that may read it and the end of the last successful ingest run. The core's knowledge map
+takes its entries `rag.<collection>` from it; group and person grants are not part of it. The
+file is written two minutes after the manager started, then every hour, and after a collection
+was created, deleted or changed in its roles or class on this page. If the file cannot be
+written after such a change, it is deleted: the map then does not keep a role that was taken
+away.
+
+The core records what its last render took from the file (`rag_collections` in
+`knowledge-map/lints.yaml`). Where that differs in classes, roles or the day of a last run, and
+a container of the knowledge map runs, the manager queues the job `knowledge-map-render`
+(`papaia-ctl start --profiles=knowledge-map`); the time of a later run on the same day reaches
+the map with its next render. A map that is stopped is not started; it reads the file at its
+next start. After a job that failed, a new day alone queues nothing for a day, while a change
+of classes or roles is rendered at once. With a core that records nothing, no render is queued.
+
 A data class above `internal` can only be recorded while the ingester runs as qdrant-ingest
 1.4.0 or later (recognised by its `named_sources` feature): an older one rewrites the
 collection's meta point at every run and drops the class.

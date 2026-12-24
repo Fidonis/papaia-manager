@@ -13,6 +13,12 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- While the RAG system is on, the manager writes `platform/rag-collections.json` for the
+  knowledge map of the core: data class, read roles and last successful ingest run of each
+  collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of
+  classes, of roles or of the day of a last run queues a render of it
+  (`papaia-ctl start --profiles=knowledge-map`), without anyone asking for it; a stopped map is
+  not started.
 - The uninstall dialog, the rollback dialog and the upgrade review offer to delete the realm roles
   an add-on leaves behind. They show the roles `papaia-ctl` would delete, each with its users,
   groups and the composite roles that contain it. The box is never ticked by itself,
