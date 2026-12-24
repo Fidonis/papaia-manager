@@ -798,6 +798,31 @@ def test_a_rollback_with_the_data_passes_the_flag_on(
     assert entry["params"]["restore_point"] == "2026-10-25_10-00-00"
 
 
+def test_the_data_of_an_encrypted_restore_point_is_refused_and_the_code_goes_back(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, tmp_path: Path
+) -> None:
+    _upgraded_world(restore_point="2026-10-25_10-00-00")
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    point = {
+        "id": "2026-10-25_10-00-00",
+        "result": "ok",
+        "recipients": [{"name": "operations", "key": "age1abc"}],
+    }
+    (backups / "backup.yaml").write_text(yaml.safe_dump({"backups": [point]}), encoding="utf-8")
+    (_CONFIG / ".env").write_text(f"PAPAIA_BACKUP_DIR={backups}\n", encoding="utf-8")
+
+    refused = _post(client, "paperless/rollback", {"restore_data": True})
+
+    assert refused.status_code == 409
+    detail = refused.json()["detail"]
+    assert detail["code"] == "restore_point_encrypted"
+    assert "--only=addon:paperless --identity=- -y" in detail["command"]
+    assert queue.enqueued == []
+
+    assert _post(client, "paperless/rollback", {}).status_code == 202
+
+
 def test_rollback_is_refused_by_an_old_core(
     client: TestClient, queue: _FakeQueue, ctl: _FakeCtl
 ) -> None:

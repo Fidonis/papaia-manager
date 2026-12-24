@@ -13250,3 +13250,41 @@ msgstr "Der Chat führt noch keine Server; starten Sie ihn zuerst einmal."
 
 msgid "The chat has no MCP server %(names)s."
 msgstr "Der Chat hat keinen Server %(names)s."
+
+#, python-format
+msgid "Restore point %(id)s is encrypted, so the manager cannot restore the data. Roll back the code only and restore the data on the host."
+msgstr "Der Wiederherstellungspunkt %(id)s ist verschlüsselt, deshalb kann der Manager die Daten nicht wiederherstellen. Setzen Sie nur den Code zurück und stellen Sie die Daten auf dem Host wieder her."
+
+#, python-format
+msgid "Restore point %(id)s is encrypted. This papAIa version cannot restore an encrypted restore point in a distributed installation."
+msgstr "Der Wiederherstellungspunkt %(id)s ist verschlüsselt. Diese papAIa-Version kann einen verschlüsselten Wiederherstellungspunkt in einer verteilten Installation nicht wiederherstellen."
+
+#, python-format
+msgid "Restore point %(id)s is encrypted. The manager holds no backup key, so it can only be restored on the host: %(command)s"
+msgstr "Der Wiederherstellungspunkt %(id)s ist verschlüsselt. Der Manager hat keinen Sicherungsschlüssel, deshalb lässt er sich nur auf dem Host wiederherstellen: %(command)s"
+
+#, python-format
+msgid "Restore point %(id)s is encrypted and the manager holds no backup key."
+msgstr "Der Wiederherstellungspunkt %(id)s ist verschlüsselt, und der Manager hat keinen Sicherungsschlüssel."
+
+msgid "Roll back the code first, then an administrator restores the data on the host with this command. It reads the private key from standard input (paste it, then Ctrl-D) and starts without asking again:"
+msgstr "Setzen Sie zuerst den Code zurück, danach stellt ein Administrator die Daten auf dem Host mit diesem Befehl wieder her. Er liest den privaten Schlüssel von der Standardeingabe (einfügen, dann Strg-D) und startet ohne weitere Rückfrage:"
+
+msgid "This papAIa version cannot restore an encrypted restore point in a distributed installation on the host either."
+msgstr "Diese papAIa-Version kann einen verschlüsselten Wiederherstellungspunkt in einer verteilten Installation auch auf dem Host nicht wiederherstellen."
+
+msgid "encrypted"
+msgstr "verschlüsselt"
+
+msgid "This restore point is encrypted and can only be restored on the host."
+msgstr "Dieser Wiederherstellungspunkt ist verschlüsselt und lässt sich nur auf dem Host wiederherstellen."
+
+msgid "This restore point is encrypted. The manager holds no backup key and cannot restore it."
+msgstr "Dieser Wiederherstellungspunkt ist verschlüsselt. Der Manager hat keinen Sicherungsschlüssel und kann ihn nicht wiederherstellen."
+
+#, python-format
+msgid "One of these keys opens it: %(names)s."
+msgstr "Einer dieser Schlüssel öffnet ihn: %(names)s."
+
+msgid "An administrator restores it on the host with this command. It reads the private key from standard input (paste it, then Ctrl-D) and starts without asking again:"
+msgstr "Ein Administrator stellt ihn auf dem Host mit diesem Befehl wieder her. Er liest den privaten Schlüssel von der Standardeingabe (einfügen, dann Strg-D) und startet ohne weitere Rückfrage:"

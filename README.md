@@ -1190,6 +1190,19 @@ its status and log stay readable by the recreated manager container once the
 stack is back up. The page loses its connection while that happens, reconnects on
 its own, and reports the outcome.
 
+**Encrypted restore points.** With backup recipients configured in the core
+(`papaia-ctl backup recipients`), papaia-ctl encrypts every archive and restores the point only
+with the private key of one of them (`--identity`). The manager holds no such key and takes
+none, so it does not restore these points. It recognises them by the `recipients` of the
+catalogue entry or the `encryption` block of the manifest, marks them in the list, offers no
+restore and shows the command an administrator runs on the host instead
+(`papaia-ctl restore --restore-point=<id> --identity=- -y`, for a point of one add-on
+`restore-scoped` with its `--only`). Both restore routes refuse such a point with 409 and
+`detail.code: restore_point_encrypted` before a container or a job is started; `detail.command`
+is the command, and null in a distributed installation, where papaia-ctl takes no key. The
+rollback of an add-on refuses `restore_data` the same way; going back to the earlier code
+stays possible.
+
 **Core upgrades.** An admin-only `/upgrade` page that moves the whole deployment
 to a newer papAIa release. It is two halves. The check resolves the target tag,
 runs the add-on compatibility gate against a temporary worktree of it, and lists
@@ -1809,7 +1822,7 @@ POST   /api/v1/maintenance/backup                 # {retention_days?, node?} →
 GET    /api/v1/maintenance/schedule               # the schedule, next run, last backup, overdue
 PUT    /api/v1/maintenance/schedule               # {cron, timezone?, retention_days?, enabled?, run_on_startup?}
 DELETE /api/v1/maintenance/schedule               # remove it (also clears an unreadable file)
-POST   /api/v1/maintenance/restore                # {restore_point, restart_clean?} → 202; 409 for a restore point of one add-on
+POST   /api/v1/maintenance/restore                # {restore_point, restart_clean?} → 202; 409 for a restore point of one add-on, 409 `restore_point_encrypted` for an encrypted one
 POST   /api/v1/maintenance/restore/scoped         # {restore_point, only} part of a snapshot → 202 {job_id}
 GET    /api/v1/maintenance/restore/status
 DELETE /api/v1/maintenance/restore                # acknowledge a finished restore
