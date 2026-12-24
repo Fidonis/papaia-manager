@@ -70,10 +70,14 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
       if (v === null || v === undefined) return "–";
       return Array.isArray(v) ? v.join(", ") : String(v);
     },
+    // The steps the new version adds to `install_notes`; an older core does not send them.
+    get newInstallNotes() {
+      return (this.plan && this.plan.manifest.install_notes_added) || [];
+    },
     get hasManualSteps() {
       var m = this.plan.manifest;
       return m.keycloak.clients_added.length || Object.keys(m.keycloak.mappers_added).length
-        || m.replace_secrets_added.length;
+        || m.replace_secrets_added.length || this.newInstallNotes.length;
     },
     // The label of the button: "Upgrade to {version}" in the language of the page.
     get applyLabel() {
