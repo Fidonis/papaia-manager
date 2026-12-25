@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -24,6 +25,8 @@ from typing import Any
 
 import pytest
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 _SESSION_SECRET = "test-session-secret-value"
 _CONFIG_DIR = tempfile.mkdtemp(prefix="papaia-addon-upgrade-config-")
@@ -42,12 +45,13 @@ os.environ.update(
 # PAPAIA_CONFIG_DIR / PAPAIA_WORKSPACE_DIR are set per test by the fixture, for
 # the reason spelled out in test_api_restore_scoped.py.
 
+from fake_keycloak import TOKEN, FakeKeycloak  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from itsdangerous import TimestampSigner  # noqa: E402
 
 from app import main as app_main  # noqa: E402
 from app.config import get_settings  # noqa: E402
-from app.core import addon_upgrades, core_catalogs  # noqa: E402
+from app.core import addon_roles, addon_upgrades, core_catalogs  # noqa: E402
 from app.core.catalogs import (  # noqa: E402
     Catalog,
     CatalogRegistry,
@@ -59,7 +63,8 @@ from app.core.ctl import CtlError  # noqa: E402
 from app.core.jobs import Job, JobCallback, JobContext  # noqa: E402
 from app.core.snapshots import load_installed, managed_snapshot_path, record_installed  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.routers import api_addons  # noqa: E402
+from app.routers import api_addon_roles, api_addons  # noqa: E402
+from app.routers.users_deps import get_keycloak_transport  # noqa: E402
 
 _CSRF = "test-csrf-token-value"
 _CONFIG = Path(_CONFIG_DIR)
@@ -1385,3 +1390,307 @@ def test_a_failed_upgrade_dry_run_that_blocks_nothing_is_no_plan(
 
     assert response.status_code == 409, response.text
     assert response.json()["detail"] == "ERROR: the dry run stopped"
+
+
+# ── Realm roles the other version drops (core ADR 0049) ──────────────────────
+
+
+class _Roles:
+    """The core's review step and the Keycloak that says who holds the listed role."""
+
+    def __init__(self) -> None:
+        self.keycloak = FakeKeycloak()
+        self.keycloak.roles["docs-old"] = {
+            "id": "docs-old", "name": "docs-old", "composite": False, "clientRole": False,
+        }
+        self.keycloak.add_user("adam", roles=("docs-old",))
+        self.dropped = ["docs-old"]
+        # The core cannot say which roles these are.
+        self.unlisted = False
+        # The version directory each review was asked about.
+        self.asked: list[str | None] = []
+
+    def _write(self, plan_file: str) -> None:
+        Path(plan_file).write_text(json.dumps({"roles": self.dropped}), encoding="utf-8")
+
+    async def review(self, *, plan_file: str, new_path: str | None = None, **_: Any) -> Any:
+        self.asked.append(new_path)
+        if self.unlisted:
+            return 11, "", ""
+        self._write(plan_file)
+        return (10 if self.dropped else 0), "", ""
+
+
+@pytest.fixture
+def roles(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> _Roles:
+    # A realm's token endpoint, which the address of its Admin API is derived from.
+    monkeypatch.setenv(
+        "OIDC_ISSUER_KC_TOKEN", "https://kc.test/realms/papaia/protocol/openid-connect/token"
+    )
+    get_settings.cache_clear()
+    fake = _Roles()
+    client.app.dependency_overrides[get_keycloak_transport] = fake.keycloak.transport
+    monkeypatch.setattr(addon_roles, "review_addon_roles", fake.review)
+
+    async def token(_: Any) -> str:
+        return TOKEN
+
+    monkeypatch.setattr(api_addon_roles, "user_access_token", token)
+    return fake
+
+
+# `addon.sh` of a core that lists and deletes dropped roles; 1.15.0 has the first step only.
+_UNINSTALL_STEP = "_addon_review_roles() {\n}\n"
+_DROPPED_STEP = "_addon_review_dropped_roles() {\n}\n"
+
+
+def _core_steps(*steps: str) -> None:
+    script = _WORKSPACE / "papaia" / "tools" / "lib" / "sh" / "addon.sh"
+    script.write_text("cmd_addon_upgrade() {\n}\n" + "".join(steps))
+
+
+def _as_identity_admin(client: TestClient) -> TestClient:
+    session = {
+        "user": {
+            "sub": "u-1", "preferred_username": "tester", "roles": ["admin", "papaia-admin"],
+            "exp": int(time.time()) + 3600,
+        },
+        "_csrf_token": _CSRF,
+    }
+    payload = base64.b64encode(json.dumps(session).encode())
+    client.cookies.clear()
+    client.cookies.set(
+        "papaia_manager_session", TimestampSigner(_SESSION_SECRET).sign(payload).decode()
+    )
+    return client
+
+
+def _identity_post(client: TestClient, path: str, body: dict[str, Any] | None = None) -> Any:
+    return _as_identity_admin(client).post(
+        f"/api/v1/addons/{path}", json=body or {}, headers={"X-CSRF-Token": _CSRF}
+    )
+
+
+def _dropping_world(ctl: _FakeCtl, *steps: str) -> None:
+    """An upgrade whose new version drops a role, on a core with `steps`."""
+    _world()
+    _core_steps(*steps)
+    ctl.plan["roles_dropped"] = ["docs-old"]
+
+
+def _reviewed(client: TestClient) -> dict[str, Any]:
+    response = _identity_post(client, "paperless/upgrade-plan")
+    assert response.status_code == 200, response.text
+    return response.json()  # type: ignore[no-any-return]
+
+
+def _upgrade_body(plan: dict[str, Any], confirm: str | None = None) -> dict[str, Any]:
+    body: dict[str, Any] = {"revision": plan["revision"], "env": {"NEW_MAIL": "a@b.test"}}
+    if confirm is not None:
+        body["confirm_delete_roles"] = confirm
+    return body
+
+
+def test_the_upgrade_review_lists_the_dropped_roles_with_their_holders(
+    client: TestClient, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+
+    plan = _reviewed(client)
+
+    offer = plan["role_removal"]
+    assert offer["state"] == "listed"
+    assert [(r["name"], r["users"]) for r in offer["roles"]] == [("docs-old", ["adam"])]
+    staged = managed_snapshot_path(_WORKSPACE_DIR, "cat", "paperless", plan["revision"])
+    assert roles.asked == [str(staged)]
+
+
+def test_an_upgrade_that_drops_nothing_shows_no_roles(
+    client: TestClient, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    _world()
+    _core_steps(_UNINSTALL_STEP, _DROPPED_STEP)
+    roles.dropped = []
+
+    assert _reviewed(client)["role_removal"] == {"state": "none"}
+
+
+def test_an_upgrade_whose_dropped_roles_cannot_be_told_says_so(
+    client: TestClient, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    # The plan of such a version names no dropped role.
+    _world()
+    _core_steps(_UNINSTALL_STEP, _DROPPED_STEP)
+    roles.unlisted = True
+
+    assert _reviewed(client)["role_removal"] == {"state": "unlisted"}
+
+
+@pytest.mark.parametrize("confirm", [False, True])
+def test_the_flag_is_passed_on_only_with_a_confirmation(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    confirm: bool,
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+    plan = _reviewed(client)
+    body = _upgrade_body(plan, plan["role_removal"]["confirm"] if confirm else None)
+
+    response = _identity_post(client, "paperless/upgrade", body)
+    assert response.status_code == 202, response.text
+    _run(queue, tmp_path / "job.log", action="upgrade")
+
+    (flags,) = [f for verb, f in ctl.calls if verb == "upgrade" and "--dry-run" not in f]
+    assert ("--delete-roles" in flags) is confirm
+    assert queue.enqueued[0]["params"].get("delete_roles") == (["docs-old"] if confirm else None)
+
+
+@pytest.mark.parametrize("steps", [(), (_UNINSTALL_STEP,)])
+def test_an_upgrade_on_a_core_without_the_step_keeps_the_roles(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles,
+    steps: tuple[str, ...],
+) -> None:
+    _dropping_world(ctl, *steps)
+    plan = _reviewed(client)
+
+    assert plan["role_removal"] == {"state": "none"}
+    response = _identity_post(
+        client, "paperless/upgrade", _upgrade_body(plan, "sha256:" + "0" * 64)
+    )
+    assert response.status_code == 409
+    assert queue.enqueued == []
+    assert roles.asked == []
+
+
+def test_a_distributed_installation_takes_no_confirmation_for_an_upgrade(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+    deployed = yaml.safe_load((_CONFIG / "deployment.yaml").read_text(encoding="utf-8"))
+    deployed["topology"] = {"mode": "distributed"}
+    (_CONFIG / "deployment.yaml").write_text(yaml.safe_dump(deployed), encoding="utf-8")
+
+    plan = _reviewed(client)
+
+    assert plan["role_removal"] == {"state": "none"}
+    response = _identity_post(
+        client, "paperless/upgrade", _upgrade_body(plan, "sha256:" + "0" * 64)
+    )
+    assert response.status_code == 409
+    assert queue.enqueued == []
+
+
+def test_an_upgrade_job_whose_dropped_roles_changed_upgrades_nothing(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+    plan = _reviewed(client)
+    body = _upgrade_body(plan, plan["role_removal"]["confirm"])
+    assert _identity_post(client, "paperless/upgrade", body).status_code == 202
+    roles.dropped = ["docs-old", "docs-more"]
+
+    with pytest.raises(CtlError, match="Nothing was changed"):
+        _run(queue, tmp_path / "job.log", action="upgrade")
+
+    assert [f for verb, f in ctl.calls if verb == "upgrade" and "--dry-run" not in f] == []
+    assert ctl.answers_path is None
+
+
+def _refusing_ctl(monkeypatch: pytest.MonkeyPatch, roles: _Roles) -> None:
+    """papaia-ctl that can no longer list the roles when the job runs it."""
+
+    async def run(**_: Any) -> AsyncIterator[str]:
+        async def stream() -> AsyncIterator[str]:
+            roles.unlisted = True
+            yield "refused"
+            raise CtlError("papaia-ctl exited with code 2", 2)
+
+        return stream()
+
+    monkeypatch.setattr(api_addons, "run_addon_verb", run)
+
+
+def test_an_upgrade_refused_for_want_of_the_list_says_so(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+    plan = _reviewed(client)
+    body = _upgrade_body(plan, plan["role_removal"]["confirm"])
+    assert _identity_post(client, "paperless/upgrade", body).status_code == 202
+    _refusing_ctl(monkeypatch, roles)
+
+    with pytest.raises(CtlError, match="roles cannot be listed now"):
+        _run(queue, tmp_path / "job.log", action="upgrade")
+
+
+def test_a_rollback_refused_for_want_of_the_list_says_so(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    old = _droppable_rollback(_UNINSTALL_STEP, _DROPPED_STEP)
+    body = {"confirm_delete_roles": _rollback_offer(client)["confirm"]}
+    assert _identity_post(client, "paperless/rollback", body).status_code == 202
+    _refusing_ctl(monkeypatch, roles)
+
+    with pytest.raises(CtlError, match="roles cannot be listed now"):
+        _run(queue, tmp_path / "job.log", action="rollback")
+
+    assert roles.asked[-1] == str(old)
+
+
+def _droppable_rollback(*steps: str) -> Path:
+    old, _new = _upgraded_world()
+    _core_steps(*steps)
+    return old
+
+
+def _rollback_offer(client: TestClient) -> dict[str, Any]:
+    response = _as_identity_admin(client).get("/api/v1/addons/paperless/rollback-roles")
+    assert response.status_code == 200, response.text
+    return response.json()  # type: ignore[no-any-return]
+
+
+@pytest.mark.parametrize("confirm", [False, True])
+def test_a_rollback_deletes_roles_only_with_a_confirmation(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    confirm: bool,
+) -> None:
+    old = _droppable_rollback(_UNINSTALL_STEP, _DROPPED_STEP)
+    offer = _rollback_offer(client)
+    assert offer["state"] == "listed"
+    body = {"confirm_delete_roles": offer["confirm"]} if confirm else {}
+
+    response = _identity_post(client, "paperless/rollback", body)
+    assert response.status_code == 202, response.text
+    _run(queue, tmp_path / "job.log", action="rollback")
+
+    assert ctl.calls == [("rollback", ["-y", "--delete-roles"] if confirm else ["-y"])]
+    assert set(roles.asked) == {str(old)}
+
+
+def test_a_rollback_on_a_core_without_the_step_takes_no_confirmation(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    _droppable_rollback(_UNINSTALL_STEP)
+
+    assert _rollback_offer(client) == {"state": "none"}
+    response = _identity_post(
+        client, "paperless/rollback", {"confirm_delete_roles": "sha256:" + "0" * 64}
+    )
+    assert response.status_code == 409
+    assert queue.enqueued == []
+
+
+def test_a_rollback_job_whose_dropped_roles_changed_rolls_nothing_back(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path
+) -> None:
+    _droppable_rollback(_UNINSTALL_STEP, _DROPPED_STEP)
+    confirm = _rollback_offer(client)["confirm"]
+    body = {"confirm_delete_roles": confirm}
+    assert _identity_post(client, "paperless/rollback", body).status_code == 202
+    roles.dropped = []
+
+    with pytest.raises(CtlError, match="Nothing was changed"):
+        _run(queue, tmp_path / "job.log", action="rollback")
+
+    assert ctl.calls == []

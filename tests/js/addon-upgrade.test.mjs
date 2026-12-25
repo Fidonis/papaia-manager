@@ -238,3 +238,40 @@ test("steps the new version adds to the install notes are manual steps; an older
   assert.ok(newer.hasManualSteps);
   assert.ok(newer.hasManifestChanges);
 });
+
+test("the dropped roles are deleted only when ticked, and a new plan unticks them", async () => {
+  const offer = { state: "listed", confirm: "sha256:" + "c".repeat(64), roles: [] };
+  const { component, sent } = applying({}, { role_removal: offer });
+  await component.load();
+  assert.equal(component.deleteRoles, false);
+  await component.apply();
+  assert.ok(!("confirm_delete_roles" in JSON.parse(sent[1].options.body)));
+  component.deleteRoles = true;
+  await component.apply();
+  assert.equal(JSON.parse(sent[2].options.body).confirm_delete_roles, offer.confirm);
+  await component.replan();
+  assert.equal(component.deleteRoles, false);
+});
+
+test("a refused confirmation brings a fresh, unticked list and keeps the reason", async () => {
+  const offer = { state: "listed", confirm: "sha256:" + "c".repeat(64), roles: [] };
+  const { component, sent } = applying({}, { role_removal: offer });
+  await component.load();
+  await component.apply();
+  assert.equal(sent.length, 2);
+  component.deleteRoles = true;
+  await component.apply();
+  assert.equal(sent[3].url, "/api/v1/addons/paper%20less/upgrade-plan");
+  assert.equal(JSON.parse(sent[3].options.body).revision, "rev-1");
+  assert.equal(component.deleteRoles, false);
+  assert.equal(component.error, "review it again");
+  assert.equal(component.submitting, false);
+});
+
+test("a ticked box sends nothing without a listed offer", async () => {
+  const { component, sent } = applying({}, { role_removal: { state: "forbidden", names: ["x"] } });
+  await component.load();
+  component.deleteRoles = true;
+  await component.apply();
+  assert.ok(!("confirm_delete_roles" in JSON.parse(sent[1].options.body)));
+});

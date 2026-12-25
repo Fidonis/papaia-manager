@@ -30,6 +30,7 @@ from app.i18n import gettext as _
 from app.i18n.middleware import LocaleMiddleware, settings_for_scope
 from app.routers import (
     account,
+    api_addon_roles,
     api_addons,
     api_audit,
     api_catalogs,
@@ -153,6 +154,7 @@ def create_app() -> FastAPI:
     app.include_router(api_ingest.router)
     app.include_router(api_ingest_jobs.router)
     app.include_router(api_ingest_sources.router)
+    app.include_router(api_addon_roles.router)
     app.include_router(api_addons.router)
     app.include_router(api_jobs.router)
     app.include_router(api_knowledge_map.router)

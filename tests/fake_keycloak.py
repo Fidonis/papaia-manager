@@ -51,6 +51,8 @@ class FakeKeycloak:
             "default-roles-papaia": ["offline_access", "uma_authorization"],
         }
         self.sessions: dict[str, list[dict[str, Any]]] = {}
+        # The group paths each role is mapped to.
+        self.role_groups: dict[str, list[str]] = {}
         # Clients by clientId, with their internal ids; offline sessions (delegations) per
         # clientId, as Keycloak lists them under /clients/<id>/offline-sessions.
         self.clients: dict[str, str] = {
@@ -226,7 +228,7 @@ class FakeKeycloak:
 
         if path == "/roles" and method == "GET":
             return httpx.Response(200, json=list(self.roles.values()))
-        match = re.fullmatch(r"/roles(?:/([^/]+)(/composites|/users)?)?", path)
+        match = re.fullmatch(r"/roles(?:/([^/]+)(/composites|/users|/groups)?)?", path)
         if match:
             return self._role_route(method, match[1], match[2] or "", params, body)
 
@@ -319,6 +321,13 @@ class FakeKeycloak:
             ]
             first, limit = int(params.get("first", 0)), int(params.get("max", 100))
             return httpx.Response(200, json=holders[first : first + limit])
+        if rest == "/groups" and method == "GET":
+            groups = [
+                {"id": path, "name": path.rsplit("/", 1)[-1], "path": path}
+                for path in self.role_groups.get(name, [])
+            ]
+            first, limit = int(params.get("first", 0)), int(params.get("max", 100))
+            return httpx.Response(200, json=groups[first : first + limit])
         return _err(404, f"No route for {method} /roles/{name}{rest}")
 
     def _matching(self, search: str) -> list[dict[str, Any]]:

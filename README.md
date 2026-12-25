@@ -1154,6 +1154,20 @@ directory, with its generated passwords), so installing it again uses both; olde
 cores delete the configuration files with the add-on. The uninstall dialog names
 what the running core keeps.
 
+*Realm roles.* An uninstall, an upgrade and a rollback keep the realm roles an add-on
+leaves behind unless the deletion is confirmed. Where papAIa core lists them (uninstall
+from 1.15.0 on; upgrade and rollback with a core that lists the roles a version drops),
+the uninstall and rollback dialogs and the upgrade review show each role `papaia-ctl`
+would delete, with its users, its groups and the composite roles that contain it. The box
+to delete them is never ticked by itself. Only then is `--delete-roles` passed, and the
+job asks the core again first and changes nothing if the roles are no longer the
+confirmed ones. Ticking it needs `MANAGER_IDENTITY_ADMIN_ROLE`; who holds a role is read
+from Keycloak with that account's own token. Nothing is offered with an external identity
+provider, and in a distributed installation not for upgrade and rollback. papaia-ctl
+still keeps a role that another module needs, or that containers of the version before may
+still use, and the job log says so. Roles that stayed at an uninstall can be deleted on
+the host with `papaia-ctl addon uninstall <name> --delete-roles`.
+
 **Status model.** Each add-on resolves to one of five states, merged from
 the catalog scan, `deployment.yaml`, and live Docker container labels:
 `available`, `installed`, `running`, `inactive`, `unmanaged` (an
@@ -1860,12 +1874,16 @@ POST /api/v1/addons/{name}/stop            # {clean_up?} → 202
 POST /api/v1/addons/{name}/restart         # {clean_up?} stop then start → 202
 POST /api/v1/addons/{name}/remove          # stop and remove the containers, then deactivate → 202; 409 without its docker-compose.yml
                                            #   or while an active add-on requires it
-POST /api/v1/addons/{name}/uninstall       # → 202; 409 while an active add-on requires it
+GET  /api/v1/addons/{name}/uninstall-roles  # the realm roles an uninstall could delete too → {state: none|unlisted|forbidden|listed, roles?, confirm?}
+GET  /api/v1/addons/{name}/rollback-roles   # the same for the roles the earlier version does not declare
+POST /api/v1/addons/{name}/uninstall       # {clean_up?, confirm_delete_roles?} → 202; 409 while an active add-on requires it
+                                           #   confirm_delete_roles: the `confirm` of the list; 403 without the identity role,
+                                           #   409 if the list is no longer that one (upgrade and rollback the same)
 POST /api/v1/addons/{name}/actions/{action} # run an action the manifest declares → 202; 404 if undeclared or the add-on is not active, 409 in a distributed installation
 GET  /api/v1/addons/upgrades                # {supported, upgrades: [{name, installed, available, catalog}]}
-POST /api/v1/addons/{name}/upgrade-plan     # {revision?, accept_unlisted_images?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, name_changes, form}
-POST /api/v1/addons/{name}/upgrade          # {env?, revision?, backup?, accept_names?, accept_unlisted_images?} → 202; 409 if the gate refuses or the confirmation is missing, 422 for a missing value
-POST /api/v1/addons/{name}/rollback        # {restore_data?} → 202; 409 without an earlier version
+POST /api/v1/addons/{name}/upgrade-plan     # {revision?, accept_unlisted_images?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, name_changes, form, role_removal}
+POST /api/v1/addons/{name}/upgrade          # {env?, revision?, backup?, accept_names?, accept_unlisted_images?, confirm_delete_roles?} → 202; 409 if the gate refuses or the confirmation is missing, 422 for a missing value
+POST /api/v1/addons/{name}/rollback        # {restore_data?, confirm_delete_roles?} → 202; 409 without an earlier version
 POST /api/v1/addons/{name}/save-config     # → 202
 POST /api/v1/addons/{name}/check           # synchronous compatibility check
 

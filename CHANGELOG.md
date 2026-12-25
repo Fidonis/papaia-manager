@@ -19,6 +19,13 @@ based on merged pull requests; this file mirrors the published releases.
   classes, of roles or of the day of a last run queues a render of it
   (`papaia-ctl start --profiles=knowledge-map`), without anyone asking for it; a stopped map is
   not started.
+- The uninstall dialog, the rollback dialog and the upgrade review offer to delete the realm roles
+  an add-on leaves behind. They show the roles `papaia-ctl` would delete, each with its users,
+  groups and the composite roles that contain it. The box is never ticked by itself,
+  `--delete-roles` is passed only for a confirmation of exactly that list, and giving it needs
+  `MANAGER_IDENTITY_ADMIN_ROLE`. The uninstall needs papAIa core 1.15.0 or newer, upgrade and
+  rollback a core that lists the roles a version drops; with an older core everything behaves as
+  before (Fidonis/papaia#903).
 - The install notes of an add-on (`install_notes`, the steps to do by hand) are listed on the
   page of the installed add-on; an install started from a gallery card links to them, and the
   review of an upgrade lists the ones the new version adds (Fidonis/papaia#243).

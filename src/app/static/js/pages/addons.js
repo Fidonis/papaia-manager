@@ -8,7 +8,8 @@
 //   catalogRefresh  the "Refresh catalogs" button in the header of the add-ons page;
 //   addonControls   the verbs of one add-on (partials/_addon_controls.html): start, stop,
 //                   install with its form, remove and uninstall after their dialogs, the
-//                   maintenance actions, the rollback and the configuration editor.
+//                   maintenance actions, the rollback and the configuration editor. The
+//                   uninstall and rollback dialogs ask which realm roles could go as well.
 //
 // The macros say where a verb runs (`detail` on the add-on's page, `gallery` on a gallery
 // card); the component maps it to the action of core/actions.js that redraws that view and
@@ -103,6 +104,14 @@ export function addonControls({ actions, htmx, describe, win }) {
     acceptImages: false,
     // Counts the closed install dialogs, so that an answer that comes too late is dropped.
     closed: 0,
+    // The realm roles that could go with an uninstall or a rollback (partials/_role_removal.html):
+    // what the API answered, and whether they are ticked for deletion. Asked for again each time
+    // a dialog opens, and never ticked by itself.
+    roleOffer: null,
+    rolesLoading: false,
+    deleteRoles: false,
+    // Counts the questions about roles, so that an answer to an earlier dialog is dropped.
+    roleQuestion: 0,
 
     // A verb without a dialog (start, stop) or after its dialog (remove, uninstall). The
     // buttons stay locked once the job runs: the swap that follows replaces them.
@@ -121,6 +130,42 @@ export function addonControls({ actions, htmx, describe, win }) {
     confirmRun(ref, fn, name, verb) {
       this.$refs[ref].close();
       return this.run(fn, name, verb);
+    },
+
+    forgetRoles() {
+      this.roleQuestion += 1;
+      this.roleOffer = null;
+      this.rolesLoading = false;
+      this.deleteRoles = false;
+    },
+
+    // What `addon <kind>` of `name` could delete: kind is "uninstall" or "rollback".
+    loadRoles(name, kind) {
+      this.forgetRoles();
+      const asked = this.roleQuestion;
+      this.rolesLoading = true;
+      return actions.ragRequest("GET", "/api/v1/addons/" + name + "/" + kind + "-roles").then((result) => {
+        if (asked !== this.roleQuestion) return;
+        this.roleOffer = result.ok ? result.data : { state: "unlisted" };
+        this.rolesLoading = false;
+      });
+    },
+
+    // What a ticked deletion adds to a request: the confirmation of exactly the shown list.
+    rolesConfirmation() {
+      const offer = this.roleOffer;
+      return this.deleteRoles && offer && offer.state === "listed" ? { confirm_delete_roles: offer.confirm } : {};
+    },
+
+    openUninstall(name) {
+      this.$refs.uninstallModal.showModal();
+      return this.loadRoles(name, "uninstall");
+    },
+
+    uninstall(fn, name) {
+      const body = this.rolesConfirmation();
+      this.$refs.uninstallModal.close();
+      return this.run(fn, name, "uninstall", body);
     },
 
     // Opens the install dialog when the page was reached from the Modules page (`?install=1`),
@@ -252,15 +297,19 @@ export function addonControls({ actions, htmx, describe, win }) {
       this.refusedReference = parts.referenceLabel + ": " + parts.correlationId;
     },
 
-    openRollback() {
+    // `name` only where the dialog asks about realm roles.
+    openRollback(name) {
       this.mode = "";
+      this.forgetRoles();
       this.$refs.rollbackModal.showModal();
+      return name ? this.loadRoles(name, "rollback") : undefined;
     },
 
     rollback(name) {
+      const body = { restore_data: this.mode === "data", ...this.rolesConfirmation() };
       this.$refs.rollbackModal.close();
       this.busy = true;
-      return actions.addonAction(name, "rollback", { restore_data: this.mode === "data" }).then((ok) => {
+      return actions.addonAction(name, "rollback", body).then((ok) => {
         if (!ok) this.busy = false;
       });
     },

@@ -23,6 +23,9 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
     values: {}, backup: true, submitting: false, applied: false,
     // The opt-in for images the bill of materials does not list; the plan is made with it.
     acceptImages: false,
+    // Whether the realm roles the new version drops are ticked for deletion; never by itself,
+    // and not kept from an earlier plan.
+    deleteRoles: false,
     jobId: null, jobStatus: "", log: "",
 
     get missing() {
@@ -116,6 +119,7 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
         var data = await r.json();
         this.data = data;
         this.plan = data.plan;
+        this.deleteRoles = false;
       } catch (e) {
         this.error = String(e);
       } finally {
@@ -136,10 +140,13 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
       this.error = "";
       var env = {};
       var self = this;
+      var roles = this.data.role_removal;
       Object.keys(this.values).forEach(function (k) {
         var v = (self.values[k] || "").trim();
         if (v) env[k] = v;
       });
+      // The confirmation of exactly the shown roles and who holds them.
+      var confirmRoles = this.deleteRoles && roles && roles.state === "listed" ? roles.confirm : undefined;
       try {
         var r = await fetchImpl(base + "/upgrade", {
           method: "POST",
@@ -151,10 +158,18 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
             backup: this.backup,
             accept_names: this.plan.names && this.plan.names.confirmation_required ? this.plan.names.hash : undefined,
             accept_unlisted_images: this.acceptImages || undefined,
+            confirm_delete_roles: confirmRoles,
           }),
         });
         if (authGuard(r)) return;
-        if (!r.ok) { this.error = await messageOf(r); this.submitting = false; return; }
+        if (!r.ok) {
+          this.error = await messageOf(r);
+          // The confirmed list may be out of date: the plan is asked for again, which unticks
+          // the box, and the refusal stays on the page.
+          if (r.status === 409 && confirmRoles) await this.load();
+          this.submitting = false;
+          return;
+        }
         var job = await r.json();
         this.jobId = job.job_id;
         this.jobStatus = "queued";
