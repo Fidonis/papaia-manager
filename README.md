@@ -808,6 +808,22 @@ job column of a run, which is how the runs of a job deleted earlier are cleaned 
 The time of a job's last run changes with it, so a job that is set to run when it was
 missed starts again at the next start of the ingester once no successful run is left.
 
+**Quality, approval and the block list.** With an ingester that announces `quality`, `review`
+and `blocks` (qdrant-ingest 1.3), a job has a tab *Quality* with three lists: the documents
+waiting for a decision, the documents with a quality flag (`empty`, `scanned`, `garbled`,
+`partial`; a flag the manager does not know is shown by its name) and the block list. The job
+editor then offers *Approval before indexing* (`review: off|new|flagged`); without all three
+features neither is offered, so no job is set to hold documents back that nobody could release,
+while a value already in `jobs.yaml` is kept. Approving starts no run: the next run indexes the
+document, and the ingester lists it as waiting until then (the page marks what was approved
+since it was opened). Rejecting puts a document on the block list. Blocking, also from the
+*Files* tab, asks first, removes the document from the index at once and keeps every later run
+from adding it; unblocking lets the next run index it as a new one. The ingester stores the
+signed-in person and the optional reason with each decision. The audit log records
+`rag.ingest.review`, `rag.ingest.block` and `rag.ingest.unblock` with the job, the decision and
+counts, never a document's name or the reason. An unknown job is a 404, a document that is not
+the job's a 422, an ingester without the features a 409.
+
 **Credentials.** A source refers to a credential by name, `${env:QI_SECRET_<NAME>}`
 in `jobs.yaml`. The ingester answers it from its environment (`QI_SECRET_*` in
 `ai/rag/.env`, which needs a restart) or from `ai/rag/catalog/secrets.yaml`, which
@@ -883,13 +899,15 @@ job is checked by the manager's own rules and saved, and the page says it could 
 be confirmed. The previous file is kept as `jobs.yaml.bak`. Comments in `jobs.yaml`
 are lost when the editor or the defaults form saves; editing the file as text keeps them.
 Every change is audited (`rag.ingest.job.*`, `rag.ingest.run.abort`,
-`rag.ingest.run.delete`, `rag.ingest.orphan.delete`, `rag.ingest.secret.*`, `rag.ingest.defaults.update`,
+`rag.ingest.run.delete`, `rag.ingest.review`, `rag.ingest.block`, `rag.ingest.unblock`,
+`rag.ingest.orphan.delete`, `rag.ingest.secret.*`, `rag.ingest.defaults.update`,
 `rag.ingest.catalog.raw`); a credential's value is never part of an entry.
 
 These pages use what the ingester reports it can do (`features` in its `/health`):
 `run_progress` (phase and progress of a run, dry runs), `documents` (the files of a
 job), `validate` (its rules for a job that is not saved yet), `delete_runs` (deleting a
-job's history) and `secret_store` (the credentials file). An older ingester keeps
+job's history), `secret_store` (the credentials file) and `quality`, `review` and `blocks` (the
+*Quality* tab). An older ingester keeps
 working with each part missing and an explanation where it would be: no progress, a
 files tab that says so, the manager's own checks, no way to delete runs (deleting a
 job leaves them in its history), and no stored credentials. `qdrant-ingest` 1.0.0 reports
@@ -1282,6 +1300,19 @@ construction). Docker keeps the state: the runner is started without `--rm`, so
 its status and log stay readable by the recreated manager container once the
 stack is back up. The page loses its connection while that happens, reconnects on
 its own, and reports the outcome.
+
+**Encrypted restore points.** With backup recipients configured in the core
+(`papaia-ctl backup recipients`), papaia-ctl encrypts every archive and restores the point only
+with the private key of one of them (`--identity`). The manager holds no such key and takes
+none, so it does not restore these points. It recognises them by the `recipients` of the
+catalogue entry or the `encryption` block of the manifest, marks them in the list, offers no
+restore and shows the command an administrator runs on the host instead
+(`papaia-ctl restore --restore-point=<id> --identity=- -y`, for a point of one add-on
+`restore-scoped` with its `--only`). Both restore routes refuse such a point with 409 and
+`detail.code: restore_point_encrypted` before a container or a job is started; `detail.command`
+is the command, and null in a distributed installation, where papaia-ctl takes no key. The
+rollback of an add-on refuses `restore_data` the same way; going back to the earlier code
+stays possible.
 
 **Core upgrades.** An admin-only `/upgrade` page that moves the whole deployment
 to a newer papAIa release. It is two halves. The check resolves the target tag,
@@ -1826,6 +1857,11 @@ DELETE /api/v1/rag/ingest/jobs/{id}        # ?etag=&purge= also remove what it e
 POST   /api/v1/rag/ingest/jobs/{id}/enable   # and /disable (enabled: false) and /resume (scheduling)
 POST   /api/v1/rag/ingest/jobs/{id}/run    # {mode?, full_scope?, dry_run?, skip_sync?, force?, delete_vanished?, confirm_*} → 202 {run_id}
 GET    /api/v1/rag/ingest/jobs/{id}/files  # ?status=&q=&run_id=&order=&limit=&offset= what happened to each file
+GET    /api/v1/rag/ingest/jobs/{id}/quality  # ?limit=&offset= the documents with a quality flag
+POST   /api/v1/rag/ingest/jobs/{id}/review   # {sources: [1..500], decision: "approve"|"reject", reason?} → {approved, rejected, removed}
+GET    /api/v1/rag/ingest/jobs/{id}/blocks   # the block list
+POST   /api/v1/rag/ingest/jobs/{id}/blocks   # {sources: [1..500], reason?} → {blocked, removed}; takes them out of the index at once
+DELETE /api/v1/rag/ingest/jobs/{id}/blocks   # ?source= take one document off the block list
 GET    /api/v1/rag/ingest/jobs/{id}/preview  # the files the saved filters match
 GET    /api/v1/rag/ingest/jobs/{id}/runs   # the runs of one job
 POST   /api/v1/rag/ingest/jobs/{id}/runs/delete  # {since?, until?, dry_run?} whole days, both included; counts or deletes the history
@@ -1912,7 +1948,7 @@ POST   /api/v1/maintenance/backup                 # {retention_days?, node?} →
 GET    /api/v1/maintenance/schedule               # the schedule, next run, last backup, overdue
 PUT    /api/v1/maintenance/schedule               # {cron, timezone?, retention_days?, enabled?, run_on_startup?}
 DELETE /api/v1/maintenance/schedule               # remove it (also clears an unreadable file)
-POST   /api/v1/maintenance/restore                # {restore_point, restart_clean?} → 202; 409 for a restore point of one add-on
+POST   /api/v1/maintenance/restore                # {restore_point, restart_clean?} → 202; 409 for a restore point of one add-on, 409 `restore_point_encrypted` for an encrypted one
 POST   /api/v1/maintenance/restore/scoped         # {restore_point, only} part of a snapshot → 202 {job_id}
 GET    /api/v1/maintenance/restore/status
 DELETE /api/v1/maintenance/restore                # acknowledge a finished restore

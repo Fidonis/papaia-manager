@@ -165,6 +165,51 @@ def _backup_dir(settings: Settings) -> Path:
     return backup_dir
 
 
+def _host_command(
+    settings: Settings, point: backups.RestorePoint, only: list[str] | None = None
+) -> str | None:
+    """The command for the host, or None where papaia-ctl has none: it takes no key in a
+    distributed installation."""
+    if nodes.is_distributed(settings.papaia_config_dir):
+        return None
+    return backups.host_restore_command(
+        ctl.papaia_ctl_path(settings.papaia_workspace_dir),
+        settings.papaia_config_dir,
+        point,
+        only or (),
+    )
+
+
+def _refuse_encrypted(
+    settings: Settings,
+    backup_dir: Path,
+    point: backups.RestorePoint,
+    only: list[str] | None = None,
+) -> None:
+    """409 for an encrypted point: papaia-ctl needs a private key the manager does not hold.
+
+    papaia-ctl refuses it as well, but only inside the runner or the job. Asked first, so
+    that neither is started for a restore that cannot happen.
+    """
+    if not backups.is_encrypted(point, backups.snapshot_manifest(backup_dir, point.id)):
+        return
+    command = _host_command(settings, point, only)
+    if command is None:
+        message = _(
+            "Restore point %(id)s is encrypted. This papAIa version cannot restore an "
+            "encrypted restore point in a distributed installation."
+        ) % {"id": point.id}
+    else:
+        message = _(
+            "Restore point %(id)s is encrypted. The manager holds no backup key, so it can "
+            "only be restored on the host: %(command)s"
+        ) % {"id": point.id, "command": command}
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={"code": backups.ERROR_ENCRYPTED, "message": message, "command": command},
+    )
+
+
 async def _require_no_runner() -> None:
     """Reject the request if a restore or upgrade runner is active.
 
@@ -233,8 +278,11 @@ async def restore_point_detail(
             ) % {"restore_point_id": restore_point_id}
         )
     manifest = backups.snapshot_manifest(backup_dir, restore_point_id)
+    encrypted = backups.is_encrypted(point, manifest)
     return {
         **backups.restore_point_to_dict(point),
+        "encrypted": encrypted,
+        "host_command": _host_command(settings, point) if encrypted else None,
         "manifest": manifest,
         "artifact_list": (manifest or {}).get("artifacts") or [],
     }
@@ -531,6 +579,7 @@ async def start_restore(
                 ) % {"id": point.id}
             ),
         )
+    _refuse_encrypted(settings, backup_dir, point)
     if point.is_scoped:
         # papaia-ctl refuses it as well; saying so here spares the detached
         # runner container being started only to fail.
@@ -642,6 +691,7 @@ async def start_scoped_restore(
                 ) % {"id": point.id}
             ),
         )
+    _refuse_encrypted(settings, backup_dir, point, body.only)
 
     manifest = backups.snapshot_manifest(backup_dir, point.id)
     groups = restore_scope.build_groups(

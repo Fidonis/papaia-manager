@@ -459,6 +459,36 @@ def test_the_detail_panel_runs_on_the_add_on_component() -> None:
     assert "saveConfig('demo', false)" in html and "saveConfig('demo', true)" in html
 
 
+@pytest.mark.parametrize("command", ["papaia-ctl restore-scoped --identity=- -y", None])
+def test_the_data_of_an_encrypted_restore_point_cannot_be_chosen_in_the_rollback_dialog(
+    command: str | None,
+) -> None:
+    html = templates.env.get_template("partials/addon_detail_content.html").render(
+        addon=_addon(
+            status="running",
+            installed_version="1.0.0",
+            previous={
+                "version": "0.9.0",
+                "available": True,
+                "restore_point": "rp-1",
+                "restore_point_available": True,
+                "restore_point_encrypted": True,
+                "restore_command": command,
+            },
+            upgrades_supported=True,
+        ),
+        request=None,
+    )
+    _assert_clean_fragment(html)
+    data = html[html.index('value="data" x-model="mode"') :]
+    assert "disabled" in data[: data.index(">")]
+    assert "rp-1 is encrypted and the manager holds no backup key" in html
+    if command:
+        assert f"{command}</code>" in html
+    else:
+        assert "distributed installation" in html and "</code>" not in data[:1500]
+
+
 @pytest.mark.parametrize(
     ("script", "offered"),
     [("_addon_review_roles() {\n}\n", False), ("_addon_review_dropped_roles() {\n}\n", True)],
