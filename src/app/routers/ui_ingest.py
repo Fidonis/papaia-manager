@@ -10,6 +10,7 @@ Lives apart from `ui.py` so that file does not grow by another thousand lines; i
 """
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 import yaml
@@ -18,8 +19,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.config import Settings, get_settings
 from app.core import connect_registry
-from app.core.ingest import catalog, job_forms, jobspec, service_uploads
-from app.core.ingest.errors import CatalogRejected, IngestError, NotFound
+from app.core.ingest import catalog, curation, job_forms, jobspec, service_uploads
+from app.core.ingest.errors import CatalogRejected, IngestError, InvalidRequest, NotFound
 from app.core.ingest.jobs_service import (
     FEATURE_CHUNK_PREVIEW,
     FEATURE_DELETE_RUNS,
@@ -30,6 +31,7 @@ from app.core.ingest.jobs_service import (
     FEATURE_SECRETS,
     FEATURE_TABLES,
     FEATURE_VALIDATE,
+    IngesterState,
     JobRow,
     JobsService,
 )
@@ -194,6 +196,12 @@ def _editor(
         # one refuses a catalog with keys it does not know. A job keeps them either way.
         "hybrid": FEATURE_HYBRID in features,
         "metadata": FEATURE_TABLES in features,
+        # Holding documents back is offered together with the tab that releases them.
+        "review": curation.offered(IngesterState(features=features)),
+        # A list: the data island sorts the keys of an object.
+        "reviews": [
+            {"value": value, "text": gettext(text)} for value, text in curation.REVIEW_TEXT.items()
+        ],
         "startups": job_forms.translated_texts(job_forms.STARTUP_TEXT),
         "presets": [{**p, "title": gettext(p["title"])} for p in job_forms.FILTER_PRESETS],
         "timezones": list(COMMON_TIMEZONES),
@@ -238,6 +246,7 @@ async def job_page(
         tuning=bool(row)
         and view.ingester.has(FEATURE_CHUNK_PREVIEW)
         and view.ingester.has(FEATURE_SANDBOX),
+        curation=bool(row) and curation.offered(view.ingester),
         tz=service.timezone(),
     )
 
@@ -412,6 +421,44 @@ def _service_uploads(settings: Settings, service: JobsService, job_id: str) -> d
     }
 
 
+async def _part(read: Awaitable[dict[str, Any]], offset: int) -> dict[str, Any]:
+    """One list of the Quality tab: its rows with their flags, or why there are none. A list
+    that cannot be read does not take the other two with it."""
+    try:
+        result = await read
+    except NotFound:
+        problem = gettext("The ingester does not know this job.")
+        return {"items": [], "total": 0, "offset": 0, "problem": problem}
+    except (IngestError, InvalidRequest) as exc:
+        return {"items": [], "total": 0, "offset": 0, "problem": str(exc)}
+    items = [
+        {**item, "flag_views": curation.flags(item.get("quality") or item.get("flags"))}
+        for item in result["items"]
+    ]
+    return {"items": items, "total": result["total"], "offset": offset, "problem": ""}
+
+
+async def _blocked_page(service: curation.Curation, job_id: str, offset: int) -> dict[str, Any]:
+    """The ingester answers the block list as a whole; the page shows it in pages."""
+    rows = await service.blocked(job_id)
+    return {"total": len(rows), "items": rows[offset : offset + FILES_PAGE]}
+
+
+async def _quality_parts(
+    service: JobsService, job_id: str, section: str, offset: int
+) -> dict[str, dict[str, Any]]:
+    """The lists of the Quality tab: all three from their start, or one of them at `offset`."""
+    reader = curation.Curation(service)
+    reads: dict[str, Callable[[int], Awaitable[dict[str, Any]]]] = {
+        "waiting": lambda at: reader.waiting(job_id, limit=FILES_PAGE, offset=at),
+        "flagged": lambda at: reader.flagged(job_id, limit=FILES_PAGE, offset=at),
+        "blocked": lambda at: _blocked_page(reader, job_id, at),
+    }
+    if section in reads:
+        return {section: await _part(reads[section](offset), offset)}
+    return {name: await _part(read(0), 0) for name, read in reads.items()}
+
+
 @router.get("/partials/ingest/jobs/{job_id}/{tab}", response_class=HTMLResponse)
 async def partial_job_tab(
     job_id: str,
@@ -425,9 +472,11 @@ async def partial_job_tab(
     run: Annotated[str, Query(max_length=64)] = "",
     offset: Annotated[int, Query(ge=0)] = 0,
     rows: Annotated[bool, Query()] = False,
+    section: Annotated[str, Query(max_length=20)] = "",
 ) -> HTMLResponse:
-    """One tab of a job: overview, runs, files (what happened to each), configuration and the
-    tuning wizard (whose content the browser loads from the tuning API)."""
+    """One tab of a job: overview, runs, files (what happened to each), quality (documents to
+    decide about and the block list), configuration and the tuning wizard (whose content the
+    browser loads from the tuning API)."""
     tz = service.timezone()
     try:
         row = await service.job_row(job_id)
@@ -492,6 +541,8 @@ async def partial_job_tab(
             limit=FILES_PAGE,
             offset=offset,
         )
+        for item in (result or {}).get("items", []):
+            item["flag_views"] = curation.flags(item.get("quality"))
         return _partial(
             request,
             user,
@@ -502,12 +553,31 @@ async def partial_job_tab(
             status_text={key: gettext(text) for key, text in FILE_STATUS_TEXT.items()},
             status_help={key: gettext(text) for key, text in FILE_STATUS_HELP.items()},
             rows_only=rows,
+            curation=curation.offered(state),
             selected_status=status,
             query=q,
             selected_run=run,
             offset=offset,
             page=FILES_PAGE,
             tz=tz,
+        )
+    if tab == "quality":
+        view = await service.overview()
+        supported = curation.offered(view.ingester)
+        parts = await _quality_parts(service, job_id, section, offset) if supported else {}
+        return _partial(
+            request,
+            user,
+            "partials/ingest_job_quality.html",
+            supported=supported,
+            row=row,
+            section=section if section in parts else "",
+            run_dialog=_run_dialog_payload(row, list(view.jobs)),
+            review_mode=(service.effective_job(job_id) or {}).get("review") or "off",
+            status_text={key: gettext(text) for key, text in FILE_STATUS_TEXT.items()},
+            page=FILES_PAGE,
+            tz=tz,
+            **parts,
         )
     if tab == "config":
         try:

@@ -79,6 +79,7 @@ def test_the_island_carries_every_sentence_the_components_read(
     texts = _island(_body(client, "/ingest/jobs"))["texts"]
     assert isinstance(texts, dict)
     source = (PAGES_JS / "ingest-components.js").read_text(encoding="utf-8")
+    source += (PAGES_JS / "ingest-curation-components.js").read_text(encoding="utf-8")
     used = set(re.findall(r"\btexts\.(\w+)", source))
     assert used and used <= set(texts), sorted(used - set(texts))
     # A counted noun is [one, other]; a sentence keeps its placeholders.

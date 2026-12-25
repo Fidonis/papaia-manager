@@ -47,6 +47,7 @@ from app.core.addon_upgrades import (
     write_answers_file,
 )
 from app.core.audit import write_audit_entry
+from app.core.backups import ERROR_ENCRYPTED
 from app.core.catalogs import (
     Catalog,
     catalog_scan_path,
@@ -1359,6 +1360,16 @@ async def rollback(
         raise HTTPException(status_code=409, detail=gettext(
             "the restore point taken before the upgrade no longer exists"
         ))
+    if body.restore_data and previous.restore_point_encrypted:
+        # papaia-ctl would refuse it in the job: `addon rollback` takes no private key.
+        raise HTTPException(status_code=409, detail={
+            "code": ERROR_ENCRYPTED,
+            "message": gettext(
+                "Restore point %(id)s is encrypted, so the manager cannot restore the data. "
+                "Roll back the code only and restore the data on the host."
+            ) % {"id": previous.restore_point},
+            "command": previous.restore_command,
+        })
 
     _roles: tuple[str, ...] = ()
     if body.confirm_delete_roles is not None:

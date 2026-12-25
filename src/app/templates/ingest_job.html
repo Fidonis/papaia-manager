@@ -78,6 +78,7 @@
   <button type="button" role="tab" class="tab whitespace-nowrap" data-tab="overview" data-ingest-action="tab" data-tab-name="overview">{% trans %}Overview{% endtrans %}</button>
   <button type="button" role="tab" class="tab whitespace-nowrap" data-tab="runs" data-ingest-action="tab" data-tab-name="runs">{% trans %}Runs{% endtrans %}</button>
   <button type="button" role="tab" class="tab whitespace-nowrap" data-tab="files" data-ingest-action="tab" data-tab-name="files">{% trans %}Files{% endtrans %}</button>
+  {% if curation %}<button type="button" role="tab" class="tab whitespace-nowrap" data-tab="quality" data-ingest-action="tab" data-tab-name="quality">{% trans %}Quality{% endtrans %}</button>{% endif %}
   <button type="button" role="tab" class="tab whitespace-nowrap" data-tab="config" data-ingest-action="tab" data-tab-name="config">{% trans %}Configuration{% endtrans %}</button>
   {% if tuning %}<button type="button" role="tab" class="tab whitespace-nowrap" data-tab="tuning" data-ingest-action="tab" data-tab-name="tuning">{% trans %}Tuning{% endtrans %}</button>{% endif %}
 </div>
@@ -87,6 +88,7 @@
 </div>
 
 {% include "partials/_ingest_dialogs.html" %}
+{% if curation %}{% include "partials/_ingest_curation_dialog.html" %}{% endif %}
 {{ failure_panel(_('This tab could not be loaded.'), pad="py-16") }}
 {% endif %}
 {#- Without a job there are no tabs to load. #}

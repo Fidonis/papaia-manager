@@ -175,6 +175,45 @@ async function walk(page, base, sent, steps) {
     }
   });
 
+  await step("approve, reject, block and unblock documents", async () => {
+    await open(page, base, "/ingest/jobs/handbook");
+    await page.locator('#job-tabs [data-tab="quality"]').click();
+    const waiting = page.locator("#quality-waiting");
+    const row = (part, name) => page.locator(`#quality-${part} tr`, { has: page.getByText(name) });
+    await row("flagged", "damaged.pdf").getByText("Unreadable text").waitFor({ timeout: STEP_MS });
+
+    await row("waiting", "draft-a.pdf").getByRole("checkbox").check();
+    await waiting.getByText("1 document selected").waitFor({ timeout: STEP_MS });
+    await waiting.getByRole("button", { name: "Approve selected" }).click();
+    await toast(page, /1 document approved/);
+    await row("waiting", "draft-a.pdf").getByText("Approved, waits for the next run")
+      .waitFor({ state: "visible", timeout: STEP_MS });
+    check(await row("waiting", "draft-b.pdf").getByText("Approved, waits for the next run").isHidden(),
+      "a document nobody approved is marked");
+
+    await row("waiting", "draft-b.pdf").getByRole("button", { name: "Reject…" }).click();
+    const dialog = page.locator("#ingest-curate[open]");
+    await dialog.getByText("Reject 1 document?").waitFor({ timeout: STEP_MS });
+    await page.fill("#ingest-curate-reason", "<b>draft</b>");
+    await dialog.getByRole("button", { name: "Reject", exact: true }).click();
+    await toast(page, "1 document rejected and blocked");
+    await row("blocked", "draft-b.pdf").getByText("<b>draft</b>").waitFor({ timeout: STEP_MS });
+
+    await page.locator('#job-tabs [data-tab="files"]').click();
+    const file = page.locator("#files-table tr", { has: page.getByText("rules.md") });
+    await file.locator(".dropdown [role=button]").click();
+    await file.getByRole("button", { name: "Remove from the index…" }).click();
+    await dialog.getByText("Remove 1 document from the index?").waitFor({ timeout: STEP_MS });
+    await dialog.getByRole("button", { name: "Remove and keep out", exact: true }).click();
+    await toast(page, "1 document blocked");
+    await file.waitFor({ state: "detached", timeout: STEP_MS });
+
+    await page.locator('#job-tabs [data-tab="quality"]').click();
+    await row("blocked", "rules.md").getByRole("button", { name: "Allow again" }).click();
+    await toast(page, /Document allowed again/);
+    await row("blocked", "rules.md").waitFor({ state: "detached", timeout: STEP_MS });
+  });
+
   await step("delete a job", async () => {
     await open(page, base, "/ingest/jobs");
     await jobRow(page, "archive").waitFor({ timeout: STEP_MS });

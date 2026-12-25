@@ -525,3 +525,158 @@ def test_clearing_a_restore_runner_is_audited(
 
     (entry,) = [e for e in _audit_entries() if e["action"] == "restore-clear"]
     assert entry["target"] == _POINTS[0]
+
+
+# ---------------------------------------------------------------------------
+# restore -- encrypted restore points
+# ---------------------------------------------------------------------------
+
+
+def _mark_encrypted(*, catalogue: bool = True, manifest: bool = True, **fields: Any) -> None:
+    """The first point as papaia-ctl writes it with backup recipients configured."""
+    recipients = [{"name": "operations", "key": "age1abc"}]
+    if catalogue:
+        path = Path(_BACKUP_DIR, "backup.yaml")
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data["backups"][0].update({"recipients": recipients, **fields})
+        path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    if manifest:
+        Path(_BACKUP_DIR, _POINTS[0], "manifest.yaml").write_text(
+            yaml.safe_dump({
+                "id": _POINTS[0],
+                "artifacts": [],
+                "encryption": {"format": "age-encryption.org/v1", "recipients": recipients},
+            }),
+            encoding="utf-8",
+        )
+
+
+@pytest.fixture
+def started(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[object]]:
+    """The restore runners that were started; the manifest of the first point goes afterwards."""
+    calls: list[object] = []
+
+    async def _fake_start_restore(**kwargs: Any) -> api_maintenance.runner.RunnerStatus:
+        calls.append(kwargs)
+        return api_maintenance.runner.RunnerStatus(
+            name="papaia-restore-x", target=kwargs["restore_point"], status="running",
+            exit_code=None, started_at="", finished_at="",
+        )  # fmt: skip
+
+    monkeypatch.setattr(api_maintenance.runner, "start_restore", _fake_start_restore)
+    yield calls
+    Path(_BACKUP_DIR, _POINTS[0], "manifest.yaml").unlink(missing_ok=True)
+
+
+def _restore(client: TestClient, point: str = _POINTS[0]) -> Any:
+    return _admin(client).post(
+        "/api/v1/maintenance/restore",
+        json={"restore_point": point, "restart_clean": True},
+        headers={"X-CSRF-Token": _CSRF},
+    )
+
+
+@pytest.mark.parametrize(
+    "where", [{}, {"manifest": False}, {"catalogue": False}], ids=["both", "catalogue", "manifest"]
+)
+def test_an_encrypted_point_is_refused_before_a_runner_is_started(
+    client: TestClient, started: list[object], where: dict[str, bool]
+) -> None:
+    _mark_encrypted(**where)
+    before = len(_audit_entries())
+
+    response = _restore(client)
+
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail["code"] == "restore_point_encrypted"
+    assert detail["command"].endswith(
+        f"/papaia/tools/papaia-ctl restore --config-dir={_CONFIG_DIR} "
+        f"--restore-point={_POINTS[0]} --identity=- -y"
+    )
+    assert detail["command"] in detail["message"]
+    assert started == []
+    assert len(_audit_entries()) == before, "nothing was started, so nothing is recorded"
+
+
+def test_an_encrypted_point_of_one_add_on_names_the_scoped_command(
+    client: TestClient, started: list[object]
+) -> None:
+    _mark_encrypted(scope=["addon:paperless"])
+
+    detail = _restore(client).json()["detail"]
+
+    assert detail["code"] == "restore_point_encrypted"
+    assert " restore-scoped " in detail["command"]
+    assert " --only=addon:paperless " in detail["command"]
+
+
+def test_a_distributed_installation_has_no_command_for_an_encrypted_point(
+    client: TestClient, started: list[object]
+) -> None:
+    _mark_encrypted()
+    deployment = Path(_CONFIG_DIR, "deployment.yaml")
+    deployment.write_text(yaml.safe_dump({"topology": {"mode": "distributed"}}), encoding="utf-8")
+    try:
+        response = _restore(client)
+        html = _admin(client).get("/partials/backup/restore-points").text
+    finally:
+        deployment.unlink()
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "restore_point_encrypted"
+    assert response.json()["detail"]["command"] is None
+    assert "--identity" not in html and "distributed installation" in html
+    assert started == []
+
+
+def test_an_unencrypted_point_next_to_an_encrypted_one_is_still_restored(
+    client: TestClient, started: list[object]
+) -> None:
+    _mark_encrypted()
+
+    assert _restore(client, _POINTS[1]).status_code == 202
+    assert len(started) == 1
+
+
+def test_the_refusal_is_for_administrators_with_the_csrf_token(
+    client: TestClient, started: list[object]
+) -> None:
+    _mark_encrypted()
+    url, body = "/api/v1/maintenance/restore", {"restore_point": _POINTS[0]}
+
+    assert _admin(client).post(url, json=body).status_code == 403
+    client.cookies.clear()
+    anonymous = client.post(url, json=body, headers={"X-CSRF-Token": _CSRF})
+    assert anonymous.status_code == 401 and "papaia-ctl" not in anonymous.text
+
+
+def test_the_details_of_an_encrypted_point_carry_the_command(
+    client: TestClient, started: list[object]
+) -> None:
+    _mark_encrypted(catalogue=False)
+    api = _admin(client)
+
+    encrypted = api.get(f"/api/v1/maintenance/restore-points/{_POINTS[0]}").json()
+    plain = api.get(f"/api/v1/maintenance/restore-points/{_POINTS[1]}").json()
+
+    assert encrypted["encrypted"] is True and "--identity=-" in encrypted["host_command"]
+    assert plain["encrypted"] is False and plain["host_command"] is None
+
+
+def test_the_list_marks_an_encrypted_point_and_shows_the_command_instead_of_restore(
+    client: TestClient, started: list[object]
+) -> None:
+    _mark_encrypted()
+
+    html = _admin(client).get("/partials/backup/restore-points").text
+
+    assert f'data-backup-action="open-restore" data-restore-point="{_POINTS[0]}"' not in html
+    assert f'data-backup-action="open-restore" data-restore-point="{_POINTS[1]}"' in html
+    assert html.count(">encrypted</span>") == 1
+    assert "One of these keys opens it: operations." in html
+    assert f"--restore-point={_POINTS[0]} --identity=- -y</code>" in html
+    # It can still be inspected and deleted.
+    assert f'data-backup-action="open-detail" data-restore-point="{_POINTS[0]}"' in html
+    assert f'data-backup-action="delete-one" data-restore-point="{_POINTS[0]}"' in html
+    assert _scan(html) == _CLEAN

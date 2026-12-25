@@ -9,9 +9,9 @@ restore points is papaia-ctl's job.
 The catalogue is parsed here rather than through `lib.backup` from the mounted
 workspace. Nothing under `app/` imports `lib.*` today, and the test suite skips
 the lifespan that puts `papaia/tools` on `sys.path`, so a `lib.*` import would
-not be exercisable by any test. The cost is knowing two field names
-(`backups[].id`, `backups[].result`); the same trade-off is already made for
-`deployment.yaml` and `installed.yaml`.
+not be exercisable by any test. The cost is knowing a few field names
+(`backups[].id`, `backups[].result`, `backups[].recipients`); the same trade-off is
+already made for `deployment.yaml` and `installed.yaml`.
 
 Every read fails soft. A backup directory that does not exist yet, a catalogue
 that was never written, and a truncated file all mean "no restore points to
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import re
+import shlex
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -50,6 +51,9 @@ RESULT_OK = "ok"
 RESULT_PARTIAL = "partial"
 RESULT_FAILED = "failed"
 
+# The stable code of a refused restore of an encrypted point (`detail.code` of the API).
+ERROR_ENCRYPTED = "restore_point_encrypted"
+
 
 @dataclass
 class RestorePoint:
@@ -66,6 +70,10 @@ class RestorePoint:
     # Selectors ("addon:paperless") a scoped backup was limited to; empty for a
     # backup of the whole stack.
     scope: list[str] | None = None
+    # The archives are encrypted; only the private key of one of `recipients` opens them.
+    encrypted: bool = False
+    # The names the operator gave those keys. The catalogue holds public keys only.
+    recipients: list[str] | None = None
 
     @property
     def is_scoped(self) -> bool:
@@ -234,8 +242,40 @@ def snapshot_manifest(backup_dir: Path | None, restore_point_id: str) -> dict[st
     return raw if isinstance(raw, dict) else None
 
 
+def is_encrypted(point: RestorePoint, manifest: dict[str, Any] | None) -> bool:
+    """Whether papaia-ctl asks for a private key before it restores this point.
+
+    papaia-ctl decides by the `encryption` block of the manifest and records the recipients
+    in the catalogue as well. Either one is enough here, so an entry that lost the mark in
+    one place is still recognised.
+    """
+    return point.encrypted or bool((manifest or {}).get("encryption"))
+
+
+def host_restore_command(
+    papaia_ctl: Path, config_dir: str, point: RestorePoint, only: Iterable[str] = ()
+) -> str:
+    """The command that restores an encrypted point on the host, ready for a shell.
+
+    `--identity=-` reads the private key from standard input, which is why papaia-ctl wants
+    `-y` with it: standard input cannot answer the confirmation as well. A point of a part
+    of the stack is restored by its own selection, as papaia-ctl refuses it as a whole.
+    """
+    selection = sorted(set(only)) or list(point.scope or [])
+    argv = [
+        str(papaia_ctl),
+        "restore-scoped" if selection else "restore",
+        f"--config-dir={config_dir}",
+        f"--restore-point={point.id}",
+    ]
+    if selection:
+        argv.append(f"--only={','.join(selection)}")
+    return shlex.join([*argv, "--identity=-", "-y"])
+
+
 def _restore_point_from_dict(raw: dict[str, Any]) -> RestorePoint:
     addons = [str(a) for a in raw.get("addons") or []]
+    recipients = raw.get("recipients")
     return RestorePoint(
         id=str(raw.get("id", "")),
         created_at=str(raw.get("created_at", "")),
@@ -246,6 +286,12 @@ def _restore_point_from_dict(raw: dict[str, Any]) -> RestorePoint:
         papaia_version=str(raw.get("papaia_version", "")),
         project=str(raw.get("project", "")),
         scope=[str(s) for s in raw.get("scope") or []],
+        encrypted=bool(recipients),
+        recipients=[
+            str(r.get("name") or r.get("key") or "")
+            for r in (recipients if isinstance(recipients, list) else [])
+            if isinstance(r, dict)
+        ],
     )
 
 
@@ -276,4 +322,6 @@ def restore_point_to_dict(point: RestorePoint) -> dict[str, Any]:
         "project": point.project,
         "scope": point.scope or [],
         "usable": point.is_usable,
+        "encrypted": point.encrypted,
+        "recipients": point.recipients or [],
     }

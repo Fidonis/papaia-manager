@@ -29,9 +29,16 @@ from typing import Any
 
 import yaml
 
-from app.core.backups import find_restore_point, resolve_backup_dir
+from app.core import nodes
+from app.core.backups import (
+    find_restore_point,
+    host_restore_command,
+    is_encrypted,
+    resolve_backup_dir,
+    snapshot_manifest,
+)
 from app.core.catalogs import Catalog, catalog_scan_path, load_registry, materialize_local_addon
-from app.core.ctl import CtlError, run_addon_verb
+from app.core.ctl import CtlError, papaia_ctl_path, run_addon_verb
 from app.core.resolve import outdated_addons
 from app.core.semver import compare
 from app.core.snapshots import (
@@ -83,6 +90,11 @@ class PreviousVersion:
     available: bool
     restore_point: str | None
     restore_point_available: bool
+    # papaia-ctl restores an encrypted point only with a private key, which `addon rollback`
+    # has no option for.
+    restore_point_encrypted: bool = False
+    # What restores the data on the host then; None where papaia-ctl has no command for it.
+    restore_command: str | None = None
 
 
 @dataclass(frozen=True)
@@ -444,15 +456,29 @@ def previous_version(
     if not path.is_absolute():
         path = Path(workspace_dir) / path
     point = str(previous.get("restore_point") or "") or None
-    available = False
+    available = encrypted = False
+    command = None
     if point:
-        available = find_restore_point(resolve_backup_dir(config_dir), point) is not None
+        backup_dir = resolve_backup_dir(config_dir)
+        found = find_restore_point(backup_dir, point)
+        available = found is not None
+        if found is not None and is_encrypted(found, snapshot_manifest(backup_dir, point)):
+            encrypted = True
+            if not nodes.is_distributed(config_dir):
+                command = host_restore_command(
+                    papaia_ctl_path(workspace_dir),
+                    config_dir,
+                    found,
+                    [f"addon:{(entry or {}).get('name')}"],
+                )
     return PreviousVersion(
         version=str(previous.get("version") or ""),
         path=path,
         available=path.is_dir(),
         restore_point=point,
         restore_point_available=available,
+        restore_point_encrypted=encrypted,
+        restore_command=command,
     )
 
 
@@ -487,6 +513,8 @@ def version_state(
             "available": previous.available,
             "restore_point": previous.restore_point,
             "restore_point_available": previous.restore_point_available,
+            "restore_point_encrypted": previous.restore_point_encrypted,
+            "restore_command": previous.restore_command,
         },
         "history": [
             {
