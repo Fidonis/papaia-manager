@@ -52,6 +52,11 @@ based on merged pull requests; this file mirrors the published releases.
 - A catalog the manager already lists keeps working as before until it is attached (**Attach** on the
   Catalogs page). With core 1.15.0 a catalog added from now on is attached.
 
+### Changed
+- The catalog declaration names `rag.uploads` at `https://manager-tls:8443`, the TLS
+  bridge the core runs in front of the manager, so that a caller can send a person's token
+  (Fidonis/papaia#952). The manager's own pages keep their address.
+
 ## [1.13.0] - 2026-12-23
 
 Manager 1.13.0 brings the RAG administration, refreshes the add-on catalogs in the background and
