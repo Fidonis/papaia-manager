@@ -539,6 +539,9 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     async saveEditor() {
       const ed = this.ed;
       if (this.saveBlocked()) return;
+      // A role typed but not confirmed with Enter is meant: leaving it out could save an entry
+      // every role sees.
+      this.addRole();
       ed.busy = true; ed.problems = [];
       try {
         const body = { fields: this.fieldsOut(), reset: ed.reset, revision: ed.revision };

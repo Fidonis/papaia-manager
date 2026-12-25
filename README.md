@@ -1049,9 +1049,10 @@ saved or recorded by the probe. An entry of your own is saved in `sources.yaml` 
 removed; an entry an add-on, a module or the inventory declares is saved as an override of
 only the fields that differ, each changed field marked and resettable to the declaration. The
 editor reads `required_roles` as the core's render does: one name written as text is that one
-role. Any other value that is not a list of role names shows as
-`nobody (required_roles is not a list of role names)`, which is not a role: a save that would
-write it is refused until it is replaced by the roles that apply. An
+role, and a list counts by the role names it holds, which are what a save writes. A value
+without any role name shows as `nobody (required_roles is not a list of role names)`, which is
+not a role: a save that would write it is refused. Removing it in the form and adding the roles
+that apply saves normally; without a role, every role sees the entry. An
 undescribed MCP server opens as a new entry for the source behind it. **Draft an AI map entry**,
 in the menu of a collection on the Collections page (default connection), opens the map with a
 draft for that collection: the manager lists its documents and reads up to two chunks of up to

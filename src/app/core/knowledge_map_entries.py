@@ -68,6 +68,9 @@ _ACCESS_KEYS = (
     "required_roles",
 )
 _ACCESS_LISTS = ("key_tools", "skills", "required_roles")
+# The fields that restrict who the map tells about an entry. A save that does not carry one of
+# them keeps the stored value.
+_RESTRICTIONS = ("required_roles", "access")
 # What the core assumes for a field that is not declared; a form value equal to it is no change.
 _DEFAULTS = {"kind": "source", "on_denied": "hidden"}
 ON_DENIED = ("hidden", "acknowledge")
@@ -95,6 +98,12 @@ def _texts(value: Any) -> list[str]:
         if text and text not in seen:
             seen.append(text)
     return seen
+
+
+def _roles(value: Any) -> list[str]:
+    """The role names of a `required_roles` value, each exactly as the render reads it: a name
+    trimmed or cut here would be another role than the one written."""
+    return list(dict.fromkeys(km.read_roles(value)))
 
 
 def _topics(value: Any) -> list[dict[str, Any]]:
@@ -136,12 +145,12 @@ def _access(value: Any) -> list[dict[str, Any]]:
         path: dict[str, Any] = {}
         for key in _ACCESS_KEYS:
             if key in _ACCESS_LISTS:
-                value = item.get(key)
                 # A path without the key has no roles of its own; a key with no value does not
                 # say that.
                 if key == "required_roles" and key in item:
-                    value = km.read_roles(value)
-                texts = _texts(value)
+                    texts = _roles(item[key])
+                else:
+                    texts = _texts(item.get(key))
                 if texts:
                     path[key] = texts
             elif _text(item.get(key)):
@@ -153,8 +162,9 @@ def _access(value: Any) -> list[dict[str, Any]]:
 
 
 def clean(fields: dict[str, Any]) -> dict[str, Any]:
-    """The editable fields of a form, normalised: unknown keys dropped, text trimmed, empty
-    values left out (an empty field means "not declared", not "declared empty")."""
+    """The editable fields of a form, normalised: unknown keys dropped, text trimmed (role names
+    stay as written), empty values left out (an empty field means "not declared", not "declared
+    empty")."""
     out: dict[str, Any] = {}
     for key in EDITABLE:
         if key not in fields:
@@ -167,7 +177,7 @@ def clean(fields: dict[str, Any]) -> dict[str, Any]:
         elif key == "access":
             cleaned = _access(value)
         elif key == "required_roles":
-            cleaned = _texts(km.read_roles(value))
+            cleaned = _roles(value)
         elif key in _LISTS_OF_TEXT:
             cleaned = _texts(value)
         else:
@@ -332,7 +342,8 @@ def update(
     config_dir: str, entry_id: str, fields: dict[str, Any], reset: list[str]
 ) -> tuple[str, bytes, str, list[str]]:
     """Save the form of an existing entry. Own entries are replaced in `sources.yaml`
-    (non-editable keys kept); declared entries get an override of the changed fields."""
+    (non-editable keys kept, and `_RESTRICTIONS` not in `fields`); declared entries get an
+    override of the changed fields."""
     current = form(config_dir, entry_id)
     wanted = clean(fields)
     if current["origin"] == "own":
@@ -341,7 +352,11 @@ def update(
         items = _own(document)
         for index, item in enumerate(items):
             if isinstance(item, dict) and str(item.get("id")) == entry_id:
-                kept = {k: v for k, v in item.items() if k not in EDITABLE}
+                kept = {
+                    k: v
+                    for k, v in item.items()
+                    if k not in EDITABLE or (k in _RESTRICTIONS and k not in fields)
+                }
                 entry = {"id": entry_id, **{k: v for k, v in kept.items() if k != "id"}, **wanted}
                 items[index] = entry
                 problems = _role_problems(entry_id, wanted, "sources.yaml") + _problems_of(entry)

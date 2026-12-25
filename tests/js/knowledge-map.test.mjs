@@ -324,3 +324,13 @@ test("the access paths of a reference are sent back although the form shows none
   map.openEditor({ f: map.toForm({ kind: "reference", system: "Binder" }) });
   assert.equal("access" in map.fieldsOut(), false);
 });
+
+test("a role typed but not confirmed with Enter is saved with the entry", async () => {
+  const { map, sent } = setup(() => reply(202, { job_id: "j1" }));
+  map.follow = async () => true;
+  map.openEditor({ id: "a.b", f: map.toForm({ required_roles: ["hr"] }) });
+  map.ed.f.required_roles.splice(0, 1);
+  map.ed.newRole = " legal ";
+  await map.saveEditor();
+  assert.deepEqual(JSON.parse(sent[0].options.body).fields.required_roles, ["legal"]);
+});

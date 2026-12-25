@@ -467,3 +467,34 @@ def test_the_page_script_knows_the_marker_of_the_render() -> None:
         / "src/app/static/js/pages/knowledge-map/component.js"
     ).read_text(encoding="utf-8")
     assert f'export const NO_ROLE = "{km.NO_ROLE}";' in script
+
+
+@pytest.mark.parametrize("on_path", [False, True])
+@pytest.mark.parametrize("value", [" legal ", ["legal "], ["r" * 2001, *map(str, range(50))]],
+                         ids=["text", "list", "long"])
+def test_role_names_are_saved_as_the_render_reads_them(
+    cfg: Path, value: object, on_path: bool
+) -> None:
+    _stored(cfg, _with_roles(value, on_path=on_path))
+    fields = entries.form(str(cfg), "files.contracts")["fields"]
+    _k, content, _r, problems = entries.update(
+        str(cfg), "files.contracts", {**fields, "coverage": "Signed contracts"}, []
+    )
+    (saved,) = yaml.safe_load(content)["sources"]
+    assert not problems and _roles_of(saved, on_path=on_path) == km.read_roles(value)
+
+
+@pytest.mark.parametrize("key", ["required_roles", "access"])
+def test_a_save_without_a_restriction_keeps_the_stored_one(cfg: Path, key: str) -> None:
+    stored = _with_roles(["legal"], on_path=False)
+    stored["access"][0]["required_roles"] = ["staff"]
+    _stored(cfg, stored)
+    fields = entries.form(str(cfg), "files.contracts")["fields"]
+    del fields[key]
+    _k, content, _r, problems = entries.update(str(cfg), "files.contracts", fields, [])
+    (saved,) = yaml.safe_load(content)["sources"]
+    assert not problems and saved[key] == stored[key]
+    # Sent empty, it is removed.
+    _k, content, _r, problems = entries.update(str(cfg), "files.contracts", {**fields, key: []}, [])
+    (saved,) = yaml.safe_load(content)["sources"]
+    assert not problems and key not in saved

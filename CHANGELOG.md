@@ -43,9 +43,10 @@ based on merged pull requests; this file mirrors the published releases.
 - Install and upgrade requests are checked for the format of the add-on name and of the
   reviewed revision; other values are refused with 422.
 - The AI map editor reads `required_roles` written as one text as that one role, also on an access
-  path, and refuses to save an entry whose value is neither a list of role names nor one name. The
-  marker the core's map shows for such a value is not offered as a role. Saving a reference keeps
-  its access paths.
+  path, and refuses to save an entry whose value holds no role name. The marker the core's map
+  shows for such a value is not offered as a role. Role names are saved as written, a role typed
+  but not confirmed with Enter is saved with the entry, and a save that does not send the roles
+  or access paths of an entry keeps them. Saving a reference keeps its access paths.
 
 ### Upgrade notes
 - A catalog the manager already lists keeps working as before until it is attached (**Attach** on the
