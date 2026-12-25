@@ -38,6 +38,7 @@ from app.routers import (
     api_config,
     api_connections,
     api_ingest,
+    api_ingest_curation,
     api_ingest_jobs,
     api_ingest_sources,
     api_installation,
@@ -153,6 +154,7 @@ def create_app() -> FastAPI:
     app.include_router(api_connections.router)
     app.include_router(api_ingest.router)
     app.include_router(api_ingest_jobs.router)
+    app.include_router(api_ingest_curation.router)
     app.include_router(api_ingest_sources.router)
     app.include_router(api_addon_roles.router)
     app.include_router(api_addons.router)

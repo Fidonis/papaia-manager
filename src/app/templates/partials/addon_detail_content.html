@@ -321,13 +321,22 @@
             <span class="block text-xs text-pk-text-muted">{% trans %}The data stays as it is now. If the newer version changed how the data is stored, the older one may not read it.{% endtrans %}</span>
           </span>
         </label>
-        <label class="flex items-start gap-2 text-sm mb-3 {{ '' if addon.previous.restore_point_available else 'text-pk-text-muted' }} cursor-pointer">
+        {% set data_restorable = addon.previous.restore_point_available and not addon.previous.restore_point_encrypted %}
+        <label class="flex items-start gap-2 text-sm mb-3 {{ '' if data_restorable else 'text-pk-text-muted' }} cursor-pointer">
           <input type="radio" class="radio radio-sm mt-0.5" value="data" x-model="mode"
-                 {% if not addon.previous.restore_point_available %}disabled{% endif %}>
+                 {% if not data_restorable %}disabled{% endif %}>
           <span>
             {% trans %}Code and data from the restore point{% endtrans %}
             <span class="block text-xs text-pk-text-muted">
-              {% if addon.previous.restore_point_available %}
+              {% if addon.previous.restore_point_encrypted %}
+                {% trans id=addon.previous.restore_point %}Restore point {{ id }} is encrypted and the manager holds no backup key.{% endtrans %}
+                {% if addon.previous.restore_command %}
+                {% trans %}Roll back the code first, then an administrator restores the data on the host with this command. It reads the private key from standard input (paste it, then Ctrl-D) and starts without asking again:{% endtrans %}
+                <code class="mt-1 block select-all break-all rounded bg-base-200 px-3 py-2 font-mono">{{ addon.previous.restore_command }}</code>
+                {% else %}
+                {% trans %}This papAIa version cannot restore an encrypted restore point in a distributed installation on the host either.{% endtrans %}
+                {% endif %}
+              {% elif addon.previous.restore_point_available %}
                 {% trans id=addon.previous.restore_point %}Restores {{ id }}. What the add-on wrote since then is lost.{% endtrans %}
               {% else %}
                 {% trans %}No restore point was taken before the upgrade, or it has been deleted.{% endtrans %}

@@ -13264,6 +13264,223 @@ msgstr "Der Chat führt noch keine Server; starten Sie ihn zuerst einmal."
 msgid "The chat has no MCP server %(names)s."
 msgstr "Der Chat hat keinen Server %(names)s."
 
+#, python-format
+msgid "Restore point %(id)s is encrypted, so the manager cannot restore the data. Roll back the code only and restore the data on the host."
+msgstr "Der Wiederherstellungspunkt %(id)s ist verschlüsselt, deshalb kann der Manager die Daten nicht wiederherstellen. Setzen Sie nur den Code zurück und stellen Sie die Daten auf dem Host wieder her."
+
+#, python-format
+msgid "Restore point %(id)s is encrypted. This papAIa version cannot restore an encrypted restore point in a distributed installation."
+msgstr "Der Wiederherstellungspunkt %(id)s ist verschlüsselt. Diese papAIa-Version kann einen verschlüsselten Wiederherstellungspunkt in einer verteilten Installation nicht wiederherstellen."
+
+#, python-format
+msgid "Restore point %(id)s is encrypted. The manager holds no backup key, so it can only be restored on the host: %(command)s"
+msgstr "Der Wiederherstellungspunkt %(id)s ist verschlüsselt. Der Manager hat keinen Sicherungsschlüssel, deshalb lässt er sich nur auf dem Host wiederherstellen: %(command)s"
+
+#, python-format
+msgid "Restore point %(id)s is encrypted and the manager holds no backup key."
+msgstr "Der Wiederherstellungspunkt %(id)s ist verschlüsselt, und der Manager hat keinen Sicherungsschlüssel."
+
+msgid "Roll back the code first, then an administrator restores the data on the host with this command. It reads the private key from standard input (paste it, then Ctrl-D) and starts without asking again:"
+msgstr "Setzen Sie zuerst den Code zurück, danach stellt ein Administrator die Daten auf dem Host mit diesem Befehl wieder her. Er liest den privaten Schlüssel von der Standardeingabe (einfügen, dann Strg-D) und startet ohne weitere Rückfrage:"
+
+msgid "This papAIa version cannot restore an encrypted restore point in a distributed installation on the host either."
+msgstr "Diese papAIa-Version kann einen verschlüsselten Wiederherstellungspunkt in einer verteilten Installation auch auf dem Host nicht wiederherstellen."
+
+msgid "encrypted"
+msgstr "verschlüsselt"
+
+msgid "This restore point is encrypted and can only be restored on the host."
+msgstr "Dieser Wiederherstellungspunkt ist verschlüsselt und lässt sich nur auf dem Host wiederherstellen."
+
+msgid "This restore point is encrypted. The manager holds no backup key and cannot restore it."
+msgstr "Dieser Wiederherstellungspunkt ist verschlüsselt. Der Manager hat keinen Sicherungsschlüssel und kann ihn nicht wiederherstellen."
+
+#, python-format
+msgid "One of these keys opens it: %(names)s."
+msgstr "Einer dieser Schlüssel öffnet ihn: %(names)s."
+
+msgid "An administrator restores it on the host with this command. It reads the private key from standard input (paste it, then Ctrl-D) and starts without asking again:"
+msgstr "Ein Administrator stellt ihn auf dem Host mit diesem Befehl wieder her. Er liest den privaten Schlüssel von der Standardeingabe (einfügen, dann Strg-D) und startet ohne weitere Rückfrage:"
+
+msgid "No text"
+msgstr "Kein Text"
+
+msgid "Scan without text"
+msgstr "Scan ohne Text"
+
+msgid "Unreadable text"
+msgstr "Unlesbarer Text"
+
+msgid "Partly read"
+msgstr "Teilweise gelesen"
+
+msgid "The file has no text at all, so nothing of it is searchable."
+msgstr "Die Datei enthält keinen Text, deshalb ist nichts davon durchsuchbar."
+
+msgid "The pages are images. Only text recognition makes them searchable."
+msgstr "Die Seiten sind Bilder. Erst eine Texterkennung macht sie durchsuchbar."
+
+msgid "The text that was read looks damaged, so searches may not find it."
+msgstr "Der gelesene Text sieht beschädigt aus, deshalb finden Suchen ihn möglicherweise nicht."
+
+msgid "Only a part of the document could be read; the rest is not searchable."
+msgstr "Nur ein Teil des Dokuments konnte gelesen werden; der Rest ist nicht durchsuchbar."
+
+msgid "Off: every document becomes searchable at once"
+msgstr "Aus: Jedes Dokument ist sofort durchsuchbar"
+
+msgid "New documents wait until an administrator approves them"
+msgstr "Neue Dokumente warten, bis ein Administrator sie freigibt"
+
+msgid "Only new documents with a quality flag wait"
+msgstr "Nur neue Dokumente mit einem Qualitätshinweis warten"
+
+msgid "Select at least one document."
+msgstr "Wählen Sie mindestens ein Dokument aus."
+
+msgid "This ingester knows neither quality flags nor approvals of documents. Use a newer release."
+msgstr "Dieser Ingester kennt weder Qualitätshinweise noch Freigaben von Dokumenten. Verwenden Sie ein neueres Release."
+
+#, python-format
+msgid "The ingester refused the request: %(detail)s"
+msgstr "Der Ingester hat die Anfrage abgelehnt: %(detail)s"
+
+msgid "Approval before indexing"
+msgstr "Freigabe vor dem Indexieren"
+
+msgid "Documents that wait are listed on the Quality tab of the job, where an administrator approves or rejects them. What is searchable already stays so."
+msgstr "Wartende Dokumente stehen im Tab „Qualität“ des Jobs. Dort gibt ein Administrator sie frei oder lehnt sie ab. Was bereits durchsuchbar ist, bleibt es."
+
+msgid "Blocking removes the document from the index at once: searches no longer find it. No later run adds it again until it is allowed again. The file itself is not touched."
+msgstr "Das Sperren entfernt das Dokument sofort aus dem Index: Suchen finden es nicht mehr. Kein späterer Lauf nimmt es wieder auf, bis es entsperrt wird. Die Datei selbst bleibt unverändert."
+
+msgid "A rejected document is blocked: it does not become searchable, and no later run adds it until it is allowed again. The file itself is not touched."
+msgstr "Ein abgelehntes Dokument wird gesperrt: Es wird nicht durchsuchbar, und kein späterer Lauf nimmt es auf, bis es entsperrt wird. Die Datei selbst bleibt unverändert."
+
+msgid "Shown with the blocked document, together with your user name."
+msgstr "Steht beim gesperrten Dokument, zusammen mit Ihrem Benutzernamen."
+
+msgid "Remove and keep out"
+msgstr "Sperren"
+
+#, python-brace-format
+msgid "{count} document selected"
+msgstr "{count} Dokument ausgewählt"
+
+#, python-brace-format
+msgid "{count} documents selected"
+msgstr "{count} Dokumente ausgewählt"
+
+#, python-brace-format
+msgid "{count} document approved. The next run indexes it."
+msgstr "{count} Dokument freigegeben. Der nächste Lauf indexiert es."
+
+#, python-brace-format
+msgid "{count} documents approved. The next run indexes them."
+msgstr "{count} Dokumente freigegeben. Der nächste Lauf indexiert sie."
+
+#, python-brace-format
+msgid "{count} document rejected and blocked"
+msgstr "{count} Dokument abgelehnt und gesperrt"
+
+#, python-brace-format
+msgid "{count} documents rejected and blocked"
+msgstr "{count} Dokumente abgelehnt und gesperrt"
+
+#, python-brace-format
+msgid "{count} document blocked"
+msgstr "{count} Dokument gesperrt"
+
+#, python-brace-format
+msgid "{count} documents blocked"
+msgstr "{count} Dokumente gesperrt"
+
+msgid "Document allowed again. The next run indexes it as a new one."
+msgstr "Dokument entsperrt. Der nächste Lauf indexiert es als neues Dokument."
+
+#, python-brace-format
+msgid "Remove {count} document from the index?"
+msgstr "{count} Dokument sperren?"
+
+#, python-brace-format
+msgid "Remove {count} documents from the index?"
+msgstr "{count} Dokumente sperren?"
+
+#, python-brace-format
+msgid "Reject {count} document?"
+msgstr "{count} Dokument ablehnen?"
+
+#, python-brace-format
+msgid "Reject {count} documents?"
+msgstr "{count} Dokumente ablehnen?"
+
+msgid "Remove from the index…"
+msgstr "Sperren…"
+
+msgid "No document is waiting."
+msgstr "Kein Dokument wartet."
+
+msgid "Select every document of this page"
+msgstr "Alle Dokumente dieser Seite auswählen"
+
+#, python-format
+msgid "Select %(name)s"
+msgstr "%(name)s auswählen"
+
+msgid "Approved, waits for the next run"
+msgstr "Freigegeben, wartet auf den nächsten Lauf"
+
+msgid "Reject…"
+msgstr "Ablehnen…"
+
+msgid "Approve selected"
+msgstr "Ausgewählte freigeben"
+
+msgid "Reject selected…"
+msgstr "Ausgewählte ablehnen…"
+
+msgid "No document has a quality flag."
+msgstr "Kein Dokument hat einen Qualitätshinweis."
+
+msgid "Found"
+msgstr "Erkannt"
+
+msgid "No document is blocked."
+msgstr "Kein Dokument ist gesperrt."
+
+msgid "Document"
+msgstr "Dokument"
+
+msgid "Blocked"
+msgstr "Gesperrt"
+
+msgid "Allow again"
+msgstr "Entsperren"
+
+msgid "Waiting for a decision"
+msgstr "Warten auf eine Entscheidung"
+
+msgid "Run now…"
+msgstr "Jetzt ausführen…"
+
+msgid "These documents were read and checked, but are not searchable. Approving one starts no run: the next run indexes it, and until then it stays in this list. A rejected document is blocked."
+msgstr "Diese Dokumente wurden gelesen und geprüft, sind aber nicht durchsuchbar. Eine Freigabe startet keinen Lauf: Der nächste Lauf indexiert das Dokument, bis dahin bleibt es in dieser Liste. Ein abgelehntes Dokument wird gesperrt."
+
+msgid "This job holds no new documents back; the setting is in the job editor under Processing."
+msgstr "Dieser Job hält keine neuen Dokumente zurück; die Einstellung steht im Job-Editor unter „Verarbeitung“."
+
+msgid "Documents with a quality flag"
+msgstr "Dokumente mit Qualitätshinweis"
+
+msgid "The ingester could not read these well. A flag goes away when a later version of the file is read without the fault."
+msgstr "Der Ingester konnte diese Dokumente nicht gut lesen. Ein Hinweis verschwindet, wenn eine spätere Fassung der Datei ohne den Fehler gelesen wird."
+
+msgid "Blocked documents"
+msgstr "Gesperrte Dokumente"
+
+msgid "Every run skips these documents. A document that is allowed again is indexed by the next run as a new one."
+msgstr "Jeder Lauf überspringt diese Dokumente. Ein entsperrtes Dokument indexiert der nächste Lauf als neues."
+
 msgid "A catalog address or name must not start with a hyphen."
 msgstr "Adresse oder Name eines Katalogs dürfen nicht mit einem Bindestrich beginnen."
 

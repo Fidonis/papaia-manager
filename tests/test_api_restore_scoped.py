@@ -452,3 +452,44 @@ def test_the_built_command_is_the_scoped_verb_and_never_clears_volumes(
     assert f"--restore-point={_POINT}" in flags
     assert "-y" in flags
     assert not any("restart-clean" in flag for flag in flags)
+
+
+# ---------------------------------------------------------------------------
+# encrypted restore points
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def encrypted() -> Iterator[None]:
+    path = Path(_BACKUP_DIR, _POINT, "manifest.yaml")
+    plain = path.read_text(encoding="utf-8")
+    manifest = yaml.safe_load(plain)
+    manifest["encryption"] = {
+        "format": "age-encryption.org/v1",
+        "recipients": [{"name": "operations", "key": "age1abc"}],
+    }
+    path.write_text(yaml.safe_dump(manifest), encoding="utf-8")
+    yield
+    path.write_text(plain, encoding="utf-8")
+
+
+def test_a_selection_of_an_encrypted_point_is_refused_and_queues_no_job(
+    client: TestClient, encrypted: None
+) -> None:
+    response = _post(client, ["module:librechat"])
+
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail["code"] == "restore_point_encrypted"
+    assert " restore-scoped " in detail["command"]
+    assert " --only=module:librechat " in detail["command"]
+    queue = app_main._job_queue  # noqa: SLF001
+    assert queue is not None and queue.active_job() is None
+
+
+def test_a_hostile_selection_cannot_put_a_command_into_the_refusal(
+    client: TestClient, encrypted: None
+) -> None:
+    command = _post(client, ["addon:x; reboot"]).json()["detail"]["command"]
+
+    assert "'--only=addon:x; reboot'" in command
