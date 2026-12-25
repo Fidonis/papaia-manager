@@ -75,6 +75,7 @@ ADMIN_PAGES = [
     "/mail",
     "/mail/server",
     "/models",
+    "/outgoing",
     "/rag/overview",
     "/rag/search",
     "/services",

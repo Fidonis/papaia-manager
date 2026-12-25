@@ -180,7 +180,9 @@ def test_the_sidebar_lists_the_page_in_the_monitor_group_for_an_administrator(
 ) -> None:
     html = admin.get("/models").text
 
-    assert nav_groups(html)["Monitor"] == ["Services", "Host", "Models & Usage", "Jobs"]
+    assert nav_groups(html)["Monitor"] == [
+        "Services", "Host", "Outside access", "Models & Usage", "Jobs"
+    ]  # fmt: skip
     assert current_rows(html) == ["/models"]
 
 
