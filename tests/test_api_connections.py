@@ -706,6 +706,38 @@ def test_a_connection_to_the_integrated_qdrant_under_another_name_enforces_roles
     assert "reads roles from the integrated Qdrant only" not in body
 
 
+def test_only_a_change_on_the_integrated_qdrant_rewrites_the_collections_file(
+    client: TestClient, config_dir: Path, two: tuple[FakeQdrant, FakeQdrant]
+) -> None:
+    catalog = config_dir / "ai" / "rag" / "catalog" / "jobs.yaml"
+    catalog.parent.mkdir(parents=True, exist_ok=True)
+    catalog.write_text(
+        yaml.safe_dump(
+            {"version": 1, "jobs": [{"id": "books", "target": {"collection": "ledgers"}}]}
+        ),
+        encoding="utf-8",
+    )
+    written = config_dir / "platform" / "rag-collections.json"
+    roles = {"roles": [{"role": "readers"}]}
+
+    answer = _admin(client).put(
+        "/api/v1/rag/collections/atlas/roles?connection=archive",
+        headers=_CSRF_HEADER,
+        json=roles,
+    )
+    assert answer.status_code == 200 and not written.exists()
+
+    _create(client, "alias", fields={"url": "http://qdrant:6333"}, api_key=API_KEY)
+    answer = _admin(client).put(
+        "/api/v1/rag/collections/ledgers/roles?connection=alias",
+        headers=_CSRF_HEADER,
+        json=roles,
+    )
+    assert answer.status_code == 200
+    (row,) = json.loads(written.read_text(encoding="utf-8"))["collections"]
+    assert row["collection"] == "ledgers" and row["read_roles"] == ["readers"]
+
+
 def test_a_qdrant_without_an_api_key_can_be_managed(
     client: TestClient, fleet: Fleet
 ) -> None:

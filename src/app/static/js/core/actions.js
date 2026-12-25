@@ -75,6 +75,20 @@ export function createActions({
     return result.response.status === 204 ? {} : result.response.json();
   }
 
+  // Like post(); a refusal the page shows itself goes to onRefused when there is one, a session
+  // end and a request without an answer are told like any other.
+  async function write(method, url, body, onRefused) {
+    if (!onRefused) return post(method, url, body);
+    const result = await send(method, url, body);
+    if (!result.ok) {
+      const { failure } = result;
+      if (failure.network || failure.status === SESSION_STATUS) report(failure);
+      else onRefused(failure);
+      return null;
+    }
+    return result.response.status === 204 ? {} : result.response.json();
+  }
+
   const poll = (jobId, onDone) => pollJob(jobId, onDone, { fetchImpl, clock, guard: authGuard });
   const swap = (url, target) => {
     if (doc.querySelector(target)) htmx().ajax("GET", url, { target, swap: "innerHTML" });
@@ -89,11 +103,12 @@ export function createActions({
   // the catalog `suite` afterwards. The answer says where to go on; null after a refusal.
   const stageModule = (name) => post("POST", "/api/v1/modules/" + encodeURIComponent(name) + "/stage");
 
-  const addonPost = (name, verb, body) => post("POST", "/api/v1/addons/" + name + "/" + verb, body || {});
+  const addonPost = (name, verb, body, onRefused) =>
+    write("POST", "/api/v1/addons/" + name + "/" + verb, body || {}, onRefused);
 
   // Reloads the detail panel after the job finishes.
-  function addonAction(name, verb, body) {
-    return addonPost(name, verb, body).then((data) => {
+  function addonAction(name, verb, body, onRefused) {
+    return addonPost(name, verb, body, onRefused).then((data) => {
       if (!data) return false;
       poll(data.job_id, () => addonPanel(name));
       return true;
@@ -125,11 +140,22 @@ export function createActions({
     return true;
   }
 
-  // Reloads the dashboard gallery after the job finishes.
-  function galleryAction(name, verb, body) {
-    return addonPost(name, verb, body).then((data) => {
+  // Reloads the dashboard gallery after the job finishes. An install whose add-on leaves
+  // steps to do by hand says so and links to the add-on's page, where the list is.
+  function galleryAction(name, verb, body, onRefused) {
+    return addonPost(name, verb, body, onRefused).then((data) => {
       if (!data) return false;
-      poll(data.job_id, () => swap("/partials/addons", "#addon-gallery"));
+      poll(data.job_id, (job) => {
+        swap("/partials/addons", "#addon-gallery");
+        if (job.install_notes && job.install_notes.length) {
+          const href = "/addons/" + encodeURIComponent(name);
+          const link = fmtHtml(' <a class="underline" href="{href}">{label}</a>', {
+            href,
+            label: texts.addonInstallNotesLink,
+          });
+          toaster.show("warning", fmtHtml(texts.addonInstallNotes, { name }) + link);
+        }
+      });
       return true;
     });
   }
@@ -207,8 +233,8 @@ export function createActions({
 
   // DELETE /api/v1/catalogs/{name}: answers 204, which htmx never swaps, so the list is
   // refreshed here.
-  function catalogDelete(name) {
-    return post("DELETE", catalogUrl(name)).then((data) => {
+  function catalogDelete(name, onRefused) {
+    return write("DELETE", catalogUrl(name), undefined, onRefused).then((data) => {
       if (!data) return false;
       refreshCatalogs();
       toaster.show("success", fmtHtml(texts.catalogDeleted, { name }));

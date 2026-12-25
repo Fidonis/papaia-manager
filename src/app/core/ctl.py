@@ -301,7 +301,12 @@ TRUNCATION_MARKER = "... [truncated]"
 HISTORY_COUNT_TIMEOUT_SECONDS = 60.0
 MAX_HISTORY_EMAIL_LENGTH = 254
 
-_ADDON_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+ADDON_NAME_PATTERN = r"^[a-z0-9][a-z0-9-]{0,31}$"
+_ADDON_NAME_RE = re.compile(ADDON_NAME_PATTERN)
+
+# The review of the realm roles an add-on leaves behind asks Keycloak and reads the
+# configuration; it answers within seconds.
+ROLE_REVIEW_TIMEOUT_SECONDS = 60.0
 
 # Restore selectors, mirroring the grammar in the core's tools/lib/backup.py.
 # The prefix is mandatory there because `librechat` is at once a module, a
@@ -425,6 +430,42 @@ async def clear_chat_history(
     return _stream_subprocess(cmd, env)
 
 
+async def review_addon_roles(
+    *,
+    name: str,
+    workspace_dir: str,
+    config_dir: str,
+    plan_file: str,
+    new_path: str | None = None,
+    limit: float = ROLE_REVIEW_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
+    """Ask the core which realm roles `addon uninstall --delete-roles` would delete, or with
+    `new_path` which ones the version in that directory drops, so an upgrade or a rollback to it
+    would delete them; the names are written to `plan_file` (core ADR 0049).
+
+    The review steps papaia-ctl runs itself, never with `--delete-roles`, so nothing in the realm
+    changes.
+    Kept out of ALLOWED_PY_COMMANDS: the callers give no flags of their own, and the step that
+    can delete (`addon-roles-step`) is not reachable. A child that outlives `limit` is killed
+    (CtlError, exit code `TIMEOUT_EXIT_CODE`)."""
+    if not _ADDON_NAME_RE.fullmatch(name):
+        raise ValueError(
+            _("addon name %(name)r does not match ^[a-z0-9][a-z0-9-]{0,31}$") % {"name": name}
+        )
+    command = "addon-roles-review"
+    flags = [f"--name={name}", f"--plan-file={plan_file}"]
+    if new_path is not None:
+        command = "addon-dropped-roles-review"
+        flags.append(f"--path={new_path}")
+    return await _run_py(
+        command=command,
+        workspace_dir=workspace_dir,
+        config_dir=config_dir,
+        extra_flags=flags,
+        limit=limit,
+    )
+
+
 async def run_addon_verb(
     *,
     verb: str,
@@ -467,6 +508,11 @@ async def run_addon_verb(
         env.update(env_override)
 
     return _stream_subprocess(cmd, env)
+
+
+def is_addon_name(name: str) -> bool:
+    """Whether `name` has the form papaia-ctl takes for an add-on."""
+    return _ADDON_NAME_RE.fullmatch(name) is not None
 
 
 def papaia_ctl_path(workspace_dir: str) -> Path:

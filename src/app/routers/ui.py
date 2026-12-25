@@ -18,6 +18,7 @@ from app.core import (
     addon_checks,
     backups,
     chat_history,
+    core_catalogs,
     data_classes,
     docker_usage,
     host_health,
@@ -47,9 +48,11 @@ from app.core.ingest import catalog as ingest_catalog
 from app.core.ingest import runs as ingest_runs
 from app.core.ingest.errors import IngestError, InvalidRequest, NotFound
 from app.core.ingest.uploads import new_store as new_upload_store
+from app.core.install_notes import install_notes_at
 from app.core.inventory import LINK_PROFILE, SELF_PROFILE
 from app.core.jobs import Job, JobQueue
 from app.core.module_catalog import module_json, read_catalog, workplace_integrations
+from app.core.module_source import SUITE_CATALOG
 from app.core.rag import documents_dir, with_rag_tiles
 from app.core.rag_collections import CollectionStore
 from app.core.resolve import resolve_catalog_addons, update_available
@@ -1287,6 +1290,7 @@ async def partial_catalogs(
     user: AdminUser,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
+    await core_catalogs.sync_attached(settings.papaia_config_dir, settings.papaia_workspace_dir)
     registry = load_registry(settings.papaia_config_dir)
     installed_map = load_installed(settings.papaia_config_dir)
     # Scanned on every render so the count reflects the catalog directory as it
@@ -1314,6 +1318,8 @@ async def partial_catalogs(
             shadowed_counts=shadowed_counts,
             refresh_states=load_refresh_state(settings.papaia_config_dir),
             auto_refresh=catalog_settings(settings.papaia_config_dir),
+            core_catalogs=core_catalogs.core_supports_catalogs(settings.papaia_workspace_dir),
+            module_catalog=SUITE_CATALOG,
         ),
     )
 
@@ -1915,6 +1921,7 @@ async def _gather_addons(settings: Settings) -> list[dict[str, Any]]:
             catalog_version=resolved.manifest.get("version"),
             running_projects=running,
             workspace_dir=settings.papaia_workspace_dir,
+            config_dir=settings.papaia_config_dir,
         )
         addons[resolved.key] = {
             "key": resolved.key,
@@ -1972,6 +1979,7 @@ async def _gather_addons(settings: Settings) -> list[dict[str, Any]]:
             catalog_version=None,
             running_projects=running,
             workspace_dir=settings.papaia_workspace_dir,
+            config_dir=settings.papaia_config_dir,
         )
         addons[addon_name] = {
             "key": addon_name,
@@ -2058,6 +2066,7 @@ async def _get_addon(
         catalog_version=manifest.get("version"),
         running_projects=running,
         workspace_dir=settings.papaia_workspace_dir,
+        config_dir=settings.papaia_config_dir,
     )
 
     addon_path = None
@@ -2092,6 +2101,8 @@ async def _get_addon(
             deploy_entry,
         ),
         "env_fields": env_fields,
+        # What the installed version leaves to the operator after installing it.
+        "install_notes": install_notes_at(addon_path) if variant_inst else [],
         # Declared maintenance actions, offered while the add-on is installed and active, and
         # not in a distributed installation, where `papaia-ctl addon run` refuses them.
         "actions": actions_at(addon_path)

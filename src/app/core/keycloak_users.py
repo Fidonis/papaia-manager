@@ -337,6 +337,17 @@ class KeycloakUsers:
         )
         return [u for u in body if isinstance(u, dict)] if isinstance(body, list) else []
 
+    async def role_groups(self, name: str, *, limit: int) -> list[dict[str, Any]]:
+        """Some of the groups a role is mapped to directly."""
+        body = self._json(
+            await self._request(
+                "GET",
+                f"/roles/{quote(name, safe='')}/groups",
+                params={"first": "0", "max": str(limit)},
+            )
+        )
+        return [g for g in body if isinstance(g, dict)] if isinstance(body, list) else []
+
     async def direct_roles(self, user_id: str) -> list[dict[str, Any]]:
         """The realm roles mapped to the user itself."""
         body = self._json(

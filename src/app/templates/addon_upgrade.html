@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/_csp.html" import data_island %}
+{% from "partials/_names_review.html" import names_review, unlisted_images_option %}
+{% from "partials/_role_removal.html" import role_removal %}
 
 {% block page_modules %}
 <script type="module" src="{{ asset_url('js/pages/addon-upgrade.js') }}"></script>
@@ -61,7 +63,7 @@
       <div x-show="refusals.length" x-cloak class="alert alert-error">
         <div class="text-sm min-w-0">
           <p class="font-semibold">{% trans %}The upgrade cannot run yet.{% endtrans %}</p>
-          <template x-for="text in refusals" :key="text">
+          <template x-for="(text, i) in refusals" :key="i">
             <pre class="mt-2 text-xs whitespace-pre-wrap break-words" x-text="text"></pre>
           </template>
         </div>
@@ -190,11 +192,51 @@
                 <template x-for="k in plan.manifest.replace_secrets_added" :key="k">
                   <li><span>{% trans %}Set the Keycloak client secret{% endtrans %}</span> <span class="font-mono" x-text="k"></span></li>
                 </template>
+                {# Steps the new version adds to `install_notes`, as the add-on wrote them. #}
+                <template x-for="(note, i) in newInstallNotes" :key="i">
+                  <li class="whitespace-pre-wrap break-words" x-text="note"></li>
+                </template>
               </ul>
             </div>
           </div>
         </div>
       </div>
+
+      {# ── Names of the new version (core 1.15.0, ADR 0049) ── #}
+      <template x-if="plan.names">
+        <div class="card bg-base-100 border border-base-300">
+          <div class="card-body gap-3">
+            <h3 class="card-title text-base">{% trans %}Names of the new version{% endtrans %}</h3>
+            <p class="alert alert-warning py-2 text-xs" x-show="plan.names.confirmation_required">{% trans %}This upgrade needs your confirmation of the source and names shown here. Upgrading accepts exactly these.{% endtrans %}</p>
+            <p class="text-xs text-warning" x-show="plan.names.confirmation_required">{% trans %}Afterwards, Roll back on the add-on's page cannot go back: that needs a confirmation of its own with papaia-ctl addon rollback, and is refused if this upgrade moves the add-on from another source to an attached Git catalog.{% endtrans %}</p>
+            <div class="text-sm">
+              <p class="font-semibold">{% trans %}Compared with the installed version{% endtrans %}</p>
+              <p class="text-xs text-pk-text-muted" x-show="data.name_changes === null">{% trans %}The installed version could not be described; the full list of the new version is shown.{% endtrans %}</p>
+              <p class="text-xs text-pk-text-muted" x-show="data.name_changes && !data.name_changes.length">{% trans %}Roles, service accounts, audiences and images stay as they are.{% endtrans %}</p>
+              <ul class="text-xs">
+                <template x-for="c in data.name_changes || []" :key="c.kind + ' ' + c.name">
+                  <li class="break-words">
+                    <span class="badge badge-success badge-xs" x-show="c.change === 'added'">{% trans %}new{% endtrans %}</span>
+                    <span class="badge badge-ghost badge-xs" x-show="c.change === 'removed'">{% trans %}removed{% endtrans %}</span>
+                    <span class="badge badge-accent badge-xs" x-show="c.change === 'changed'">{% trans %}changed{% endtrans %}</span>
+                    <span x-show="c.kind === 'roles'">{% trans %}Realm role{% endtrans %}</span>
+                    <span x-show="c.kind === 'service_accounts'">{% trans %}Service account{% endtrans %}</span>
+                    <span x-show="c.kind === 'audiences'">{% trans %}Audience{% endtrans %}</span>
+                    <span x-show="c.kind === 'images'">{% trans %}Image{% endtrans %}</span>
+                    <span class="font-mono" x-text="c.name"></span>
+                  </li>
+                </template>
+              </ul>
+            </div>
+            {{ names_review('plan.names') }}
+            <div x-show="imagesRefused || imagesNotChecked || acceptImages">
+              <p class="text-xs text-error mb-1" x-show="imagesRefused">{% trans %}The image check refuses this version.{% endtrans %}</p>
+              <p class="text-xs text-pk-text-muted mb-1" x-show="imagesNotChecked">{% trans %}The add-on is not running, so its images are not checked now. Starting it refuses images the bill of materials does not list.{% endtrans %}</p>
+              {{ unlisted_images_option('acceptImages', 'replan()') }}
+            </div>
+          </div>
+        </div>
+      </template>
 
       {# ── What the add-on says changed ─────────────────────────── #}
       {# The text is the add-on's own CHANGELOG.md for the versions the upgrade brings in,
@@ -241,6 +283,15 @@
         </div>
       </div>
 
+      {# ── Realm roles the new version drops (core ADR 0049) ──────── #}
+      <div class="card bg-base-100 border border-base-300"
+           x-show="data.role_removal && data.role_removal.state !== 'none' && !applied" x-cloak>
+        <div class="card-body gap-3">
+          <h3 class="card-title text-base">{% trans %}Realm roles the new version drops{% endtrans %}</h3>
+          {{ role_removal('data.role_removal', 'deleteRoles', heading=false) }}
+        </div>
+      </div>
+
       {# ── Options and the button ───────────────────────────────── #}
       <div class="card bg-base-100 border border-base-300" x-show="!applied">
         <div class="card-body gap-3">
@@ -283,6 +334,17 @@
           <div class="alert alert-warning py-2" x-show="jobStatus === 'failed'" x-cloak>
             <span class="text-xs">{% trans %}The add-on may already run from the new version. Open the add-on page: if an earlier version is offered there, you can go back to it.{% endtrans %}</span>
           </div>
+          {# The new steps again, next to the outcome, so they are not only found in the log. #}
+          <div id="upgrade-install-notes" class="alert alert-info py-2" x-show="jobStatus === 'succeeded' && newInstallNotes.length" x-cloak>
+            <div class="text-xs">
+              <p class="font-semibold">{% trans %}To do by hand after the upgrade:{% endtrans %}</p>
+              <ol class="list-decimal list-inside">
+                <template x-for="(note, i) in newInstallNotes" :key="i">
+                  <li class="whitespace-pre-wrap break-words" x-text="note"></li>
+                </template>
+              </ol>
+            </div>
+          </div>
           <pre class="bg-base-200 rounded-lg p-3 text-xs overflow-x-auto max-h-96 overflow-y-auto" x-text="log"></pre>
           <div class="flex justify-end gap-2">
             <a class="btn btn-ghost btn-sm" :href="'/jobs/' + jobId">{% trans %}Job log{% endtrans %}</a>
@@ -299,7 +361,10 @@
   {{ data_island("mgr-addon-upgrade", {
     "name": addon_name,
     "supported": upgrades_supported,
-    "texts": {"upgradeTo": _("Upgrade to {version}")},
+    "texts": {
+      "upgradeTo": _("Upgrade to {version}"),
+      "confirmUpgradeTo": _("Confirm and upgrade to {version}"),
+    },
   }) }}
 </div>
 {% endblock %}
