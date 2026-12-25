@@ -154,6 +154,8 @@ def test_the_page_list_names_every_full_page_template() -> None:
         "settings_modules.html", "settings_overlay.html", "help.html", "me.html",
         "kit_specimen.html", "inventory.html", "person_requests.html",
         "access_report.html", "audit_module.html", "rag_overview.html", "rag_search.html",
+        "memory.html", "memory_inbox.html", "memory_scope.html", "memory_entry.html",
+        "memory_history.html", "memory_confirm.html", "memory_editors.html",
     }  # fmt: skip
     assert full == rendered
 
@@ -393,7 +395,7 @@ def test_the_design_check_covers_every_page_of_the_list() -> None:
         for page in design_serve.design_pages(person=person)
     ]  # fmt: skip
     assert sorted(by_person) == sorted(design_serve.design_pages())
-    assert design_serve.design_persons() == ["anna", "emil", "erika"]
+    assert design_serve.design_persons() == ["anna", "emil", "erika", "mira"]
     assert design_serve.design_pages(person="emil") == [
         "/audit/modules/work", "/inventory", "/access-report",
     ]  # fmt: skip

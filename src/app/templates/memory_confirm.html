@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{# Asks before an entry is withdrawn or a suggestion removed (routers/ui_memory.py). #}
+{% set scope_name = place.team.name if place.team else _("Company") %}
+{% set scope_href = "/memory/scopes/" ~ place.id %}
+{% set breadcrumb = [{"label": _("Memory"), "href": "/memory"}, {"label": scope_name, "href": scope_href}] %}
+{% import "pk/components.html" as kit with context %}
+{% import "partials/_memory.html" as memory with context %}
+
+{% block page_title %}{% if action == "withdraw" %}{% trans %}Withdraw this entry?{% endtrans %}{% elif action == "take_back" %}{% trans %}Take back your change?{% endtrans %}{% else %}{% trans %}Reject this suggestion?{% endtrans %}{% endif %}{% endblock %}
+{% block page_modules %}{{ memory.memory_module() }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl">
+{% call kit.stack() %}
+{{ memory.messages() }}
+{% if entry %}
+<div class="space-y-3 rounded-box border border-solid border-pk-border bg-pk-surface-raised p-5">
+  {{ memory.words(entry.text) }}
+  <div class="flex flex-wrap items-center gap-2">{{ memory.group_badge(entry.group) }}{{ memory.class_badge(entry.data_class) }}</div>
+</div>
+<p>{% if place.data.four_eyes %}{% trans %}The withdrawal waits for a second person. Until then the models still receive the entry.{% endtrans %}{% else %}{% trans %}From the next message on no model receives this entry any more. Its versions are kept.{% endtrans %}{% endif %}</p>
+{% call kit.form(action=scope_href ~ "/entries/" ~ entry.id ~ "/withdraw") %}
+<input type="hidden" name="key" value="{{ key }}">
+<input type="hidden" name="etag" value="{{ entry.etag }}">
+<div class="pk-form-actions">
+  {{ kit.button(_("Withdraw"), variant="danger", type="submit", id="memory-confirm") }}
+  {{ kit.button(_("Cancel"), href=back_href) }}
+</div>
+{% endcall %}
+{% else %}
+<div class="space-y-4 rounded-box border border-solid border-pk-border bg-pk-surface-raised p-5">
+  {{ memory.who_and_when(waiting) }}
+  {{ memory.proposal(waiting) }}
+</div>
+<p>{% if action == "take_back" %}{% trans %}Your change is removed. The entry stays as it is.{% endtrans %}{% else %}{% trans %}It is removed for good. The person who made it sees that it is no longer open, but gets no reason; tell them yourself if it helps.{% endtrans %}{% endif %}</p>
+{% call kit.form(action=scope_href ~ "/suggestions/" ~ waiting.item.id ~ "/reject") %}
+<input type="hidden" name="key" value="{{ key }}">
+<input type="hidden" name="back" value="{{ back }}">
+{% if action == "take_back" %}<input type="hidden" name="own" value="1">{% endif %}
+<div class="pk-form-actions">
+  {{ kit.button(_("Take back") if action == "take_back" else _("Reject"), variant="danger", type="submit", id="memory-confirm") }}
+  {{ kit.button(_("Cancel"), href=back_href) }}
+</div>
+{% endcall %}
+{% endif %}
+{% endcall %}
+</div>
+{% endblock %}

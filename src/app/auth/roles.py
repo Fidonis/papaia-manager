@@ -58,18 +58,34 @@ def is_confirmer(claims: OIDCClaims, settings: Settings) -> bool:
     )
 
 
+# The realm role papaia-memory itself asks for; not a setting, because the service would not
+# follow it.
+MEMORY_EDITOR_ROLE = "memory-editor"
+
+
+def is_memory_editor(claims: OIDCClaims) -> bool:
+    """True if the account may edit the memory of the company and of teams.
+
+    A right of its own that no administration role implies: what an entry says, every model
+    reads. papaia-memory checks the role again on every call.
+    """
+    return MEMORY_EDITOR_ROLE in claims.roles
+
+
 def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
     """True if the account may use the manager at all.
 
     Admins are a superset of users -- they reach every surface a user
     reaches -- so this is an OR rather than a separate user-only tier. An auditor
     reaches the surfaces of a user too, plus the inventory, which names the role
-    itself; so does a confirming person, plus the page "Data subject requests". An
-    account holding none of them has no business getting a session.
+    itself; so does a confirming person, plus the page "Data subject requests", and an
+    editor of the shared memory, plus the pages under "Memory". An account holding none of
+    them has no business getting a session.
     """
     return (
         is_admin(claims, settings)
         or is_user(claims, settings)
         or is_auditor(claims, settings)
         or is_confirmer(claims, settings)
+        or is_memory_editor(claims)
     )

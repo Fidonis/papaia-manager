@@ -5,7 +5,7 @@ import re
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -171,6 +171,14 @@ class Settings(BaseSettings):
     # `papaia.example.org`). Empty: cookies for the manager's own host only.
     prefs_cookie_domain: str | None = Field(default=None, max_length=253)
 
+    # Where this process reaches the core's `papaia-memory` (core profile `memory`, on the
+    # network the manager shares with it): the pages under "Memory" edit the entries of the
+    # company and of teams there. No credential: every call carries the signed-in person's own
+    # token, exchanged for the audience `papaia-memory` (app/core/shared_memory.py).
+    memory_url: str = Field(
+        default="http://papaia-memory:8080", min_length=1, max_length=2048
+    )
+
     # TLS (optional — path to custom CA bundle)
     ssl_cert_file: str | None = None
 
@@ -269,9 +277,9 @@ class Settings(BaseSettings):
             raise ValueError("RAG_SEARCH_URL must be an http(s) URL without credentials")
         return v
 
-    @field_validator("prefs_url")
+    @field_validator("prefs_url", "memory_url")
     @classmethod
-    def _http_base(cls, v: str) -> str:
+    def _http_base(cls, v: str, info: ValidationInfo) -> str:
         parts = urlsplit(v)
         if (
             parts.scheme not in ("http", "https")
@@ -280,7 +288,8 @@ class Settings(BaseSettings):
             or parts.query
             or parts.fragment
         ):
-            raise ValueError("PREFS_URL must be http(s)://host[:port] without credentials")
+            name = str(info.field_name).upper()
+            raise ValueError(f"{name} must be http(s)://host[:port] without credentials")
         return v.rstrip("/")
 
     @field_validator("prefs_cookie_domain")

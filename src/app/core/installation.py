@@ -1,6 +1,6 @@
 """The installation's name, suffix, logo and contact point, the four-eyes rule, the
-delegation lifetime and the tools of a new chat, kept by the core; all but the tools are
-published in the platform catalog.
+delegation lifetime, the tools of a new chat and the switches of the memory, kept by the
+core; all but the tools and the memory are published in the platform catalog.
 
 The manager stores none of them. Every change goes through the core's own commands
 (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`), which check the value
@@ -51,6 +51,18 @@ CHAT_TOOLS = ("webSearch", "fileSearch")
 # The tool servers of a new chat (`chat.default_mcp_servers`): any server the chat defines; the
 # core preselects each only for the models whose route class covers what it returns.
 CHAT_SERVERS_KEY = "chat.default_mcp_servers"
+# What counts of the memory (core profile `memory`), each `on` or `off`: the settings
+# `memory.<name>` of the core, shown in this order.
+MEMORY_SWITCHES = ("company", "teams", "personal", "learning")
+# How knowledge of the company and of teams comes about by itself from what several persons
+# say (`memory.gather_<name>` of the core): what each setting takes.
+MEMORY_GATHER: dict[str, tuple[str, ...] | range] = {
+    "company": ("off", "review", "auto"),
+    "teams": ("off", "review", "auto"),
+    "min_company": range(2, 101),
+    "min_team": range(2, 101),
+    "consent": ("opt_out", "opt_in"),
+}
 # The longest answer of `settings-show` or `delegation-lifetime --show` that is read as JSON.
 MAX_SHOW_BYTES = 64 * 1024
 
@@ -219,6 +231,7 @@ async def show(paths: Paths) -> dict[str, Any]:
             "default": chat.get("default") is True,
             **_chat_servers(chat),
         },
+        "memory": _memory(shown.get("memory")),
         "delegations": {
             "idle_days": lifetime.get("idle_days"),
             "max_days": lifetime.get("max_days"),
@@ -228,6 +241,30 @@ async def show(paths: Paths) -> dict[str, Any]:
             "max_limit": bound.get("max_days"),
         },
     }
+
+
+def _memory(raw: Any) -> dict[str, Any] | None:
+    """The switches of the memory; None when the core does not show all of them: it is older
+    than the setting, and guessing one would switch it with the next save."""
+    if not isinstance(raw, dict) or any(raw.get(k) not in ("on", "off") for k in MEMORY_SWITCHES):
+        return None
+    switches: dict[str, Any] = {k: raw[k] == "on" for k in MEMORY_SWITCHES}
+    gather = _gather(raw)
+    return switches if gather is None else {**switches, "gather": gather}
+
+
+def _gather(raw: dict[str, Any]) -> dict[str, str | int] | None:
+    """None for a core that does not know these settings, or shows one in a way unknown here."""
+    found: dict[str, str | int] = {}
+    for name, takes in MEMORY_GATHER.items():
+        value = raw.get(f"gather_{name}")
+        if isinstance(takes, range) and isinstance(value, str) and re.fullmatch(r"[0-9]{1,3}",
+                                                                                value):
+            value = int(value)
+        if not isinstance(value, (str, int)) or value not in takes:
+            return None
+        found[name] = value
+    return found
 
 
 def _refreshed(paths: Paths) -> None:

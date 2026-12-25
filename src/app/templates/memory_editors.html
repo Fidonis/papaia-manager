@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{# Who may edit a team in Mein Bereich (routers/ui_memory.py). #}
+{% set scope_href = "/memory/scopes/" ~ team.id %}
+{% set breadcrumb = [{"label": _("Memory"), "href": "/memory"}, {"label": team.name, "href": scope_href}, {"label": _("Who may edit")}] %}
+{% import "pk/components.html" as kit with context %}
+{% import "partials/_memory.html" as memory with context %}
+
+{% block page_title %}{% trans %}Who may edit{% endtrans %}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("For the team %(name)s", name=team.name)) }}{% endblock %}
+{% block page_modules %}{{ memory.memory_module() }}{% endblock %}
+
+{% macro about(p) -%}
+<div class="min-w-0 flex-1 basis-48">
+  <p class="break-words font-semibold">{% if p.name %}{{ p.name }}{% elif p.sub == user.sub %}{% trans %}You{% endtrans %}{% else %}{% trans %}A person whose name your account may not see{% endtrans %}{% endif %}</p>
+  <p class="break-words text-sm text-pk-text-muted">
+    {%- if p.username and p.username != p.name %}{{ p.username }}{% elif not p.name %}{% trans id=p.sub[:8] %}Account {{ id }}…{% endtrans %}{% endif -%}
+  </p>
+  {% if not p.enabled %}<p class="mt-1">{{ kit.badge(_("Account disabled"), tone="warning", symbol="warning") }}</p>
+  {% elif p.member is false %}<p class="mt-1 text-sm">{% trans %}Not a member of this team: the right counts only once they are.{% endtrans %}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% block content %}
+<div class="max-w-3xl">
+{% call kit.stack(gap="lg") %}
+{{ memory.messages() }}
+<p>{% trans %}Named persons edit the entries of this team and of the groups below it in My area. The right ends on its own when somebody leaves the team. Whoever holds the role memory-editor may edit every team anyway.{% endtrans %}</p>
+
+{% call kit.section(_("Named persons"), "memory-named") %}
+{% if named %}
+<ul id="memory-named-list" class="m-0 list-none divide-x-0 divide-y divide-solid divide-pk-border rounded-box border border-solid border-pk-border bg-pk-surface-raised p-0">
+  {% for p in named %}
+  <li class="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3">
+    {{ about(p) }}
+    {% call kit.form(action=scope_href ~ "/editors/remove") %}
+    <input type="hidden" name="key" value="{{ new_key() }}">
+    <input type="hidden" name="person" value="{{ p.sub }}">
+    {{ kit.button(memory.named(_("Remove"), p.name or p.sub[:8]), type="submit", variant="ghost", size="sm", symbol="close") }}
+    {% endcall %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ kit.empty(_("Nobody is named. Only persons with the role memory-editor edit this team."), symbol="user", compact=true) }}
+{% endif %}
+{% endcall %}
+
+{% call kit.section(_("Name somebody"), "memory-name") %}
+{% if not can_search %}
+<p id="memory-no-search">{% trans %}Looking persons up needs the right to manage users, which your account does not have. Ask somebody who holds both rights to name the person.{% endtrans %}</p>
+{% elif full %}
+<p>{% trans count=max_editors %}At most {{ count }} persons may edit a team. Remove somebody first.{% endtrans %}</p>
+{% elif not stepped_up %}
+<div class="space-y-4">
+  <p>{% trans %}Naming somebody hands out a right and needs a fresh sign-in. It stays valid for five minutes.{% endtrans %}</p>
+  <div>{{ kit.button(_("Confirm your sign-in"), href=step_up_href, variant="primary", symbol="lock", id="memory-step-up") }}</div>
+</div>
+{% else %}
+{% call kit.form(action=scope_href ~ "/editors", method="get") %}
+<div class="flex flex-wrap items-end gap-3">
+  <div class="min-w-0 flex-1 basis-56">{{ kit.field("search", "q", _("Name, user name or mail address"), id="memory-search", value=search, autocomplete="off") }}</div>
+  <div class="mb-4">{{ kit.button(_("Search"), type="submit", symbol="search") }}</div>
+</div>
+{% endcall %}
+<div id="memory-results" role="status">
+{% if search_failed %}
+{{ kit.alert(_("The search does not work right now: the sign-in service does not answer or refuses it for your account."), tone="error") }}
+{% elif results is not none and not results %}
+<p>{% trans q=search %}Nobody matches “{{ q }}”.{% endtrans %}</p>
+{% endif %}
+</div>
+{% if results %}
+<ul class="m-0 list-none divide-x-0 divide-y divide-solid divide-pk-border rounded-box border border-solid border-pk-border bg-pk-surface-raised p-0">
+  {% for p in results %}
+  <li class="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3">
+    {{ about(p) }}
+    {% if p.sub in team.editors %}{{ kit.badge(_("Named"), tone="success", symbol="check") }}
+    {% elif p.enabled %}
+    {% call kit.form(action=scope_href ~ "/editors/add") %}
+    <input type="hidden" name="key" value="{{ new_key() }}">
+    <input type="hidden" name="person" value="{{ p.sub }}">
+    {{ kit.button(memory.named(_("Name as editor"), p.name or p.username), type="submit", size="sm", symbol="plus") }}
+    {% endcall %}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endif %}
+{% endcall %}
+{% endcall %}
+</div>
+{% endblock %}

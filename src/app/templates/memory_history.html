@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{# Every version of an entry, the newest first (routers/ui_memory.py). #}
+{% set scope_name = place.team.name if place.team else _("Company") %}
+{% set scope_href = "/memory/scopes/" ~ place.id %}
+{% set breadcrumb = [{"label": _("Memory"), "href": "/memory"}, {"label": scope_name, "href": scope_href}, {"label": _("Versions")}] %}
+{% import "pk/components.html" as kit with context %}
+{% import "partials/_memory.html" as memory with context %}
+
+{% block page_title %}{% trans %}Versions of an entry{% endtrans %}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("Every version with its author and the second person, the newest first")) }}{% endblock %}
+{% block page_modules %}{{ memory.memory_module() }}{% endblock %}
+
+{% block content %}
+{% call kit.stack() %}
+{{ memory.messages() }}
+{% if not current %}{{ kit.alert(_("This entry is withdrawn. No model receives it any more."), tone="info") }}{% endif %}
+<ol class="m-0 list-none space-y-4 p-0">
+{% for row in rows %}
+{% set v = row.version %}
+<li>
+<article class="pk-card" aria-labelledby="version-{{ v.version }}">
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <h2 id="version-{{ v.version }}" class="text-base font-semibold">{% trans number=v.version %}Version {{ number }}{% endtrans %}</h2>
+    {% if v.withdrawn %}{{ kit.badge(_("Withdrawn"), symbol="archive") }}
+    {% elif loop.first and current %}{{ kit.badge(_("In effect"), tone="success", symbol="check") }}{% endif %}
+    <span class="text-sm text-pk-text-muted">{{ kit.datetime(v.changed_at, "log", "UTC") }} UTC</span>
+  </div>
+  {% if v.withdrawn %}
+  <p class="min-w-0 whitespace-pre-wrap break-words text-pk-text"><del class="line-through">{{ v.text }}</del></p>
+  {% else %}
+  {{ memory.compared(row.parts, "ins") }}
+  <div class="flex flex-wrap items-center gap-2">{{ memory.group_badge(v.group) }}{{ memory.class_badge(v.data_class) }}</div>
+  {% endif %}
+  <dl class="m-0 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+    <div><dt class="text-pk-text-muted">{% trans %}Author{% endtrans %}</dt><dd class="m-0">{% if v.gathered_until %}{% trans %}nobody, it came about by itself{% endtrans %}{% else %}{{ person(v.author) }}{% endif %}</dd></div>
+    <div><dt class="text-pk-text-muted">{% trans %}Second person{% endtrans %}</dt><dd class="m-0">
+      {%- if v.approved_by %}{{ person(v.approved_by) }}{% else %}{% trans %}none on record{% endtrans %}{% endif -%}
+    </dd></div>
+  </dl>
+</article>
+</li>
+{% endfor %}
+</ol>
+<div>{{ kit.button(_("Back to the entries"), href=scope_href, symbol="arrow-left") }}</div>
+{% endcall %}
+{% endblock %}
