@@ -13,6 +13,9 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- The page **Outside access** (Monitor) shows which service may reach what outside the
+  installation: the allow lists of papaia-egress, and the services that have a way out of their
+  own, which no list limits.
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
   collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of

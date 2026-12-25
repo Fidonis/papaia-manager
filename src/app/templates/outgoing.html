@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{#
+  "Outside access": the allow lists of papaia-egress, and beside them the services no list
+  limits, so the first table is never read as the whole answer. Read only, from the kit's patterns
+  (pk/components.html).
+#}
+{% import "pk/components.html" as kit with context %}
+
+{% block page_title %}{% trans %}Outside access{% endtrans %}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("Which service may reach what outside this installation")) }}{% endblock %}
+
+{% block content %}
+{% call kit.stack() %}
+
+{% call kit.section(_("Allowed targets per service"), "outgoing-exit-title") %}
+{% call kit.stack(gap="sm") %}
+<p>{% trans %}Through the exit papaia-egress each of these services reaches only the targets listed here. A service that is in the second list as well has a way out of its own besides.{% endtrans %}</p>
+{% if exit.state == "absent" %}
+<div id="outgoing-exit-absent">{{ kit.alert(_("There are no allow lists yet. papaia-ctl start writes them; a papAIa core without papaia-egress has none."), tone="warning") }}</div>
+{% elif exit.state == "unreadable" %}
+<div id="outgoing-exit-unreadable">{{ kit.alert(_("The allow lists cannot be read. papaia-ctl doctor egress names the reason, papaia-ctl start writes them again."), tone="error") }}</div>
+{% else %}
+{% if exit.sources %}
+<div id="outgoing-sources">
+{% call kit.table(_("Allowed targets per service"), columns=[
+  {"label": _("Service")}, {"label": _("Targets")}, {"label": _("Opened addresses in the company network")},
+]) %}
+{% for source in exit.sources %}
+<tr>
+  <td>{% if source.name in titles %}<strong>{{ titles[source.name] }}</strong><br>{% endif %}<code>{{ source.name }}</code></td>
+  <td>{% for target in source.targets %}<code class="break-all">{{ target }}</code>{% if not loop.last %}<br>{% endif %}{% else %}{% trans %}none{% endtrans %}{% endfor %}</td>
+  <td>{% for range in source.internal %}<code>{{ range }}</code>{% if not loop.last %}<br>{% endif %}{% else %}–{% endfor %}</td>
+</tr>
+{% endfor %}
+{% endcall %}
+</div>
+{% else %}
+<div id="outgoing-sources-empty">{{ kit.empty(_("No service uses the exit: nothing leaves through it.")) }}</div>
+{% endif %}
+{% if exit.upstream %}
+<p id="outgoing-upstream">{% trans proxy=exit.upstream %}The exit goes through the proxy of the company network: {{ proxy }}{% endtrans %}</p>
+{% endif %}
+{% endif %}
+{% endcall %}
+{% endcall %}
+
+{% call kit.section(_("Services with a way out of their own"), "outgoing-direct-title") %}
+{% call kit.stack(gap="sm") %}
+{% if direct.unread %}
+<div id="outgoing-unread">{{ kit.alert(_("This list is incomplete. These files could not be read: %(files)s", files=direct.unread | join(", ")), tone="warning") }}</div>
+{% endif %}
+{% if direct.modules %}
+<div id="outgoing-direct-note">{{ kit.alert(_("No list limits these services: their network has a way to the outside. This does not mean that they use it. What they may reach is limited only by the firewall in front of this server."), tone="warning") }}</div>
+<div id="outgoing-direct">
+{% call kit.table(_("Services with a way out of their own"), columns=[{"label": _("From module")}, {"label": _("Services")}]) %}
+{% for module in direct.modules %}
+<tr>
+  <td>{{ module.module }}</td>
+  <td>{% for service in module.services %}<code>{{ service }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</td>
+</tr>
+{% endfor %}
+{% endcall %}
+</div>
+{% elif not direct.unread %}
+<div id="outgoing-direct-empty">{{ kit.empty(_("Every service leaves through the exit or not at all.")) }}</div>
+{% endif %}
+{% endcall %}
+{% endcall %}
+
+{% if exit.protected %}
+{% call kit.section(_("Protected systems"), "outgoing-protected-title") %}
+{% call kit.stack(gap="sm") %}
+<p>{% trans %}The exit refuses these systems for every service, whatever its list says.{% endtrans %}</p>
+<div id="outgoing-protected">
+{% call kit.table(_("Protected systems"), columns=[{"label": _("Name")}, {"label": _("Addresses")}]) %}
+{% for item in exit.protected %}
+<tr>
+  <td>{{ item.name }}</td>
+  <td>{% for host in item.hosts %}<code class="break-all">{{ host }}</code>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+</tr>
+{% endfor %}
+{% endcall %}
+</div>
+{% endcall %}
+{% endcall %}
+{% endif %}
+
+{% endcall %}
+{% endblock %}

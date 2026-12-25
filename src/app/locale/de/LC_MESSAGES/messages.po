@@ -13525,3 +13525,71 @@ msgstr "%(id)s: Die Rollen sind keine Liste von Rollennamen. Entfernen Sie unter
 #, python-format
 msgid "%(id)s: the roles of an access path are not a list of role names. Correct them under Files → %(file)s first."
 msgstr "%(id)s: Die Rollen eines Zugangswegs sind keine Liste von Rollennamen. Korrigieren Sie sie zuerst unter Dateien → %(file)s."
+
+msgid "Outside access"
+msgstr "Zugriff nach außen"
+
+msgid "Model gateway"
+msgstr "Modell-Gateway"
+
+msgid "Audit log export"
+msgstr "Ausleitung des Audit-Logs"
+
+msgid "Ingest of documents"
+msgstr "Einlesen von Dokumenten"
+
+msgid "Status sync with the directory"
+msgstr "Statusabgleich mit dem Verzeichnis"
+
+msgid "Which service may reach what outside this installation"
+msgstr "Welcher Dienst darf was außerhalb dieser Installation erreichen"
+
+msgid "Allowed targets per service"
+msgstr "Erlaubte Ziele je Dienst"
+
+msgid "Through the exit papaia-egress each of these services reaches only the targets listed here. A service that is in the second list as well has a way out of its own besides."
+msgstr "Über den Ausgang papaia-egress erreicht jeder dieser Dienste nur die hier genannten Ziele. Steht ein Dienst auch in der zweiten Liste, hat er daneben einen eigenen Weg nach draußen."
+
+msgid "There are no allow lists yet. papaia-ctl start writes them; a papAIa core without papaia-egress has none."
+msgstr "Es gibt noch keine Freigabelisten. papaia-ctl start schreibt sie; ein papAIa Core ohne papaia-egress hat keine."
+
+msgid "The allow lists cannot be read. papaia-ctl doctor egress names the reason, papaia-ctl start writes them again."
+msgstr "Die Freigabelisten sind nicht lesbar. papaia-ctl doctor egress nennt den Grund, papaia-ctl start schreibt sie neu."
+
+msgid "Service"
+msgstr "Dienst"
+
+msgid "Targets"
+msgstr "Ziele"
+
+msgid "Opened addresses in the company network"
+msgstr "Freigegebene Adressen im Firmennetz"
+
+msgid "No service uses the exit: nothing leaves through it."
+msgstr "Kein Dienst nutzt den Ausgang: Darüber verlässt nichts die Installation."
+
+msgid "Services with a way out of their own"
+msgstr "Dienste mit eigenem Weg nach draußen"
+
+msgid "No list limits these services: their network has a way to the outside. This does not mean that they use it. What they may reach is limited only by the firewall in front of this server."
+msgstr "Diese Dienste begrenzt keine Liste: Ihr Netz hat einen Weg nach draußen. Das heißt nicht, dass sie ihn nutzen. Was sie erreichen dürfen, begrenzt nur die Firewall vor diesem Server."
+
+msgid "Every service leaves through the exit or not at all."
+msgstr "Jeder Dienst geht über den Ausgang oder gar nicht nach draußen."
+
+msgid "Protected systems"
+msgstr "Geschützte Systeme"
+
+msgid "The exit refuses these systems for every service, whatever its list says."
+msgstr "Der Ausgang lehnt diese Systeme für jeden Dienst ab, gleich was dessen Liste sagt."
+
+msgid "Addresses"
+msgstr "Adressen"
+
+#, python-format
+msgid "The exit goes through the proxy of the company network: %(proxy)s"
+msgstr "Der Ausgang führt über den Proxy des Firmennetzes: %(proxy)s"
+
+#, python-format
+msgid "This list is incomplete. These files could not be read: %(files)s"
+msgstr "Diese Liste ist unvollständig. Diese Dateien waren nicht lesbar: %(files)s"

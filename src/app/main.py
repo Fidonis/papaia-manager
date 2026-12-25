@@ -75,6 +75,7 @@ from app.routers import (
     ui_module_audit,
     ui_nodes,
     ui_notifications,
+    ui_outgoing,
     ui_person_requests,
     ui_rag,
     ui_widgets,
@@ -139,6 +140,7 @@ def create_app() -> FastAPI:
     app.include_router(ui_mail.router)
     app.include_router(ui_models.router)
     app.include_router(ui_nodes.router)
+    app.include_router(ui_outgoing.router)
     app.include_router(ui_notifications.router)
     app.include_router(ui_person_requests.router)
     app.include_router(ui_idp_console.router)
