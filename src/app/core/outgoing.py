@@ -169,19 +169,15 @@ def _resolved(value: str, env: Mapping[str, str]) -> str:
     return _VARIABLE.sub(one, value)
 
 
-def _networks(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    declared = document.get("networks")
-    if not isinstance(declared, dict):
-        return {}
-    return {str(k): v if isinstance(v, dict) else {} for k, v in declared.items()}
+@dataclass
+class _Network:
+    """A network of a project over all its files: Compose merges them, so a file that repeats a
+    network without a key (the generated address ranges name every one) leaves what another
+    file says."""
 
-
-def _real_name(project: _Project, key: str, body: Mapping[str, Any]) -> str:
-    """The Docker network behind a key of a Compose file."""
-    name = body.get("name")
-    if isinstance(name, str):
-        return _resolved(name, project.env)
-    return key if body.get("external") else f"{project.name}_{key}"
+    name: str | None = None
+    external: bool = False
+    internal: list[bool] = field(default_factory=list)
 
 
 def _is_true(value: object) -> bool:
@@ -189,27 +185,62 @@ def _is_true(value: object) -> bool:
     return value is True or (isinstance(value, str) and value.strip().lower() == "true")
 
 
+def _networks(project: _Project) -> dict[str, _Network]:
+    merged: dict[str, _Network] = {}
+    for document in project.documents:
+        declared = document.get("networks")
+        for key, value in declared.items() if isinstance(declared, dict) else ():
+            network = merged.setdefault(str(key), _Network())
+            body = value if isinstance(value, dict) else {}
+            if isinstance(body.get("name"), str):
+                network.name = _resolved(body["name"], project.env)
+            if body.get("external") is not None:
+                network.external = bool(body["external"])
+            if body.get("internal") is not None:
+                network.internal.append(_is_true(body["internal"]))
+    return merged
+
+
+def _real_name(project: _Project, key: str, network: _Network | None) -> str:
+    """The Docker network behind a key of the Compose files."""
+    if network is not None and network.name is not None:
+        return network.name
+    return key if network is not None and network.external else f"{project.name}_{key}"
+
+
 def _closed_networks(projects: Iterable[_Project]) -> set[str]:
-    """The networks the project that creates them declares as internal, everywhere it does."""
+    """The networks declared as internal by every project that creates them. A project counts
+    as doing so when a file says it and none says anything else."""
     closed: set[str] = set()
     opened: set[str] = set()
     for project in projects:
-        for document in project.documents:
-            for key, body in _networks(document).items():
-                if not body.get("external"):
-                    name = _real_name(project, key, body)
-                    (closed if _is_true(body.get("internal")) else opened).add(name)
+        for key, network in _networks(project).items():
+            if not network.external:
+                internal = bool(network.internal) and all(network.internal)
+                (closed if internal else opened).add(_real_name(project, key, network))
     return closed - opened
+
+
+def _switched_off(project: _Project, service: str) -> bool:
+    """Whether the files start no container of a service (`replicas: 0`, as for a model server
+    that runs outside Docker). The last file that says a number decides."""
+    count: object = None
+    for document in project.documents:
+        services = document.get("services")
+        declared = services.get(service) if isinstance(services, dict) else None
+        if isinstance(declared, dict):
+            deploy = declared.get("deploy")
+            replicas = deploy.get("replicas") if isinstance(deploy, dict) else None
+            for value in (declared.get("scale"), replicas):
+                count = value if value is not None else count
+    return count == 0 and count is not False
 
 
 def _attached(project: _Project, service: str) -> set[str] | None:
     """The Docker networks of a service over all files; None where it is not known to be on
     networks of its own (`network_mode`)."""
     names: set[str] = set()
-    keys: dict[str, str] = {}
-    for document in project.documents:
-        for key, body in _networks(document).items():
-            keys[key] = _real_name(project, key, body)
+    networks = _networks(project)
     for document in project.documents:
         services = document.get("services")
         declared = services.get(service) if isinstance(services, dict) else None
@@ -222,7 +253,7 @@ def _attached(project: _Project, service: str) -> set[str] | None:
             return None
         listed = declared.get("networks")
         if isinstance(listed, dict | list):
-            names |= {keys.get(str(key), f"{project.name}_{key}") for key in listed}
+            names |= {_real_name(project, str(key), networks.get(str(key))) for key in listed}
     return names or {f"{project.name}_default"}
 
 
@@ -286,7 +317,7 @@ def read_direct(config_dir: str, workspace_dir: str) -> DirectView:
     modules: dict[str, set[str]] = {}
     for project in projects:
         for item in project.expected:
-            if item.service == EXIT_SERVICE:
+            if item.service == EXIT_SERVICE or _switched_off(project, item.service):
                 continue
             networks = _attached(project, item.service)
             if networks is None or networks - closed:

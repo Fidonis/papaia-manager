@@ -182,6 +182,39 @@ def test_an_override_can_open_a_service(site: Site) -> None:
     assert site.direct() == {"chat": ("chat",), "rag": ("qdrant",)}
 
 
+def test_a_file_that_repeats_a_network_does_not_open_it(site: Site) -> None:
+    # The generated address ranges name every network again, without `internal` and
+    # nor the name another file gives it.
+    overrides = site.config / "overrides"
+    own = {"pap-rag-work": {"name": "pap-rag-work", "internal": True}}
+    site.compose(
+        overrides / "docker-compose.rag-net.override.yml",
+        {"services": {"qdrant": {"networks": ["pap-rag-work"]}}, "networks": own},
+    )
+    ipam = {"ipam": {"config": [{"subnet": "10.1.0.0/24"}]}}
+    site.compose(
+        overrides / "docker-compose.subnet-pool.override.yml",
+        {"networks": {"inner": ipam, "pap-rag-work": ipam, "exit": None}},
+    )
+    view = outgoing.read_direct(str(site.config), str(site.workspace))
+    assert [(d.module, d.services) for d in view.modules] == [("chat", ("chat",))]
+
+
+def test_a_file_that_says_a_network_is_not_internal_opens_it(site: Site) -> None:
+    site.compose(
+        site.config / "overrides" / "docker-compose.own.yml",
+        {"networks": {"inner": {"internal": False}}},
+    )
+    view = outgoing.read_direct(str(site.config), str(site.workspace))
+    assert ("rag", ("qdrant",)) in [(d.module, d.services) for d in view.modules]
+
+
+@pytest.mark.parametrize("off", [{"deploy": {"replicas": 0}}, {"scale": 0}])
+def test_a_service_without_a_container_is_not_named(site: Site, off: dict[str, Any]) -> None:
+    site.compose(site.config / "overrides" / "docker-compose.own.yml", {"services": {"chat": off}})
+    assert outgoing.read_direct(str(site.config), str(site.workspace)).modules == ()
+
+
 def test_a_network_an_add_on_creates_as_internal_stays_closed(site: Site) -> None:
     site.addon(
         "erp",
