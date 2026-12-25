@@ -8,7 +8,16 @@ every question with the person's rights (`app.core.search_server`) and reports
 
 * **Hit@k**: the share of questions whose expected document is among the first k hits;
 * **MRR**: the mean of 1/rank of the first hit from an expected document (0 when none of the
-  hits searched is one), over the first `SEARCH_DEPTH` hits.
+  hits searched is one), over the first `SEARCH_DEPTH` hits;
+* **Recall@k**: the mean share of a question's expected documents among the first k hits. It
+  differs from Hit@k where a question names several documents;
+* **nDCG@k**: how high the expected documents come within the first k hits, against the best
+  order there could be. Each document counts once, at the first hit from it.
+
+A run keeps what it was measured under (`setup`: the questions as a digest, the embedding model
+and the points of the collection, hybrid or dense, reranked or not), so that two runs can be
+told apart. Where the questions are the same, a run is compared with the one before: how many
+questions came better or worse, and what of the setup changed in between.
 
 The sets live in the manager's own storage, one file per collection under
 `$PAPAIA_CONFIG_DIR/manager/rag-eval/`, written whole and atomically, with the history of the
@@ -18,7 +27,9 @@ wizard (`app.core.rag_tuning`), which runs it against a sandbox collection.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import os
 import re
 import tempfile
@@ -40,8 +51,10 @@ MAX_EXPECTED_LENGTH = 500
 MAX_RUNS = 50
 DEFAULT_K = 5
 MAX_K = 20
-# Hits asked per question: MRR looks this deep, Hit@k at most k of them.
+# Hits asked per question: MRR looks exactly this deep; a run asks for k when k is larger.
 SEARCH_DEPTH = 10
+# What two runs may differ in besides the questions, in the order shown.
+SETUP_FIELDS = ("embedding_model", "mode", "reranked", "points", "route_class")
 MAX_FILE_BYTES = 2 * 1024 * 1024
 
 _NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,254}")
@@ -73,6 +86,8 @@ class ItemResult:
     # The documents of the first hits, to show what came instead.
     found: tuple[str, ...]
     error: str = ""
+    # The rank of the first hit from each expected document that came back, ascending.
+    ranks: tuple[int, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -92,6 +107,8 @@ class Metrics:
     hit_at_k: float
     mrr: float
     errors: int
+    recall_at_k: float = 0.0
+    ndcg_at_k: float = 0.0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -101,6 +118,8 @@ class Metrics:
             "hit_at_k": self.hit_at_k,
             "mrr": self.mrr,
             "errors": self.errors,
+            "recall_at_k": self.recall_at_k,
+            "ndcg_at_k": self.ndcg_at_k,
         }
 
 
@@ -198,7 +217,7 @@ def load(config_dir: str, collection: str) -> dict[str, Any]:
     """The gold set of a collection and its runs, newest run first; empty when there is none."""
     data = _read(_file(config_dir, collection))
     items = _list(data, "items")
-    runs = _list(data, "runs")
+    runs = [run for run in _list(data, "runs") if isinstance(run, dict)][:MAX_RUNS]
     try:
         parsed = parse_items(item for item in items if isinstance(item, dict))
     except GoldSetError:
@@ -208,7 +227,10 @@ def load(config_dir: str, collection: str) -> dict[str, Any]:
         "items": [item.as_dict() for item in parsed],
         "updated_at": data.get("updated_at"),
         "updated_by": data.get("updated_by"),
-        "runs": [run for run in runs if isinstance(run, dict)][:MAX_RUNS],
+        "runs": [
+            {**run, "compared": compare(run, runs[i + 1] if i + 1 < len(runs) else None)}
+            for i, run in enumerate(runs)
+        ],
     }
 
 
@@ -249,8 +271,10 @@ def record_run(
     *,
     by: str,
     route_class: str | None,
+    setup: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Add a run to the history (newest first, the oldest beyond MAX_RUNS dropped)."""
+    """Add a run to the history (newest first, the oldest beyond MAX_RUNS dropped) and return
+    it as `load` shows it."""
     path = _file(config_dir, collection)
     run = {
         "at": _now(),
@@ -258,6 +282,7 @@ def record_run(
         "route_class": route_class,
         **metrics.as_dict(),
         "ranks": [result.rank for result in results],
+        "setup": {**(setup or {}), "questions": questions_digest(results)},
     }
     with _lock:
         data = _read(path)
@@ -271,7 +296,46 @@ def record_run(
             "runs": [run, *runs][:MAX_RUNS],
         }
         _write(path, data)
-    return run
+    return {**run, "compared": compare(run, next((r for r in runs if isinstance(r, dict)), None))}
+
+
+def questions_digest(results: Sequence[ItemResult]) -> str:
+    """The questions and expected documents of a run in their order, as a short digest."""
+    text = json.dumps([[r.question, list(r.expected)] for r in results], ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _shallow(rank: Any) -> float:
+    """A rank within the depth every run looks at; anything else is a miss."""
+    return rank if isinstance(rank, int) and rank <= SEARCH_DEPTH else math.inf
+
+
+def _setup(run: Mapping[str, Any]) -> dict[str, Any]:
+    setup = run.get("setup")
+    return {
+        **(setup if isinstance(setup, dict) else {}),
+        "route_class": run.get("route_class"),
+    }
+
+
+def compare(run: Mapping[str, Any], before: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The questions that came better and worse than in the run before, and what of the setup
+    changed; None when the two cannot be compared (other questions, refused questions, a run
+    of a manager that recorded no setup)."""
+    if before is None or run.get("errors") or before.get("errors"):
+        return None
+    now, then = _setup(run), _setup(before)
+    if not now.get("questions") or now.get("questions") != then.get("questions"):
+        return None
+    pairs = [
+        (_shallow(a), _shallow(b))
+        for a, b in zip(_list(run, "ranks"), _list(before, "ranks"), strict=False)
+    ]
+    return {
+        "better": sum(1 for a, b in pairs if a < b),
+        "worse": sum(1 for a, b in pairs if a > b),
+        "changed": [name for name in SETUP_FIELDS if now.get(name) != then.get(name)],
+    }
 
 
 def _normal(value: str) -> str:
@@ -293,12 +357,42 @@ def rank_of(hits: Sequence[Hit], expected: Sequence[str]) -> int | None:
     return None
 
 
+def ranks_of(hits: Sequence[Hit], expected: Sequence[str]) -> tuple[int, ...]:
+    """The rank of the first hit from each expected document that came back. A hit stands for
+    one document only, so that two names for the same one do not count twice at one rank."""
+    open_ = list(expected)
+    ranks: list[int] = []
+    for position, hit in enumerate(hits, start=1):
+        want = next((name for name in open_ if matches(hit.source, name)), None)
+        if want is not None:
+            open_.remove(want)
+            ranks.append(position)
+    return tuple(ranks)
+
+
+def _gain(rank: int) -> float:
+    return 1.0 / math.log2(rank + 1)
+
+
+def _ndcg(result: ItemResult, k: int) -> float:
+    best = sum(_gain(rank) for rank in range(1, min(len(result.expected), k) + 1))
+    return sum(_gain(rank) for rank in result.ranks if rank <= k) / best
+
+
 def metrics_of(results: Sequence[ItemResult], k: int) -> Metrics:
-    """Hit@k and MRR over the questions that could be asked; an error counts as a miss."""
+    """The metrics over the questions that could be asked; an error counts as a miss."""
     asked = [result for result in results if result.expected]
     count = len(asked)
     hits = sum(1 for result in asked if result.rank is not None and result.rank <= k)
-    reciprocal = sum(1.0 / result.rank for result in asked if result.rank is not None)
+    reciprocal = sum(
+        1.0 / result.rank
+        for result in asked
+        if result.rank is not None and result.rank <= SEARCH_DEPTH
+    )
+    recall = sum(
+        sum(1 for rank in result.ranks if rank <= k) / len(result.expected) for result in asked
+    )
+    ndcg = sum(_ndcg(result, k) for result in asked)
     return Metrics(
         k=k,
         questions=count,
@@ -306,6 +400,8 @@ def metrics_of(results: Sequence[ItemResult], k: int) -> Metrics:
         hit_at_k=round(hits / count, 4) if count else 0.0,
         mrr=round(reciprocal / count, 4) if count else 0.0,
         errors=sum(1 for result in results if result.error),
+        recall_at_k=round(recall / count, 4) if count else 0.0,
+        ndcg_at_k=round(ndcg / count, 4) if count else 0.0,
     )
 
 
@@ -334,6 +430,7 @@ async def evaluate(
                 item.expected,
                 rank_of(hits, item.expected),
                 tuple(hit.source for hit in hits[:5]),
+                ranks=ranks_of(hits, item.expected),
             )
         )
     return results

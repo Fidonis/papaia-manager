@@ -23,6 +23,8 @@ class FakeSearchServer:
         self.classes: dict[str, str] = {}
         self.seen: list[dict[str, Any]] = []
         self.stream = False
+        # What an answer says about the search, as qdrant-mcp-rbac 0.8 does.
+        self.says: dict[str, Any] = {}
         self.tools = [
             "search_collection_by_text",
             "list_collections",
@@ -99,6 +101,7 @@ class FakeSearchServer:
             ],
             "count": len(ranked),
             "fence": {"marker": MARKER, "note": "untrusted"},
+            **self.says,
         }
         return self._answer(ident, {"content": [{"type": "text", "text": json.dumps(answer)}]})
 

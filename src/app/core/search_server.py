@@ -373,6 +373,9 @@ class Searcher:
     correlation_id: str
     route_class: str | None = None
     _session: SearchSession | None = field(default=None, init=False, repr=False)
+    # What the answers said about how they were found.
+    _modes: set[str] = field(default_factory=set, init=False, repr=False)
+    _reranked: set[bool] = field(default_factory=set, init=False, repr=False)
 
     async def __aenter__(self) -> Searcher:
         current = wiring(self.settings)
@@ -418,4 +421,21 @@ class Searcher:
         answer = await self._live().call(
             SEARCH_TOOL, {"collection": collection, "query": query, "limit": limit}
         )
+        if isinstance(answer.get("mode"), str):
+            self._modes.add(answer["mode"])
+        if isinstance(answer.get("reranked"), bool):
+            self._reranked.add(answer["reranked"])
         return hits_of(answer)
+
+    def used(self) -> dict[str, str | None]:
+        """How the searches so far were done: `mode` (`hybrid`, `dense`) and `reranked` (`yes`,
+        `no`). `mixed` when the answers differ, as when the reranker did not answer in time for
+        some; None when the server does not say."""
+
+        def one(values: set[str]) -> str | None:
+            return None if not values else values.copy().pop() if len(values) == 1 else "mixed"
+
+        return {
+            "mode": one(self._modes),
+            "reranked": one({"yes" if value else "no" for value in self._reranked}),
+        }

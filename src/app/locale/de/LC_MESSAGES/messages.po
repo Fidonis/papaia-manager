@@ -12619,8 +12619,8 @@ msgstr "Suchen"
 msgid "No hit."
 msgstr "Kein Treffer."
 
-msgid "Typical questions with the document that answers them, named as the Files tab of the job shows it. A run asks every question and reports how often the document is among the first hits (Hit@k) and how high it comes on average (MRR)."
-msgstr "Typische Fragen mit dem Dokument, das sie beantwortet, benannt wie im Reiter Dateien des Jobs. Ein Durchlauf stellt jede Frage und meldet, wie oft das Dokument unter den ersten Treffern ist (Hit@k) und wie weit oben es im Mittel steht (MRR)."
+msgid "Typical questions with the document that answers them, named as the Files tab of the job shows it. A run asks every question and reports how often the document is among the first hits (Hit@k) and how high it comes on average (MRR). Where a question names several documents, Recall@k says how many of them came and nDCG@k how high."
+msgstr "Typische Fragen mit dem Dokument, das sie beantwortet, benannt wie im Reiter Dateien des Jobs. Ein Durchlauf stellt jede Frage und meldet, wie oft das Dokument unter den ersten Treffern ist (Hit@k) und wie weit oben es im Mittel steht (MRR). Nennt eine Frage mehrere Dokumente, sagt Recall@k, wie viele davon gefunden wurden, und nDCG@k, wie weit oben sie stehen."
 
 msgid "Questions of the gold set"
 msgstr "Fragen des Gold-Sets"
@@ -12648,6 +12648,18 @@ msgstr "Ungespeicherte Änderungen: Ein Durchlauf nutzt die gespeicherten Fragen
 
 msgid "Earlier runs of the gold set"
 msgstr "Frühere Durchläufe des Gold-Sets"
+
+msgid "Recall@k"
+msgstr "Recall@k"
+
+msgid "nDCG@k"
+msgstr "nDCG@k"
+
+msgid "Measured under"
+msgstr "Gemessen mit"
+
+msgid "Against the run before"
+msgstr "Gegenüber dem Durchlauf davor"
 
 msgid "Questions"
 msgstr "Fragen"
@@ -12690,6 +12702,51 @@ msgstr "Gold-Set ausgeführt: Hit@{k} {hit}, MRR {mrr}"
 
 msgid "{value} (k = {k})"
 msgstr "{value} (k = {k})"
+
+msgid "hybrid search"
+msgstr "hybride Suche"
+
+msgid "vector search only"
+msgstr "nur Vektorsuche"
+
+msgid "hybrid search for some questions"
+msgstr "hybride Suche nur bei einem Teil der Fragen"
+
+msgid "reranked"
+msgstr "neu sortiert"
+
+msgid "not reranked"
+msgstr "nicht neu sortiert"
+
+msgid "reranked for some questions only"
+msgstr "nur bei einem Teil der Fragen neu sortiert"
+
+msgid "{count} chunks"
+msgstr "{count} Chunks"
+
+msgid "{better} better, {worse} worse."
+msgstr "{better} besser, {worse} schlechter."
+
+msgid "No question changed."
+msgstr "Keine Frage hat sich verändert."
+
+msgid "Changed since: {what}."
+msgstr "Seitdem geändert: {what}."
+
+msgid "embedding model"
+msgstr "Embedding-Modell"
+
+msgid "kind of search"
+msgstr "Art der Suche"
+
+msgid "reranking"
+msgstr "Neusortierung"
+
+msgid "content of the collection"
+msgstr "Inhalt der Collection"
+
+msgid "route class"
+msgstr "Routenklasse"
 
 msgid "No model key is set for the manager."
 msgstr "Für den Manager ist kein Modellschlüssel gesetzt."

@@ -172,6 +172,46 @@ def test_matching_by_path_or_its_end_and_the_metrics() -> None:
     assert metrics.mrr == round((1 + 0.25) / 3, 4)
 
 
+def test_recall_and_ndcg_count_every_expected_document_once() -> None:
+    hits = [_hit(1, "x.pdf"), _hit(2, "dir/a.pdf"), _hit(3, "dir/a.pdf"), _hit(4, "b.pdf")]
+    assert rag_eval.ranks_of(hits, ["b.pdf", "a.pdf", "c.pdf"]) == (2, 4)
+    assert rag_eval.ranks_of(hits, ["z.pdf"]) == ()
+
+    both = rag_eval.ItemResult("q", ("a", "b"), 1, (), ranks=(1, 2))
+    late = rag_eval.ItemResult("q", ("a", "b"), 2, (), ranks=(2, 4))
+    none = rag_eval.ItemResult("q", ("a",), None, ())
+    assert rag_eval.metrics_of([both], 5).ndcg_at_k == 1.0
+    assert rag_eval.metrics_of([both], 5).recall_at_k == 1.0
+    metrics = rag_eval.metrics_of([late], 3)
+    assert (metrics.hit_at_k, metrics.recall_at_k) == (1.0, 0.5)
+    # 1/log2(3) of a best possible 1 + 1/log2(3).
+    assert metrics.ndcg_at_k == 0.3869
+    assert rag_eval.metrics_of([none, both], 5).ndcg_at_k == 0.5
+    # The best order within k: one expected document of three fits into k = 1.
+    three = rag_eval.ItemResult("q", ("a", "b", "c"), 1, (), ranks=(1, 2, 3))
+    assert rag_eval.metrics_of([three], 1).ndcg_at_k == 1.0
+
+
+def _run(ranks: list[int | None], **setup: Any) -> dict[str, Any]:
+    route = setup.pop("route_class", None)
+    return {"ranks": ranks, "errors": 0, "route_class": route, "setup": {"questions": "d", **setup}}
+
+
+def test_a_run_is_compared_only_with_one_of_the_same_questions() -> None:
+    before = _run([1, 3, None, 2], mode="dense", reranked="no", points=10)
+    now = _run([1, 1, 12, None], mode="hybrid", reranked="no", points=10, route_class="internal")
+    assert rag_eval.compare(now, before) == {
+        "better": 1,  # rank 12 lies below the depth every run looks at
+        "worse": 1,
+        "changed": ["mode", "route_class"],
+    }
+    assert rag_eval.compare(before, before) == {"better": 0, "worse": 0, "changed": []}
+    assert rag_eval.compare(now, None) is None
+    assert rag_eval.compare(_run([1], questions="other"), before) is None
+    assert rag_eval.compare(now, {"ranks": [1], "errors": 0}) is None  # an older manager
+    assert rag_eval.compare(now, {**before, "errors": 1}) is None
+
+
 def test_gold_sets_are_validated_stored_and_keep_a_bounded_history(tmp_path: Path) -> None:
     with pytest.raises(rag_eval.GoldSetError):
         rag_eval.parse_items([{"question": "", "expected": ["a.pdf"]}])
@@ -346,6 +386,50 @@ def test_a_gold_set_is_saved_run_and_recorded(client: TestClient, config_dir: Pa
     assert history[0]["by"] == "Tester"
     stored = (config_dir / "manager" / "rag-eval" / "kb.json").read_text(encoding="utf-8")
     assert "refunded within" not in stored
+
+
+def test_a_run_records_its_setup_and_is_compared_with_the_one_before(
+    client: TestClient, server: FakeSearchServer
+) -> None:
+    admin = _as(client, "admin")
+    gold = {"items": [{"question": "travel costs refunded", "expected": ["travel.pdf"]}]}
+    admin.put("/api/v1/rag/quality/gold/kb", json=gold, headers=_HEADERS)
+
+    def run(k: int = 5) -> dict[str, Any]:
+        answer = admin.post("/api/v1/rag/quality/gold/kb/run", json={"k": k}, headers=_HEADERS)
+        assert answer.status_code == 200, answer.text
+        return answer.json()["run"]
+
+    # A search server before 0.8 says nothing about how it searched.
+    first = run()
+    assert (first["setup"]["mode"], first["setup"]["reranked"]) == (None, None)
+    assert first["compared"] is None
+    assert (first["recall_at_k"], first["ndcg_at_k"]) == (1.0, 1.0)
+
+    server.says = {"mode": "hybrid", "reranked": True}
+    second = run()
+    assert (second["setup"]["mode"], second["setup"]["reranked"]) == ("hybrid", "yes")
+    assert second["compared"] == {"better": 0, "worse": 0, "changed": ["mode", "reranked"]}
+    shown = admin.get("/api/v1/rag/quality/gold/kb").json()["runs"]
+    assert shown[0] == second
+    assert shown[1]["compared"] is None
+
+    gold["items"][0]["expected"] = ["holidays.pdf"]
+    admin.put("/api/v1/rag/quality/gold/kb", json=gold, headers=_HEADERS)
+    assert run()["compared"] is None
+
+
+def test_a_run_asks_for_as_many_hits_as_it_counts(
+    client: TestClient, server: FakeSearchServer
+) -> None:
+    server.add("long", "internal", *((f"{i:02}.pdf", "same words") for i in range(20)))
+    admin = _as(client, "admin")
+    gold = {"items": [{"question": "same words", "expected": ["14.pdf"]}]}
+    admin.put("/api/v1/rag/quality/gold/long", json=gold, headers=_HEADERS)
+    deep = admin.post("/api/v1/rag/quality/gold/long/run", json={"k": 20}, headers=_HEADERS).json()
+    assert deep["results"][0]["rank"] == 15
+    assert (deep["metrics"]["hit_at_k"], deep["metrics"]["mrr"]) == (1.0, 0.0)
+    assert deep["run"]["setup"]["embedding_model"] is None  # a collection the store lacks
 
 
 def test_a_refused_gold_run_counts_the_questions_as_misses(client: TestClient) -> None:

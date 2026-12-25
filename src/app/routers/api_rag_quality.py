@@ -20,10 +20,11 @@ from app.auth.user_token import UserTokenUnavailable, user_access_token
 from app.config import Settings, get_settings
 from app.core import data_classes, kit_audit, rag_eval
 from app.core.audit import write_audit_entry
+from app.core.rag_collections import CollectionStore
 from app.core.search_server import Searcher, SearchRefused, SearchUnavailable
 from app.i18n import N_
 from app.i18n import gettext as _
-from app.routers.rag_deps import RagAdmin
+from app.routers.rag_deps import RagAdmin, get_store
 
 router = APIRouter(prefix="/api/v1/rag/quality")
 
@@ -179,6 +180,19 @@ async def save_gold_set(
     return saved
 
 
+async def _collection_setup(store: CollectionStore, name: str) -> dict[str, Any]:
+    """The embedding model and the size of the collection; empty values when it cannot be
+    read, since a run measures the search and not the store."""
+    try:
+        info = await store.describe(name)
+    except Exception:  # noqa: BLE001 - see above
+        info = None
+    return {
+        "embedding_model": info.embedding_model if info is not None else None,
+        "points": info.points if info is not None else None,
+    }
+
+
 @router.post("/gold/{collection}/run")
 async def run_gold_set(
     collection: str,
@@ -187,8 +201,10 @@ async def run_gold_set(
     user: RagAdmin,
     token: TokenDep,
     settings: Annotated[Settings, Depends(get_settings)],
+    store: Annotated[CollectionStore, Depends(get_store)],
 ) -> dict[str, Any]:
-    """Ask every question of the gold set and record Hit@k and MRR."""
+    """Ask every question of the gold set and record the metrics with what they were
+    measured under."""
     verify_csrf(request)
     name = _collection(collection)
     route_class = _route_class(body.route_class)
@@ -201,7 +217,9 @@ async def run_gold_set(
         )
     try:
         async with Searcher(settings, token, correlation_id(), route_class) as searcher:
-            results = await rag_eval.evaluate(searcher.search, name, items)
+            depth = max(body.k, rag_eval.SEARCH_DEPTH)
+            results = await rag_eval.evaluate(searcher.search, name, items, depth=depth)
+            used = searcher.used()
     except SearchUnavailable as exc:
         raise HTTPException(status_code=503, detail=unavailable_text(exc)) from None
     metrics = rag_eval.metrics_of(results, body.k)
@@ -212,6 +230,7 @@ async def run_gold_set(
         results,
         by=_user_id(user),
         route_class=route_class,
+        setup={**await _collection_setup(store, name), **used},
     )
     write_audit_entry(
         settings.papaia_config_dir,

@@ -656,8 +656,12 @@ exactly as in the chat. The page sends no route class by default, like the chat;
 can be chosen to see what a route of that class gets. Searching as another role or group is not
 offered: the manager cannot obtain a token of another identity without impersonating it. A
 **gold set** per collection (questions with the documents that answer them) is stored under
-`$PAPAIA_CONFIG_DIR/manager/rag-eval/<collection>.json`; a run reports Hit@k and MRR (over the
-first ten hits) and keeps the last 50 runs, ranks only, never a hit's text.
+`$PAPAIA_CONFIG_DIR/manager/rag-eval/<collection>.json`; a run reports Hit@k, Recall@k,
+nDCG@k and MRR (over the first ten hits) and keeps the last 50 runs, ranks only, never a hit's
+text. A run also records what it was measured under: a digest of the questions, the embedding
+model and the number of chunks of the collection, and, as far as the search server says so,
+hybrid or vector search and whether the hits were reranked. A run with the same questions as the
+one before says how many of them came better or worse and what changed in between.
 
 **Tuning.** A tab of a job, shown when the ingester announces `chunk_preview` and `sandbox`
 (qdrant-ingest 1.3), for jobs on the default connection. It builds a temporary collection
@@ -1845,7 +1849,7 @@ PUT    /api/v1/rag/ingest/catalog/defaults # {defaults}
 POST   /api/v1/rag/quality/search          # {collection, query, limit?, route_class?} → {hits} or {refusal}
 GET    /api/v1/rag/quality/gold/{collection}   # questions, expected documents, run history
 PUT    /api/v1/rag/quality/gold/{collection}   # {items: [{question, expected: [..]}]}
-POST   /api/v1/rag/quality/gold/{collection}/run  # {k?, route_class?} → Hit@k, MRR, rank per question
+POST   /api/v1/rag/quality/gold/{collection}/run  # {k?, route_class?} → Hit@k, Recall@k, nDCG@k, MRR, rank per question, setup, comparison
 
 # Tuning wizard of a job (ingester features chunk_preview and sandbox)
 GET    /api/v1/rag/tuning/jobs/{id}        # available?, chunking, model gate, gold set, last session
