@@ -13891,8 +13891,8 @@ msgstr "Hier steht nur, was für das Unternehmen und für Teams gilt. Das Gedäc
 msgid "Knowledge that comes about by itself"
 msgstr "Wissen, das von selbst entsteht"
 
-msgid "When several persons mention the same thing about the company or a team in the chat, it is put into one sentence. Nobody sees it before that, and nothing keeps who said it. Only works while “Learning from conversations” is on."
-msgstr "Erwähnen mehrere Personen im Chat dasselbe über das Unternehmen oder ein Team, wird daraus ein Satz. Vorher sieht es niemand, und danach ist nirgends gespeichert, wer es gesagt hat. Wirkt nur, solange „Lernen aus Unterhaltungen“ eingeschaltet ist."
+msgid "When several persons mention the same thing about the company or a team in conversations, it is put into one sentence. Nobody sees it before that, and nothing keeps who said it. Only works while “Learning from conversations” is on."
+msgstr "Erwähnen mehrere Personen in Unterhaltungen dasselbe über das Unternehmen oder ein Team, wird daraus ein Satz. Vorher sieht es niemand, und danach ist nirgends gespeichert, wer es gesagt hat. Wirkt nur, solange „Lernen aus Unterhaltungen“ eingeschaltet ist."
 
 msgid "For teams"
 msgstr "Für Teams"
@@ -13924,8 +13924,8 @@ msgstr "Alle, bis sie in Mein Bereich aussteigen"
 msgid "Only those who join in My area"
 msgstr "Nur, wer in Mein Bereich zustimmt"
 
-msgid "Mentioned by several persons in the chat; who they were is not kept"
-msgstr "Von mehreren Personen im Chat erwähnt; wer es war, ist nicht gespeichert"
+msgid "Mentioned by several persons in conversations; who they were is not kept"
+msgstr "Von mehreren Personen in Unterhaltungen erwähnt; wer es war, ist nicht gespeichert"
 
 msgid "Another statement or an entry contradicts this. Check which is right before you decide."
 msgstr "Dazu gibt es eine Aussage oder einen Eintrag, der widerspricht. Prüfen Sie, was stimmt, bevor Sie entscheiden."

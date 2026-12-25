@@ -216,7 +216,7 @@
         {% if switches.gather %}
         <fieldset id="memory-gather" class="space-y-4 rounded-lg border border-base-300 p-4" aria-describedby="memory-gather-note memory-legal">
           <legend class="px-1 text-sm font-medium">{% trans %}Knowledge that comes about by itself{% endtrans %}</legend>
-          <p id="memory-gather-note" class="text-sm text-pk-text-muted">{% trans %}When several persons mention the same thing about the company or a team in the chat, it is put into one sentence. Nobody sees it before that, and nothing keeps who said it. Only works while “Learning from conversations” is on.{% endtrans %}</p>
+          <p id="memory-gather-note" class="text-sm text-pk-text-muted">{% trans %}When several persons mention the same thing about the company or a team in conversations, it is put into one sentence. Nobody sees it before that, and nothing keeps who said it. Only works while “Learning from conversations” is on.{% endtrans %}</p>
           <div class="grid gap-4 md:grid-cols-2">
             {% for name, title in [("company", _("For the company")), ("teams", _("For teams"))] %}
             <div class="space-y-1 text-sm">
