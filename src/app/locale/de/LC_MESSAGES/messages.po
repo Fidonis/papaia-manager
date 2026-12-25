@@ -13517,3 +13517,11 @@ msgstr "Realm-Rollen werden ermittelt…"
 
 msgid "Realm roles the new version drops"
 msgstr "Realm-Rollen, die die neue Version nicht mehr mitbringt"
+
+#, python-format
+msgid "%(id)s: the roles are not a list of role names. Remove the “nobody” entry under “Who may know it exists?” and add the roles that apply."
+msgstr "%(id)s: Die Rollen sind keine Liste von Rollennamen. Entfernen Sie unter „Wer darf wissen, dass es das gibt?“ den Eintrag „nobody“ und fügen Sie die passenden Rollen hinzu."
+
+#, python-format
+msgid "%(id)s: the roles of an access path are not a list of role names. Correct them under Files → %(file)s first."
+msgstr "%(id)s: Die Rollen eines Zugangswegs sind keine Liste von Rollennamen. Korrigieren Sie sie zuerst unter Dateien → %(file)s."

@@ -1047,7 +1047,11 @@ and a probe that asks the map server where each example question would land with
 it stands in the form, each question tested without itself among the examples; nothing is
 saved or recorded by the probe. An entry of your own is saved in `sources.yaml` and can be
 removed; an entry an add-on, a module or the inventory declares is saved as an override of
-only the fields that differ, each changed field marked and resettable to the declaration. An
+only the fields that differ, each changed field marked and resettable to the declaration. The
+editor reads `required_roles` as the core's render does: one name written as text is that one
+role. Any other value that is not a list of role names shows as
+`nobody (required_roles is not a list of role names)`, which is not a role: a save that would
+write it is refused until it is replaced by the roles that apply. An
 undescribed MCP server opens as a new entry for the source behind it. **Draft an AI map entry**,
 in the menu of a collection on the Collections page (default connection), opens the map with a
 draft for that collection: the manager lists its documents and reads up to two chunks of up to

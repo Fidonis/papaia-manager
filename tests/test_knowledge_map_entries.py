@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.core import knowledge_map as km
 from app.core import knowledge_map_entries as entries
+from app.core.jobs import JobQueue
 from tests.test_knowledge_map import (
     _BASE,
     _HEADERS,
@@ -292,3 +293,177 @@ def test_a_default_value_in_the_form_is_no_change(cfg: Path) -> None:
         str(cfg), "wiki.main", {**current, "on_denied": "acknowledge"}, []
     )
     assert yaml.safe_load(content) == {"sources": {"wiki.main": {"on_denied": "acknowledge"}}}
+
+
+# ── required roles ──────────────────────────────────────────────────────────────────────────
+
+# Values the core's render does not read as role names; it shows `km.NO_ROLE` for them.
+_NOT_ROLE_LISTS: list[object] = [
+    None, "", "  ", 5, 0, True, {"role": "legal"}, {}, [None], [["legal"]]
+]
+
+
+def _stored(config: Path, entry: dict, *others: dict) -> None:
+    km.write_file(
+        str(config), "sources", km._dump({"sources": [entry, *others]}), expected_revision=""
+    )
+
+
+def _rendered_as(config: Path, entry: dict) -> None:
+    (config / "knowledge-map" / "manifests" / f"{entry['id']}.yaml").write_text(
+        yaml.safe_dump(entry), encoding="utf-8"
+    )
+
+
+def _with_roles(value: object, *, on_path: bool) -> dict:
+    """An own entry that holds `value` as `required_roles`, itself or on its access path."""
+    path = {"via": "rag", "target": "Qdrant", "collection": "contracts"}
+    entry: dict = {"id": "files.contracts", "system": "Contracts", "coverage": "Contracts"}
+    if on_path:
+        return {**entry, "access": [{**path, "required_roles": value}]}
+    return {**entry, "access": [path], "required_roles": value}
+
+
+def _roles_of(entry: dict, *, on_path: bool) -> object:
+    return (entry["access"][0] if on_path else entry)["required_roles"]
+
+
+@pytest.mark.parametrize("on_path", [False, True])
+def test_one_role_written_as_text_is_read_and_saved_as_a_list_of_one(
+    cfg: Path, on_path: bool
+) -> None:
+    _stored(cfg, _with_roles("legal", on_path=on_path))
+    fields = entries.form(str(cfg), "files.contracts")["fields"]
+    assert _roles_of(fields, on_path=on_path) == ["legal"]
+    _k, content, _r, problems = entries.update(str(cfg), "files.contracts", fields, [])
+    (saved,) = yaml.safe_load(content)["sources"]
+    assert not problems and _roles_of(saved, on_path=on_path) == ["legal"]
+
+
+@pytest.mark.parametrize("on_path", [False, True])
+@pytest.mark.parametrize("value", _NOT_ROLE_LISTS, ids=repr)
+def test_an_own_entry_whose_roles_are_no_list_of_names_is_not_saved(
+    cfg: Path, value: object, on_path: bool
+) -> None:
+    _stored(cfg, _with_roles(value, on_path=on_path))
+    fields = entries.form(str(cfg), "files.contracts")["fields"]
+    assert _roles_of(fields, on_path=on_path) == [km.NO_ROLE]
+    _k, _c, _r, problems = entries.update(str(cfg), "files.contracts", fields, [])
+    assert len(problems) == 1 and "not a list of role names" in problems[0]
+    # The value as it is stored, sent back unread, is refused the same way.
+    raw = _with_roles(value, on_path=on_path)
+    assert entries.update(str(cfg), "files.contracts", raw, [])[3] == problems
+
+
+def test_the_api_refuses_to_save_roles_that_are_no_list_of_names(
+    api: TestClient, cfg: Path, queue: JobQueue  # noqa: F811 - the imported fixture
+) -> None:
+    _stored(cfg, _with_roles({"role": "legal"}, on_path=False))
+    before = km.read_file(str(cfg), "sources")
+    admin = _as(api, "admin")
+    form = admin.get(f"{_BASE}/entries/files.contracts").json()
+    body = {"fields": form["fields"], "revision": form["revision"]}
+    res = admin.put(f"{_BASE}/entries/files.contracts", json=body, headers=_HEADERS)
+    assert res.status_code == 422 and "not a list of role names" in res.json()["detail"]["message"]
+    new = {"fields": {**form["fields"], "id": "files.copy"}, "revision": form["revision"]}
+    assert admin.post(f"{_BASE}/entries", json=new, headers=_HEADERS).status_code == 422
+    assert km.read_file(str(cfg), "sources").raw == before.raw
+    assert not queue.list_jobs()
+
+
+def test_roles_chosen_in_place_of_the_marker_are_saved(cfg: Path) -> None:
+    _stored(cfg, _with_roles(None, on_path=False))
+    fields = entries.form(str(cfg), "files.contracts")["fields"]
+    _k, content, _r, problems = entries.update(
+        str(cfg), "files.contracts", {**fields, "required_roles": ["legal"]}, []
+    )
+    (saved,) = yaml.safe_load(content)["sources"]
+    assert not problems and saved["required_roles"] == ["legal"]
+
+
+def test_a_new_entry_does_not_take_the_marker_as_a_role(cfg: Path) -> None:
+    fields = {"id": "files.new", "system": "New", "coverage": "New"}
+    for roles in ([km.NO_ROLE], [km.NO_ROLE, "legal"], None, 5):
+        problems = entries.create(str(cfg), {**fields, "required_roles": roles})[3]
+        assert len(problems) == 1 and "not a list of role names" in problems[0], roles
+    _k, content, _r, problems = entries.create(str(cfg), {**fields, "required_roles": "legal"})
+    (saved,) = yaml.safe_load(content)["sources"]
+    assert not problems and saved["required_roles"] == ["legal"]
+
+
+def test_an_entry_saves_beside_one_whose_roles_are_no_list_of_names(cfg: Path) -> None:
+    other = {"id": "files.other", "system": "Other", "coverage": "Other", "required_roles": None}
+    _stored(cfg, _with_roles(["legal"], on_path=False), other)
+    fields = entries.form(str(cfg), "files.contracts")["fields"]
+    _k, content, _r, problems = entries.update(
+        str(cfg), "files.contracts", {**fields, "coverage": "Signed contracts"}, []
+    )
+    assert not problems and not km.check("sources", content.decode())
+    assert yaml.safe_load(content)["sources"][1] == other
+
+
+def test_an_override_never_writes_the_marker(cfg: Path) -> None:
+    path = {"via": "rag", "target": "Qdrant", "collection": "wiki"}
+    _rendered_as(
+        cfg,
+        {**WIKI, "required_roles": [km.NO_ROLE],
+         "access": [{**path, "required_roles": [km.NO_ROLE]}]},
+    )
+    fields = entries.form(str(cfg), "wiki.main")["fields"]
+
+    def save(changes: dict) -> tuple[dict, list[str]]:
+        _k, content, _r, problems = entries.update(
+            str(cfg), "wiki.main", {**fields, **changes}, []
+        )
+        return yaml.safe_load(content), problems
+
+    # A change elsewhere leaves the roles to the declaration.
+    assert save({"coverage": "More"}) == ({"sources": {"wiki.main": {"coverage": "More"}}}, [])
+    assert save({"required_roles": [km.NO_ROLE, "legal"]})[1]
+    assert save({"access": [{**fields["access"][0], "best_for": "old pages"}]})[1]
+    assert save({"required_roles": ["legal"]}) == (
+        {"sources": {"wiki.main": {"required_roles": ["legal"]}}}, []
+    )
+
+
+def test_an_override_value_that_is_not_changed_stays_as_written(cfg: Path) -> None:
+    km.write_file(
+        str(cfg),
+        "overrides",
+        km._dump({"sources": {"wiki.main": {"required_roles": {"role": "legal"}}}}),
+        expected_revision="",
+    )
+    _rendered_as(cfg, {**WIKI, "required_roles": [km.NO_ROLE]})
+    fields = entries.form(str(cfg), "wiki.main")["fields"]
+    _k, content, _r, problems = entries.update(
+        str(cfg), "wiki.main", {**fields, "coverage": "More"}, []
+    )
+    assert not problems
+    assert yaml.safe_load(content)["sources"]["wiki.main"] == {
+        "required_roles": {"role": "legal"}, "coverage": "More"
+    }
+
+
+def test_the_map_shows_role_lists_however_a_manifest_wrote_them(cfg: Path) -> None:
+    _rendered_as(
+        cfg,
+        {**WIKI, "required_roles": "legal",
+         "access": [{"via": "mcp", "target": "MediaWiki", "required_roles": "staff"}]},
+    )
+    _rendered_as(cfg, {"id": "mcp.empty", "kind": "mcp", "system": "Empty",
+                       "required_roles": None})
+    _rendered_as(cfg, {"id": "mcp.number", "kind": "mcp", "system": "Number",
+                       "required_roles": 5})
+    shown = {e["id"]: e for e in km.rendered(str(cfg))["entries"]}
+    assert shown["wiki.main"]["required_roles"] == ["legal"]
+    assert shown["wiki.main"]["access"][0]["required_roles"] == ["staff"]
+    assert shown["mcp.empty"]["required_roles"] == []
+    assert shown["mcp.number"]["required_roles"] == [km.NO_ROLE]
+
+
+def test_the_page_script_knows_the_marker_of_the_render() -> None:
+    script = (
+        Path(__file__).parents[1]
+        / "src/app/static/js/pages/knowledge-map/component.js"
+    ).read_text(encoding="utf-8")
+    assert f'export const NO_ROLE = "{km.NO_ROLE}";' in script

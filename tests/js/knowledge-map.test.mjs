@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createKnowledgeMap } from "../../src/app/static/js/pages/knowledge-map/component.js";
+import { createKnowledgeMap, NO_ROLE } from "../../src/app/static/js/pages/knowledge-map/component.js";
 
 const T = {
   kind_source: "Source",
@@ -304,4 +304,23 @@ test("a refused draft says why and opens nothing", async () => {
   assert.equal(map.ed, null);
   assert.equal(map.message, "No draft: model not cleared");
   assert.equal(map.messageClass, "alert-error");
+});
+
+test("the marker of the render is not offered as a role", () => {
+  const { map } = setup();
+  map.entries = [
+    { id: "a", required_roles: [NO_ROLE], access: [{ required_roles: [NO_ROLE, "staff"] }] },
+    { id: "b", required_roles: ["legal"], access: [] },
+  ];
+  assert.deepEqual(map.allRoles(), ["legal", "staff", "user"]);
+  assert.equal(map.rolesText(map.entries[0]), NO_ROLE);
+});
+
+test("the access paths of a reference are sent back although the form shows none", () => {
+  const { map } = setup();
+  const access = [{ via: "none", location: "binder", required_roles: ["legal"] }];
+  map.openEditor({ f: map.toForm({ kind: "reference", system: "Binder", access }) });
+  assert.deepEqual(map.fieldsOut().access, access);
+  map.openEditor({ f: map.toForm({ kind: "reference", system: "Binder" }) });
+  assert.equal("access" in map.fieldsOut(), false);
 });

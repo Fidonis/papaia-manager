@@ -4,6 +4,10 @@
 // global it needs is a method here. `doc` and `fetchImpl` are the page's document and fetch.
 import { csrfToken } from "../../core/csrf.js";
 
+// What the render writes where `required_roles` names no role (app.core.knowledge_map.NO_ROLE):
+// shown with its entry, never offered as a role.
+export const NO_ROLE = "nobody (required_roles is not a list of role names)";
+
 export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}) {
   const csrf = () => csrfToken(doc);
   const NS = "http://www.w3.org/2000/svg";
@@ -92,6 +96,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
       this.entries.forEach(e => { (e.required_roles || []).forEach(r => s.add(r));
         (e.access || []).forEach(p => (p.required_roles || []).forEach(r => s.add(r))); });
       ["user"].forEach(r => s.add(r));
+      s.delete(NO_ROLE);
       return [...s].sort();
     },
     filtered() {
@@ -375,7 +380,8 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
         on_denied: f.required_roles.length ? f.on_denied : "hidden" };
       if (f.kind === "reference") { out.location = f.location; }
       if (f.kind === "agent") { out.delegate_when = f.delegate_when; out.uses = f.uses; }
-      if (f.kind !== "reference") out.access = f.access.map(p => { const c = { ...p }; if (c.via !== "rag") delete c.collection; return c; });
+      // The form shows no access paths for a reference; the ones it has are sent back as they are.
+      if (f.kind !== "reference" || f.access.length) out.access = f.access.map(p => { const c = { ...p }; if (c.via !== "rag") delete c.collection; return c; });
       if (f.kind !== "agent") {
         out.topics = f.topics.map(t => { const c = { ...t }; delete c.sot; return c; });
         out.source_of_truth_for = f.topics.filter(t => t.sot).map(t => t.id);
