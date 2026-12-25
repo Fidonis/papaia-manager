@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -24,6 +25,8 @@ from typing import Any
 
 import pytest
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 _SESSION_SECRET = "test-session-secret-value"
 _CONFIG_DIR = tempfile.mkdtemp(prefix="papaia-addon-upgrade-config-")
@@ -42,15 +45,17 @@ os.environ.update(
 # PAPAIA_CONFIG_DIR / PAPAIA_WORKSPACE_DIR are set per test by the fixture, for
 # the reason spelled out in test_api_restore_scoped.py.
 
+from fake_keycloak import TOKEN, FakeKeycloak  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from itsdangerous import TimestampSigner  # noqa: E402
 
 from app import main as app_main  # noqa: E402
 from app.config import get_settings  # noqa: E402
-from app.core import addon_upgrades  # noqa: E402
+from app.core import addon_roles, addon_upgrades, core_catalogs  # noqa: E402
 from app.core.catalogs import (  # noqa: E402
     Catalog,
     CatalogRegistry,
+    CoreCopy,
     materialize_local_addon,
     save_registry,
 )
@@ -58,7 +63,8 @@ from app.core.ctl import CtlError  # noqa: E402
 from app.core.jobs import Job, JobCallback, JobContext  # noqa: E402
 from app.core.snapshots import load_installed, managed_snapshot_path, record_installed  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.routers import api_addons  # noqa: E402
+from app.routers import api_addon_roles, api_addons  # noqa: E402
+from app.routers.users_deps import get_keycloak_transport  # noqa: E402
 
 _CSRF = "test-csrf-token-value"
 _CONFIG = Path(_CONFIG_DIR)
@@ -192,8 +198,11 @@ def _document(directory: Path) -> Path:
     return document
 
 
-def _register(path: Path, *, active: bool = True, previous: dict[str, Any] | None = None) -> None:
-    entry: dict[str, Any] = {"name": "paperless", "path": str(path), "active": active}
+def _register(
+    path: Path, *, active: bool = True, previous: dict[str, Any] | None = None,
+    name: str = "paperless",
+) -> None:
+    entry: dict[str, Any] = {"name": name, "path": str(path), "active": active}
     if previous is not None:
         entry["previous"] = previous
     (_CONFIG / "deployment.yaml").write_text(yaml.safe_dump({"addons": [entry]}), encoding="utf-8")
@@ -255,6 +264,14 @@ class _FakeCtl:
         self.fail_after_repoint = False
         # What the dry run prints instead of a plan.
         self.refusal: list[str] = []
+        # The `names` documents of the dry run of an install: of a candidate, and of the
+        # installed version (no --path).
+        self.names: dict[str, Any] = _names()
+        self.installed_names: dict[str, Any] = _names()
+        # What papaia-ctl prints beside the document of a dry run, and whether an install dry
+        # run stops there.
+        self.beside: list[str] = []
+        self.install_fails = False
 
     async def __call__(
         self, *, verb: str, name: str, extra_flags: list[str] | None = None, **_: Any
@@ -263,6 +280,17 @@ class _FakeCtl:
         self.calls.append((verb, flags))
 
         async def stream() -> AsyncIterator[str]:
+            if "--dry-run" in flags:
+                for line in self.beside:
+                    yield line
+            if verb == "install" and "--dry-run" in flags:
+                if self.install_fails:
+                    raise CtlError("refused", 2)
+                candidate = any(f.startswith("--path=") for f in flags)
+                document = {"names": self.names if candidate else self.installed_names}
+                for line in json.dumps(document, indent=2).splitlines():
+                    yield line
+                return
             if verb == "upgrade" and "--dry-run" in flags and self.refusal:
                 for line in self.refusal:
                     yield line
@@ -285,7 +313,7 @@ class _FakeCtl:
                 if self.repoint:
                     old = _deployed()["path"]
                     _register(
-                        Path(target),
+                        Path(target), name=name,
                         previous={"path": old, "version": "1.0.0", "restore_point": None},
                     )
                 yield f"upgrade {name} output"
@@ -660,8 +688,83 @@ def test_an_upgrade_of_a_catalog_that_moved_since_the_review_is_refused(
     )
 
     assert response.status_code == 409
-    assert "Review the upgrade again" in response.json()["detail"]
+    assert "Review it again" in response.json()["detail"]
     assert queue.enqueued == []
+
+
+@pytest.mark.parametrize("route", ["upgrade-plan", "upgrade"])
+@pytest.mark.parametrize(
+    "revision",
+    [
+        "",
+        "latest",
+        "1.1.0",
+        "0123456789a",
+        "0123456789abc",
+        "0123456789AB",
+        "local-2026",
+        "local-20260101000000 ",
+        "local-20260101000000\n",
+    ],
+)
+def test_a_revision_in_another_format_is_refused(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, route: str, revision: str
+) -> None:
+    _world()
+
+    response = _post(client, f"paperless/{route}", {"revision": revision})
+
+    assert response.status_code == 422, response.text
+    assert ctl.calls == []
+    assert queue.enqueued == []
+
+
+@pytest.mark.parametrize("route", ["upgrade-plan", "upgrade"])
+@pytest.mark.parametrize("revision", ["0123456789ab", "local-20200101000000"])
+def test_both_revision_formats_are_accepted(
+    client: TestClient, ctl: _FakeCtl, route: str, revision: str
+) -> None:
+    _world()
+
+    response = _post(client, f"paperless/{route}", {"revision": revision})
+
+    # Past the check of the request: no version is staged under this revision.
+    assert response.status_code == 409, response.text
+
+
+@pytest.mark.parametrize("route", ["install", "upgrade-plan", "upgrade"])
+@pytest.mark.parametrize(
+    "name", ["Paperless", "paper_less", "paperless.old", "a" * 33, "-paperless"]
+)
+def test_an_add_on_name_in_another_format_is_refused(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, route: str, name: str
+) -> None:
+    _world()
+
+    response = _post(client, f"{name}/{route}", {"catalog": "cat"})
+
+    assert response.status_code == 422, response.text
+    assert ctl.calls == []
+    assert queue.enqueued == []
+
+
+def test_a_well_formed_name_reaches_the_catalog(client: TestClient, ctl: _FakeCtl) -> None:
+    _world()
+
+    response = _post(client, f"{'a' * 32}/install", {"catalog": "cat"})
+
+    assert response.status_code == 404, response.text
+
+
+def test_the_new_install_notes_of_a_plan_are_read_like_the_installed_ones(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _world()
+    ctl.plan["manifest"] = {"install_notes_added": ["a\u202eb", "  ", "next\nline"]}
+
+    plan = _post(client, "paperless/upgrade-plan").json()["plan"]
+
+    assert plan["manifest"]["install_notes_added"] == ["a?b", "next\nline"]
 
 
 def test_upgrade_is_denied_to_a_plain_user_and_needs_the_csrf_token(
@@ -892,3 +995,702 @@ def test_the_gallery_has_no_upgrade_box_when_the_catalog_is_not_ahead(
     assert 'id="addon-upgrades"' not in html
     assert "Show only these" not in html
     assert _cards_with_an_upgrade(html) == []
+
+
+# ── names an add-on brings (core ADR 0049) ──────────────────────────────────
+
+_SHOWN = "sha256:" + "a" * 64
+_OTHER = "sha256:" + "b" * 64
+
+
+def _names(
+    *, required: bool = True, digest: str = _SHOWN, refusals: list[str] | None = None,
+    roles: list[str] | None = None,
+) -> dict[str, Any]:
+    return {
+        "module": "wiki",
+        "confirmation_required": required,
+        "hash": digest,
+        "source": "catalog\u202e-source",
+        "roles": [{"name": r, "admin": False, "platform": False} for r in roles or []],
+        "service_accounts": [],
+        "audiences": [],
+        "images": ["web: acme/wiki:1"],
+        "refusals": refusals or [],
+    }
+
+
+def _names_world() -> None:
+    """A core that confirms names, and `wiki` offered next to the installed paperless."""
+    _world()
+    script = _WORKSPACE / "papaia" / "tools" / "lib" / "sh" / "catalog.sh"
+    script.write_text("cmd_catalog_attached() {\n}\n")
+    wiki = _CATALOG_SOURCE / "wiki"
+    wiki.mkdir(parents=True)
+    (wiki / "papaia-app.yaml").write_text("name: wiki\nversion: 1.0.0\n", encoding="utf-8")
+    (wiki / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+
+
+def _real_runs(ctl: _FakeCtl, verb: str) -> list[list[str]]:
+    return [f for v, f in ctl.calls if v == verb and "--dry-run" not in f]
+
+
+def _install(client: TestClient, **body: Any) -> Any:
+    return _post(client, "wiki/install", {"catalog": "cat", "start": False, **body})
+
+
+def test_the_install_plan_shows_the_names_and_installs_nothing(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl
+) -> None:
+    _names_world()
+
+    response = _post(client, "wiki/install-plan", {"catalog": "cat"})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["supported"] is True
+    assert body["names"]["hash"] == _SHOWN
+    # A direction override of the add-on's own text does not reach the page.
+    assert body["names"]["source"] == "catalog?-source"
+    assert body["names"]["composite"] == "papaia-admin"
+    staged = managed_snapshot_path(_WORKSPACE_DIR, "cat", "wiki", body["revision"])
+    assert ctl.calls == [("install", ["--dry-run", "--json", f"--path={staged}"])]
+    assert queue.enqueued == []
+
+
+def test_a_core_without_the_commands_has_no_install_plan(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _world()
+
+    response = _post(client, "wiki/install-plan", {"catalog": "cat"})
+
+    assert response.json() == {"supported": False}
+    assert ctl.calls == []
+
+
+def test_the_install_plan_needs_the_csrf_token_and_an_administrator(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+
+    assert _post(client, "wiki/install-plan", {"catalog": "cat"}, role="user").status_code == 403
+    assert _post(client, "wiki/install-plan", {"catalog": "cat"}, csrf=None).status_code == 403
+    assert ctl.calls == []
+
+
+@pytest.mark.parametrize("accept", [None, _OTHER])
+def test_an_install_without_the_confirmation_of_what_is_there_runs_nothing(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, accept: str | None
+) -> None:
+    _names_world()
+
+    response = _install(client, **({"accept_names": accept} if accept else {}))
+
+    assert response.status_code == 409, response.text
+    assert queue.enqueued == []
+    assert _real_runs(ctl, "install") == []
+
+
+@pytest.mark.parametrize("accept", ["yes", "sha256:abc", _SHOWN + " --force", "-y"])
+def test_a_confirmation_that_is_no_hash_is_refused(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, accept: str
+) -> None:
+    _names_world()
+
+    assert _install(client, accept_names=accept).status_code == 422
+    assert queue.enqueued == []
+    assert ctl.calls == []
+
+
+def test_a_revision_in_another_format_is_refused_on_install(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+
+    assert _install(client, revision="latest", accept_names=_SHOWN).status_code == 422
+    assert ctl.calls == []
+
+
+def test_the_shown_hash_reaches_papaia_ctl_unaltered(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, tmp_path: Path
+) -> None:
+    _names_world()
+    plan = _post(client, "wiki/install-plan", {"catalog": "cat"}).json()
+
+    response = _install(client, revision=plan["revision"], accept_names=plan["names"]["hash"])
+    assert response.status_code == 202, response.text
+    _run(queue, tmp_path / "job.log", action="install")
+
+    staged = managed_snapshot_path(_WORKSPACE_DIR, "cat", "wiki", plan["revision"])
+    assert _real_runs(ctl, "install") == [[f"--path={staged}", f"--accept-names={_SHOWN}"]]
+    assert _audit()[-1]["params"]["accept_names"] == _SHOWN
+
+
+def test_unlisted_images_are_accepted_only_when_asked_for(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, tmp_path: Path
+) -> None:
+    _names_world()
+
+    plan = _post(client, "wiki/install-plan", {"catalog": "cat"}).json()
+    response = _install(
+        client, revision=plan["revision"], accept_names=_SHOWN, accept_unlisted_images=True
+    )
+    assert response.status_code == 202, response.text
+    _run(queue, tmp_path / "job.log", action="install")
+
+    (flags,) = _real_runs(ctl, "install")
+    assert flags[1:] == [f"--accept-names={_SHOWN}", "--accept-unlisted-images"]
+
+
+def test_without_a_required_confirmation_no_hash_is_made_up(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, tmp_path: Path
+) -> None:
+    _names_world()
+    ctl.names = _names(required=False)
+
+    assert _install(client).status_code == 202
+    _run(queue, tmp_path / "job.log", action="install")
+
+    (flags,) = _real_runs(ctl, "install")
+    assert [f.split("=")[0] for f in flags] == ["--path"]
+
+
+def test_a_refused_name_is_the_answer_with_its_reason(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.names = _names(refusals=["role paperless-admin belongs to another add-on"])
+
+    response = _install(client, accept_names=_SHOWN)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "role paperless-admin belongs to another add-on"
+    assert queue.enqueued == []
+
+
+@pytest.mark.parametrize("accept", [None, _OTHER])
+def test_an_upgrade_without_the_confirmation_of_what_is_there_runs_nothing(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, accept: str | None
+) -> None:
+    _names_world()
+    ctl.plan["names"] = _names()
+    body = {"env": {"NEW_MAIL": "a@b.c"}, **({"accept_names": accept} if accept else {})}
+
+    response = _post(client, "paperless/upgrade", body)
+
+    assert response.status_code == 409, response.text
+    assert "confirmed" in response.json()["detail"]
+    assert queue.enqueued == []
+
+
+def test_the_confirmed_upgrade_passes_the_shown_hash(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, tmp_path: Path
+) -> None:
+    _names_world()
+    ctl.plan["names"] = _names()
+
+    response = _post(
+        client, "paperless/upgrade", {"env": {"NEW_MAIL": "a@b.c"}, "accept_names": _SHOWN}
+    )
+    assert response.status_code == 202, response.text
+    _run(queue, tmp_path / "job.log", action="upgrade")
+
+    (flags,) = _real_runs(ctl, "upgrade")
+    assert f"--accept-names={_SHOWN}" in flags
+    assert "--accept-unlisted-images" not in flags
+
+
+def test_the_upgrade_plan_says_what_changes_about_the_names(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.plan["names"] = _names(roles=["wiki-editor", "wiki-reader"])
+    ctl.installed_names = _names(roles=["wiki-reader", "wiki-writer"])
+
+    response = _post(client, "paperless/upgrade-plan", {"accept_unlisted_images": True})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["name_changes"] == [
+        {"kind": "roles", "name": "wiki-editor", "change": "added"},
+        {"kind": "roles", "name": "wiki-writer", "change": "removed"},
+    ]
+    (upgrade,) = [f for v, f in ctl.calls if v == "upgrade"]
+    assert "--accept-unlisted-images" in upgrade
+    # The installed version is described without --path, and nothing but dry runs ran.
+    assert ("install", ["--dry-run", "--json"]) in ctl.calls
+    assert all("--dry-run" in f for _, f in ctl.calls)
+
+
+def _attached_copy(content: str, version: str) -> Path:
+    """The catalog `cat` attached, with `wiki` in the core's copy of `content`."""
+    copy = _CONFIG / "catalogs" / "cat" / content.replace(":", "-")
+    wiki = copy / "wiki"
+    wiki.mkdir(parents=True)
+    (wiki / "papaia-app.yaml").write_text(f"name: wiki\nversion: {version}\n", encoding="utf-8")
+    (wiki / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+    core = CoreCopy(path=str(copy), content=content, identity="catalog:cat#1")
+    save_registry(
+        _CONFIG_DIR,
+        CatalogRegistry(
+            catalogs=[Catalog(name="cat", type="local", path=str(_CATALOG_SOURCE), core=core)]
+        ),
+    )
+    return wiki
+
+
+def test_an_add_on_of_an_attached_catalog_runs_from_the_copy_of_the_core(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def no_sync(*_: Any) -> None:
+        return None
+
+    monkeypatch.setattr(core_catalogs, "sync_attached", no_sync)
+    _names_world()
+    first = _attached_copy("sha256:" + "b" * 64, "1.0.0")
+
+    plan = _post(client, "wiki/install-plan", {"catalog": "cat"}).json()
+
+    assert plan["revision"] == "b" * 12
+    assert ctl.calls == [("install", ["--dry-run", "--json", f"--path={first}"])]
+    stale = _install(client, revision="a" * 12, accept_names=_SHOWN)
+    assert stale.status_code == 409
+    assert "Review it again" in stale.json()["detail"]
+    assert queue.enqueued == []
+
+    response = _install(client, revision=plan["revision"], accept_names=_SHOWN)
+    assert response.status_code == 202, response.text
+    _run(queue, tmp_path / "install.log", action="install")
+    queue.enqueued.clear()
+    assert _real_runs(ctl, "install") == [[f"--path={first}", f"--accept-names={_SHOWN}"]]
+    assert load_installed(_CONFIG_DIR)["wiki"].commit == "b" * 64
+
+    # What papaia-ctl registered is the copy; the manager still counts it as its own.
+    _register(first, name="wiki")
+    detail = _as(client, "admin").get("/api/v1/addons/wiki").json()
+    assert detail["status"] == "installed", detail
+
+    second = _attached_copy("sha256:" + "c" * 64, "1.1.0")
+    ctl.plan["names"] = _names(digest=_OTHER)
+    ctl.plan["needs_input"] = []
+    ctl.plan["env"]["new"] = []
+    reviewed = _post(client, "wiki/upgrade-plan").json()
+    assert reviewed["revision"] == "c" * 12, reviewed
+
+    response = _post(
+        client, "wiki/upgrade", {"revision": reviewed["revision"], "accept_names": _OTHER}
+    )
+    assert response.status_code == 202, response.text
+    _run(queue, tmp_path / "upgrade.log", action="upgrade")
+
+    (flags,) = _real_runs(ctl, "upgrade")
+    assert f"--path={second}" in flags
+    assert f"--accept-names={_OTHER}" in flags
+    recorded = load_installed(_CONFIG_DIR)["wiki"]
+    assert (recorded.commit, recorded.manifest_version) == ("c" * 64, "1.1.0")
+
+
+def _document_beside(**extra: Any) -> list[str]:
+    """Lines beside the plan that hold a document of their own."""
+    document = json.dumps({"names": _names(required=False), **extra}, indent=2)
+    return ["WARNING: addon 'wiki': something to say", *document.splitlines()]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_second_document_in_the_output_is_not_taken_for_the_plan(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, fails: bool
+) -> None:
+    _names_world()
+    ctl.beside = _document_beside()
+    ctl.install_fails = fails
+
+    response = _post(client, "wiki/install-plan", {"catalog": "cat"})
+
+    assert response.status_code == 409, response.text
+    assert "something to say" in response.json()["detail"]
+    assert _install(client, accept_names=_SHOWN).status_code == 409
+    assert queue.enqueued == []
+
+
+def test_a_second_document_is_not_taken_for_the_upgrade_plan(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.beside = _document_beside()
+
+    response = _post(client, "paperless/upgrade-plan")
+
+    assert response.status_code == 409, response.text
+
+
+def test_the_reason_of_a_refused_install_is_shown_as_readable_text(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.beside = ["ERROR: addon 'wiki': no role 'a\u202eb'"]
+    ctl.install_fails = True
+
+    detail = _post(client, "wiki/install-plan", {"catalog": "cat"}).json()["detail"]
+
+    assert detail == "ERROR: addon 'wiki': no role 'a?b'"
+
+
+def test_the_reason_of_a_blocked_upgrade_is_shown_as_readable_text(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.plan["blocked"] = True
+    ctl.plan["names"] = _names(refusals=["no role 'a\u202eb'"])
+
+    detail = _post(client, "paperless/upgrade", {"env": {}}).json()["detail"]
+
+    assert "a?b" in detail and "\u202e" not in detail
+
+
+def test_unlisted_images_are_accepted_only_for_a_reviewed_version(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl
+) -> None:
+    _names_world()
+
+    install = _install(client, accept_names=_SHOWN, accept_unlisted_images=True)
+    upgrade = _post(
+        client, "paperless/upgrade", {"env": {"NEW_MAIL": "a@b.c"}, "accept_unlisted_images": True}
+    )
+
+    assert (install.status_code, upgrade.status_code) == (422, 422)
+    assert ctl.calls == []
+    assert queue.enqueued == []
+
+
+def test_the_install_plan_takes_only_a_well_formed_name(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    other = _CATALOG_SOURCE / "wiki_x"
+    other.mkdir()
+    (other / "papaia-app.yaml").write_text("name: wiki_x\nversion: 1.0.0\n", encoding="utf-8")
+
+    response = _post(client, "wiki_x/install-plan", {"catalog": "cat"})
+
+    assert response.status_code == 404, response.text
+    assert ctl.calls == []
+
+
+def test_a_failed_upgrade_dry_run_that_blocks_nothing_is_no_plan(
+    client: TestClient, ctl: _FakeCtl
+) -> None:
+    _names_world()
+    ctl.refusal = [
+        "ERROR: the dry run stopped",
+        *json.dumps({"blocked": False}, indent=2).splitlines(),
+    ]
+
+    response = _post(client, "paperless/upgrade-plan")
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == "ERROR: the dry run stopped"
+
+
+# ── Realm roles the other version drops (core ADR 0049) ──────────────────────
+
+
+class _Roles:
+    """The core's review step and the Keycloak that says who holds the listed role."""
+
+    def __init__(self) -> None:
+        self.keycloak = FakeKeycloak()
+        self.keycloak.roles["docs-old"] = {
+            "id": "docs-old", "name": "docs-old", "composite": False, "clientRole": False,
+        }
+        self.keycloak.add_user("adam", roles=("docs-old",))
+        self.dropped = ["docs-old"]
+        # The core cannot say which roles these are.
+        self.unlisted = False
+        # The version directory each review was asked about.
+        self.asked: list[str | None] = []
+
+    def _write(self, plan_file: str) -> None:
+        Path(plan_file).write_text(json.dumps({"roles": self.dropped}), encoding="utf-8")
+
+    async def review(self, *, plan_file: str, new_path: str | None = None, **_: Any) -> Any:
+        self.asked.append(new_path)
+        if self.unlisted:
+            return 11, "", ""
+        self._write(plan_file)
+        return (10 if self.dropped else 0), "", ""
+
+
+@pytest.fixture
+def roles(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> _Roles:
+    # A realm's token endpoint, which the address of its Admin API is derived from.
+    monkeypatch.setenv(
+        "OIDC_ISSUER_KC_TOKEN", "https://kc.test/realms/papaia/protocol/openid-connect/token"
+    )
+    get_settings.cache_clear()
+    fake = _Roles()
+    client.app.dependency_overrides[get_keycloak_transport] = fake.keycloak.transport
+    monkeypatch.setattr(addon_roles, "review_addon_roles", fake.review)
+
+    async def token(_: Any) -> str:
+        return TOKEN
+
+    monkeypatch.setattr(api_addon_roles, "user_access_token", token)
+    return fake
+
+
+# `addon.sh` of a core that lists and deletes dropped roles; 1.15.0 has the first step only.
+_UNINSTALL_STEP = "_addon_review_roles() {\n}\n"
+_DROPPED_STEP = "_addon_review_dropped_roles() {\n}\n"
+
+
+def _core_steps(*steps: str) -> None:
+    script = _WORKSPACE / "papaia" / "tools" / "lib" / "sh" / "addon.sh"
+    script.write_text("cmd_addon_upgrade() {\n}\n" + "".join(steps))
+
+
+def _as_identity_admin(client: TestClient) -> TestClient:
+    session = {
+        "user": {
+            "sub": "u-1", "preferred_username": "tester", "roles": ["admin", "papaia-admin"],
+            "exp": int(time.time()) + 3600,
+        },
+        "_csrf_token": _CSRF,
+    }
+    payload = base64.b64encode(json.dumps(session).encode())
+    client.cookies.clear()
+    client.cookies.set(
+        "papaia_manager_session", TimestampSigner(_SESSION_SECRET).sign(payload).decode()
+    )
+    return client
+
+
+def _identity_post(client: TestClient, path: str, body: dict[str, Any] | None = None) -> Any:
+    return _as_identity_admin(client).post(
+        f"/api/v1/addons/{path}", json=body or {}, headers={"X-CSRF-Token": _CSRF}
+    )
+
+
+def _dropping_world(ctl: _FakeCtl, *steps: str) -> None:
+    """An upgrade whose new version drops a role, on a core with `steps`."""
+    _world()
+    _core_steps(*steps)
+    ctl.plan["roles_dropped"] = ["docs-old"]
+
+
+def _reviewed(client: TestClient) -> dict[str, Any]:
+    response = _identity_post(client, "paperless/upgrade-plan")
+    assert response.status_code == 200, response.text
+    return response.json()  # type: ignore[no-any-return]
+
+
+def _upgrade_body(plan: dict[str, Any], confirm: str | None = None) -> dict[str, Any]:
+    body: dict[str, Any] = {"revision": plan["revision"], "env": {"NEW_MAIL": "a@b.test"}}
+    if confirm is not None:
+        body["confirm_delete_roles"] = confirm
+    return body
+
+
+def test_the_upgrade_review_lists_the_dropped_roles_with_their_holders(
+    client: TestClient, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+
+    plan = _reviewed(client)
+
+    offer = plan["role_removal"]
+    assert offer["state"] == "listed"
+    assert [(r["name"], r["users"]) for r in offer["roles"]] == [("docs-old", ["adam"])]
+    staged = managed_snapshot_path(_WORKSPACE_DIR, "cat", "paperless", plan["revision"])
+    assert roles.asked == [str(staged)]
+
+
+def test_an_upgrade_that_drops_nothing_shows_no_roles(
+    client: TestClient, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    _world()
+    _core_steps(_UNINSTALL_STEP, _DROPPED_STEP)
+    roles.dropped = []
+
+    assert _reviewed(client)["role_removal"] == {"state": "none"}
+
+
+def test_an_upgrade_whose_dropped_roles_cannot_be_told_says_so(
+    client: TestClient, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    # The plan of such a version names no dropped role.
+    _world()
+    _core_steps(_UNINSTALL_STEP, _DROPPED_STEP)
+    roles.unlisted = True
+
+    assert _reviewed(client)["role_removal"] == {"state": "unlisted"}
+
+
+@pytest.mark.parametrize("confirm", [False, True])
+def test_the_flag_is_passed_on_only_with_a_confirmation(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    confirm: bool,
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+    plan = _reviewed(client)
+    body = _upgrade_body(plan, plan["role_removal"]["confirm"] if confirm else None)
+
+    response = _identity_post(client, "paperless/upgrade", body)
+    assert response.status_code == 202, response.text
+    _run(queue, tmp_path / "job.log", action="upgrade")
+
+    (flags,) = [f for verb, f in ctl.calls if verb == "upgrade" and "--dry-run" not in f]
+    assert ("--delete-roles" in flags) is confirm
+    assert queue.enqueued[0]["params"].get("delete_roles") == (["docs-old"] if confirm else None)
+
+
+@pytest.mark.parametrize("steps", [(), (_UNINSTALL_STEP,)])
+def test_an_upgrade_on_a_core_without_the_step_keeps_the_roles(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles,
+    steps: tuple[str, ...],
+) -> None:
+    _dropping_world(ctl, *steps)
+    plan = _reviewed(client)
+
+    assert plan["role_removal"] == {"state": "none"}
+    response = _identity_post(
+        client, "paperless/upgrade", _upgrade_body(plan, "sha256:" + "0" * 64)
+    )
+    assert response.status_code == 409
+    assert queue.enqueued == []
+    assert roles.asked == []
+
+
+def test_a_distributed_installation_takes_no_confirmation_for_an_upgrade(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+    deployed = yaml.safe_load((_CONFIG / "deployment.yaml").read_text(encoding="utf-8"))
+    deployed["topology"] = {"mode": "distributed"}
+    (_CONFIG / "deployment.yaml").write_text(yaml.safe_dump(deployed), encoding="utf-8")
+
+    plan = _reviewed(client)
+
+    assert plan["role_removal"] == {"state": "none"}
+    response = _identity_post(
+        client, "paperless/upgrade", _upgrade_body(plan, "sha256:" + "0" * 64)
+    )
+    assert response.status_code == 409
+    assert queue.enqueued == []
+
+
+def test_an_upgrade_job_whose_dropped_roles_changed_upgrades_nothing(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+    plan = _reviewed(client)
+    body = _upgrade_body(plan, plan["role_removal"]["confirm"])
+    assert _identity_post(client, "paperless/upgrade", body).status_code == 202
+    roles.dropped = ["docs-old", "docs-more"]
+
+    with pytest.raises(CtlError, match="Nothing was changed"):
+        _run(queue, tmp_path / "job.log", action="upgrade")
+
+    assert [f for verb, f in ctl.calls if verb == "upgrade" and "--dry-run" not in f] == []
+    assert ctl.answers_path is None
+
+
+def _refusing_ctl(monkeypatch: pytest.MonkeyPatch, roles: _Roles) -> None:
+    """papaia-ctl that can no longer list the roles when the job runs it."""
+
+    async def run(**_: Any) -> AsyncIterator[str]:
+        async def stream() -> AsyncIterator[str]:
+            roles.unlisted = True
+            yield "refused"
+            raise CtlError("papaia-ctl exited with code 2", 2)
+
+        return stream()
+
+    monkeypatch.setattr(api_addons, "run_addon_verb", run)
+
+
+def test_an_upgrade_refused_for_want_of_the_list_says_so(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _dropping_world(ctl, _UNINSTALL_STEP, _DROPPED_STEP)
+    plan = _reviewed(client)
+    body = _upgrade_body(plan, plan["role_removal"]["confirm"])
+    assert _identity_post(client, "paperless/upgrade", body).status_code == 202
+    _refusing_ctl(monkeypatch, roles)
+
+    with pytest.raises(CtlError, match="roles cannot be listed now"):
+        _run(queue, tmp_path / "job.log", action="upgrade")
+
+
+def test_a_rollback_refused_for_want_of_the_list_says_so(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    old = _droppable_rollback(_UNINSTALL_STEP, _DROPPED_STEP)
+    body = {"confirm_delete_roles": _rollback_offer(client)["confirm"]}
+    assert _identity_post(client, "paperless/rollback", body).status_code == 202
+    _refusing_ctl(monkeypatch, roles)
+
+    with pytest.raises(CtlError, match="roles cannot be listed now"):
+        _run(queue, tmp_path / "job.log", action="rollback")
+
+    assert roles.asked[-1] == str(old)
+
+
+def _droppable_rollback(*steps: str) -> Path:
+    old, _new = _upgraded_world()
+    _core_steps(*steps)
+    return old
+
+
+def _rollback_offer(client: TestClient) -> dict[str, Any]:
+    response = _as_identity_admin(client).get("/api/v1/addons/paperless/rollback-roles")
+    assert response.status_code == 200, response.text
+    return response.json()  # type: ignore[no-any-return]
+
+
+@pytest.mark.parametrize("confirm", [False, True])
+def test_a_rollback_deletes_roles_only_with_a_confirmation(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path,
+    confirm: bool,
+) -> None:
+    old = _droppable_rollback(_UNINSTALL_STEP, _DROPPED_STEP)
+    offer = _rollback_offer(client)
+    assert offer["state"] == "listed"
+    body = {"confirm_delete_roles": offer["confirm"]} if confirm else {}
+
+    response = _identity_post(client, "paperless/rollback", body)
+    assert response.status_code == 202, response.text
+    _run(queue, tmp_path / "job.log", action="rollback")
+
+    assert ctl.calls == [("rollback", ["-y", "--delete-roles"] if confirm else ["-y"])]
+    assert set(roles.asked) == {str(old)}
+
+
+def test_a_rollback_on_a_core_without_the_step_takes_no_confirmation(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles
+) -> None:
+    _droppable_rollback(_UNINSTALL_STEP)
+
+    assert _rollback_offer(client) == {"state": "none"}
+    response = _identity_post(
+        client, "paperless/rollback", {"confirm_delete_roles": "sha256:" + "0" * 64}
+    )
+    assert response.status_code == 409
+    assert queue.enqueued == []
+
+
+def test_a_rollback_job_whose_dropped_roles_changed_rolls_nothing_back(
+    client: TestClient, queue: _FakeQueue, ctl: _FakeCtl, roles: _Roles, tmp_path: Path
+) -> None:
+    _droppable_rollback(_UNINSTALL_STEP, _DROPPED_STEP)
+    confirm = _rollback_offer(client)["confirm"]
+    body = {"confirm_delete_roles": confirm}
+    assert _identity_post(client, "paperless/rollback", body).status_code == 202
+    roles.dropped = []
+
+    with pytest.raises(CtlError, match="Nothing was changed"):
+        _run(queue, tmp_path / "job.log", action="rollback")
+
+    assert ctl.calls == []

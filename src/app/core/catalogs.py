@@ -41,6 +41,20 @@ class CatalogAuth:
     username: str = "x-access-token"
 
 
+@dataclass(frozen=True)
+class CoreCopy:
+    """What the core holds of an attached catalog (ADR 0049), kept for display and to read
+    the add-ons from the content it accepted. Written from `papaia-ctl catalog list` only."""
+
+    path: str  # the core's own copy of the content
+    content: str  # the commit, or `sha256:<hex>` of a directory
+    identity: str
+    publisher: str | None = None
+    key: str | None = None  # fingerprint of the publisher key
+    namespaces: tuple[str, ...] = ()
+    platform: bool = False
+
+
 @dataclass
 class Catalog:
     name: str
@@ -55,6 +69,8 @@ class Catalog:
     # Whether the background refresh fetches this catalog (app.core.catalog_refresh). Only
     # read for enabled git catalogs; the Refresh button works either way.
     auto_refresh: bool = True
+    # Set while the catalog is attached through papaia-ctl (app.core.core_catalogs).
+    core: CoreCopy | None = None
 
 
 @dataclass
@@ -132,10 +148,14 @@ def catalog_scan_path(catalog: Catalog, workspace_dir: str) -> Path:
     """Return the directory to scan for add-ons in *catalog*.
 
     Local catalogs live at the operator-supplied path; git catalogs are
-    cloned into the workspace under addons/_catalogs/<name>.
+    cloned into the workspace under addons/_catalogs/<name>. An attached catalog
+    is read from the core's own copy of the content it accepted: an add-on installed
+    from anywhere else would not count as that catalog's (ADR 0049).
     """
     from app.core.snapshots import catalog_clone_path  # noqa: PLC0415
 
+    if catalog.core is not None:
+        return Path(catalog.core.path)
     if catalog.type == "local" and catalog.path:
         return Path(catalog.path)
     return catalog_clone_path(workspace_dir, catalog.name)
@@ -256,7 +276,7 @@ class GitTimeoutError(RuntimeError):
 _GIT_STOP_SECONDS = 5.0
 
 
-async def _stop_process_tree(proc: asyncio.subprocess.Process) -> None:
+async def stop_process_tree(proc: asyncio.subprocess.Process) -> None:
     """End `proc` and the helpers it started, and wait until they are gone.
 
     A fetch over https runs in a child of git (`git remote-https`) that holds the output pipe
@@ -297,10 +317,10 @@ async def _run_git(cmd: list[str], limit: float | None) -> tuple[int, list[str]]
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), limit)
     except asyncio.CancelledError:
-        await _stop_process_tree(proc)
+        await stop_process_tree(proc)
         raise
     except TimeoutError:
-        await _stop_process_tree(proc)
+        await stop_process_tree(proc)
         verb = cmd[3] if cmd[1] == "-C" else cmd[1]
         raise GitTimeoutError(f"git {verb} did not finish within {limit:.0f} s") from None
     return proc.returncode or 0, out.decode(errors="replace").splitlines()
@@ -395,6 +415,21 @@ def _catalog_from_dict(d: dict[str, Any]) -> Catalog:
         auth=auth,
         path=d.get("path"),
         auto_refresh=d.get("auto_refresh", True) is not False,
+        core=_core_copy_from_dict(d.get("core")),
+    )
+
+
+def _core_copy_from_dict(raw: object) -> CoreCopy | None:
+    if not isinstance(raw, dict) or not raw.get("path") or not raw.get("content"):
+        return None
+    return CoreCopy(
+        path=str(raw["path"]),
+        content=str(raw["content"]),
+        identity=str(raw.get("identity", "")),
+        publisher=None if raw.get("publisher") is None else str(raw["publisher"]),
+        key=None if raw.get("key") is None else str(raw["key"]),
+        namespaces=tuple(str(n) for n in raw.get("namespaces") or ()),
+        platform=raw.get("platform") is True,
     )
 
 
@@ -412,5 +447,15 @@ def _registry_to_dict(registry: CatalogRegistry) -> dict[str, Any]:
                 entry["auto_refresh"] = False
         else:
             entry["path"] = c.path
+        if c.core is not None:
+            entry["core"] = {
+                "path": c.core.path,
+                "content": c.core.content,
+                "identity": c.core.identity,
+                "publisher": c.core.publisher,
+                "key": c.core.key,
+                "namespaces": list(c.core.namespaces),
+                "platform": c.core.platform,
+            }
         catalogs.append(entry)
     return {"version": registry.version, "catalogs": catalogs}

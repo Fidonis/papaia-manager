@@ -107,7 +107,7 @@ CONVERTED = (
 # The Alpine components each page module registers (`Alpine.data`).
 COMPONENTS = {
     "addons.js": {"catalogRefresh", "addonControls"},
-    "catalogs.js": {"catalogRow"},
+    "catalogs.js": {"catalogRow", "catalogReview"},
     "services.js": {"stackControls", "serviceGroups", "serviceAddon", "stackRunner"},
     "modules.js": {"delegationOverview", "moduleInstall"},
     "nodes.js": set(),
@@ -457,6 +457,40 @@ def test_the_detail_panel_runs_on_the_add_on_component() -> None:
     assert 'x-data="addonControls" @input="noteInput($event)"' in html
     assert '@click="cancelEdit()"' in html
     assert "saveConfig('demo', false)" in html and "saveConfig('demo', true)" in html
+
+
+@pytest.mark.parametrize(
+    ("script", "offered"),
+    [("_addon_review_roles() {\n}\n", False), ("_addon_review_dropped_roles() {\n}\n", True)],
+)
+def test_the_rollback_asks_about_roles_only_where_the_core_lists_the_dropped_ones(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, script: str, offered: bool
+) -> None:
+    path = tmp_path / "papaia" / "tools" / "lib" / "sh" / "addon.sh"
+    path.parent.mkdir(parents=True)
+    path.write_text(script, encoding="utf-8")
+    monkeypatch.setenv("PAPAIA_WORKSPACE_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    previous = {
+        "version": "0.9.0", "available": True,
+        "restore_point": None, "restore_point_available": False,
+    }
+    html = templates.env.get_template("partials/addon_detail_content.html").render(
+        addon=_addon(
+            status="running", installed_version="1.0.0", previous=previous,
+            upgrades_supported=True,
+        ),
+        request=None,
+    )
+    get_settings.cache_clear()
+
+    _assert_clean_fragment(html)
+    assert ("openRollback(&#39;demo&#39;)" in html or "openRollback('demo')" in html) is offered
+    assert ("openRollback()" in html) is not offered
+    # The uninstall dialog of the panel has its own; this is about the one of the rollback.
+    rollback = html[html.index('x-ref="rollbackModal"'):]
+    rollback = rollback[: rollback.index("</dialog>")]
+    assert ("data-role-removal" in rollback) is offered
 
 
 def test_the_catalog_list_runs_on_the_row_component() -> None:

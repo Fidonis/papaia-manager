@@ -12,6 +12,51 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+### Added
+- While the RAG system is on, the manager writes `platform/rag-collections.json` for the
+  knowledge map of the core: data class, read roles and last successful ingest run of each
+  collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of
+  classes, of roles or of the day of a last run queues a render of it
+  (`papaia-ctl start --profiles=knowledge-map`), without anyone asking for it; a stopped map is
+  not started.
+- The uninstall dialog, the rollback dialog and the upgrade review offer to delete the realm roles
+  an add-on leaves behind. They show the roles `papaia-ctl` would delete, each with its users,
+  groups and the composite roles that contain it. The box is never ticked by itself,
+  `--delete-roles` is passed only for a confirmation of exactly that list, and giving it needs
+  `MANAGER_IDENTITY_ADMIN_ROLE`. The uninstall needs papAIa core 1.15.0 or newer, upgrade and
+  rollback a core that lists the roles a version drops; with an older core everything behaves as
+  before (Fidonis/papaia#903).
+- The install notes of an add-on (`install_notes`, the steps to do by hand) are listed on the
+  page of the installed add-on; an install started from a gallery card links to them, and the
+  review of an upgrade lists the ones the new version adds (Fidonis/papaia#243).
+- With papAIa core 1.15.0, catalogs are attached, confirmed, refreshed and detached through
+  `papaia-ctl catalog`. The dialog shows publisher, claimed namespaces, signing key and warnings
+  before anything is accepted (#338).
+- The install dialog and the upgrade review show the names an add-on brings (realm roles, service
+  accounts, audiences, images, source and content, and on an upgrade what changes). The confirmation
+  passes the hash of exactly what was shown to `papaia-ctl`; a namespace or name that is refused is
+  shown with the reason (#338).
+- A box, never ticked by itself, accepts images the signed bill of materials does not list, which an
+  add-on of another publisher needs (#338).
+
+### Fixed
+- Install and upgrade requests are checked for the format of the add-on name and of the
+  reviewed revision; other values are refused with 422.
+- The AI map editor reads `required_roles` written as one text as that one role, also on an access
+  path, and refuses to save an entry whose value holds no role name. The marker the core's map
+  shows for such a value is not offered as a role. Role names are saved as written, a role typed
+  but not confirmed with Enter is saved with the entry, and a save that does not send the roles
+  or access paths of an entry keeps them. Saving a reference keeps its access paths.
+
+### Upgrade notes
+- A catalog the manager already lists keeps working as before until it is attached (**Attach** on the
+  Catalogs page). With core 1.15.0 a catalog added from now on is attached.
+
+### Changed
+- The catalog declaration names `rag.uploads` at `https://manager-tls:8443`, the TLS
+  bridge the core runs in front of the manager, so that a caller can send a person's token
+  (Fidonis/papaia#952). The manager's own pages keep their address.
+
 ## [1.13.0] - 2026-12-23
 
 Manager 1.13.0 brings the RAG administration, refreshes the add-on catalogs in the background and

@@ -22,6 +22,7 @@ from app.core.ingest.watcher import IngestWatcher
 from app.core.jobs import JobQueue
 from app.core.notifications.service import NotificationService
 from app.core.papaia_lib import bootstrap
+from app.core.rag_collections_file import CollectionsFileWriter
 from app.core.rag_tuning_sweep import TuningSweeper
 from app.core.scheduler import BackupScheduler
 from app.core.vectordb.service import ConnectionService
@@ -29,6 +30,7 @@ from app.i18n import gettext as _
 from app.i18n.middleware import LocaleMiddleware, settings_for_scope
 from app.routers import (
     account,
+    api_addon_roles,
     api_addons,
     api_audit,
     api_catalogs,
@@ -84,6 +86,7 @@ _job_queue: JobQueue | None = None
 _backup_scheduler: BackupScheduler | None = None
 _ingest_watcher: IngestWatcher | None = None
 _tuning_sweeper: TuningSweeper | None = None
+_collections_writer: CollectionsFileWriter | None = None
 _notification_service: NotificationService | None = None
 _catalog_refresher: CatalogRefresher | None = None
 _audit_delivery: kit_audit.Delivery | None = None
@@ -153,6 +156,7 @@ def create_app() -> FastAPI:
     app.include_router(api_ingest.router)
     app.include_router(api_ingest_jobs.router)
     app.include_router(api_ingest_sources.router)
+    app.include_router(api_addon_roles.router)
     app.include_router(api_addons.router)
     app.include_router(api_jobs.router)
     app.include_router(api_knowledge_map.router)
@@ -227,6 +231,7 @@ def create_app() -> FastAPI:
     async def _startup() -> None:
         global _job_queue, _backup_scheduler, _ingest_watcher, _notification_service  # noqa: PLW0603
         global _audit_delivery, _migrations_task, _tuning_sweeper, _catalog_refresher  # noqa: PLW0603
+        global _collections_writer  # noqa: PLW0603
 
         logger = logging.getLogger(__name__)
 
@@ -287,6 +292,17 @@ def create_app() -> FastAPI:
             logger.exception("the tuning clean-up failed to start; continuing without it")
             _tuning_sweeper = None
 
+        # Writes what the knowledge map of the core takes of the RAG collections, shortly
+        # after the start and then every hour. It queues a render, so it needs the queue
+        # and the running event loop. It does nothing without the RAG profile.
+        try:
+            writer = CollectionsFileWriter(settings, _job_queue)
+            writer.start()
+            _collections_writer = writer
+        except Exception:
+            logger.exception("the collections file failed to start; continuing without it")
+            _collections_writer = None
+
         # Tells the recipients of Mail > Notifications what happened. It listens to the job
         # queue for failed jobs and looks for the rest every few minutes, so it needs the
         # queue and the running event loop. A failure costs the notifications, not the manager.
@@ -333,6 +349,8 @@ def create_app() -> FastAPI:
             _ingest_watcher.shutdown()
         if _tuning_sweeper is not None:
             _tuning_sweeper.shutdown()
+        if _collections_writer is not None:
+            _collections_writer.shutdown()
         if _backup_scheduler is not None:
             _backup_scheduler.shutdown()
         if _job_queue is not None:

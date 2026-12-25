@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from app.auth.csrf import verify_csrf
 from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
-from app.core import data_classes
+from app.core import data_classes, rag_collections_file
 from app.core.audit import redact_params, write_audit_entry
 from app.core.ingest.jobs_service import JobsService
 from app.core.ingest.sources_service import FEATURE_NAMED_SOURCES
@@ -29,9 +29,31 @@ from app.core.rag_collections import (
     RoleGrant,
 )
 from app.i18n import gettext as _
-from app.routers.rag_deps import JobsServiceDep, RagAdmin, get_store
+from app.routers.rag_deps import HttpTransport, JobsServiceDep, RagAdmin, get_store
 
 router = APIRouter(prefix="/api/v1/rag/collections")
+
+
+async def _tell_the_map(
+    settings: Settings, user: OIDCClaims, store: CollectionStore, transport: Any
+) -> None:
+    """Bring `platform/rag-collections.json` of the knowledge map up to date after a change
+    of grants or a class. Never raises: the change has happened.
+
+    The file describes the integrated Qdrant alone (the one whose roles are enforced, under
+    whatever connection name): after a change on another one nothing reads the integrated
+    one."""
+    if not store.roles_enforced:
+        return
+    from app.main import _job_queue  # noqa: PLC0415 - set when the app starts
+
+    await rag_collections_file.refresh(
+        settings,
+        queue=_job_queue,
+        user=_user_id(user),
+        after_change=True,
+        transport=transport,
+    )
 
 
 class RoleBody(BaseModel):
@@ -142,6 +164,7 @@ async def create_collection(
     settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[CollectionStore, Depends(get_store)],
     jobs: JobsServiceDep,
+    transport: HttpTransport,
 ) -> dict[str, Any]:
     verify_csrf(request)
     await _require_class_kept(jobs, body.data_class)
@@ -168,6 +191,7 @@ async def create_collection(
             }
         ),
     )
+    await _tell_the_map(settings, user, store, transport)
     return {"name": body.name, "vector_size": body.vector_size, "data_class": body.data_class}
 
 
@@ -179,6 +203,7 @@ async def set_roles(
     user: RagAdmin,
     settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[CollectionStore, Depends(get_store)],
+    transport: HttpTransport,
 ) -> dict[str, Any]:
     verify_csrf(request)
     with _translated(name):
@@ -192,6 +217,7 @@ async def set_roles(
             {"connection": store.connection, "roles": _roles_param(body.roles)}
         ),
     )
+    await _tell_the_map(settings, user, store, transport)
     return {"name": name, "roles": _roles_param(body.roles)}
 
 
@@ -204,6 +230,7 @@ async def set_data_class(
     settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[CollectionStore, Depends(get_store)],
     jobs: JobsServiceDep,
+    transport: HttpTransport,
 ) -> dict[str, Any]:
     verify_csrf(request)
     await _require_class_kept(jobs, body.data_class)
@@ -224,6 +251,8 @@ async def set_data_class(
                 "lowered": data_classes.rank(body.data_class) < data_classes.rank(previous),
             },
         )
+    if previous != body.data_class:
+        await _tell_the_map(settings, user, store, transport)
     return {"name": name, "data_class": body.data_class, "previous": previous}
 
 
@@ -258,6 +287,7 @@ async def delete_collection(
     user: RagAdmin,
     settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[CollectionStore, Depends(get_store)],
+    transport: HttpTransport,
 ) -> Response:
     verify_csrf(request)
     with _translated(name):
@@ -269,6 +299,7 @@ async def delete_collection(
         target=name,
         params={"connection": store.connection},
     )
+    await _tell_the_map(settings, user, store, transport)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

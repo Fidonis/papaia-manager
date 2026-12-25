@@ -658,6 +658,24 @@ Group and person grants and the identity filter need qdrant-mcp-rbac 0.7.0 or la
 server skips every grant that carries their markers, so switching the identity filter on there
 takes every role's access to the collection away.
 
+While the RAG system is on, the manager writes `platform/rag-collections.json` into the
+config directory (`papaia.rag-collections/1`, described in the core's `docs/knowledge-map.md`):
+for each collection of the integrated Qdrant that an ingest job fills, its data class, the realm
+roles that may read it and the end of the last successful ingest run. The core's knowledge map
+takes its entries `rag.<collection>` from it; group and person grants are not part of it. The
+file is written two minutes after the manager started, then every hour, and after a collection
+was created, deleted or changed in its roles or class on this page. If the file cannot be
+written after such a change, it is deleted: the map then does not keep a role that was taken
+away.
+
+The core records what its last render took from the file (`rag_collections` in
+`knowledge-map/lints.yaml`). Where that differs in classes, roles or the day of a last run, and
+a container of the knowledge map runs, the manager queues the job `knowledge-map-render`
+(`papaia-ctl start --profiles=knowledge-map`); the time of a later run on the same day reaches
+the map with its next render. A map that is stopped is not started; it reads the file at its
+next start. After a job that failed, a new day alone queues nothing for a day, while a change
+of classes or roles is rendered at once. With a core that records nothing, no render is queued.
+
 A data class above `internal` can only be recorded while the ingester runs as qdrant-ingest
 1.4.0 or later (recognised by its `named_sources` feature): an older one rewrites the
 collection's meta point at every run and drops the class.
@@ -1071,7 +1089,12 @@ and a probe that asks the map server where each example question would land with
 it stands in the form, each question tested without itself among the examples; nothing is
 saved or recorded by the probe. An entry of your own is saved in `sources.yaml` and can be
 removed; an entry an add-on, a module or the inventory declares is saved as an override of
-only the fields that differ, each changed field marked and resettable to the declaration. An
+only the fields that differ, each changed field marked and resettable to the declaration. The
+editor reads `required_roles` as the core's render does: one name written as text is that one
+role, and a list counts by the role names it holds, which are what a save writes. A value
+without any role name shows as `nobody (required_roles is not a list of role names)`, which is
+not a role: a save that would write it is refused. Removing it in the form and adding the roles
+that apply saves normally; without a role, every role sees the entry. An
 undescribed MCP server opens as a new entry for the source behind it. **Draft an AI map entry**,
 in the menu of a collection on the Collections page (default connection), opens the map with a
 draft for that collection: the manager lists its documents and reads up to two chunks of up to
@@ -1122,11 +1145,75 @@ with another or a changed file, one that cannot be read, and one without that
 list (written by a manager before 1.12.0) stays, and the job log names its path
 and the reason. What is in it is the operator's to move or delete.
 
+**Attached catalogs and the names an add-on brings.** From papAIa 1.15.0 a
+catalog is attached to the installation, and an add-on's names are confirmed
+before it is installed or upgraded (core ADR 0049). The manager runs
+`papaia-ctl catalog add`, `confirm`, `refresh` and `detach` and shows what they
+report; `catalogs.yaml` keeps what the manager displays.
+
+- *Catalogs of other publishers.* **Add catalog** first shows what would be
+  accepted: source, branch and content, the publisher, the claimed namespaces
+  with a warning for a short or broad claim, the signing key, the names of its
+  add-ons and, later, what changed. Nothing is attached until **Confirm**, which
+  accepts exactly what is shown. A catalog the manager already lists is attached
+  with **Attach**; the catalog `suite` of the modules is not attached. A catalog
+  attached on the host appears in the list as well.
+- *Catalog registers.* An attached catalog declares its namespaces and names in
+  its `names.yaml`. papaia-ctl refuses a namespace or name that collides with the
+  platform, another catalog or an installed add-on, and the refusal is shown with
+  its reason. A refresh takes over only what needs no confirmation; anything else
+  leaves the catalog as it was, its row says what is waiting, and **Review
+  changes** shows it. A changed branch goes the same way.
+- *Installation register.* What was confirmed is recorded by the core. The install
+  dialog and the upgrade review show the realm roles (and which are also added to
+  `papaia-admin`), the service accounts with their roles, audiences and effects,
+  the audiences with their tools, the images, the source and the content, and on
+  an upgrade what differs from the installed version. The confirmation passes the
+  hash of exactly that list to papaia-ctl (`--accept-names=`); the manager never
+  supplies or replaces a hash, and if the list changed meanwhile the request is
+  refused.
+- *Signing keys.* A signed catalog is checked against its publisher's public key,
+  which is pasted into the confirmation dialog. The core keeps the key: a catalog
+  once signed stays signed, and another key is confirmed like any other change.
+  The access token of a private Git repository is read from the variable that
+  `auth.token_env` in `catalogs.yaml` names; it has to be set in the manager's
+  environment.
+- *Images.* An image whose repository the signed bill of materials does not list
+  is refused. An add-on of another publisher is installed or upgraded only with
+  the box **Also accept images the signed bill of materials does not list**,
+  which is never ticked by itself (`--accept-unlisted-images`).
+
+Deleting an attached catalog detaches it first, which the core refuses while an
+add-on of it is installed. Adding, attaching, confirming, refreshing and deleting
+an attached catalog are refused while a restore, an upgrade or a stack action
+runs. With an older core the catalogs work as before.
+
+*Going back.* **Roll back** passes no confirmation of names. Where the core asks
+for one (an add-on with names of its own, or of an attached catalog of another
+publisher) the job fails with the core's message and changes nothing; run
+`papaia-ctl addon rollback --accept-names=`. An add-on that an upgrade moved from
+another source to an attached Git catalog cannot be rolled back at all: the core
+refuses the way back. The upgrade review says so before.
+
 The add-on's volumes stay on an uninstall, and on papAIa
 1.11.0 and newer so do its configuration files (`addons/<name>/` in the config
 directory, with its generated passwords), so installing it again uses both; older
 cores delete the configuration files with the add-on. The uninstall dialog names
 what the running core keeps.
+
+*Realm roles.* An uninstall, an upgrade and a rollback keep the realm roles an add-on
+leaves behind unless the deletion is confirmed. Where papAIa core lists them (uninstall
+from 1.15.0 on; upgrade and rollback with a core that lists the roles a version drops),
+the uninstall and rollback dialogs and the upgrade review show each role `papaia-ctl`
+would delete, with its users, its groups and the composite roles that contain it. The box
+to delete them is never ticked by itself. Only then is `--delete-roles` passed, and the
+job asks the core again first and changes nothing if the roles are no longer the
+confirmed ones. Ticking it needs `MANAGER_IDENTITY_ADMIN_ROLE`; who holds a role is read
+from Keycloak with that account's own token. Nothing is offered with an external identity
+provider, and in a distributed installation not for upgrade and rollback. papaia-ctl
+still keeps a role that another module needs, or that containers of the version before may
+still use, and the job log says so. Roles that stayed at an uninstall can be deleted on
+the host with `papaia-ctl addon uninstall <name> --delete-roles`.
 
 **Status model.** Each add-on resolves to one of five states, merged from
 the catalog scan, `deployment.yaml`, and live Docker container labels:
@@ -1147,6 +1234,13 @@ the catalog leaves floating and one for a tag the operator pinned in the
 add-on's `.env`. The pinned tags are read from that file, so the pages need no
 Docker. The list is also `components` in the JSON of an add-on. A catalog whose
 manifests have no `components` shows nothing new.
+
+**Install notes.** An add-on can name steps the operator has to do by hand (`install_notes`
+in its manifest, a list or one text; papaia-ctl prints them at the end of
+`addon install`). The page of an installed add-on lists the ones of the installed
+version, an install started from a gallery card says that there are some and links to
+them, and the review of an upgrade lists the ones the new version adds. They are text
+of the add-on and are only shown, never run.
 
 **Requirements.** An add-on can require other add-ons (`requires.addons` in its
 manifest, by name or with a version range; papAIa 1.9.0 and newer). The gallery card
@@ -1722,7 +1816,10 @@ GET    /audit?module=<id>                 # 303 to /audit/modules/<id> (kit admi
 GET    /audit/modules/<id>?page_token=    # a module's rows in papaia-audit, pseudonymous; auditor
 
 GET    /api/v1/catalogs
-POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?, auto_refresh?}
+POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?, auto_refresh?, key?, accept?}
+                                          #   core 1.15.0: 409 with detail.proposal until accept is its confirmation
+POST   /api/v1/catalogs/{name}/attach     # {key?, accept?} attach a listed catalog, same 409
+POST   /api/v1/catalogs/{name}/confirm    # {ref?, key?, accept?} take over what an attached catalog changed, same 409
 PUT    /api/v1/catalogs/{name}             # changed fields, auto_refresh among them
 DELETE /api/v1/catalogs/{name}
 POST   /api/v1/catalogs/{name}/refresh     # → 202 {job_id}
@@ -1815,18 +1912,25 @@ GET  /api/v1/addons                        # each add-on with its status, its bu
                                            #   (`requirements_met`, `requirements_enforced`) and `required_by`
 GET  /api/v1/addons/{name}
 GET  /api/v1/addons/{name}/env-form
-POST /api/v1/addons/{name}/install         # → 202
+POST /api/v1/addons/{name}/install-plan    # {catalog} → {supported, revision, names}; installs nothing
+POST /api/v1/addons/{name}/install         # {catalog, env?, start?, revision?, accept_names?, accept_unlisted_images?} → 202;
+                                           #   409 if a name is refused or the confirmation is missing or not that of the plan
+                                           #   422 for accept_unlisted_images without revision (the upgrade as well)
 POST /api/v1/addons/{name}/start           # → 202
 POST /api/v1/addons/{name}/stop            # {clean_up?} → 202
 POST /api/v1/addons/{name}/restart         # {clean_up?} stop then start → 202
 POST /api/v1/addons/{name}/remove          # stop and remove the containers, then deactivate → 202; 409 without its docker-compose.yml
                                            #   or while an active add-on requires it
-POST /api/v1/addons/{name}/uninstall       # → 202; 409 while an active add-on requires it
+GET  /api/v1/addons/{name}/uninstall-roles  # the realm roles an uninstall could delete too → {state: none|unlisted|forbidden|listed, roles?, confirm?}
+GET  /api/v1/addons/{name}/rollback-roles   # the same for the roles the earlier version does not declare
+POST /api/v1/addons/{name}/uninstall       # {clean_up?, confirm_delete_roles?} → 202; 409 while an active add-on requires it
+                                           #   confirm_delete_roles: the `confirm` of the list; 403 without the identity role,
+                                           #   409 if the list is no longer that one (upgrade and rollback the same)
 POST /api/v1/addons/{name}/actions/{action} # run an action the manifest declares → 202; 404 if undeclared or the add-on is not active, 409 in a distributed installation
 GET  /api/v1/addons/upgrades                # {supported, upgrades: [{name, installed, available, catalog}]}
-POST /api/v1/addons/{name}/upgrade-plan     # {revision?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, form}
-POST /api/v1/addons/{name}/upgrade          # {env?, revision?, backup?} → 202; 409 if the gate refuses, 422 for a missing value
-POST /api/v1/addons/{name}/rollback        # {restore_data?} → 202; 409 without an earlier version
+POST /api/v1/addons/{name}/upgrade-plan     # {revision?, accept_unlisted_images?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, name_changes, form, role_removal}
+POST /api/v1/addons/{name}/upgrade          # {env?, revision?, backup?, accept_names?, accept_unlisted_images?, confirm_delete_roles?} → 202; 409 if the gate refuses or the confirmation is missing, 422 for a missing value
+POST /api/v1/addons/{name}/rollback        # {restore_data?, confirm_delete_roles?} → 202; 409 without an earlier version
 POST /api/v1/addons/{name}/save-config     # → 202
 POST /api/v1/addons/{name}/check           # synchronous compatibility check
 

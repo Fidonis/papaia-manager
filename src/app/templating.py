@@ -33,6 +33,7 @@ from app.auth.roles import (
 )
 from app.config import Settings, get_settings
 from app.core import prefs
+from app.core.addon_roles import core_deletes_roles
 from app.core.ingest import display
 from app.core.knowledge_map import active as knowledge_map_active
 from app.core.module_catalog import platform_catalog
@@ -203,6 +204,25 @@ def uninstall_keeps_settings(context: dict[str, object]) -> bool:
 
 
 templates.env.globals["uninstall_keeps_settings"] = uninstall_keeps_settings
+
+
+@pass_context
+def addon_roles_offered(context: dict[str, object], action: str) -> bool:
+    """Whether the dialog of `action` (uninstall or rollback) asks which realm roles could go
+    with it (core ADR 0049). Without it the dialog is as before."""
+    request = context.get("request")
+    resolver = get_settings
+    if isinstance(request, Request):
+        resolver = request.app.dependency_overrides.get(get_settings, get_settings)
+    settings = resolver()
+    return settings.is_internal_keycloak and core_deletes_roles(
+        action,
+        workspace_dir=settings.papaia_workspace_dir,
+        config_dir=settings.papaia_config_dir,
+    )
+
+
+templates.env.globals["addon_roles_offered"] = addon_roles_offered
 
 
 @pass_context
