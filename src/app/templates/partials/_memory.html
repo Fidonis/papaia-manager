@@ -133,6 +133,9 @@
     {{ who_and_when(w) }}
   </div>
   {{ proposal(w) }}
+  {% if w.item.contested %}
+  <p class="text-sm">{% trans %}Another statement or an entry contradicts this. Check which is right before you decide.{% endtrans %}</p>
+  {% endif %}
   {% if w.is_change and w.item.mine and not w.item.stale and not w.orphaned %}
   <p class="text-sm" id="waiting-{{ w.item.id }}-own">
     {%- if four_eyes %}{% trans %}You proposed this change yourself. Another person with the role memory-editor has to confirm it.{% endtrans %}

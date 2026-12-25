@@ -1338,6 +1338,18 @@ def test_what_several_persons_said_waits_without_them_and_is_taken_over(
     assert memory.texts(SALES) == ["Angebote stehen in Pipedrive."]
 
 
+def test_a_contradiction_is_named_without_who_said_it(
+    client: TestClient, memory: FakeMemory
+) -> None:
+    plain = memory.suggest(SALES, "Angebote gehen netto raus.", sub=None, source="gathered")
+    other = memory.suggest(SALES, "Angebote stehen in Pipedrive.", sub=None, source="gathered",
+                           contested=True)
+    page = _soup(_as(client).get(_TEAM))
+    said = "Another statement or an entry contradicts this."
+    assert said in _one(page, f'[aria-labelledby="waiting-{other}"]').text
+    assert said not in _one(page, f'[aria-labelledby="waiting-{plain}"]').text
+
+
 def test_an_entry_that_came_by_itself_says_so_and_is_kept_with_one_click(
     client: TestClient, memory: FakeMemory
 ) -> None:

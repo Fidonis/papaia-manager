@@ -13927,6 +13927,9 @@ msgstr "Nur, wer in Mein Bereich zustimmt"
 msgid "Mentioned by several persons in the chat; who they were is not kept"
 msgstr "Von mehreren Personen im Chat erwähnt; wer es war, ist nicht gespeichert"
 
+msgid "Another statement or an entry contradicts this. Check which is right before you decide."
+msgstr "Dazu gibt es eine Aussage oder einen Eintrag, der widerspricht. Prüfen Sie, was stimmt, bevor Sie entscheiden."
+
 msgid "Came about by itself"
 msgstr "Von selbst entstanden"
 

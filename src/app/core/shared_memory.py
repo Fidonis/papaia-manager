@@ -159,6 +159,8 @@ class Suggestion(Content):
     mine: bool
     entry_id: str | None
     withdraws: bool
+    # Somebody said otherwise, or an entry does; the memory does not say who or how many.
+    contested: bool
     created_at: str
     # The entry changed since: the change can only be rejected or taken back.
     stale: bool
@@ -530,6 +532,7 @@ def _suggestion(raw: dict[str, Any]) -> Suggestion:
         mine=_flag(raw, "mine"),
         entry_id=None if raw.get("entry_id") is None else _match(raw, "entry_id", ID),
         withdraws=_flag(raw, "withdraws"),
+        contested="contested" in raw and _flag(raw, "contested"),
         created_at=_match(raw, "created_at", _TIME),
         stale=_flag(raw, "stale"),
     )

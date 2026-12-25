@@ -3719,6 +3719,7 @@
 {"key": "text.e2fe5527aa05d9b4", "text": "Der Wert darf das Maximum nicht überschreiten", "kind": "text"},
 {"key": "text.e301b385f714e037", "text": "Wie lange Flow und der Assistant für eine Person handeln dürfen, nachdem die Person es erlaubt hat: Tage ohne Nutzung und Tage insgesamt.", "kind": "text"},
 {"key": "text.e30c77ff49c5f6ec", "text": "Ablageorte verwalten", "kind": "text"},
+{"key": "text.e31120d97c546b2a", "text": "Dazu gibt es eine Aussage oder einen Eintrag, der widerspricht. Prüfen Sie, was stimmt, bevor Sie entscheiden.", "kind": "text"},
 {"key": "text.e31a2dd7fb0cb5a7", "text": "%(docs_indexed)s eingebettet · %(docs_failed)s fehlgeschlagen · %(value)s Chunks", "kind": "text"},
 {"key": "text.e327430f21c3f08b", "text": "{count} Wiederherstellungspunkte gelöscht.", "kind": "text"},
 {"key": "text.e363246180457b64", "text": "Ziehen, um Kacheln umzusortieren", "kind": "text"},

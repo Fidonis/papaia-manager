@@ -85,7 +85,7 @@ class FakeMemory:
     def suggest(
         self, scope: str, text: str, *, sub: str | None = "u-ben", source: str = "member",
         kind: str = "rule", binding: bool = False, data_class: str = "internal",
-        entry: str | None = None, withdraws: bool = False,
+        entry: str | None = None, withdraws: bool = False, contested: bool = False,
     ) -> str:  # fmt: skip
         found = self.new_id()
         base = len(self.versions[(scope, entry)]) if entry else None
@@ -93,6 +93,7 @@ class FakeMemory:
             "scope": scope, "base": base, "id": found, "source": source, "from": sub,
             "text": text, "kind": kind, "binding": binding, "data_class": data_class,
             "entry_id": entry, "withdraws": withdraws, "created_at": _NOW,
+            "contested": contested,
         })  # fmt: skip
         return found
 
