@@ -1093,3 +1093,29 @@ def test_the_version_state_lists_the_history(tmp_path: Path) -> None:
     assert state["history"] == [
         {"version": "1.0.0", "commit": "a" * 12, "installed_at": "2026-09-01T00:00:00+00:00"}
     ]
+
+
+def test_an_encrypted_restore_point_comes_with_the_command_for_the_host(tmp_path: Path) -> None:
+    config, workspace, backups = (tmp_path / name for name in ("config", "workspace", "backups"))
+    backups.mkdir()
+    config.mkdir()
+    point = {
+        "id": "2026-10-25_10-00-00",
+        "result": "ok",
+        "scope": ["addon:paperless"],
+        "recipients": [{"name": "operations", "key": "age1abc"}],
+    }
+    (backups / "backup.yaml").write_text(yaml.safe_dump({"backups": [point]}), encoding="utf-8")
+    (config / ".env").write_text(f"PAPAIA_BACKUP_DIR={backups}\n", encoding="utf-8")
+    path = _snapshot(workspace, "aaaaaaaaaaaa")
+    entry = {
+        "name": "paperless",
+        "previous": {"path": str(path), "version": "1.0.0", "restore_point": point["id"]},
+    }
+
+    found = previous_version(str(config), str(workspace), entry)
+
+    assert found is not None
+    assert found.restore_point_available and found.restore_point_encrypted
+    assert found.restore_command is not None
+    assert "--only=addon:paperless --identity=- -y" in found.restore_command

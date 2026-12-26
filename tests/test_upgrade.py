@@ -616,6 +616,31 @@ def test_synthetic_recovery_prefers_a_restore_point_when_one_exists() -> None:
     assert "start --addons" not in text
 
 
+def test_synthetic_recovery_reads_the_key_for_an_encrypted_restore_point(tmp_path: Path) -> None:
+    config, workspace = _dirs("platform_version: 1.0.0\n", "1.1.0\n")
+    backup_dir = tmp_path / "backups"
+    backup_dir.mkdir()
+    (backup_dir / "backup.yaml").write_text(
+        "backups:\n  - id: '2026-09-01_10-59-12'\n    recipients: [age1example]\n",
+        encoding="utf-8",
+    )
+    Path(config, ".env").write_text(
+        f"PAPAIA_BACKUP_DIR={backup_dir.as_posix()}\n", encoding="utf-8"
+    )
+
+    text = synthetic_recovery(
+        current_version(config, workspace),
+        workspace_dir=workspace,
+        config_dir=config,
+        target="1.1.0",
+        restore_point="2026-09-01_10-59-12",
+    )
+
+    command = next(line for line in text.splitlines() if "--restore-point=" in line)
+    assert command.startswith("    bash ")
+    assert command.endswith(" --restore-point=2026-09-01_10-59-12 --identity=- -y")
+
+
 def test_synthetic_recovery_is_empty_once_the_versions_agree() -> None:
     # After a successful re-run the bundle records the target too; the block
     # must disappear rather than linger on the acknowledged runner.
