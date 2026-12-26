@@ -21,6 +21,8 @@ from app.core.ingest.errors import IngestRejected, IngestTooOld, IngestUnavailab
 from app.i18n import N_, gettext
 
 DEFAULT_TIMEOUT = 15.0
+# Blocking deletes the points of up to 500 documents before the ingester answers.
+CURATION_TIMEOUT = 120.0
 
 NO_TOKEN = (
     N_("QI_API_TOKEN is not set in ai/rag/.env, so the manager cannot call the ingester.")
@@ -98,11 +100,18 @@ class IngestClient:
         *,
         json: Any = None,
         params: dict[str, Any] | None = None,
+        wait: float | None = None,
     ) -> httpx.Response:
         if not self._token:
             raise IngestUnavailable(gettext(NO_TOKEN))
         try:
-            response = await self._client.request(method, path, json=json, params=params)
+            response = await self._client.request(
+                method,
+                path,
+                json=json,
+                params=params,
+                timeout=httpx.USE_CLIENT_DEFAULT if wait is None else wait,
+            )
         except httpx.HTTPError as exc:
             # The exception text can carry the full URL; the host is enough to act on.
             target = httpx.URL(self._base)
@@ -123,13 +132,14 @@ class IngestClient:
         *,
         json: Any = None,
         params: dict[str, Any] | None = None,
+        wait: float | None = None,
     ) -> Any:
-        """Send one request and return the parsed body.
+        """Send one request and return the parsed body. `wait` replaces the client's timeout.
 
         Raises `IngestUnavailable` for a transport failure, a missing token and a 401, and
         `IngestRejected` for every other non-2xx answer.
         """
-        response = await self._send(method, path, json=json, params=params)
+        response = await self._send(method, path, json=json, params=params, wait=wait)
         if response.status_code >= 400:
             detail, body = _detail(response)
             raise IngestRejected(response.status_code, detail, body)
@@ -205,6 +215,28 @@ class IngestClient:
                 return None
             raise
         return result if isinstance(result, dict) else None
+
+    async def curation(
+        self,
+        method: str,
+        job_id: str,
+        what: str,
+        *,
+        json: Any = None,
+        params: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """`/v1/jobs/{id}/{quality,review,blocks,documents}` (qdrant-ingest 1.3).
+
+        Every refusal is an `IngestRejected`; `app.core.ingest.curation` says what it means.
+        """
+        result = await self.request(
+            method,
+            f"/v1/jobs/{quote(job_id, safe='')}/{what}",
+            json=json,
+            params=params,
+            wait=None if method == "GET" else CURATION_TIMEOUT,
+        )
+        return result if isinstance(result, dict) else {}
 
     async def validate(self, raw: str) -> dict[str, Any] | None:
         """`POST /v1/config/validate`: would this catalog text load? None if not supported."""

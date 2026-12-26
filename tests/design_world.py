@@ -134,7 +134,7 @@ def add_mail_relay(config: Path, workspace: Path) -> None:
 
 
 # Restore points of the stand-in world with backups (design_serve.py --with-backups): one of
-# the whole stack with a manifest, one that holds a single add-on only.
+# the whole stack with a manifest, one that holds a single add-on only, one that is encrypted.
 BACKUPS = (
     {
         "id": "2026-07-30_10-19-38",
@@ -152,6 +152,15 @@ BACKUPS = (
         "artifacts": 1,
         "addons": ["papaia-sample"],
         "scope": ["addon:papaia-sample"],
+    },
+    {
+        "id": "2026-08-01_12-30-00",
+        "created_at": "2026-08-01T12:30:00Z",
+        "size_mb": 12.0,
+        "result": "ok",
+        "artifacts": 2,
+        "addons": [],
+        "recipients": [{"name": "operations", "key": "age1design"}],
     },
 )
 

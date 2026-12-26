@@ -228,3 +228,30 @@ test("the gold set of a former collection is never saved under the next one", as
   await quality.saveGold();
   assert.ok(!sent.some((line) => line.startsWith("PUT")));
 });
+
+test("a run says what it was measured under and how it compares with the one before", () => {
+  const { env } = makeEnv([]);
+  Object.assign(env.texts, {
+    mode_hybrid: "hybrid search",
+    reranked_mixed: "reranked for some questions only",
+    points: "{count} chunks",
+    compared: "{better} better, {worse} worse.",
+    comparedSame: "No question changed.",
+    comparedChanged: "Changed since: {what}.",
+    changed_mode: "kind of search",
+    changed_points: "content of the collection",
+  });
+  const quality = createQuality(env, { collections: [], available: true });
+  const run = {
+    recall_at_k: 0.5,
+    ndcg_at_k: 0.38685,
+    setup: { questions: "d", embedding_model: "embed-m", mode: "hybrid", reranked: "mixed", points: 0 },
+    compared: { better: 2, worse: 1, changed: ["mode", "points"] },
+  };
+  assert.equal(quality.recallText(run), "50 %");
+  assert.equal(quality.ndcgText(run), "0.387");
+  assert.equal(quality.setupText(run), "embed-m, hybrid search, reranked for some questions only, 0 chunks");
+  assert.equal(quality.comparedText(run), "2 better, 1 worse. Changed since: kind of search, content of the collection.");
+  assert.equal(quality.comparedText({ compared: { better: 0, worse: 0, changed: [] } }), "No question changed.");
+  for (const text of ["setupText", "comparedText", "recallText", "ndcgText"]) assert.equal(quality[text]({}), "–");
+});
