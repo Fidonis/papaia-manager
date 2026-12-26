@@ -272,6 +272,51 @@ def test_a_network_that_is_internal_only_by_a_variable_counts_as_open(site: Site
     assert site.direct()["erp"] == ("erp",)
 
 
+def test_a_service_only_an_override_brings_is_named(site: Site) -> None:
+    site.override(
+        "docker-compose.own.yml",
+        {
+            "services": {
+                "tunnel": {"image": "tunnel:1"},
+                "later": {"image": "later:1", "profiles": ["voice"]},
+                # Only settings of a service of a profile that is off, and of none at all.
+                "off": {"image": "voice:2"},
+                "ghost": {"environment": {"A": "1"}},
+            }
+        },
+    )
+    assert site.direct() == {"chat": ("chat",), "other": ("tunnel",)}
+
+
+@pytest.mark.parametrize("tag", ["!reset []", "!override [exit]"])
+def test_the_merge_tags_of_compose_take_back_what_a_file_said(site: Site, tag: str) -> None:
+    # `qdrant` is on the internal network; the override takes it off that.
+    site.write(
+        site.config / "overrides" / "docker-compose.own.yml",
+        f"services:\n  qdrant:\n    networks: {tag}\n",
+    )
+    assert site.direct()["rag"] == ("qdrant",)
+
+
+def test_an_override_can_close_a_service_with_a_merge_tag(site: Site) -> None:
+    site.write(
+        site.config / "overrides" / "docker-compose.own.yml",
+        "services:\n  chat:\n    networks: !override [inner]\n",
+    )
+    assert site.direct() == {}
+
+
+def test_without_a_network_the_default_one_counts_by_its_name(site: Site) -> None:
+    site.addon(
+        "erp",
+        {
+            "services": {"erp": {}},
+            "networks": {"default": {"name": "erp-closed", "internal": True}},
+        },
+    )
+    assert "erp" not in site.direct()
+
+
 def test_a_file_that_cannot_be_read_is_reported(site: Site) -> None:
     site.write(site.config / "overrides" / "broken.yml", "a: [")
     view = outgoing.read_direct(str(site.config), str(site.workspace))

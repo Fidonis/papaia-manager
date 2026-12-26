@@ -24,13 +24,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from app.core.envfile import load_env_file
 from app.core.inventory import (
+    UNGROUPED_MODULE,
     ExpectedService,
     active_profiles,
+    added_services,
     core_inventory,
     include_paths,
-    load_compose,
 )
 from app.core.services import active_addons, addon_services
 
@@ -133,6 +136,48 @@ def read_exit(config_dir: str) -> Exit:
 # ── the networks ────────────────────────────────────────────────────────────
 
 
+class _ReplacedList(list[Any]):
+    """A list under `!reset` or `!override`: what earlier files said is gone."""
+
+
+class _ReplacedDict(dict[Any, Any]):
+    """The same for a mapping."""
+
+
+class _ComposeLoader(yaml.SafeLoader):
+    """safe_load plus the merge tags of Compose, which an override file may carry."""
+
+
+def _reset(loader: yaml.SafeLoader, node: yaml.Node) -> object:
+    # Compose ignores the value under `!reset`.
+    if isinstance(node, yaml.SequenceNode):
+        return _ReplacedList()
+    return _ReplacedDict() if isinstance(node, yaml.MappingNode) else None
+
+
+def _override(loader: yaml.SafeLoader, node: yaml.Node) -> object:
+    if isinstance(node, yaml.SequenceNode):
+        return _ReplacedList(loader.construct_sequence(node, deep=True))
+    if isinstance(node, yaml.MappingNode):
+        return _ReplacedDict(loader.construct_mapping(node, deep=True))
+    assert isinstance(node, yaml.ScalarNode)
+    return loader.construct_scalar(node)
+
+
+_ComposeLoader.add_constructor("!reset", _reset)
+_ComposeLoader.add_constructor("!override", _override)
+
+
+def _load(path: Path) -> dict[str, Any] | None:
+    """One Compose file, or None if it cannot be read."""
+    try:
+        document = yaml.load(path.read_text(encoding="utf-8"), Loader=_ComposeLoader)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError, RecursionError) as exc:
+        logger.debug("could not read compose file %s: %s", path, type(exc).__name__)
+        return None
+    return document if isinstance(document, dict) else None
+
+
 @dataclass
 class _Project:
     """One Compose project: its files in the order Compose merges them."""
@@ -141,6 +186,10 @@ class _Project:
     expected: list[ExpectedService]
     env: Mapping[str, str]
     documents: list[dict[str, Any]] = field(default_factory=list)
+    # How many of the documents are shipped files; the rest are overrides.
+    shipped: int = 0
+    # The module of a service that only an override brings and that names none.
+    fallback_module: str = UNGROUPED_MODULE
 
 
 @dataclass(frozen=True)
@@ -240,27 +289,31 @@ def _attached(project: _Project, service: str) -> set[str] | None:
     """The Docker networks of a service over all files; None where it is not known to be on
     networks of its own (`network_mode`)."""
     names: set[str] = set()
+    mode: object = None
     networks = _networks(project)
     for document in project.documents:
         services = document.get("services")
         declared = services.get(service) if isinstance(services, dict) else None
         if not isinstance(declared, dict):
             continue
-        mode = declared.get("network_mode")
-        if mode == "none":
-            return set()
-        if mode is not None:
-            return None
+        # The last file that says a mode decides; `!reset` takes it back.
+        mode = declared.get("network_mode", mode)
         listed = declared.get("networks")
+        if isinstance(listed, _ReplacedList | _ReplacedDict):
+            names = set()
         if isinstance(listed, dict | list):
             names |= {_real_name(project, str(key), networks.get(str(key))) for key in listed}
-    return names or {f"{project.name}_default"}
+    if mode == "none":
+        return set()
+    if mode is not None:
+        return None
+    return names or {_real_name(project, "default", networks.get("default"))}
 
 
 def _read(paths: Iterable[Path], unread: list[str]) -> list[dict[str, Any]]:
     documents = []
     for path in paths:
-        document = load_compose(path)
+        document = _load(path)
         if document is None:
             unread.append(path.name if path.parent.name == "overrides" else str(path))
         else:
@@ -281,11 +334,13 @@ def _projects(config_dir: str, workspace_dir: str, unread: list[str]) -> list[_P
     root = Path(workspace_dir) / "papaia" / "src" / "docker-compose.yml"
     documents = _read([root], unread)
     fragments = include_paths(documents[0], root.parent) if documents else []
+    documents += _read(fragments, unread)
     core = _Project(
         env.get("COMPOSE_PROJECT_NAME") or env.get("PAPAIA_PROJECT") or "papaia",
         core_inventory(workspace_dir, active_profiles(config_dir)),
         env,
-        documents + _read([*fragments, *_overrides(overrides)], unread),
+        documents + _read(_overrides(overrides), unread),
+        shipped=len(documents),
     )
     projects = [core]
     for addon in active_addons(config_dir, workspace_dir):
@@ -298,12 +353,15 @@ def _projects(config_dir: str, workspace_dir: str, unread: list[str]) -> list[_P
             p for p in _overrides(overrides / "addons")
             if p.name.startswith(f"docker-compose.{addon.name}-")
         ]  # fmt: skip
+        shipped = _read([addon.path / "docker-compose.yml"], unread)
         projects.append(
             _Project(
                 addon.project,
                 addon_services(addon, active_profiles(config_dir)),
                 {**env, **own},
-                _read([addon.path / "docker-compose.yml", *generated], unread),
+                shipped + _read(generated, unread),
+                shipped=len(shipped),
+                fallback_module=addon.name,
             )
         )
     return projects
@@ -314,9 +372,16 @@ def read_direct(config_dir: str, workspace_dir: str) -> DirectView:
     unread: list[str] = []
     projects = _projects(config_dir, workspace_dir, unread)
     closed = _closed_networks(projects)
+    profiles = active_profiles(config_dir)
     modules: dict[str, set[str]] = {}
     for project in projects:
-        for item in project.expected:
+        added = added_services(
+            project.documents[: project.shipped],
+            project.documents[project.shipped :],
+            profiles,
+            fallback_module=project.fallback_module,
+        )
+        for item in [*project.expected, *added]:
             if item.service == EXIT_SERVICE or _switched_off(project, item.service):
                 continue
             networks = _attached(project, item.service)

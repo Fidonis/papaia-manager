@@ -144,6 +144,29 @@ def core_inventory(
     return expected
 
 
+def added_services(
+    shipped: Iterable[dict[str, Any]],
+    added: Iterable[dict[str, Any]],
+    profiles: set[str],
+    *,
+    fallback_module: str,
+) -> list[ExpectedService]:
+    """The services that only the `added` documents (override files) bring: named in no
+    shipped document, with an image or a build of their own, and of an active profile."""
+    known = {name for document in shipped for name in _services(document)}
+    merged: dict[str, dict[str, Any]] = {}
+    for document in added:
+        for name, body in _services(document).items():
+            if name not in known:
+                merged.setdefault(name, {}).update(body)
+    return [
+        _expected(name, body, fallback_module=fallback_module)
+        for name, body in sorted(merged.items())
+        if ("image" in body or "build" in body)
+        and (not _profiles(body) or _profiles(body) & profiles)
+    ]
+
+
 def expected_core(config_dir: str, workspace_dir: str) -> list[ExpectedService]:
     """The core services this deployment runs containers for: the active profiles, less the
     services the stored LocalAI runtime has no container for."""
