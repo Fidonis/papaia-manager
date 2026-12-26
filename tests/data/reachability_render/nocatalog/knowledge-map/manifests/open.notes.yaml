@@ -1,0 +1,14 @@
+access:
+- target: Hidden
+  via: mcp
+coverage: notes
+id: open.notes
+system: Notes
+provenance:
+  declared_by: operator
+handling:
+  classification: unclassified
+  personal_data: unknown
+content_hash: sha256:a36033128d12da377adb47c62d77a761720691ca279f55481e80ab4821e05738
+generated_at: '2026-12-26T12:00:00+00:00'
+valid_until: '2027-01-02T12:00:00+00:00'

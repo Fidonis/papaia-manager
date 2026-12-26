@@ -302,11 +302,12 @@ def test_accepting_queues_a_write_of_the_servers_version(
     assert job is not None and job.params["suggestion"] == "aaaaaaaaaaaa"
 
 
-def test_an_unknown_suggestion_is_a_404(client: TestClient) -> None:
+def test_a_suggestion_that_is_not_on_offer_any_more_is_a_409(client: TestClient) -> None:
+    # Ids are hashes of the content: an unknown one is one that changed since the list was read.
     res = _as(client, "admin").post(
         f"{_BASE}/suggestions/dddddddddddd", json={"decision": "accepted"}, headers=_HEADERS
     )
-    assert res.status_code == 404
+    assert res.status_code == 409 and "decide again" in res.json()["detail"]
 
 
 # ── the operator files ──────────────────────────────────────────────────────────────────────

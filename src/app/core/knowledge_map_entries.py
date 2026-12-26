@@ -18,6 +18,7 @@ edit (`knowledge_map_jobs.write_callback`).
 from __future__ import annotations
 
 import copy
+import hashlib
 import re
 from pathlib import Path
 from typing import Any
@@ -240,6 +241,32 @@ def _form_fields(entry: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+def _page_revision(sources: km.FileState, overrides: km.FileState) -> str:
+    """The revision of an own entry as the page holds it: the form shows values of both files,
+    so a change of either one is a change under the form."""
+    return hashlib.sha256(f"{sources.revision}:{overrides.revision}".encode()).hexdigest()
+
+
+def revision_to_check(config_dir: str, entry_id: str, written: str, sent: str) -> str:
+    """What to hold the revision the page sent against: for an own entry the page sent the digest
+    of both files (`form`), and when it still matches, the revision of the file about to be
+    written is the one that counts (the job checks that one again when it writes); a
+    mismatch stays one. A declared entry's form carries the revision of the overrides."""
+    sources_state = km.read_file(config_dir, "sources")
+    if _find_own(km._parsed(sources_state), entry_id) is None:
+        return sent
+    overrides_state = km.read_file(config_dir, "overrides")
+    return written if sent == _page_revision(sources_state, overrides_state) else sent
+
+
+def _find_own(document: dict[str, Any], entry_id: str) -> dict[str, Any] | None:
+    items = document.get("sources")
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and str(item.get("id")) == entry_id:
+            return item
+    return None
+
+
 def form(config_dir: str, entry_id: str) -> dict[str, Any]:
     """What the editor needs for one entry: its editable fields as they apply now, who
     declared it, which fields the operator changed, and the revision of the file a save
@@ -255,14 +282,34 @@ def form(config_dir: str, entry_id: str) -> dict[str, Any]:
         None,
     )
     if own is not None:
+        # An override of an own entry (an accepted suggestion of an earlier release wrote
+        # one) wins over the entry at render. The form shows what applies, and the entry is
+        # then saved as an adjustment, like a declared one, so that what the page confirms is
+        # what the map renders.
+        override = _overrides(km._parsed(overrides_state)).get(entry_id)
+        held = (
+            sorted(k for k in override if k in EDITABLE) if isinstance(override, dict) else []
+        )
+        fields = _form_fields(own)
+        if held and isinstance(override, dict):
+            fields.update(_form_fields({k: override[k] for k in held}))
         return {
             "id": entry_id,
             "origin": "own",
             "declared_by": "operator",
-            "fields": _form_fields(own),
-            "overridden": [],
-            "file": "sources",
-            "revision": sources_state.revision,
+            "fields": fields,
+            "overridden": held,
+            # Every key of the entry's override, those the form does not show included; None
+            # when there is none ([] for an empty one).
+            "adjustment": (
+                None
+                if entry_id not in _overrides(km._parsed(overrides_state))
+                else sorted(str(k) for k in override)
+                if isinstance(override, dict)
+                else []
+            ),
+            "file": "overrides" if held else "sources",
+            "revision": _page_revision(sources_state, overrides_state),
         }
     manifest = _manifest(config_dir, entry_id)
     if manifest is None:
@@ -342,11 +389,11 @@ def update(
     config_dir: str, entry_id: str, fields: dict[str, Any], reset: list[str]
 ) -> tuple[str, bytes, str, list[str]]:
     """Save the form of an existing entry. Own entries are replaced in `sources.yaml`
-    (non-editable keys kept, and `_RESTRICTIONS` not in `fields`); declared entries get an
-    override of the changed fields."""
+    (non-editable keys kept, and `_RESTRICTIONS` not in `fields`); declared entries, and own
+    entries that already have an override, get an override of the changed fields."""
     current = form(config_dir, entry_id)
     wanted = clean(fields)
-    if current["origin"] == "own":
+    if current["origin"] == "own" and current["file"] == "sources":
         state = km.read_file(config_dir, "sources")
         document = copy.deepcopy(km._parsed(state))
         items = _own(document)
@@ -400,7 +447,10 @@ def update(
 
 def remove(config_dir: str, entry_id: str) -> tuple[str, bytes, str]:
     """Delete an entry of the operator's own. A declared entry can't be removed here: it
-    belongs to its add-on (remove the add-on, or restrict its roles)."""
+    belongs to its add-on (remove the add-on, or restrict its roles). An own entry that has an
+    adjustment (an override with fields in it) is removed after the adjustment is: the render
+    ignores an override of an unknown entry with a warning, but the person who removes the entry
+    should see what goes."""
     state = km.read_file(config_dir, "sources")
     document = copy.deepcopy(km._parsed(state))
     items = _own(document)
@@ -409,5 +459,33 @@ def remove(config_dir: str, entry_id: str) -> tuple[str, bytes, str]:
         raise km.KnowledgeMapError(
             _("Only entries of your own can be removed; this one is declared elsewhere.")
         )
+    override = _overrides(km._parsed(km.read_file(config_dir, "overrides"))).get(entry_id)
+    if isinstance(override, dict) and override:
+        raise km.KnowledgeMapError(
+            _(
+                "%(id)s has an adjustment. Remove the adjustment in the editor first, then "
+                "remove the entry."
+            )
+            % {"id": entry_id}
+        )
     document["sources"] = kept
     return "sources", km._dump(document), state.revision
+
+
+def reset_adjustment(config_dir: str, entry_id: str) -> tuple[str, bytes, str]:
+    """Take the whole override of an entry of the operator's own out of the overrides, the
+    fields the form shows and those it does not: the entry then applies as it is written."""
+    sources_state = km.read_file(config_dir, "sources")
+    if _find_own(km._parsed(sources_state), entry_id) is None:
+        raise km.KnowledgeMapError(
+            _("This entry is declared elsewhere: reset its changed fields in the editor.")
+        )
+    state = km.read_file(config_dir, "overrides")
+    document = copy.deepcopy(km._parsed(state))
+    overrides = _overrides(document)
+    if entry_id not in overrides:
+        raise km.KnowledgeMapError(_("This entry has no adjustment."))
+    del overrides[entry_id]
+    if not overrides:
+        document.pop("sources", None)
+    return "overrides", km._dump(document), state.revision

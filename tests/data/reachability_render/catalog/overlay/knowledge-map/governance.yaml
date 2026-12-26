@@ -1,0 +1,29 @@
+sources:
+  hr.files:
+    classification: confidential
+    personal_data: special
+    data_subjects:
+    - employees
+    owner: Erika Musterfrau (HR)
+    ropa_ref: VVT-7
+  wiki.content:
+    classification: internal
+    personal_data: ordinary
+    owner: IT
+models:
+  papaia-chat:
+    tier: local
+  gpt-x:
+    tier: third_country
+exceptions:
+- finding: confidential_in_free_chat
+  subject: mcp.qdrant
+  expires: '2027-01-31'
+  reason: Approved by Max Mustermann
+  risk_ref: R-1
+  accepted_by_role: dpo
+- finding: mcp_static_credentials
+  subject: mcp.wiki
+  expires: '2026-12-01'
+  reason: legacy
+  accepted_by_role: Hans Meier

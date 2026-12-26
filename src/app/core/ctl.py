@@ -179,6 +179,15 @@ INSTALLATION_KEYS: frozenset[str] = frozenset(
         "approvals.four_eyes",
         "chat.default_tools",
         "chat.default_mcp_servers",
+        "memory.company",
+        "memory.teams",
+        "memory.personal",
+        "memory.learning",
+        "memory.gather_company",
+        "memory.gather_teams",
+        "memory.gather_min_company",
+        "memory.gather_min_team",
+        "memory.gather_consent",
     }
 )
 INSTALLATION_UNSET_KEYS: frozenset[str] = frozenset(

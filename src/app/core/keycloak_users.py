@@ -236,6 +236,12 @@ class KeycloakUsers:
             raise KeycloakError(200, _("Keycloak sent an unreadable answer"))
         return body
 
+    async def group_paths(self, user_id: str) -> list[str]:
+        """The paths of the groups the user is a direct member of."""
+        body = self._json(await self._request("GET", f"{self._user_path(user_id)}/groups"))
+        found = body if isinstance(body, list) else []
+        return [g["path"] for g in found if isinstance(g, dict) and isinstance(g.get("path"), str)]
+
     async def create_user(self, representation: dict[str, Any]) -> str:
         """Create a user and return its id (Keycloak names it in the `Location` header)."""
         response = await self._request("POST", "/users", json=representation)

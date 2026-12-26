@@ -254,6 +254,44 @@ one entry in the audit log and one `papaia.audit/1` row (`person_request.confirm
 `person_request.reject`, `object_ref` `person_request` with the request id) under the
 request's correlation id, which papaia-audit receives with the decision.
 
+**Memory.** While the core runs its profile `memory`, every model of the installation receives
+short rules and facts with each conversation: of the company, of the person's teams (groups of
+the identity provider) and of the person herself. The pages under **Memory** (`/memory`, German
+"Gedächtnis", navigation group Knowledge) edit the first two. Only the realm role
+`memory-editor` sees them; it signs in like the user role, reaches no administration page, and
+no administration role includes it. Without the role every route answers `403` before a token is
+asked for. The memory of a person is not part of any answer the manager can get: she keeps it
+in Mein Bereich, and the pages say so.
+
+- **Overview**: the company, the teams as the tree of their groups, how much waits, and whether
+  changes need a second person (`approvals.four_eyes` of the installation).
+- **Company and teams**: the entries as *Binding* (outranks teams and persons), *Rules* and
+  *Facts*, with create, change, withdraw and every version with its author and second person; how
+  much of the limit is used; per entry its data class, which decides the models it may reach.
+  The form shows the line exactly as the model reads it.
+- **To decide** (`/memory/inbox`): suggestions of members (take over, change and take over,
+  reject) and changes that wait for a second person, old and new side by side. Nobody confirms a
+  change of their own; the page says why.
+- **Who may edit** a team in Mein Bereich, besides the role: naming somebody uses the search of
+  the Users page, so it needs an account that may look persons up
+  (`MANAGER_IDENTITY_ADMIN_ROLE`), and a sign-in of at most five minutes ago; taking the right
+  away needs neither. The right ends with the membership of the team. An account without that role
+  sees neutral texts in place of names.
+
+The manager keeps nothing: each page asks the core's `papaia-memory` at `MEMORY_URL` (default
+`http://papaia-memory:8080`, on the network the two share) with the signed-in person's own token,
+exchanged for the audience `papaia-memory`; the realm has to allow that exchange for the client
+`papaia-manager` (optional scope `aud-papaia-memory`), and the service checks the role again.
+Every form carries the CSRF token, an `Idempotency-Key` that stays with it, so that sending it
+twice changes once, and the version the person saw (`If-Match`): after a change by somebody else
+the page shows the new state and keeps what was typed. A model of the installation checks each
+text before it is stored, which can take some seconds. Every attempt is one entry in the audit log (`memory.entry_create`,
+`memory.entry_update`, `memory.entry_withdraw`, `memory.suggestion_accept`,
+`memory.suggestion_reject`, `memory.editor_add`, `memory.editor_remove`) and one
+`papaia.audit/1` row with the entry's id; the text is in neither, and in no log. With the profile
+off the pages explain how it is switched on. What counts at all (company, teams, persons,
+learning from conversations) is switched in Settings > Installation.
+
 **Permission report.** The page **Permission report** (`/access-report`, German
 "Berechtigungsbericht", navigation group Review) shows the platform's permission report
 (format `papaia.access-report/1`) by person or by connected system. Only
@@ -326,7 +364,11 @@ offer (set with `papaia-ctl settings set`) is kept when the card saves. Below th
 card lists the MCP servers of the chat, those of installed add-ons included, each with the data
 class of what it returns (`chat.default_mcp_servers`); a ticked server is switched on in new chats
 only for the models whose route may receive that class, which the core decides. A ticked server
-whose add-on is removed stays stored and is switched on again once the add-on is back. The manager stores none of these values: each card hands its values to the
+whose add-on is removed stays stored and is switched on again once the add-on is back. The card
+**Memory** switches what counts of the memory: company, teams, persons and learning from
+conversations (`memory.company`, `memory.teams`, `memory.personal`, `memory.learning`); only a
+switch that changed is handed to the core, and a core that does not show all four is never
+guessed at. Next to the last two stands a pointer to works councils and data protection. The manager stores none of these values: each card hands its values to the
 core's own commands (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`),
 which check them again, apply the security profile, write their own audit row and render the
 platform catalog. Every module reads the catalog at least once a minute and serves the logo
@@ -1073,7 +1115,7 @@ entry as a form (what it is, topics and which of them it is authoritative for, e
 questions, "not here, but there", access paths, who may know it exists) with a quality checklist
 and a probe that asks the map server where each example question would land with the entry as
 it stands in the form, each question tested without itself among the examples; nothing is
-saved or recorded by the probe. An entry of your own is saved in `sources.yaml` and can be
+saved or recorded by the probe. An entry of your own is saved in `sources.yaml` (where it already has an override, for instance from a suggestion accepted with an earlier release, into that override, which **Remove the adjustment** takes away as a whole) and can be
 removed; an entry an add-on, a module or the inventory declares is saved as an override of
 only the fields that differ, each changed field marked and resettable to the declaration. The
 editor reads `required_roles` as the core's render does: one name written as text is that one
@@ -1109,6 +1151,36 @@ bearer `KM_ADMIN_TOKEN` from `ai/knowledge-map/.env`, which it never shows, logs
 anywhere else; a map server that can't be asked is a message on the page. Neither the map nor
 the page restricts data access or model use; the target systems, LiteLLM and the chat's agent
 bindings do.
+
+The **reachability export** (`reachability.json` and `reachability.csv`, next to the facts) is one
+static file for a data protection officer and an information security officer. Per role, source and
+access path (`mcp` and `rag`) it lists the source's class and whether the operator or an add-on
+proposed it, personal data, data subjects, the reference into the record of processing, the
+exceptions that apply (with expiry, flagged when expired, and risk reference), for a RAG path the
+class of the collection on the routes' scale (`route_scale_class`) and, only where a finding of the
+last render names the server and can be tied to the path, the credential type and whether free chat
+is possible. Everything else reads `not determined`. A role appears in a row only if it passes both
+checks of the map server, the entry's roles and the path's roles; where the two lists share no role
+the row says `one role of each list` and shows both lists. A separate table lists the model routes with their class
+(from `ai/litellm/model-routes.json`) and tier (from `governance.yaml`). Source classes and route
+classes are different scales and are not matched to each other: the export makes no statement that
+a source is checked against a route. What the report does not show stands first: the key `not_shown` of the JSON next to the report's
+identity, the rows `not_shown` right after the header row of the CSV, and next to the export buttons
+on the page (it shows the roles recorded in the map, not access rights in the target systems; servers
+set up only in the workplace and access through agents are missing; the chat is not bound to the map
+and what the workplace enforces is not compared). `not_shown` is not part of `content_sha256`, so an
+earlier report keeps its hash and still compares. The fixed sections `not_class_checked` (callers that use the
+gateway's master key, per platform design), `limits`, `rules` and `notes` are always present. A
+missing, unreadable, invalid or stale input (a `lints.yaml` of another render than the manifests) is named in `limits` and marks the affected section
+`not determined` or `partial`. The report holds no data about individual people (no members of a
+role, no usage, no owner). It documents configuration; it is **not proof that the configuration is
+effective**. The header carries the export time, the manager's version and the revision and
+timestamp of each input; `content_sha256` hashes what the report states (rows, routes, exceptions,
+statuses and the fixed sections) without that provenance, so two exports of the same state carry
+the same hash. The hash is also written to the audit log (`params.content_sha256`).
+`POST .../export/reachability.json` with `{"previous": <an earlier reachability.json>}` (at most
+4 MiB) adds a `changes` section: rows, routes and exceptions compared by stable keys (role, source,
+access path; alias), with the fields that changed and the exceptions that expired since.
 
 **Catalogs.** A catalog is a source of add-ons — a public or private Git
 repository, or a local directory — registered at runtime (not versioned in
@@ -2006,8 +2078,9 @@ POST   /api/v1/knowledge-map/suggestions/{id}  # {decision: accepted|rejected, d
                                              #   accepted → 202 {job_id}; 422 when the merged file fails the check
 GET    /api/v1/knowledge-map/entries/{id}      # one entry as a form: fields, origin, changed fields, revision
 POST   /api/v1/knowledge-map/entries           # {fields, revision} a new own entry → 202 {job_id}
-PUT    /api/v1/knowledge-map/entries/{id}      # {fields, reset?, revision} own: sources.yaml, declared: override → 202
+PUT    /api/v1/knowledge-map/entries/{id}      # {fields, reset?, revision} own: sources.yaml (or its override), declared: override → 202
 DELETE /api/v1/knowledge-map/entries/{id}      # {revision} an own entry → 202 {job_id}
+DELETE /api/v1/knowledge-map/entries/{id}/adjustment  # {revision} the whole override of an own entry → 202 {job_id}
 POST   /api/v1/knowledge-map/entries/probe     # {fields, questions, replaces?} where the questions would land (not saved)
 POST   /api/v1/knowledge-map/drafts/collection # {collection} a drafted entry from a sample of the collection (not saved)
 POST   /api/v1/knowledge-map/files/{key}/check # {content} → {ok, problems}; key: sources|overrides|goldset|governance
@@ -2018,7 +2091,8 @@ PUT    /api/v1/knowledge-map/governance/entries/{id}   # {revision, owner?, clas
 POST   /api/v1/knowledge-map/governance/entries/{id}/confirm-proposal  # {revision} → 202 {job_id}
 PUT    /api/v1/knowledge-map/governance/models/{name}  # {revision, tier?, role?}; no tier removes it → 202
 PUT    /api/v1/knowledge-map/governance/exceptions     # {revision, exceptions} → 202 {job_id}
-GET    /api/v1/knowledge-map/governance/export/{name}  # facts.json or facts.csv
+GET    /api/v1/knowledge-map/governance/export/{name}  # facts.json, facts.csv, reachability.json or reachability.csv
+POST   /api/v1/knowledge-map/governance/export/reachability.json  # {previous?: an earlier reachability.json} adds `changes`
 GET    /brand/logo                           # the stored logo, for any signed-in user
 POST   /account/language                     # form fields locale (auto or a shipped language), csrf_token, next?: the
                                              #   signed-in account's own language, for every role; 303 back to the page

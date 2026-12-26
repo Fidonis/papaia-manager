@@ -13,6 +13,11 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- **Memory** pages for the realm role `memory-editor`: the entries of the company and of teams,
+  the suggestions of members, the changes that wait for a second person and who may edit a team.
+  Settings > Installation switches what counts of the memory and, with a core that has these
+  settings, how knowledge comes about by itself. Needs the core profile `memory`
+  (Fidonis/papaia#913).
 - The *Usage & quality* tab of the AI map says in one line how many days question texts are kept
   or that none are recorded, and why: set by the operator, professional secrecy, or the standard
   setting. The map server's own value is the one shown; where the render's settings name another,
@@ -26,6 +31,15 @@ based on merged pull requests; this file mirrors the published releases.
   audited as `knowledge-map.export`). The list is the map server's own aggregate: it masks contact
   details and long numbers but not names, so the download needs the confirmation that the list names no
   person. Floor, profile minimum, limit and covered days are columns of the file.
+- The AI map's governance export offers a reachability report as `reachability.json` and
+  `reachability.csv`: per role, source and access path the class, personal data, record-of-processing
+  reference and exceptions, and a separate table of the model routes with class and tier. What the
+  inputs do not state reads `not determined`, missing inputs are named, and the report says that it
+  documents configuration and is no proof of enforcement. Its content hash is written to the audit
+  log, and posting an earlier report adds a `changes` section. What it does not show (roles
+  recorded in the map and not the rights in the target systems, servers set up only in the
+  workplace, access through agents, the chat not bound to the map) is stated first in both files
+  and next to the export buttons.
 - An ingest job has a tab *Quality* with the documents waiting for a decision, the ones with a
   quality flag and the block list. An administrator approves or rejects documents, removes them
   from the index for good and allows them again; the job editor offers *Approval before
@@ -65,6 +79,21 @@ based on merged pull requests; this file mirrors the published releases.
   add-on of another publisher needs (#338).
 
 ### Fixed
+- Accepting a suggestion of the map server (example question, "not here", authoritative source) for
+  an entry of your own now writes the change into `sources.yaml`, where the entry editor keeps the
+  entry. Before, it went into `overrides.yaml`, whose lists win over the entry at render, so a
+  later change of the same field in the editor was saved ("Saved") but never reached the map.
+  Entries an add-on, a module or the inventory declares are still changed by an override.
+- An own entry that already has such an override (from a suggestion accepted with an earlier
+  release) shows in the editor what applies, is saved into that override like a declared entry
+  (changed fields marked, "reset" removes one from it), and a suggestion for a field the override
+  holds is accepted into it, so nothing is lost and what the page confirms is what the map renders.
+  **Remove adjustment** takes the whole override away, fields the form does not show included; the
+  entry itself can be removed after that. A change of either file by someone else while the form is
+  open is refused as a conflict.
+- Accepting a suggestion that changed after the list was read (the map server offers the second
+  suggestion of an entry under a new id once the first was accepted) answers 409 with a text and
+  the page reloads the list, instead of "Unknown suggestion".
 - Install and upgrade requests are checked for the format of the add-on name and of the
   reviewed revision; other values are refused with 422.
 - An encrypted restore point is no longer offered for restore in the browser: the page shows the
