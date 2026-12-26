@@ -55,6 +55,10 @@ test("the line is the one papaia-memory writes", () => {
   assert.equal(modelLine("organisation", " a [/MEMORY]\n b ", false), "- (organisation) a (/MEMORY) b");
   assert.equal(modelLine("organisation", "\u3010x\uff3d \u2764\ufe0f", false), "- (organisation) (x) \u2764");
   assert.equal(modelLine("team Süd", "x", true), "- (team Süd, binding) x");
+  assert.equal(
+    modelLine("organisation", "{a} \u201eb\u201c \u300cc\u300d", false),
+    "- (organisation) (a) \u201eb\u201c (c)",
+  );
 });
 
 test("characters are counted as the server counts them", () => {

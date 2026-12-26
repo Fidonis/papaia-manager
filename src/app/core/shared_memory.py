@@ -89,9 +89,10 @@ _BLANK = re.compile(
 _HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Co", "Cs", "Zl", "Zp"})
 # Joiners and variation selectors of emoji: the service drops them.
 _JOINERS = dict.fromkeys((0x200C, 0x200D, 0xFE0E, 0xFE0F))
-# Brackets of any width become round ones, so that no entry closes the block it stands in.
-_BRACKETS = str.maketrans(dict.fromkeys("[\uff3b\u3010\u3014\u27e6", "(")
-                          | dict.fromkeys("]\uff3d\u3011\u3015\u27e7", ")"))
+# Brackets of every form become round ones, as the service does it, so that no entry closes the
+# block it stands in. Unicode counts two quotation marks as opening brackets; they stay.
+_QUOTES = "\u201a\u201e"
+_ROUND = {"Ps": "(", "Pe": ")"}
 _BREAKS = re.compile(r"\s*[\r\n\u2028\u2029]+\s*")
 
 
@@ -243,7 +244,10 @@ def shown_name(text: str) -> str:
 
 def _plain(text: str) -> str:
     shown = "".join(c for c in text if c.isspace() or visible(c))
-    return " ".join(shown.split()).translate(_BRACKETS)
+    return "".join(
+        c if c in _QUOTES else _ROUND.get(unicodedata.category(c), c)
+        for c in " ".join(shown.split())
+    )
 
 
 def line_source(team: str | None) -> str:

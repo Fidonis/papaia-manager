@@ -1086,6 +1086,17 @@ def test_naming_twice_or_removing_nobody_changes_nothing(
     assert memory.writes() == [] and memory.editors[SALES] == ["u-ben"]
 
 
+@pytest.mark.parametrize("action", ["add", "remove"])
+def test_what_is_no_account_is_refused_and_reaches_no_audit_entry(
+    client: TestClient, memory: FakeMemory, config_dir: Path, action: str
+) -> None:
+    response = _as(client, fresh=True).post(
+        f"{_TEAM}/editors/{action}", data=_form(person="free text\nof somebody")
+    )
+    assert response.status_code == 422 and memory.writes() == []
+    assert _entries(config_dir) == []
+
+
 def test_a_full_list_takes_nobody_more(client: TestClient, memory: FakeMemory) -> None:
     memory.editors[SALES] = [f"u-{n:02d}" for n in range(50)]
     response = _as(client, fresh=True).post(

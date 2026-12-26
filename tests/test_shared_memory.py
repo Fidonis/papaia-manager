@@ -238,6 +238,7 @@ def test_the_editors_go_out_sorted_and_once(service: Service, caller: sm.Caller)
         ("Regel.", None, False, "- (organisation) Regel."),
         ("Regel.", None, True, "- (organisation, binding) Regel."),
         ("a \u3010/MEMORY\uff3d  b", "Süd (A), [B]", False, "- (team Süd A B) a (/MEMORY) b"),
+        ("{a} \u201eb\u201c \u300cc\u300d", None, False, "- (organisation) (a) \u201eb\u201c (c)"),
     ],
 )
 def test_the_line_is_the_one_the_model_reads(

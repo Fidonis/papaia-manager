@@ -13,6 +13,11 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- **Memory** pages for the realm role `memory-editor`: the entries of the company and of teams,
+  the suggestions of members, the changes that wait for a second person and who may edit a team.
+  Settings > Installation switches what counts of the memory and, with a core that has these
+  settings, how knowledge comes about by itself. Needs the core profile `memory`
+  (Fidonis/papaia#913).
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
   collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of

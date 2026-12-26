@@ -12,10 +12,11 @@ function stored(text) {
   return text.replace(/[\u200c\u200d\ufe0e\ufe0f]/g, "").normalize("NFC");
 }
 
-// The line a model reads, as papaia-memory writes it (app/core/shared_memory.py, model_line).
+// The line a model reads, as papaia-memory writes it (app/core/shared_memory.py, model_line):
+// every bracket becomes a round one, but the two quotation marks Unicode counts as brackets.
 export function modelLine(source, text, binding) {
   const plain = stored(text).split(/\s+/).filter(Boolean).join(" ")
-    .replace(/[[\uff3b\u3010\u3014\u27e6]/g, "(").replace(/[\]\uff3d\u3011\u3015\u27e7]/g, ")");
+    .replace(/(?![\u201a\u201e])\p{Ps}/gu, "(").replace(/\p{Pe}/gu, ")");
   return `- (${source}${binding ? ", binding" : ""}) ${plain}`;
 }
 

@@ -1352,6 +1352,11 @@ async def _known_person(visit: Visit, sub: str) -> bool:
 async def _editors_change(visit: Visit, scope: str, form: Mapping[str, str], add: bool) -> Response:
     person, href = form.get("person", ""), f"{_scope_href(scope)}/editors"
     action = "editor_add" if add else "editor_remove"
+    # It goes into the audit log, which holds no free text.
+    if not sm.SUB.fullmatch(person):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=_("Invalid value.")
+        )
 
     async def warn(text: str, code: int) -> Response:
         _audit(visit, action, scope, None, "refused")
