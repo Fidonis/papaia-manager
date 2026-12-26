@@ -86,7 +86,7 @@
   <section class="card border border-base-300 bg-base-100" aria-labelledby="rag-gold-title">
     <div class="card-body gap-3 p-4">
       <h2 id="rag-gold-title" class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Gold set{% endtrans %}</h2>
-      <p class="text-xs text-pk-text-muted">{% trans %}Typical questions with the document that answers them, named as the Files tab of the job shows it. A run asks every question and reports how often the document is among the first hits (Hit@k) and how high it comes on average (MRR).{% endtrans %}</p>
+      <p class="text-xs text-pk-text-muted">{% trans %}Typical questions with the document that answers them, named as the Files tab of the job shows it. A run asks every question and reports how often the document is among the first hits (Hit@k) and how high it comes on average (MRR). Where a question names several documents, Recall@k says how many of them came and nDCG@k how high.{% endtrans %}</p>
       <div class="overflow-x-auto">
         <table class="table table-sm">
           <caption class="sr-only">{% trans %}Questions of the gold set{% endtrans %}</caption>
@@ -138,8 +138,12 @@
                 <th scope="col">{% trans %}By{% endtrans %}</th>
                 <th scope="col">{% trans %}Hit@k{% endtrans %}</th>
                 <th scope="col">{% trans %}MRR{% endtrans %}</th>
+                <th scope="col">{% trans %}Recall@k{% endtrans %}</th>
+                <th scope="col">{% trans %}nDCG@k{% endtrans %}</th>
                 <th scope="col">{% trans %}Questions{% endtrans %}</th>
                 <th scope="col">{% trans %}Route class{% endtrans %}</th>
+                <th scope="col">{% trans %}Measured under{% endtrans %}</th>
+                <th scope="col">{% trans %}Against the run before{% endtrans %}</th>
               </tr>
             </thead>
             <tbody>
@@ -149,8 +153,12 @@
                   <td class="text-xs" x-text="run.by"></td>
                   <td class="text-sm" x-text="hitText(run)"></td>
                   <td class="text-sm" x-text="mrrText(run)"></td>
+                  <td class="text-sm" x-text="recallText(run)"></td>
+                  <td class="text-sm" x-text="ndcgText(run)"></td>
                   <td class="text-sm" x-text="run.questions"></td>
                   <td class="text-xs" x-text="classText(run.route_class)"></td>
+                  <td class="text-xs" x-text="setupText(run)"></td>
+                  <td class="text-xs" x-text="comparedText(run)"></td>
                 </tr>
               </template>
             </tbody>
