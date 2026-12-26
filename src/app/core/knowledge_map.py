@@ -62,6 +62,10 @@ HISTORY_KEEP = 20
 KINDS = ("source", "reference", "mcp", "agent")
 VIAS = ("mcp", "rag", "a2a", "none")
 GOLD_KINDS = ("single", "multi", "abstention")
+# What the core's render writes for a `required_roles` that names no role (the core's
+# tools/lib/knowledge_map.py). A text of the rendered map, not a realm role: the editor never
+# saves it.
+NO_ROLE = "nobody (required_roles is not a list of role names)"
 
 
 @dataclass(frozen=True)
@@ -205,11 +209,34 @@ def _newest(entries: list[dict[str, Any]]) -> str | None:
     return max(stamps) if stamps else None
 
 
+def read_roles(value: Any) -> list[str]:
+    """The role names a `required_roles` value stands for, read as the core's render reads it: a
+    list gives the names in it, one name written as text is that one role, and any other value is
+    `NO_ROLE`. Only an empty list gives an empty list."""
+    if isinstance(value, str) and value.strip():
+        return [value]
+    items = value if isinstance(value, list) else []
+    names = [item for item in items if isinstance(item, str) and item.strip()]
+    return names if names or value == [] else [NO_ROLE]
+
+
+def _shown_roles(value: Any) -> list[str]:
+    """The roles of a rendered entry; one without the key, or with the key left empty, shows
+    none."""
+    return [] if value is None else read_roles(value)
+
+
 def _access(data: dict[str, Any]) -> list[dict[str, Any]]:
     """The access paths of an entry in the list form, whichever form it was declared in."""
     raw = data.get("access")
     if isinstance(raw, list):
-        return [p for p in raw if isinstance(p, dict)]
+        return [
+            {**p, "required_roles": _shown_roles(p["required_roles"])}
+            if "required_roles" in p
+            else p
+            for p in raw
+            if isinstance(p, dict)
+        ]
     legacy = raw if isinstance(raw, dict) else data
     server = legacy.get("mcp_server")
     if server:
@@ -238,7 +265,7 @@ def _entry_view(data: dict[str, Any]) -> dict[str, Any]:
         ],
         "not_covered": [n for n in data.get("not_covered") or [] if isinstance(n, dict)],
         "example_queries": [str(q) for q in data.get("example_queries") or []],
-        "required_roles": [str(r) for r in data.get("required_roles") or []],
+        "required_roles": _shown_roles(data.get("required_roles")),
         "on_denied": data.get("on_denied") or "hidden",
         "source_of_truth_for": [str(t) for t in data.get("source_of_truth_for") or []],
         "access": _access(data),
