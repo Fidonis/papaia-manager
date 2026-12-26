@@ -54,9 +54,21 @@
   "action_needed": _("action needed"),
   "no_action": _("no action needed"),
   "not_assessable": _("not assessable"),
-  "learning": {"off": _("off: nothing is recorded"), "aggregate": _("aggregated: need texts are masked"),
+  "learning": {"off": _("off: question texts are not recorded"), "aggregate": _("aggregated: need texts are masked"),
                "full": _("full: need texts are kept verbatim")},
   "retention": _("kept for {days} days"),
+  "telemetry_kept": _("Question texts are kept for {days} days."),
+  "telemetry_kept_off": _("No question texts are recorded, only results without text, for {days} days."),
+  "telemetry_kept_aggregate": _("Question texts are kept for {days} days with mail addresses, IBANs, phone numbers and long numbers masked; names can be included."),
+  "telemetry_kept_full": _("Question texts are kept for {days} days, word for word."),
+  "telemetry_none": _("No question texts are recorded."),
+  "telemetry_explicit": _("The operator has set this."),
+  "telemetry_professional_secrecy": _("The installation works under professional secrecy."),
+  "telemetry_default": _("This is the standard setting."),
+  "telemetry_not_a_number": _("The value in the settings is not a number."),
+  "telemetry_restart": _("The settings now say: {value}. That applies after the map server is restarted."),
+  "telemetry_days_short": _("{days} days"),
+  "telemetry_none_short": _("record nothing"),
   "usage_title": _("Use in the last {days} days"),
   "floor": _("Unanswered questions are listed only when they were asked at least 3 times by at least {n} different role profiles, and at most 20 are shown. The list is not complete. E-mail addresses, IBANs, phone numbers and long numbers in a question are masked; names are not."),
   "cover_off": _("The map server records nothing at present (recording is switched off), so this list is empty."),
@@ -557,7 +569,8 @@
               <div class="rounded-box bg-base-200 p-2 text-xs">
                 <p class="font-semibold">{% trans %}What the map server records{% endtrans %}</p>
                 <p><span>{% trans %}Learning mode:{% endtrans %}</span> <span x-text="lbl('learning', usage.telemetry.learning_mode)"></span></p>
-                <p x-show="usage.telemetry.retention_days" x-text="T.retention.replace('{days}', usage.telemetry.retention_days)"></p>
+                <p x-show="telemetryLine()" x-text="telemetryLine()"></p>
+                <p x-show="!telemetry && usage.telemetry.retention_days" x-text="T.retention.replace('{days}', usage.telemetry.retention_days)"></p>
                 <p x-show="usage.telemetry.min_profiles" x-text="T.min_profiles.replace('{n}', usage.telemetry.min_profiles).replace('{count}', usage.telemetry.min_occurrences || 1)"></p>
               </div>
             </template>

@@ -13,6 +13,18 @@ const T = {
   count_mcp: ["{n} server", "{n} servers"],
   all_roles: "all roles",
   not_set: "not set",
+  telemetry_kept: "Question texts are kept for {days} days.",
+  telemetry_kept_off: "No question texts are recorded, only results without text, for {days} days.",
+  telemetry_kept_aggregate: "Kept {days} days, masked; names can be included.",
+  telemetry_kept_full: "Kept {days} days, word for word.",
+  telemetry_none: "No question texts are recorded.",
+  telemetry_explicit: "The operator has set this.",
+  telemetry_professional_secrecy: "The installation works under professional secrecy.",
+  telemetry_default: "This is the standard setting.",
+  telemetry_not_a_number: "The value in the settings is not a number.",
+  telemetry_restart: "The settings now say: {value}. That applies after the map server is restarted.",
+  telemetry_days_short: "{days} days",
+  telemetry_none_short: "record nothing",
   error: "Something went wrong: {detail}",
   unreachable: "The map server can't be asked: {detail}",
   saved: "Saved.",
@@ -403,6 +415,60 @@ test("removing the adjustment warns before unsaved changes are lost", async () =
   assert.equal(sent.length, 0);
   await map.resetAll();
   assert.equal(sent[0].options.method, "DELETE");
+});
+
+function telemetryLine(telemetry, live, mode) {
+  const { map } = setup();
+  map.telemetry = telemetry;
+  map.usage = live === undefined ? { totals: {} } : { totals: {}, telemetry: { retention_days: live, learning_mode: mode } };
+  return map.telemetryLine();
+}
+
+test("the telemetry line names the days and the source the render reports", () => {
+  assert.equal(telemetryLine({ retention_days: 14, source: "explicit" }, 14),
+    "Question texts are kept for 14 days. The operator has set this.");
+  assert.equal(telemetryLine({ retention_days: 0, source: "explicit" }, 0),
+    "No question texts are recorded. The operator has set this.");
+  assert.equal(telemetryLine({ retention_days: 0, source: "professional_secrecy" }, 0),
+    "No question texts are recorded. The installation works under professional secrecy.");
+  assert.equal(telemetryLine({ retention_days: 30, source: "default" }, 30),
+    "Question texts are kept for 30 days. This is the standard setting.");
+});
+
+test("without the render's block the line stays empty; without a server value the render's value shows", () => {
+  assert.equal(telemetryLine(null, 30), "");
+  assert.equal(telemetryLine({ retention_days: 30, source: "default" }), "Question texts are kept for 30 days. This is the standard setting.");
+});
+
+test("a value that is no number is said so, and the server's value stays the one in effect", () => {
+  assert.equal(telemetryLine({ retention_days: null, source: "explicit" }), "The value in the settings is not a number.");
+  assert.equal(telemetryLine({ retention_days: null, source: "explicit" }, 30),
+    "Question texts are kept for 30 days. The value in the settings is not a number.");
+});
+
+test("another value on the server is the one in effect and a restart is due", () => {
+  assert.equal(telemetryLine({ retention_days: 0, source: "professional_secrecy" }, 30),
+    "Question texts are kept for 30 days. The settings now say: record nothing. That applies after the map server is restarted.");
+  assert.equal(telemetryLine({ retention_days: 7, source: "explicit" }, 0),
+    "No question texts are recorded. The settings now say: 7 days. That applies after the map server is restarted.");
+});
+
+test("the telemetry line says what the learning mode keeps", () => {
+  const set = { retention_days: 30, source: "default" };
+  assert.equal(telemetryLine(set, 30, "off"),
+    "No question texts are recorded, only results without text, for 30 days. This is the standard setting.");
+  assert.equal(telemetryLine(set, 30, "aggregate"),
+    "Kept 30 days, masked; names can be included. This is the standard setting.");
+  assert.equal(telemetryLine(set, 30, "full"), "Kept 30 days, word for word. This is the standard setting.");
+  assert.equal(telemetryLine({ retention_days: 0, source: "explicit" }, 0, "off"),
+    "No question texts are recorded. The operator has set this.");
+});
+
+test("a server that records nothing is not said to keep question texts", () => {
+  const { map } = setup();
+  map.telemetry = { retention_days: 30, source: "default" };
+  map.usage = { totals: {}, telemetry: { enabled: false, retention_days: 30, learning_mode: "aggregate" } };
+  assert.equal(map.telemetryLine(), "No question texts are recorded.");
 });
 
 test("the usage tab asks for the chosen period and names what the list lacks", async () => {

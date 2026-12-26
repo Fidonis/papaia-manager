@@ -489,6 +489,45 @@ async def test_the_gold_set_is_written_without_a_render(
     assert verbs.calls == []
 
 
+def _lints_with(tmp_path: Path, **extra: object) -> dict[str, object]:
+    base = tmp_path / "knowledge-map"
+    base.mkdir(parents=True)
+    (base / "lints.yaml").write_text(yaml.safe_dump({"findings": [], **extra}), encoding="utf-8")
+    return km.rendered(str(tmp_path))
+
+
+_EXPLICIT = {"retention_days": 14, "source": "explicit"}
+_SECRECY = {"retention_days": 0, "source": "professional_secrecy"}
+_DEFAULT = {"retention_days": 30, "source": "default"}
+_NO_NUMBER = {"retention_days": None, "source": "explicit"}
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        (_EXPLICIT, _EXPLICIT),
+        (_SECRECY, _SECRECY),
+        (_DEFAULT, _DEFAULT),
+        (_NO_NUMBER, _NO_NUMBER),
+        ({"source": "explicit"}, None),
+        ({"retention_days": 30, "source": "other"}, None),
+        ({"retention_days": "30", "source": "default"}, None),
+        ({"retention_days": -1, "source": "default"}, None),
+        ({"retention_days": True, "source": "default"}, None),
+        ("30 days", None),
+    ],
+)
+def test_the_render_s_telemetry_block_is_read_or_left_out(
+    tmp_path: Path, block: object, expected: object
+) -> None:
+    assert _lints_with(tmp_path, telemetry=block)["telemetry"] == expected
+
+
+def test_a_core_without_the_telemetry_block_reports_none(tmp_path: Path) -> None:
+    assert _lints_with(tmp_path)["telemetry"] is None
+    assert km.rendered(str(tmp_path / "nowhere"))["telemetry"] is None
+
+
 # ── the unanswered questions as CSV ─────────────────────────────────────────────────────────
 
 _UNMATCHED = [
