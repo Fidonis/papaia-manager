@@ -392,6 +392,19 @@ test("an own entry with any override names what it holds and can drop it whole",
   assert.equal(map.hasAdjustment(), false);
 });
 
+test("removing the adjustment warns before unsaved changes are lost", async () => {
+  const { map, sent } = setup(() => reply(202, { job_id: "j1" }));
+  map.follow = async () => true;
+  map.editEntry = async () => {};
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjustment: ["owner"], revision: "r1",
+    f: { ...map.blankForm(), system: "Canteen" } });
+  map.ed.f.system = "Canteen South";
+  await map.resetAll();
+  assert.equal(sent.length, 0);
+  await map.resetAll();
+  assert.equal(sent[0].options.method, "DELETE");
+});
+
 test("the usage tab asks for the chosen period and names what the list lacks", async () => {
   const { map, sent } = setup();
   map.setDays(30);

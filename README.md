@@ -1070,7 +1070,7 @@ entry as a form (what it is, topics and which of them it is authoritative for, e
 questions, "not here, but there", access paths, who may know it exists) with a quality checklist
 and a probe that asks the map server where each example question would land with the entry as
 it stands in the form, each question tested without itself among the examples; nothing is
-saved or recorded by the probe. An entry of your own is saved in `sources.yaml` and can be
+saved or recorded by the probe. An entry of your own is saved in `sources.yaml` (where it already has an override, for instance from a suggestion accepted with an earlier release, into that override, which **Remove the adjustment** takes away as a whole) and can be
 removed; an entry an add-on, a module or the inventory declares is saved as an override of
 only the fields that differ, each changed field marked and resettable to the declaration. The
 editor reads `required_roles` as the core's render does: one name written as text is that one
@@ -2003,8 +2003,9 @@ POST   /api/v1/knowledge-map/suggestions/{id}  # {decision: accepted|rejected, d
                                              #   accepted → 202 {job_id}; 422 when the merged file fails the check
 GET    /api/v1/knowledge-map/entries/{id}      # one entry as a form: fields, origin, changed fields, revision
 POST   /api/v1/knowledge-map/entries           # {fields, revision} a new own entry → 202 {job_id}
-PUT    /api/v1/knowledge-map/entries/{id}      # {fields, reset?, revision} own: sources.yaml, declared: override → 202
+PUT    /api/v1/knowledge-map/entries/{id}      # {fields, reset?, revision} own: sources.yaml (or its override), declared: override → 202
 DELETE /api/v1/knowledge-map/entries/{id}      # {revision} an own entry → 202 {job_id}
+DELETE /api/v1/knowledge-map/entries/{id}/adjustment  # {revision} the whole override of an own entry → 202 {job_id}
 POST   /api/v1/knowledge-map/entries/probe     # {fields, questions, replaces?} where the questions would land (not saved)
 POST   /api/v1/knowledge-map/drafts/collection # {collection} a drafted entry from a sample of the collection (not saved)
 POST   /api/v1/knowledge-map/files/{key}/check # {content} → {ok, problems}; key: sources|overrides|goldset|governance

@@ -533,6 +533,8 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     resetAllText() { return T.ed_adjust_ask.replace("{fields}", this.adjustmentFields() || "—"); },
     async resetAll() {
       const ed = this.ed;
+      // The entry is read again afterwards: what was typed and not saved would be lost.
+      if (this.edDirty() && !this.edDiscardOk()) return;
       ed.busy = true; ed.problems = [];
       try {
         const r = await api("DELETE", "/entries/" + encodeURIComponent(ed.id) + "/adjustment", { revision: ed.revision });
