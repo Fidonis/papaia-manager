@@ -347,6 +347,17 @@ def test_a_hand_edited_previous_file_is_refused_not_a_crash(rconfig: Path, damag
         reach.compare(previous, _build(rconfig))
 
 
+@pytest.mark.parametrize("key", ["generated_at", "content_sha256"])
+@pytest.mark.parametrize("value", [float("nan"), "\ud800"])
+def test_an_unwritable_value_of_the_previous_file_is_refused(
+    rconfig: Path, key: str, value: Any
+) -> None:
+    previous = json.loads(reach.report_json(_build(rconfig)))
+    previous[key] = value
+    with pytest.raises(reach.ReachabilityError):
+        reach.compare(previous, _build(rconfig))
+
+
 def test_a_section_that_was_not_determined_is_not_compared(rconfig: Path) -> None:
     (rconfig / reach.ROUTES_FILE).unlink()
     previous = json.loads(reach.report_json(_build(rconfig)))

@@ -900,7 +900,7 @@ def _compare(previous: dict[str, Any], current: dict[str, Any]) -> dict[str, Any
         for x in current["exceptions"]
         if x["expired"] and expired_before.get((x["finding"], x["subject"])) is False
     ] if comparable("exceptions") else []
-    return {
+    changes = {
         "previous": {
             "generated_at": previous.get("generated_at"),
             "content_sha256": previous.get("content_sha256"),
@@ -912,3 +912,7 @@ def _compare(previous: dict[str, Any], current: dict[str, Any]) -> dict[str, Any
         "routes": routes,
         "exceptions": {"comparable": comparable("exceptions"), "newly_expired": newly},
     }
+    # What is echoed of the previous file has to be writable: a number that is not finite or a
+    # lone surrogate would only fail when the report is written.
+    _canonical(changes).encode("utf-8")
+    return changes
