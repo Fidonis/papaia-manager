@@ -1,0 +1,82 @@
+generated_at: '2026-12-26T14:00:00+00:00'
+findings:
+- severity: low
+  code: governance_unknown_entry
+  target: hr.files
+  message: overlay/knowledge-map/governance.yaml describes 'hr.files', which is not
+    on the map
+  origin: render
+  category: governance
+  fix: remove sources.hr.files from overlay/knowledge-map/governance.yaml or fix the
+    id
+  params:
+    entry: hr.files
+- severity: low
+  code: governance_unknown_entry
+  target: wiki.content
+  message: overlay/knowledge-map/governance.yaml describes 'wiki.content', which is
+    not on the map
+  origin: render
+  category: governance
+  fix: remove sources.wiki.content from overlay/knowledge-map/governance.yaml or fix
+    the id
+  params:
+    entry: wiki.content
+- severity: medium
+  code: exception_expired
+  target: mcp.wiki
+  message: the accepted exception for mcp_static_credentials on mcp.wiki expired on
+    2026-12-01
+  origin: render
+  category: governance
+  fix: fix the mcp_static_credentials finding, or renew the exception in overlay/knowledge-map/governance.yaml
+    with a new expires date
+  params:
+    finding: mcp_static_credentials
+    subject: mcp.wiki
+    expires: '2026-12-01'
+warnings:
+- 'knowledge map: this render would remove 11 of 11 entries — kept them; check the
+  add-on and chat configuration. If the removal is intended, render again (the next
+  setup, start or addon command does): an identical result prunes.'
+proposals: {}
+policy:
+  allowed_tiers:
+    public:
+    - local
+    - eu_hosted
+    - third_country_contracted
+    - third_country
+    internal:
+    - local
+    - eu_hosted
+    - third_country_contracted
+    confidential:
+    - local
+    - eu_hosted
+    strictly_confidential:
+    - local
+  personal_data_tiers:
+    special:
+    - local
+    criminal:
+    - local
+  broad_roles:
+  - user
+  embedding_model: nomic-embed-text
+exceptable:
+- classification_downgraded
+- personal_data_unknown
+- personal_data_without_ropa
+- open_confidential
+- special_data_broad_access
+- rag_copy_sensitive
+- embedding_model_policy
+- agent_model_policy
+- unclassified_model_in_use
+- confidential_in_free_chat
+- mcp_static_credentials
+- a2a_external
+- model_tier_contradiction
+- unclassified_model
+agents: {}

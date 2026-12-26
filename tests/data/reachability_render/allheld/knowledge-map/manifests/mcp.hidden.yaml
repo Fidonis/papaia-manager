@@ -1,0 +1,18 @@
+id: mcp.hidden
+kind: mcp
+system: Hidden
+coverage: ''
+undeclared: false
+access:
+- via: mcp
+  target: Hidden
+provenance:
+  declared_by: inventory:librechat
+required_roles: []
+on_denied: hidden
+handling:
+  classification: unclassified
+  personal_data: unknown
+content_hash: sha256:c9e96466b5a31ebe7832a266d59d896f3bfd046a297bd1888ab2cb62b681561a
+generated_at: '2026-12-26T13:00:00+00:00'
+valid_until: '2027-01-02T13:00:00+00:00'

@@ -1082,6 +1082,31 @@ anywhere else; a map server that can't be asked is a message on the page. Neithe
 the page restricts data access or model use; the target systems, LiteLLM and the chat's agent
 bindings do.
 
+The **reachability export** (`reachability.json` and `reachability.csv`, next to the facts) is one
+static file for a data protection officer and an information security officer. Per role, source and
+access path (`mcp` and `rag`) it lists the source's class and whether the operator or an add-on
+proposed it, personal data, data subjects, the reference into the record of processing, the
+exceptions that apply (with expiry, flagged when expired, and risk reference), for a RAG path the
+class of the collection on the routes' scale (`route_scale_class`) and, only where a finding of the
+last render names the server and can be tied to the path, the credential type and whether free chat
+is possible. Everything else reads `not determined`. A role appears in a row only if it passes both
+checks of the map server, the entry's roles and the path's roles; where the two lists share no role
+the row says `one role of each list` and shows both lists. A separate table lists the model routes with their class
+(from `ai/litellm/model-routes.json`) and tier (from `governance.yaml`). Source classes and route
+classes are different scales and are not matched to each other: the export makes no statement that
+a source is checked against a route. The fixed sections `not_class_checked` (callers that use the
+gateway's master key, per platform design), `limits`, `rules` and `notes` are always present. A
+missing, unreadable, invalid or stale input (a `lints.yaml` of another render than the manifests) is named in `limits` and marks the affected section
+`not determined` or `partial`. The report holds no data about individual people (no members of a
+role, no usage, no owner). It documents configuration; it is **not proof that the configuration is
+effective**. The header carries the export time, the manager's version and the revision and
+timestamp of each input; `content_sha256` hashes what the report states (rows, routes, exceptions,
+statuses and the fixed sections) without that provenance, so two exports of the same state carry
+the same hash. The hash is also written to the audit log (`params.content_sha256`).
+`POST .../export/reachability.json` with `{"previous": <an earlier reachability.json>}` (at most
+4 MiB) adds a `changes` section: rows, routes and exceptions compared by stable keys (role, source,
+access path; alias), with the fields that changed and the exceptions that expired since.
+
 **Catalogs.** A catalog is a source of add-ons — a public or private Git
 repository, or a local directory — registered at runtime (not versioned in
 this repo). Each catalog is scanned for top-level `papaia-app.yaml`
@@ -1972,7 +1997,8 @@ PUT    /api/v1/knowledge-map/governance/entries/{id}   # {revision, owner?, clas
 POST   /api/v1/knowledge-map/governance/entries/{id}/confirm-proposal  # {revision} → 202 {job_id}
 PUT    /api/v1/knowledge-map/governance/models/{name}  # {revision, tier?, role?}; no tier removes it → 202
 PUT    /api/v1/knowledge-map/governance/exceptions     # {revision, exceptions} → 202 {job_id}
-GET    /api/v1/knowledge-map/governance/export/{name}  # facts.json or facts.csv
+GET    /api/v1/knowledge-map/governance/export/{name}  # facts.json, facts.csv, reachability.json or reachability.csv
+POST   /api/v1/knowledge-map/governance/export/reachability.json  # {previous?: an earlier reachability.json} adds `changes`
 GET    /brand/logo                           # the stored logo, for any signed-in user
 POST   /account/language                     # form fields locale (auto or a shipped language), csrf_token, next?: the
                                              #   signed-in account's own language, for every role; 303 back to the page

@@ -10185,6 +10185,12 @@ msgstr "Unbekanntes Modell."
 msgid "Unknown export."
 msgstr "Unbekannter Export."
 
+msgid "The previous file is not an export of this report in this version."
+msgstr "Die vorherige Datei ist kein Export dieses Berichts in dieser Version."
+
+msgid "The previous file is too large."
+msgstr "Die vorherige Datei ist zu groß."
+
 msgid "Action needed: high"
 msgstr "Handlungsbedarf hoch"
 
@@ -10364,6 +10370,9 @@ msgstr "Betroffene Personen (optional)"
 
 msgid "Facts for your GRC, CMDB or wiki:"
 msgstr "Fakten für Ihr GRC-Werkzeug, Ihre CMDB oder Ihr Wiki:"
+
+msgid "Access paths and model routes for the data protection and information security officers (documents the configuration, no proof that it is effective):"
+msgstr "Zugriffswege und Modellrouten für die Datenschutz- und Informationssicherheitsbeauftragten (dokumentiert die Konfiguration, kein Nachweis ihrer Wirksamkeit):"
 
 msgid "'%(key)s' must be a text."
 msgstr "„%(key)s“ muss ein Text sein."
