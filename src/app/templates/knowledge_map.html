@@ -802,6 +802,11 @@
           <a class="btn btn-sm" href="/api/v1/knowledge-map/governance/export/reachability.json" download>JSON</a>
           <a class="btn btn-sm" href="/api/v1/knowledge-map/governance/export/reachability.csv" download>CSV</a>
         </div>
+        <ul class="list-disc pl-5 text-xs text-pk-text-muted">
+          <li>{% trans %}The report shows the roles recorded in the map, not the actual access rights in the target systems.{% endtrans %}</li>
+          <li>{% trans %}Servers set up only in the workplace and access through agents are missing.{% endtrans %}</li>
+          <li>{% trans %}The chat (LibreChat) is not bound to the map; what the workplace enforces is not compared.{% endtrans %}</li>
+        </ul>
       </div>
     </template>
   </section>

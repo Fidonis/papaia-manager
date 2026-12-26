@@ -133,6 +133,21 @@ LIMITS = (
      "data."),
 )
 
+# What the report does not show, stated up front (first key of the JSON, first rows of the CSV).
+# The two limits are the sentences of `LIMITS`, not a second wording of them. Not part of the
+# content hash: a fixed text, so a report written before it was added keeps its hash.
+_LIMIT_TEXT = dict(LIMITS)
+NOT_SHOWN = (
+    ("recorded_roles",
+     "The rows show the roles recorded in the knowledge map, not the access rights in the "
+     "target systems."),
+    ("workplace_only_servers", _LIMIT_TEXT["workplace_only_servers"]),
+    ("agents", _LIMIT_TEXT["agents"]),
+    ("chat_not_bound",
+     "The chat is not bound to the knowledge map, and what the workplace enforces is not "
+     "compared."),
+)
+
 NOTES = (
     "Source classes (public, internal, confidential, strictly_confidential) and route "
     "classes use different scales and nothing maps one to the other. The export does not "
@@ -740,6 +755,7 @@ def build(config_dir: str, now: datetime, generator: str) -> dict[str, Any]:
     report: dict[str, Any] = {
         "kind": KIND,
         "version": VERSION,
+        "not_shown": [{"id": i, "text": t} for i, t in NOT_SHOWN],
         "generated_at": now.isoformat(timespec="seconds"),
         "generator": generator,
         "inputs": inputs,
@@ -798,6 +814,8 @@ def report_csv(report: dict[str, Any]) -> str:
 
     put("header", text=f"{report['kind']} v{report['version']}; generated {report['generated_at']}"
         f"; {report['generator']}; content_sha256 {report['content_sha256']}")
+    for item in report.get("not_shown", []):
+        put("not_shown", text=f"{item['id']}: {item['text']}")
     for section, status in report["status"].items():
         put("status", text=f"{section}: {status}")
     for row in report["rows"]:

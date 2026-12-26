@@ -213,6 +213,29 @@ def test_fixed_sections_are_always_present(rconfig: Path, tmp_path: Path) -> Non
                                                       "workplace"}
 
 
+def test_what_the_report_does_not_show_comes_first(rconfig: Path) -> None:
+    report = _build(rconfig)
+    assert list(report)[:3] == ["kind", "version", "not_shown"]
+    shown = {x["id"]: x["text"] for x in report["not_shown"]}
+    assert set(shown) == {"recorded_roles", "workplace_only_servers", "agents", "chat_not_bound"}
+    limits = {x["id"]: x["text"] for x in report["limits"]}
+    assert shown["workplace_only_servers"] == limits["workplace_only_servers"]
+    assert shown["agents"] == limits["agents"]
+    lines = reach.report_csv(report).split("\r\n")
+    assert lines[1].startswith("header,")
+    assert [line.split(",")[0] for line in lines[2:6]] == ["not_shown"] * 4
+
+
+def test_a_report_from_before_the_statement_still_compares(rconfig: Path) -> None:
+    current = _build(rconfig)
+    previous = {k: v for k, v in current.items() if k != "not_shown"}
+    assert reach.content_hash(previous) == current["content_sha256"]
+    assert "not_shown" not in reach.report_csv(previous)
+    changes = reach.compare(previous, current)
+    assert changes["previous"]["hash_matches_content"] is True
+    assert changes["rows"]["added"] == changes["rows"]["removed"] == []
+
+
 # ── hash ────────────────────────────────────────────────────────────────────────────────────
 
 

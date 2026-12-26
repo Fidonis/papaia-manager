@@ -10371,6 +10371,15 @@ msgstr "Betroffene Personen (optional)"
 msgid "Facts for your GRC, CMDB or wiki:"
 msgstr "Fakten für Ihr GRC-Werkzeug, Ihre CMDB oder Ihr Wiki:"
 
+msgid "The report shows the roles recorded in the map, not the actual access rights in the target systems."
+msgstr "Der Bericht zeigt die in der Karte eingetragenen Rollen, nicht die tatsächlichen Zugriffsrechte in den Zielsystemen."
+
+msgid "Servers set up only in the workplace and access through agents are missing."
+msgstr "Server, die nur im Arbeitsplatz eingerichtet sind, und der Zugriff über Agenten fehlen."
+
+msgid "The chat (LibreChat) is not bound to the map; what the workplace enforces is not compared."
+msgstr "Der Chat (LibreChat) ist nicht an die Karte gebunden; was der Arbeitsplatz durchsetzt, wird nicht verglichen."
+
 msgid "Access paths and model routes for the data protection and information security officers (documents the configuration, no proof that it is effective):"
 msgstr "Zugriffswege und Modellrouten für die Datenschutz- und Informationssicherheitsbeauftragten (dokumentiert die Konfiguration, kein Nachweis ihrer Wirksamkeit):"
 

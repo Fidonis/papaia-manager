@@ -1094,7 +1094,12 @@ checks of the map server, the entry's roles and the path's roles; where the two 
 the row says `one role of each list` and shows both lists. A separate table lists the model routes with their class
 (from `ai/litellm/model-routes.json`) and tier (from `governance.yaml`). Source classes and route
 classes are different scales and are not matched to each other: the export makes no statement that
-a source is checked against a route. The fixed sections `not_class_checked` (callers that use the
+a source is checked against a route. What the report does not show stands first: the key `not_shown` of the JSON next to the report's
+identity, the rows `not_shown` right after the header row of the CSV, and next to the export buttons
+on the page (it shows the roles recorded in the map, not access rights in the target systems; servers
+set up only in the workplace and access through agents are missing; the chat is not bound to the map
+and what the workplace enforces is not compared). `not_shown` is not part of `content_sha256`, so an
+earlier report keeps its hash and still compares. The fixed sections `not_class_checked` (callers that use the
 gateway's master key, per platform design), `limits`, `rules` and `notes` are always present. A
 missing, unreadable, invalid or stale input (a `lints.yaml` of another render than the manifests) is named in `limits` and marks the affected section
 `not determined` or `partial`. The report holds no data about individual people (no members of a

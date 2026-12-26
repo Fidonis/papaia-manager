@@ -18,7 +18,10 @@ based on merged pull requests; this file mirrors the published releases.
   reference and exceptions, and a separate table of the model routes with class and tier. What the
   inputs do not state reads `not determined`, missing inputs are named, and the report says that it
   documents configuration and is no proof of enforcement. Its content hash is written to the audit
-  log, and posting an earlier report adds a `changes` section.
+  log, and posting an earlier report adds a `changes` section. What it does not show (roles
+  recorded in the map and not the rights in the target systems, servers set up only in the
+  workplace, access through agents, the chat not bound to the map) is stated first in both files
+  and next to the export buttons.
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
   collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of
