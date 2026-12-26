@@ -212,6 +212,14 @@ def test_a_run_is_compared_only_with_one_of_the_same_questions() -> None:
     assert rag_eval.compare(now, {**before, "errors": 1}) is None
 
 
+def test_two_runs_of_more_than_ten_hits_are_compared_as_far_as_both_looked() -> None:
+    before = {**_run([15, 12, None]), "k": 20}
+    now = {**_run([12, 25, 18]), "k": 30}
+    assert rag_eval.compare(now, before) == {"better": 2, "worse": 1, "changed": []}
+    # Against a run of ten hits, what lies below them says nothing.
+    assert rag_eval.compare(now, {**before, "k": 5}) == {"better": 0, "worse": 0, "changed": []}
+
+
 def test_gold_sets_are_validated_stored_and_keep_a_bounded_history(tmp_path: Path) -> None:
     with pytest.raises(rag_eval.GoldSetError):
         rag_eval.parse_items([{"question": "", "expected": ["a.pdf"]}])

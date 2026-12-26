@@ -660,7 +660,8 @@ offered: the manager cannot obtain a token of another identity without impersona
 nDCG@k and MRR (over the first ten hits) and keeps the last 50 runs, ranks only, never a hit's
 text. A run also records what it was measured under: a digest of the questions, the embedding
 model and the number of chunks of the collection, and, as far as the search server says so,
-hybrid or vector search and whether the hits were reranked. A run with the same questions as the
+hybrid or vector search and whether the hits were reranked (the manager does not ask for a kind
+of search, so a server that names it only when asked leaves it empty). A run with the same questions as the
 one before says how many of them came better or worse and what changed in between.
 
 **Tuning.** A tab of a job, shown when the ingester announces `chunk_preview` and `sandbox`

@@ -305,9 +305,16 @@ def questions_digest(results: Sequence[ItemResult]) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
-def _shallow(rank: Any) -> float:
-    """A rank within the depth every run looks at; anything else is a miss."""
-    return rank if isinstance(rank, int) and rank <= SEARCH_DEPTH else math.inf
+def _shallow(rank: Any, depth: int) -> float:
+    """A rank within the depth both runs look at; anything else is a miss."""
+    return rank if isinstance(rank, int) and rank <= depth else math.inf
+
+
+def _common_depth(run: Mapping[str, Any], before: Mapping[str, Any]) -> int:
+    """How far down both runs looked: a run asks for SEARCH_DEPTH hits, or `k` if that is
+    more."""
+    ks = [k if isinstance(k, int) else SEARCH_DEPTH for k in (run.get("k"), before.get("k"))]
+    return max(SEARCH_DEPTH, min(ks))
 
 
 def _setup(run: Mapping[str, Any]) -> dict[str, Any]:
@@ -327,8 +334,9 @@ def compare(run: Mapping[str, Any], before: Mapping[str, Any] | None) -> dict[st
     now, then = _setup(run), _setup(before)
     if not now.get("questions") or now.get("questions") != then.get("questions"):
         return None
+    depth = _common_depth(run, before)
     pairs = [
-        (_shallow(a), _shallow(b))
+        (_shallow(a, depth), _shallow(b, depth))
         for a, b in zip(_list(run, "ranks"), _list(before, "ranks"), strict=False)
     ]
     return {

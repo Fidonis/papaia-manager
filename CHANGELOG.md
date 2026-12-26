@@ -14,8 +14,9 @@ based on merged pull requests; this file mirrors the published releases.
 
 ### Added
 - A run of a gold set also reports Recall@k and nDCG@k, records what it was measured under
-  (embedding model, number of chunks, kind of search, reranking) and says how many questions came
-  better or worse than in the run before with the same questions. With k above 10 a run asks for
+  (embedding model, number of chunks and, as far as the search server reports them, kind of
+  search and reranking) and says how many questions came better or worse than in the run before
+  with the same questions. With k above 10 a run asks for
   k hits; before, Hit@k was counted over ten.
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
