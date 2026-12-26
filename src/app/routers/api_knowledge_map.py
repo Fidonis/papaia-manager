@@ -286,7 +286,15 @@ async def decide(
         raise _unavailable(exc) from exc
     suggestion = next((s for s in offered if s.get("id") == suggestion_id), None)
     if suggestion is None:
-        raise HTTPException(status_code=404, detail=gettext("Unknown suggestion."))
+        # Ids are hashes of the content: one that is not offered any more is one that changed
+        # (accepting a first suggestion of an entry changes the second's patch) or is gone.
+        raise HTTPException(
+            status_code=409,
+            detail=gettext(
+                "The suggestion changed after you opened the list, so it was not accepted. "
+                "The list is reloaded; decide again on what it shows."
+            ),
+        )
     if suggestion.get("kind") in TEXT_SUGGESTIONS and not body.confirm_no_personal_data:
         raise HTTPException(
             status_code=400,
@@ -492,7 +500,10 @@ async def update_entry(
         )
     except km.KnowledgeMapError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    _guard(settings, key, content, revision, body.revision, problems)
+    sent = entries.revision_to_check(
+        settings.papaia_config_dir, entry_id, revision, body.revision
+    )
+    _guard(settings, key, content, revision, sent, problems)
     return await _enqueue_entry(
         settings, user, key, content, revision, entry_id=entry_id, change="updated"
     )
@@ -512,9 +523,36 @@ async def remove_entry(
         key, content, revision = entries.remove(settings.papaia_config_dir, entry_id)
     except km.KnowledgeMapError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    _guard(settings, key, content, revision, body.revision, [])
+    sent = entries.revision_to_check(
+        settings.papaia_config_dir, entry_id, revision, body.revision
+    )
+    _guard(settings, key, content, revision, sent, [])
     return await _enqueue_entry(
         settings, user, key, content, revision, entry_id=entry_id, change="removed"
+    )
+
+
+@router.delete("/entries/{entry_id}/adjustment", status_code=status.HTTP_202_ACCEPTED)
+async def remove_adjustment(
+    entry_id: str,
+    request: Request,
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """Take the whole override of an entry of the operator's own out of overrides.yaml, the
+    fields the form does not show included."""
+    verify_csrf(request)
+    body = await _body(request, RemoveBody)
+    try:
+        key, content, revision = entries.reset_adjustment(settings.papaia_config_dir, entry_id)
+    except km.KnowledgeMapError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    sent = entries.revision_to_check(
+        settings.papaia_config_dir, entry_id, revision, body.revision
+    )
+    _guard(settings, key, content, revision, sent, [])
+    return await _enqueue_entry(
+        settings, user, key, content, revision, entry_id=entry_id, change="adjustment removed"
     )
 
 

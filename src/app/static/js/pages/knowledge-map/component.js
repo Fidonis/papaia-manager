@@ -25,6 +25,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     if (!res.ok) {
       const d = data.detail;
       const err = new Error(typeof d === "string" ? d : (d && d.message) || res.statusText);
+      err.status = res.status;
       if (d && Array.isArray(d.problems)) err.problems = d.problems;
       throw err;
     }
@@ -314,9 +315,9 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     },
 
     // ── suggestions
-    async loadSuggestions() {
+    async loadSuggestions(keepMessage) {
       try { this.suggestions = ((await api("GET", "/suggestions?days=28")).suggestions || []).map(x => ({ ...x, confirmed: false })); this.suggestionsLoaded = true; }
-      catch (e) { this.flash(T.unreachable.replace("{detail}", e.message), "alert-error"); }
+      catch (e) { if (!keepMessage) this.flash(T.unreachable.replace("{detail}", e.message), "alert-error"); }
     },
     async decide(s, decision) {
       this.busy = true;
@@ -325,7 +326,12 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
         if (decision === "rejected") { this.flash(T.rejected, "alert-info"); }
         else { await this.follow(r.job_id, T.accepted); }
         this.suggestions = this.suggestions.filter(x => x.id !== s.id);
-      } catch (e) { this.flash(T.error.replace("{detail}", e.message), "alert-error"); }
+      } catch (e) {
+        this.flash(T.error.replace("{detail}", e.message), "alert-error");
+        // The suggestion changed after the list was read (accepting the first one of an entry
+        // changes the second): the list shown is not what the server has, so it is read again.
+        if (e.status === 409) await this.loadSuggestions(true);
+      }
       finally { this.busy = false; }
     },
 
@@ -443,7 +449,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
       return out;
     },
     openEditor(state) {
-      this.ed = { step: "form", mode: "edit", id: "", origin: "own", declared_by: "", overridden: [], reset: [], revision: "",
+      this.ed = { step: "form", mode: "edit", id: "", origin: "own", adjusted: false, adjustment: null, confirmReset: false, declared_by: "", overridden: [], reset: [], revision: "",
         f: this.blankForm(), initial: "", replaces: [], newTopic: "", newQuestion: "", newRole: "", probe: null,
         probeBusy: false, busy: false, confirmDelete: false, showYaml: false, problems: [], idTouched: false, ...state };
       this.ed.initial = JSON.stringify(this.fieldsOut());
@@ -453,7 +459,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
       if (this.ed && this.edDirty() && !this.edDiscardOk()) return;
       try {
         const d = await api("GET", "/entries/" + encodeURIComponent(id));
-        this.openEditor({ mode: "edit", id: d.id, origin: d.origin, declared_by: d.declared_by, overridden: d.overridden,
+        this.openEditor({ mode: "edit", id: d.id, origin: d.origin, adjusted: d.file === "overrides", adjustment: d.adjustment === undefined ? null : d.adjustment, declared_by: d.declared_by, overridden: d.overridden,
           revision: d.revision, f: this.toForm(d.fields) });
       } catch (e) { this.flash(T.error.replace("{detail}", e.message), "alert-error"); }
     },
@@ -513,6 +519,31 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
         .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
       const prefix = { reference: "place", agent: "agent" }[this.ed.f.kind] || "source";
       this.ed.id = slug ? prefix + "." + slug : "";
+    },
+    // Saved as an adjustment in overrides.yaml: an entry an add-on declares, and an entry of your
+    // own that already has an override (an accepted suggestion of an earlier release wrote one).
+    adjusts() { return this.ed.mode === "edit" && (this.ed.origin !== "own" || this.ed.adjusted); },
+    // An entry of your own with an override of any kind: what it holds is named, also what the
+    // form does not show, and the whole override can go at once.
+    hasAdjustment() { return this.ed.mode === "edit" && this.ed.origin === "own" && Array.isArray(this.ed.adjustment); },
+    adjustmentFields() { return (this.ed.adjustment || []).join(", "); },
+    adjustmentText() {
+      return (this.ed.adjustment || []).length ? T.ed_adjust_fields.replace("{fields}", this.adjustmentFields()) : T.ed_adjust_empty;
+    },
+    resetAllText() { return T.ed_adjust_ask.replace("{fields}", this.adjustmentFields() || "—"); },
+    async resetAll() {
+      const ed = this.ed;
+      // The entry is read again afterwards: what was typed and not saved would be lost.
+      if (this.edDirty() && !this.edDiscardOk()) return;
+      ed.busy = true; ed.problems = [];
+      try {
+        const r = await api("DELETE", "/entries/" + encodeURIComponent(ed.id) + "/adjustment", { revision: ed.revision });
+        const ok = await this.follow(r.job_id, T.ed_adjust_gone);
+        if (this.ed !== ed) return;
+        if (ok) { const id = ed.id; this.ed = null; await this.editEntry(id); }
+        else if (ok === false) { ed.confirmReset = false; ed.problems = [T.ed_not_rendered]; }
+      } catch (e) { ed.problems = [e.message]; ed.confirmReset = false; }
+      finally { ed.busy = false; }
     },
     isChanged(key) {
       if (this.ed.reset.includes(key)) return false;
@@ -579,7 +610,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
         if (v && typeof v === "object") return Object.entries(v).map(([k, x]) => (x && typeof x === "object") ? pad + k + ":\n" + y(x, ind + 1) : pad + k + ": " + JSON.stringify(x)).join("\n");
         return pad + JSON.stringify(v);
       };
-      if (this.ed.origin === "own" || this.ed.mode === "new") return "sources:\n" + y([{ id: this.ed.id, ...clean(out) }], 1);
+      if ((this.ed.origin === "own" && !this.ed.adjusted) || this.ed.mode === "new") return "sources:\n" + y([{ id: this.ed.id, ...clean(out) }], 1);
       const then = JSON.parse(this.ed.initial), patch = {};
       Object.keys(out).forEach(k => { if (JSON.stringify(out[k]) !== JSON.stringify(then[k]) && !this.ed.reset.includes(k)) patch[k] = out[k]; });
       return "sources:\n  " + this.ed.id + ":\n" + (Object.keys(patch).length ? y(patch, 2) : "    {}");
