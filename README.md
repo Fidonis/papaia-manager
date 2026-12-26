@@ -506,6 +506,8 @@ administrators:
 
 **Users.** A third tier sits above the admin role: `MANAGER_IDENTITY_ADMIN_ROLE` (default `papaia-admin`, which already includes the admin role) opens **Users**, where accounts of the bundled Keycloak are managed without the Admin Console. The list shows each account's status and roles, with search and paging. From it an administrator creates an account (with the roles to start from, the dashboard role ticked, and a first password: a temporary one shown once, or a mailed link), enables or disables it (disabling also ends its sessions), changes its roles, resets its password, views and ends its sessions, and clears its LibreChat chats (with papAIa core 1.9.0 or newer): "Clear chats…" first shows what would be removed (conversations, messages, files, shared links), deletes only after that is confirmed, and keeps the account, its agents and its prompts. The **Roles** tab manages the roles themselves: it lists every realm role with what it contains, creates a role, changes its description and the roles it contains, and deletes it after showing which accounts hold it. The roles the stack ships (and the three the manager is configured with) are shown but not changed or deleted, because services refer to them by name; a role cannot be renamed, and cannot contain itself, directly or through another role. A temporary password makes Keycloak ask for a new one at the first sign-in. The mailed link needs a mail server on the realm and is offered only when there is one. Nobody can disable their own account, take the identity role from themselves or end all of their own sessions here, so the page cannot lock its last administrator out. There is no service account behind it: the manager calls Keycloak's Admin API with the access token of the signed-in account, obtained from the session's refresh token and kept in memory only, so Keycloak applies that account's own rights. The identity role therefore has to carry `manage-users`, `view-users`, `query-users`, `view-realm` and `manage-realm` of the realm's `realm-management` client (the last is what Keycloak asks for to create, change or delete a role); where it does not (yet), the page says so. A session ended in Keycloak stops working in the manager when its token is next renewed, within a few minutes. Every change is audited and no password is ever written to the log. The page does not exist where the accounts live in an external identity provider (`AUTH_PROVIDER=external_oidc`).
 
+**Outside access.** The page **Outside access** (`/outgoing`, German "Zugriff nach außen", group Monitor) shows administrators which service may reach what outside the installation. It is read only and has two halves. *Allowed targets per service* lists what papaia-egress lets each of its sources reach (`infra/egress/egress.json`, the file the proxy itself reads), with the addresses in the company network the operator opened, the protected systems and the company's proxy. *Services with a way out of their own* names the services no list limits: at least one of their networks is not `internal: true`. A service can stand in both halves, as the model gateway does while it has a model outside: its list then limits only what it sends through the exit. It is computed from the Compose files of the core and the active add-ons and from the override files in `overrides/`, including services that only such a file brings, and a network no file declares as internal counts as open. The page does not know what such a service really connects to, and it does not see networks attached by hand with `docker network connect` or services that run outside containers.
+
 **Administration console.** Behind the bundled proxy the edge answers Keycloak's own admin console (`/admin` on the Keycloak host) with 403. The **Administration console** tab of the Users page opens it for a short window when something can only be done there (realm settings, flows, identity providers), with papAIa core 1.12.0 or newer (core ADR 0038). The tab shows whether the console is open, until when, by whom and why, and links the console of the master realm and of the papaia realm. **Open the console** takes a length (up to the maximum the operator set with `KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES` in the root `.env`) and a reason in one line, and needs a fresh sign-in ("Confirm your sign-in", valid for five minutes) on top of the identity role and the CSRF token; opening again replaces the window. **Close now** ends it at once and needs no fresh sign-in. The manager runs the core's `keycloak-console` with the length, the reason and the signed-in account (its user name, or its subject where the name has other characters) and nothing else: the command is in no allowlist of `app/core/ctl.py` and reachable only through `run_idp_console`. The core checks the maximum, the security profile and the person again, writes the end time into the proxy host, which refuses the console again by itself when the window ends (also while the manager is stopped), and writes its own `papaia.audit/1` row; the manager writes one audit entry per request, a refused one too (`idp_console.open`, `idp_console.close`). Where the core allows no window (maximum 0, the security profile `kritis`, another identity provider or proxy, a distributed installation) the tab says why and offers no form. Signing in to the console is still Keycloak's.
 
 **Mail.** Administrators open **Mail** (System), which has two tabs: **Notifications** (the page the menu entry opens) and **Mail Server**.
@@ -656,8 +658,13 @@ exactly as in the chat. The page sends no route class by default, like the chat;
 can be chosen to see what a route of that class gets. Searching as another role or group is not
 offered: the manager cannot obtain a token of another identity without impersonating it. A
 **gold set** per collection (questions with the documents that answer them) is stored under
-`$PAPAIA_CONFIG_DIR/manager/rag-eval/<collection>.json`; a run reports Hit@k and MRR (over the
-first ten hits) and keeps the last 50 runs, ranks only, never a hit's text.
+`$PAPAIA_CONFIG_DIR/manager/rag-eval/<collection>.json`; a run reports Hit@k, Recall@k,
+nDCG@k and MRR (over the first ten hits) and keeps the last 50 runs, ranks only, never a hit's
+text. A run also records what it was measured under: a digest of the questions, the embedding
+model and the number of chunks of the collection, and, as far as the search server says so,
+hybrid or vector search and whether the hits were reranked (the manager does not ask for a kind
+of search, so a server that names it only when asked leaves it empty). A run with the same questions as the
+one before says how many of them came better or worse and what changed in between.
 
 **Tuning.** A tab of a job, shown when the ingester announces `chunk_preview` and `sandbox`
 (qdrant-ingest 1.3), for jobs on the default connection. It builds a temporary collection
@@ -804,6 +811,22 @@ job column of a run, which is how the runs of a job deleted earlier are cleaned 
 The time of a job's last run changes with it, so a job that is set to run when it was
 missed starts again at the next start of the ingester once no successful run is left.
 
+**Quality, approval and the block list.** With an ingester that announces `quality`, `review`
+and `blocks` (qdrant-ingest 1.3), a job has a tab *Quality* with three lists: the documents
+waiting for a decision, the documents with a quality flag (`empty`, `scanned`, `garbled`,
+`partial`; a flag the manager does not know is shown by its name) and the block list. The job
+editor then offers *Approval before indexing* (`review: off|new|flagged`); without all three
+features neither is offered, so no job is set to hold documents back that nobody could release,
+while a value already in `jobs.yaml` is kept. Approving starts no run: the next run indexes the
+document, and the ingester lists it as waiting until then (the page marks what was approved
+since it was opened). Rejecting puts a document on the block list. Blocking, also from the
+*Files* tab, asks first, removes the document from the index at once and keeps every later run
+from adding it; unblocking lets the next run index it as a new one. The ingester stores the
+signed-in person and the optional reason with each decision. The audit log records
+`rag.ingest.review`, `rag.ingest.block` and `rag.ingest.unblock` with the job, the decision and
+counts, never a document's name or the reason. An unknown job is a 404, a document that is not
+the job's a 422, an ingester without the features a 409.
+
 **Credentials.** A source refers to a credential by name, `${env:QI_SECRET_<NAME>}`
 in `jobs.yaml`. The ingester answers it from its environment (`QI_SECRET_*` in
 `ai/rag/.env`, which needs a restart) or from `ai/rag/catalog/secrets.yaml`, which
@@ -879,13 +902,15 @@ job is checked by the manager's own rules and saved, and the page says it could 
 be confirmed. The previous file is kept as `jobs.yaml.bak`. Comments in `jobs.yaml`
 are lost when the editor or the defaults form saves; editing the file as text keeps them.
 Every change is audited (`rag.ingest.job.*`, `rag.ingest.run.abort`,
-`rag.ingest.run.delete`, `rag.ingest.orphan.delete`, `rag.ingest.secret.*`, `rag.ingest.defaults.update`,
+`rag.ingest.run.delete`, `rag.ingest.review`, `rag.ingest.block`, `rag.ingest.unblock`,
+`rag.ingest.orphan.delete`, `rag.ingest.secret.*`, `rag.ingest.defaults.update`,
 `rag.ingest.catalog.raw`); a credential's value is never part of an entry.
 
 These pages use what the ingester reports it can do (`features` in its `/health`):
 `run_progress` (phase and progress of a run, dry runs), `documents` (the files of a
 job), `validate` (its rules for a job that is not saved yet), `delete_runs` (deleting a
-job's history) and `secret_store` (the credentials file). An older ingester keeps
+job's history), `secret_store` (the credentials file) and `quality`, `review` and `blocks` (the
+*Quality* tab). An older ingester keeps
 working with each part missing and an explanation where it would be: no progress, a
 files tab that says so, the manager's own checks, no way to delete runs (deleting a
 job leaves them in its history), and no stored credentials. `qdrant-ingest` 1.0.0 reports
@@ -1283,6 +1308,19 @@ construction). Docker keeps the state: the runner is started without `--rm`, so
 its status and log stay readable by the recreated manager container once the
 stack is back up. The page loses its connection while that happens, reconnects on
 its own, and reports the outcome.
+
+**Encrypted restore points.** With backup recipients configured in the core
+(`papaia-ctl backup recipients`), papaia-ctl encrypts every archive and restores the point only
+with the private key of one of them (`--identity`). The manager holds no such key and takes
+none, so it does not restore these points. It recognises them by the `recipients` of the
+catalogue entry or the `encryption` block of the manifest, marks them in the list, offers no
+restore and shows the command an administrator runs on the host instead
+(`papaia-ctl restore --restore-point=<id> --identity=- -y`, for a point of one add-on
+`restore-scoped` with its `--only`). Both restore routes refuse such a point with 409 and
+`detail.code: restore_point_encrypted` before a container or a job is started; `detail.command`
+is the command, and null in a distributed installation, where papaia-ctl takes no key. The
+rollback of an add-on refuses `restore_data` the same way; going back to the earlier code
+stays possible.
 
 **Core upgrades.** An admin-only `/upgrade` page that moves the whole deployment
 to a newer papAIa release. It is two halves. The check resolves the target tag,
@@ -1827,6 +1865,11 @@ DELETE /api/v1/rag/ingest/jobs/{id}        # ?etag=&purge= also remove what it e
 POST   /api/v1/rag/ingest/jobs/{id}/enable   # and /disable (enabled: false) and /resume (scheduling)
 POST   /api/v1/rag/ingest/jobs/{id}/run    # {mode?, full_scope?, dry_run?, skip_sync?, force?, delete_vanished?, confirm_*} → 202 {run_id}
 GET    /api/v1/rag/ingest/jobs/{id}/files  # ?status=&q=&run_id=&order=&limit=&offset= what happened to each file
+GET    /api/v1/rag/ingest/jobs/{id}/quality  # ?limit=&offset= the documents with a quality flag
+POST   /api/v1/rag/ingest/jobs/{id}/review   # {sources: [1..500], decision: "approve"|"reject", reason?} → {approved, rejected, removed}
+GET    /api/v1/rag/ingest/jobs/{id}/blocks   # the block list
+POST   /api/v1/rag/ingest/jobs/{id}/blocks   # {sources: [1..500], reason?} → {blocked, removed}; takes them out of the index at once
+DELETE /api/v1/rag/ingest/jobs/{id}/blocks   # ?source= take one document off the block list
 GET    /api/v1/rag/ingest/jobs/{id}/preview  # the files the saved filters match
 GET    /api/v1/rag/ingest/jobs/{id}/runs   # the runs of one job
 POST   /api/v1/rag/ingest/jobs/{id}/runs/delete  # {since?, until?, dry_run?} whole days, both included; counts or deletes the history
@@ -1850,7 +1893,7 @@ PUT    /api/v1/rag/ingest/catalog/defaults # {defaults}
 POST   /api/v1/rag/quality/search          # {collection, query, limit?, route_class?} → {hits} or {refusal}
 GET    /api/v1/rag/quality/gold/{collection}   # questions, expected documents, run history
 PUT    /api/v1/rag/quality/gold/{collection}   # {items: [{question, expected: [..]}]}
-POST   /api/v1/rag/quality/gold/{collection}/run  # {k?, route_class?} → Hit@k, MRR, rank per question
+POST   /api/v1/rag/quality/gold/{collection}/run  # {k?, route_class?} → Hit@k, Recall@k, nDCG@k, MRR, rank per question, setup, comparison
 
 # Tuning wizard of a job (ingester features chunk_preview and sandbox)
 GET    /api/v1/rag/tuning/jobs/{id}        # available?, chunking, model gate, gold set, last session
@@ -1913,7 +1956,7 @@ POST   /api/v1/maintenance/backup                 # {retention_days?, node?} →
 GET    /api/v1/maintenance/schedule               # the schedule, next run, last backup, overdue
 PUT    /api/v1/maintenance/schedule               # {cron, timezone?, retention_days?, enabled?, run_on_startup?}
 DELETE /api/v1/maintenance/schedule               # remove it (also clears an unreadable file)
-POST   /api/v1/maintenance/restore                # {restore_point, restart_clean?} → 202; 409 for a restore point of one add-on
+POST   /api/v1/maintenance/restore                # {restore_point, restart_clean?} → 202; 409 for a restore point of one add-on, 409 `restore_point_encrypted` for an encrypted one
 POST   /api/v1/maintenance/restore/scoped         # {restore_point, only} part of a snapshot → 202 {job_id}
 GET    /api/v1/maintenance/restore/status
 DELETE /api/v1/maintenance/restore                # acknowledge a finished restore
@@ -2061,6 +2104,7 @@ papaia-manager/
 │       │                   # keycloak, keycloak_users + users_service + roles_service (the Users page),
 │       │                   # resolve (cross-catalog add-on dedup),
 │       │                   # services (container status), inventory (declared state),
+│       │                   # outgoing (the allow lists of the exit and the services past it),
 │       │                   # backups (restore-point catalogue), restore_scope (partial restore),
 │       │                   # runner (detached restore, stack and upgrade runs),
 │       │                   # upgrade + images (core upgrade check, outdated images),

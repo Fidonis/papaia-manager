@@ -38,6 +38,7 @@ from app.routers import (
     api_config,
     api_connections,
     api_ingest,
+    api_ingest_curation,
     api_ingest_jobs,
     api_ingest_sources,
     api_installation,
@@ -75,6 +76,7 @@ from app.routers import (
     ui_module_audit,
     ui_nodes,
     ui_notifications,
+    ui_outgoing,
     ui_person_requests,
     ui_rag,
     ui_widgets,
@@ -139,6 +141,7 @@ def create_app() -> FastAPI:
     app.include_router(ui_mail.router)
     app.include_router(ui_models.router)
     app.include_router(ui_nodes.router)
+    app.include_router(ui_outgoing.router)
     app.include_router(ui_notifications.router)
     app.include_router(ui_person_requests.router)
     app.include_router(ui_idp_console.router)
@@ -153,6 +156,7 @@ def create_app() -> FastAPI:
     app.include_router(api_connections.router)
     app.include_router(api_ingest.router)
     app.include_router(api_ingest_jobs.router)
+    app.include_router(api_ingest_curation.router)
     app.include_router(api_ingest_sources.router)
     app.include_router(api_addon_roles.router)
     app.include_router(api_addons.router)

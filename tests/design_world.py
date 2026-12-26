@@ -93,6 +93,26 @@ def make_world(root: Path, *, rag_catalog: bool = False) -> tuple[Path, Path]:
     (config / "manager" / "settings.yaml").write_text(
         "catalogs:\n  auto_refresh: false\n", encoding="utf-8"
     )
+    # The allow lists of the exit, so the page Outside access has its tables.
+    (config / "infra" / "egress").mkdir(parents=True, exist_ok=True)
+    (config / "infra" / "egress" / "egress.json").write_text(
+        json.dumps(
+            {
+                "format": "papaia.egress/1",
+                "sources": [
+                    {
+                        "name": "papaia-rag",
+                        "alias": "egress-papaia-rag",
+                        "allow": [{"host": "cloud.example.test", "ports": [443]}],
+                        "internal": ["10.20.30.0/24"],
+                    }
+                ],
+                "protected": [{"name": "erp", "hosts": ["erp-sql.example.test"], "ports": []}],
+                "upstream": None,
+            }
+        ),
+        encoding="utf-8",
+    )
     if rag_catalog:
         (config / "ai" / "rag" / "catalog").mkdir(parents=True, exist_ok=True)
     return config, workspace
@@ -134,7 +154,7 @@ def add_mail_relay(config: Path, workspace: Path) -> None:
 
 
 # Restore points of the stand-in world with backups (design_serve.py --with-backups): one of
-# the whole stack with a manifest, one that holds a single add-on only.
+# the whole stack with a manifest, one that holds a single add-on only, one that is encrypted.
 BACKUPS = (
     {
         "id": "2026-07-30_10-19-38",
@@ -152,6 +172,15 @@ BACKUPS = (
         "artifacts": 1,
         "addons": ["papaia-sample"],
         "scope": ["addon:papaia-sample"],
+    },
+    {
+        "id": "2026-08-01_12-30-00",
+        "created_at": "2026-08-01T12:30:00Z",
+        "size_mb": 12.0,
+        "result": "ok",
+        "artifacts": 2,
+        "addons": [],
+        "recipients": [{"name": "operations", "key": "age1design"}],
     },
 )
 

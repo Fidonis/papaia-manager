@@ -350,8 +350,10 @@ async def _evaluate(tools: Tools, session: dict[str, Any], variant: dict[str, An
         return
     items = rag_eval.parse_items(session.get("questions") or [])
     collection = sandbox_collection(str(variant["sandbox_id"]))
-    results = await rag_eval.evaluate(tools.search, collection, items)
-    metrics = rag_eval.metrics_of(results, int(session.get("k") or rag_eval.DEFAULT_K))
+    k = int(session.get("k") or rag_eval.DEFAULT_K)
+    depth = max(k, rag_eval.SEARCH_DEPTH)
+    results = await rag_eval.evaluate(tools.search, collection, items, depth=depth)
+    metrics = rag_eval.metrics_of(results, k)
     if metrics.questions and metrics.errors >= metrics.questions:
         # Every question was refused: a ranking of zeros would look like a result.
         codes = sorted({result.error for result in results if result.error})
