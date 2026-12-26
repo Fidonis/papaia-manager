@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse
 
 from app.auth.deps import AdminUser, PlatformAdmin
 from app.config import Settings, get_settings
-from app.core import installation
+from app.core import installation, shared_memory
 from app.core.config import modules, overlay, preview, service
 from app.core.jobs import Job, JobQueue, JobStatus
 from app.core.mail.settings import DEFAULT_PORTS, SECURITY_MODES
@@ -146,7 +146,8 @@ async def installation_page(
             _ctx(request, user, shown=shown, problem=problem,
                  name_max=installation.NAME_MAX, suffix_max=installation.SUFFIX_MAX,
                  contact_max=installation.CONTACT_NAME_MAX, mail_max=installation.MAIL_MAX,
-                 class_title=installation.class_title),
+                 class_title=installation.class_title,
+                 memory_active=shared_memory.active(settings.papaia_config_dir)),
         )
     )
 

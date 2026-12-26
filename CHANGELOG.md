@@ -13,6 +13,11 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- **Memory** pages for the realm role `memory-editor`: the entries of the company and of teams,
+  the suggestions of members, the changes that wait for a second person and who may edit a team.
+  Settings > Installation switches what counts of the memory and, with a core that has these
+  settings, how knowledge comes about by itself. Needs the core profile `memory`
+  (Fidonis/papaia#913).
 - The AI map's **Usage & quality** tab can show the last 30 days besides the last 14, says when the
   map server records nothing or keeps fewer days than chosen, and offers the questions that got no
   source as a CSV download (`GET /api/v1/knowledge-map/unmatched.csv?days=14|30&confirm_no_personal_data=true`,

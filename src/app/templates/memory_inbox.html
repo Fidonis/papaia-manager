@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{# Everything that waits for a decision (routers/ui_memory.py). #}
+{% set breadcrumb = [{"label": _("Memory"), "href": "/memory"}, {"label": _("To decide")}] %}
+{% import "pk/components.html" as kit with context %}
+{% import "partials/_memory.html" as memory with context %}
+
+{% block page_title %}{% trans %}To decide{% endtrans %}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("What members suggest and what waits for a second person, the oldest first")) }}{% endblock %}
+{% block page_modules %}{{ memory.memory_module() }}{% endblock %}
+
+{% block content %}
+{% call kit.stack(gap="lg") %}
+{{ memory.messages() }}
+{% if unread %}
+{{ kit.alert(_("Not everything could be read. Missing here: %(names)s. Reload the page in a moment.", names=unread | join(", ")), tone="warning") }}
+{% endif %}
+
+{% if not ideas and not changes and not unread %}
+<div id="memory-inbox-empty">{{ kit.empty(_("Nothing waits for a decision."), action={"label": _("To the overview of the memory"), "href": "/memory"}) }}</div>
+{% endif %}
+
+{% if ideas %}
+{% call kit.section(_("Suggestions of members"), "memory-ideas", count=ideas | length, description=_("A suggestion counts once somebody takes it over. Nothing happens on its own.")) %}
+<div class="space-y-4">{% for w in ideas %}{{ memory.waiting_card(w, back, overview.four_eyes) }}{% endfor %}</div>
+{% endcall %}
+{% endif %}
+
+{% if changes %}
+{% call kit.section(_("Changes that wait for a second person"), "memory-changes", count=changes | length, description=_("A change is confirmed as it is. Whoever proposed it cannot confirm it.")) %}
+<div class="space-y-4">{% for w in changes %}{{ memory.waiting_card(w, back, overview.four_eyes) }}{% endfor %}</div>
+{% endcall %}
+{% endif %}
+
+{% if further %}
+{% call kit.section(_("More teams where something waits"), "memory-further") %}
+<ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+  {% for scope in further %}<li>{{ kit.button(scope.name, href="/memory/scopes/" ~ scope.id, size="sm") }}</li>{% endfor %}
+</ul>
+{% endcall %}
+{% endif %}
+{% endcall %}
+{% endblock %}

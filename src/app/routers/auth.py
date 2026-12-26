@@ -93,8 +93,9 @@ async def step_up(
     settings: Annotated[Settings, Depends(get_settings)],
     next_: Annotated[str, Query(alias="next")] = "/",
 ) -> RedirectResponse:
-    """Send an administrator or a confirming person to Keycloak to sign in again before a
-    sensitive action (a change of the nodes, the confirmation of a person request).
+    """Send an administrator, a confirming person or an editor of the shared memory to
+    Keycloak to sign in again before a sensitive action (a change of the nodes, the
+    confirmation of a person request, naming who may edit a team's memory).
 
     The pending entry ties the callback to this redirect through the PKCE verifier: an
     ordinary login in another tab is not mistaken for the step-up, and one the provider

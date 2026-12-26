@@ -26,6 +26,7 @@
      data-msg-lifetime="{{ _('Delegation lifetime saved') }}"
      data-msg-chat-tools="{{ _('Saved. The chat starts again with the new functions; new chats get them in about a minute.') }}"
      data-msg-chat-tools-later="{{ _('Saved. New chats get the functions once the chat is switched on.') }}"
+     data-msg-memory="{{ _('Memory saved. It counts from the next message on.') }}"
      data-msg-realm-later="{{ _('Saved. The sign-in service takes the new lifetime at the next start of the stack.') }}">
 
   <section id="installation-brand" class="card bg-base-100 border border-base-300">
@@ -177,6 +178,79 @@
           <button id="chat-tools-default" type="button" class="btn btn-ghost btn-sm">{% trans %}Back to the default{% endtrans %}</button>
           {% endif %}
         </div>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  <section id="installation-memory" class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-5">
+      <div>
+        <h2 class="font-brand text-lg font-bold">{% trans %}Memory{% endtrans %}</h2>
+        <p class="text-sm text-pk-text-muted">{% trans %}What models know in every conversation without being told. Switching something off keeps what is stored; it only stops counting.{% endtrans %}</p>
+      </div>
+      {% if shown.memory is none %}
+      <p class="text-sm">{% trans %}The core of this installation keeps no switches for the memory yet.{% endtrans %}</p>
+      {% else %}
+      {% if not memory_active %}
+      <p class="text-sm" id="memory-inactive">{% trans %}The memory service is not switched on, so none of this has an effect yet. On the host: “papaia-ctl setup --memory”, then “papaia-ctl start”.{% endtrans %}</p>
+      {% endif %}
+      {% set switches = shown.memory %}
+      <form id="memory-form" class="space-y-5">
+        {% for name, title, note in [
+          ("company", _("Company"), _("Rules and facts for everybody. Persons with the role memory-editor write them under “Memory”.")),
+          ("teams", _("Teams"), _("Rules and facts for the members of a group and of the groups below it.")),
+          ("personal", _("Persons"), _("Everybody may keep a memory of their own in My area. No page shows it to anybody else, not even here.")),
+          ("learning", _("Learning from conversations"), _("Suggests entries for a person's own memory from what that person writes in chats. Everybody can switch it off for themselves. Needs the memory of persons.")),
+        ] %}
+        <div class="flex items-start gap-3">
+          <input id="memory-{{ name }}" type="checkbox" role="switch" class="toggle toggle-primary mt-0.5 shrink-0"
+                 aria-describedby="memory-{{ name }}-note{% if name in ('personal', 'learning') %} memory-legal{% endif %}"
+                 {% if switches[name] %}checked{% endif %}>
+          <div class="min-w-0 text-sm">
+            <label for="memory-{{ name }}" class="cursor-pointer font-medium">{{ title }}</label>
+            <p id="memory-{{ name }}-note" class="text-pk-text-muted">{{ note }}</p>
+          </div>
+        </div>
+        {% endfor %}
+        {% if switches.gather %}
+        <fieldset id="memory-gather" class="space-y-4 rounded-lg border border-base-300 p-4" aria-describedby="memory-gather-note memory-legal">
+          <legend class="px-1 text-sm font-medium">{% trans %}Knowledge that comes about by itself{% endtrans %}</legend>
+          <p id="memory-gather-note" class="text-sm text-pk-text-muted">{% trans %}When several persons mention the same thing about the company or a team in conversations, it is put into one sentence. Nobody sees it before that, and nothing keeps who said it. Only works while “Learning from conversations” is on.{% endtrans %}</p>
+          <div class="grid gap-4 md:grid-cols-2">
+            {% for name, title in [("company", _("For the company")), ("teams", _("For teams"))] %}
+            <div class="space-y-1 text-sm">
+              <label for="gather-{{ name }}" class="font-medium">{{ title }}</label>
+              <select id="gather-{{ name }}" class="select select-bordered select-sm w-full">
+                {% for value, label in [("off", _("Do not gather")), ("review", _("Suggest it, a person decides")), ("auto", _("Take it over without a decision"))] %}
+                <option value="{{ value }}"{% if switches.gather[name] == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endfor %}
+            {% for name, title in [("min_company", _("Persons needed for the company")), ("min_team", _("Persons needed for a team"))] %}
+            <div class="space-y-1 text-sm">
+              <label for="gather-{{ name }}" class="font-medium">{{ title }}</label>
+              <input id="gather-{{ name }}" type="number" min="2" max="100" required class="input input-bordered input-sm w-full" value="{{ switches.gather[name] }}">
+            </div>
+            {% endfor %}
+          </div>
+          <p class="text-sm">{% trans %}Without a decision only plain facts count, marked as such, and they end after 90 days unless somebody saves them. Rules, contradictions, subjects where a mistake does harm (confidential data, payments, security, rights) and everything under four eyes still wait for a person. What is taken over reaches every conversation of the company or the team, so a wrong sentence does too.{% endtrans %}</p>
+          <div class="space-y-1 text-sm">
+            <label for="gather-consent" class="font-medium">{% trans %}Who takes part{% endtrans %}</label>
+            <select id="gather-consent" class="select select-bordered select-sm w-full">
+              <option value="opt_out"{% if switches.gather.consent == "opt_out" %} selected{% endif %}>{% trans %}Everybody, until they step out in My area{% endtrans %}</option>
+              <option value="opt_in"{% if switches.gather.consent == "opt_in" %} selected{% endif %}>{% trans %}Only those who join in My area{% endtrans %}</option>
+            </select>
+          </div>
+        </fieldset>
+        {% endif %}
+        <div id="memory-legal" class="space-y-2 rounded-lg border border-base-300 bg-base-200 p-4 text-sm">
+          <h3 class="font-semibold">{% trans %}To settle for persons and for learning{% endtrans %}</h3>
+          <p>{% trans %}Both process personal data of employees. Learning is off in a new installation: switch it on only once it is settled with the works council, if there is one, and with whoever is responsible for data protection. A works council may have a say (§ 87 (1) no. 6 BetrVG: technical systems suited to monitoring behaviour or performance). The memory of persons is on from the start, because everybody writes its entries themselves; include it in the same talk.{% endtrans %}</p>
+          <p class="text-pk-text-muted">{% trans %}This is a pointer, not legal advice.{% endtrans %}</p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">{% trans %}Save{% endtrans %}</button>
       </form>
       {% endif %}
     </div>

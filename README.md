@@ -254,6 +254,44 @@ one entry in the audit log and one `papaia.audit/1` row (`person_request.confirm
 `person_request.reject`, `object_ref` `person_request` with the request id) under the
 request's correlation id, which papaia-audit receives with the decision.
 
+**Memory.** While the core runs its profile `memory`, every model of the installation receives
+short rules and facts with each conversation: of the company, of the person's teams (groups of
+the identity provider) and of the person herself. The pages under **Memory** (`/memory`, German
+"Gedächtnis", navigation group Knowledge) edit the first two. Only the realm role
+`memory-editor` sees them; it signs in like the user role, reaches no administration page, and
+no administration role includes it. Without the role every route answers `403` before a token is
+asked for. The memory of a person is not part of any answer the manager can get: she keeps it
+in Mein Bereich, and the pages say so.
+
+- **Overview**: the company, the teams as the tree of their groups, how much waits, and whether
+  changes need a second person (`approvals.four_eyes` of the installation).
+- **Company and teams**: the entries as *Binding* (outranks teams and persons), *Rules* and
+  *Facts*, with create, change, withdraw and every version with its author and second person; how
+  much of the limit is used; per entry its data class, which decides the models it may reach.
+  The form shows the line exactly as the model reads it.
+- **To decide** (`/memory/inbox`): suggestions of members (take over, change and take over,
+  reject) and changes that wait for a second person, old and new side by side. Nobody confirms a
+  change of their own; the page says why.
+- **Who may edit** a team in Mein Bereich, besides the role: naming somebody uses the search of
+  the Users page, so it needs an account that may look persons up
+  (`MANAGER_IDENTITY_ADMIN_ROLE`), and a sign-in of at most five minutes ago; taking the right
+  away needs neither. The right ends with the membership of the team. An account without that role
+  sees neutral texts in place of names.
+
+The manager keeps nothing: each page asks the core's `papaia-memory` at `MEMORY_URL` (default
+`http://papaia-memory:8080`, on the network the two share) with the signed-in person's own token,
+exchanged for the audience `papaia-memory`; the realm has to allow that exchange for the client
+`papaia-manager` (optional scope `aud-papaia-memory`), and the service checks the role again.
+Every form carries the CSRF token, an `Idempotency-Key` that stays with it, so that sending it
+twice changes once, and the version the person saw (`If-Match`): after a change by somebody else
+the page shows the new state and keeps what was typed. A model of the installation checks each
+text before it is stored, which can take some seconds. Every attempt is one entry in the audit log (`memory.entry_create`,
+`memory.entry_update`, `memory.entry_withdraw`, `memory.suggestion_accept`,
+`memory.suggestion_reject`, `memory.editor_add`, `memory.editor_remove`) and one
+`papaia.audit/1` row with the entry's id; the text is in neither, and in no log. With the profile
+off the pages explain how it is switched on. What counts at all (company, teams, persons,
+learning from conversations) is switched in Settings > Installation.
+
 **Permission report.** The page **Permission report** (`/access-report`, German
 "Berechtigungsbericht", navigation group Review) shows the platform's permission report
 (format `papaia.access-report/1`) by person or by connected system. Only
@@ -326,7 +364,11 @@ offer (set with `papaia-ctl settings set`) is kept when the card saves. Below th
 card lists the MCP servers of the chat, those of installed add-ons included, each with the data
 class of what it returns (`chat.default_mcp_servers`); a ticked server is switched on in new chats
 only for the models whose route may receive that class, which the core decides. A ticked server
-whose add-on is removed stays stored and is switched on again once the add-on is back. The manager stores none of these values: each card hands its values to the
+whose add-on is removed stays stored and is switched on again once the add-on is back. The card
+**Memory** switches what counts of the memory: company, teams, persons and learning from
+conversations (`memory.company`, `memory.teams`, `memory.personal`, `memory.learning`); only a
+switch that changed is handed to the core, and a core that does not show all four is never
+guessed at. Next to the last two stands a pointer to works councils and data protection. The manager stores none of these values: each card hands its values to the
 core's own commands (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`),
 which check them again, apply the security profile, write their own audit row and render the
 platform catalog. Every module reads the catalog at least once a minute and serves the logo
