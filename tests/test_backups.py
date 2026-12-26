@@ -9,6 +9,7 @@ a formatting nicety.
 """
 from __future__ import annotations
 
+import shlex
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,6 +20,8 @@ from app.core.backups import (
     RestorePoint,
     count_older_than,
     find_restore_point,
+    host_restore_command,
+    is_encrypted,
     is_reachable,
     is_valid_restore_point_id,
     last_backup_age,
@@ -363,3 +366,82 @@ def test_the_retention_count_matches_what_papaia_ctl_would_prune() -> None:
     ]
     assert count_older_than(points, 14, now=_NOW) == 2
     assert count_older_than(points, 365, now=_NOW) == 0
+
+
+# ---------------------------------------------------------------------------
+# encrypted restore points
+# ---------------------------------------------------------------------------
+
+_CTL = Path("/srv/papaia/tools/papaia-ctl")
+
+
+def _catalogued(tmp_path: Path, **fields: object) -> RestorePoint:
+    entry = {"id": "2026-07-30_10-19-38", "result": "ok", **fields}
+    (tmp_path / "backup.yaml").write_text(yaml.safe_dump({"backups": [entry]}), encoding="utf-8")
+    (point,) = load_restore_points(tmp_path)
+    return point
+
+
+def test_an_encrypted_point_is_recognised_by_its_recipients(tmp_path: Path) -> None:
+    point = _catalogued(tmp_path, recipients=[{"name": "operations", "key": "age1abc"}])
+
+    assert point.encrypted is True and point.recipients == ["operations"]
+    data = restore_point_to_dict(point)
+    assert data["encrypted"] is True and data["recipients"] == ["operations"]
+
+
+@pytest.mark.parametrize("fields", [{}, {"recipients": []}, {"recipients": None}])
+def test_a_point_without_recipients_is_not_encrypted(
+    tmp_path: Path, fields: dict[str, object]
+) -> None:
+    point = _catalogued(tmp_path, **fields)
+
+    assert point.encrypted is False and point.recipients == []
+    assert is_encrypted(point, None) is False
+    assert is_encrypted(point, {"artifacts": []}) is False
+
+
+@pytest.mark.parametrize("recipients", ["age1abc", {"name": "x"}, [1, "two"]])
+def test_recipients_of_an_unknown_shape_still_mean_encrypted(
+    tmp_path: Path, recipients: object
+) -> None:
+    point = _catalogued(tmp_path, recipients=recipients)
+
+    assert point.encrypted is True and point.recipients == []
+
+
+def test_the_manifest_alone_marks_a_point_as_encrypted(tmp_path: Path) -> None:
+    point = _catalogued(tmp_path)
+
+    assert is_encrypted(point, {"encryption": {"format": "age-encryption.org/v1"}}) is True
+
+
+def test_the_command_for_the_host_restores_the_whole_point() -> None:
+    point = RestorePoint(id="2026-07-30_10-19-38", encrypted=True)
+
+    assert host_restore_command(_CTL, "/srv/papaia-config", point) == (
+        "/srv/papaia/tools/papaia-ctl restore --config-dir=/srv/papaia-config "
+        "--restore-point=2026-07-30_10-19-38 --identity=- -y"
+    )
+
+
+def test_the_command_of_a_scoped_point_or_selection_uses_the_scoped_verb() -> None:
+    scoped = RestorePoint(id="2026-07-30_10-19-38", encrypted=True, scope=["addon:paperless"])
+    whole = RestorePoint(id="2026-07-30_10-19-38", encrypted=True)
+
+    for command in (
+        host_restore_command(_CTL, "/c", scoped),
+        host_restore_command(_CTL, "/c", whole, ["addon:paperless"]),
+    ):
+        assert " restore-scoped " in command and " --only=addon:paperless " in command
+
+
+def test_the_command_quotes_what_a_shell_would_read() -> None:
+    point = RestorePoint(id="2026-07-30_10-19-38", encrypted=True)
+
+    command = host_restore_command(_CTL, "/srv/my config", point, ["addon:x; rm -rf /"])
+
+    assert shlex.split(command) == [
+        str(_CTL), "restore-scoped", "--config-dir=/srv/my config",
+        "--restore-point=2026-07-30_10-19-38", "--only=addon:x; rm -rf /", "--identity=-", "-y",
+    ]  # fmt: skip

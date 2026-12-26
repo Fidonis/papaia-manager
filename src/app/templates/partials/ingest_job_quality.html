@@ -1,0 +1,170 @@
+{# The Quality tab of a job: the documents waiting for a decision, the ones whose extraction looks
+   bad, and the block list. Each part is a slot of its own and pages by itself; the route renders
+   one of them alone when `section` names it. Approving and unblocking act at once, rejecting and
+   blocking ask in the dialog of partials/_ingest_curation_dialog.html. #}
+{% from "partials/_actions.html" import bulk_bar, overflow_menu %}
+{% from "partials/_ingest_macros.html" import file_badge, flag_badges %}
+
+{% macro pager(section, target, data) %}
+{% if data.total > page %}
+<div class="mt-2 flex items-center justify-between text-xs text-pk-text-muted">
+  <span>{% trans offset=data.offset + 1, count=(data.offset + (data["items"] | length)), value='{:,}'.format(data.total) %}{{ offset }}–{{ count }} of {{ value }}{% endtrans %}</span>
+  <span class="flex gap-1">
+    {% set base = '/partials/ingest/jobs/' ~ row.id ~ '/quality?section=' ~ section %}
+    <button type="button" class="btn btn-ghost btn-xs" {% if data.offset <= 0 %}disabled{% endif %}
+            hx-get="{{ base }}&offset={{ [data.offset - page, 0] | max }}" hx-target="{{ target }}" hx-swap="innerHTML">{% trans %}Previous{% endtrans %}</button>
+    <button type="button" class="btn btn-ghost btn-xs" {% if data.offset + page >= data.total %}disabled{% endif %}
+            hx-get="{{ base }}&offset={{ data.offset + page }}" hx-target="{{ target }}" hx-swap="innerHTML">{% trans %}Next{% endtrans %}</button>
+  </span>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro waiting_part() %}
+{% if waiting.problem %}
+<p class="text-sm text-error" role="alert">{{ waiting.problem }}</p>
+{% elif not waiting["items"] %}
+<p class="py-4 text-sm text-pk-text-muted">{% trans %}No document is waiting.{% endtrans %}</p>
+{% else %}
+<div x-data="reviewSelection()">
+  <div class="overflow-x-auto rounded-lg border border-base-300">
+    <table class="table table-sm">
+      <thead><tr class="text-xs uppercase text-pk-text-muted">
+        <th><input type="checkbox" class="checkbox checkbox-xs" aria-label="{{ _('Select every document of this page') }}" @change="toggleAll($event)"></th>
+        <th>{% trans %}File{% endtrans %}</th><th>{% trans %}Quality{% endtrans %}</th><th><span class="sr-only">{% trans %}Actions{% endtrans %}</span></th>
+      </tr></thead>
+      <tbody>
+        {% for item in waiting["items"] %}
+        <tr>
+          <td class="align-top"><input type="checkbox" class="checkbox checkbox-xs" data-review-source="{{ item.source }}" data-name="{{ item.rel_path or item.source }}"
+                                       aria-label="{{ _('Select %(name)s', name=(item.rel_path or item.source)) }}" @change="recount()"></td>
+          <td class="min-w-48 max-w-md align-top"><span class="break-all font-mono text-xs" title="{{ item.source }}">{{ item.rel_path or item.source }}</span>
+            <span class="badge badge-info badge-sm ml-1" data-source="{{ item.source }}" x-cloak x-show="approved($el)">{% trans %}Approved, waits for the next run{% endtrans %}</span></td>
+          <td class="align-top">{{ flag_badges(item.flag_views, (item.quality or {}).detail) }}</td>
+          <td class="align-top">
+            <div class="flex justify-end gap-2">
+              <button type="button" class="btn btn-primary btn-xs" data-source="{{ item.source }}" :disabled="busy" @click="approveOne($el)">{% trans %}Approve{% endtrans %}</button>
+              <button type="button" class="btn btn-outline btn-xs" data-ingest-action="curate" data-kind="reject"
+                      data-source="{{ item.source }}" data-name="{{ item.rel_path or item.source }}">{% trans %}Reject…{% endtrans %}</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% call bulk_bar("count") %}
+    <span class="min-w-48 flex-1 text-sm" x-text="selectionText()"></span>
+    <button type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="approveSelected()">{% trans %}Approve selected{% endtrans %}</button>
+    <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="rejectSelected()">{% trans %}Reject selected…{% endtrans %}</button>
+  {% endcall %}
+</div>
+{{ pager("waiting", "#quality-waiting", waiting) }}
+{% endif %}
+{% endmacro %}
+
+{% macro flagged_part() %}
+{% if flagged.problem %}
+<p class="text-sm text-error" role="alert">{{ flagged.problem }}</p>
+{% elif not flagged["items"] %}
+<p class="py-4 text-sm text-pk-text-muted">{% trans %}No document has a quality flag.{% endtrans %}</p>
+{% else %}
+<div class="overflow-x-auto rounded-lg border border-base-300">
+  <table class="table table-sm">
+    <thead><tr class="text-xs uppercase text-pk-text-muted"><th>{% trans %}File{% endtrans %}</th><th>{% trans %}Quality{% endtrans %}</th><th>{% trans %}Result{% endtrans %}</th><th>{% trans %}Found{% endtrans %}</th><th><span class="sr-only">{% trans %}Actions{% endtrans %}</span></th></tr></thead>
+    <tbody>
+      {% for item in flagged["items"] %}
+      <tr>
+        <td class="min-w-48 max-w-md align-top"><span class="break-all font-mono text-xs" title="{{ item.source }}">{{ item.rel_path or item.source }}</span></td>
+        <td class="align-top">{{ flag_badges(item.flag_views, item.detail) }}</td>
+        <td class="whitespace-nowrap align-top">{% if item.status %}{{ file_badge(item.status, status_text) }}{% endif %}</td>
+        <td class="align-top text-xs text-pk-text-muted" title="{{ item.flagged_at or '' }}">{{ item.flagged_at | ingest_ago }}</td>
+        <td class="align-top text-right">
+          {% call overflow_menu(size='xs', label=_('More actions for %(name)s', name=(item.rel_path or item.source)), float=True) %}
+          <li><button type="button" class="text-error" data-ingest-action="curate" data-kind="block"
+                      data-source="{{ item.source }}" data-name="{{ item.rel_path or item.source }}">{% trans %}Remove from the index…{% endtrans %}</button></li>
+          {% endcall %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{{ pager("flagged", "#quality-flagged", flagged) }}
+{% endif %}
+{% endmacro %}
+
+{% macro blocked_part() %}
+{% if blocked.problem %}
+<p class="text-sm text-error" role="alert">{{ blocked.problem }}</p>
+{% elif not blocked["items"] %}
+<p class="py-4 text-sm text-pk-text-muted">{% trans %}No document is blocked.{% endtrans %}</p>
+{% else %}
+<div class="overflow-x-auto rounded-lg border border-base-300">
+  <table class="table table-sm">
+    <thead><tr class="text-xs uppercase text-pk-text-muted"><th>{% trans %}Document{% endtrans %}</th><th>{% trans %}Reason{% endtrans %}</th><th>{% trans %}Blocked{% endtrans %}</th><th><span class="sr-only">{% trans %}Actions{% endtrans %}</span></th></tr></thead>
+    <tbody>
+      {% for item in blocked["items"] %}
+      <tr>
+        <td class="min-w-48 max-w-md align-top"><span class="break-all font-mono text-xs">{{ item.source }}</span></td>
+        <td class="max-w-sm break-words align-top text-sm">{{ item.reason or '' }}</td>
+        <td class="align-top text-xs text-pk-text-muted" title="{{ item.blocked_at or '' }}">{{ item.blocked_at | ingest_ago }}{% if item.blocked_by %}<span class="block">{{ item.blocked_by }}</span>{% endif %}</td>
+        <td class="align-top text-right"><button type="button" class="btn btn-outline btn-xs" data-ingest-action="unblock" data-source="{{ item.source }}">{% trans %}Allow again{% endtrans %}</button></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{{ pager("blocked", "#quality-blocked", blocked) }}
+{% endif %}
+{% endmacro %}
+
+{% if not supported %}
+<div class="alert alert-info text-sm" role="status">
+  <span>{% trans %}This ingester knows neither quality flags nor approvals of documents. Use a newer release.{% endtrans %}</span>
+</div>
+{% elif section == "waiting" %}{{ waiting_part() }}
+{% elif section == "flagged" %}{{ flagged_part() }}
+{% elif section == "blocked" %}{{ blocked_part() }}
+{% else %}
+<div class="flex flex-col gap-4">
+  <section class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-3 p-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Waiting for a decision{% endtrans %}</h2>
+        {% if waiting.total %}<span class="badge badge-warning badge-sm">{{ waiting.total }}</span>{% endif %}
+        {% if row.runnable %}
+        <button type="button" class="btn btn-outline btn-xs ml-auto" @click='$dispatch("ingest-run", {{ run_dialog|tojson }})'>{% trans %}Run now…{% endtrans %}</button>
+        {% endif %}
+      </div>
+      <p class="text-xs text-pk-text-muted">
+        {% trans %}These documents were read and checked, but are not searchable. Approving one starts no run: the next run indexes it, and until then it stays in this list. A rejected document is blocked.{% endtrans %}
+        {% if review_mode == "off" %}{% trans %}This job holds no new documents back; the setting is in the job editor under Processing.{% endtrans %}{% endif %}
+      </p>
+      <div id="quality-waiting">{{ waiting_part() }}</div>
+    </div>
+  </section>
+
+  <section class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-3 p-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Documents with a quality flag{% endtrans %}</h2>
+        {% if flagged.total %}<span class="badge badge-warning badge-sm">{{ flagged.total }}</span>{% endif %}
+      </div>
+      <p class="text-xs text-pk-text-muted">{% trans %}The ingester could not read these well. A flag goes away when a later version of the file is read without the fault.{% endtrans %}</p>
+      <div id="quality-flagged">{{ flagged_part() }}</div>
+    </div>
+  </section>
+
+  <section class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-3 p-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-sm font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Blocked documents{% endtrans %}</h2>
+        {% if blocked.total %}<span class="badge badge-ghost badge-sm">{{ blocked.total }}</span>{% endif %}
+      </div>
+      <p class="text-xs text-pk-text-muted">{% trans %}Every run skips these documents. A document that is allowed again is indexed by the next run as a new one.{% endtrans %}</p>
+      <div id="quality-blocked">{{ blocked_part() }}</div>
+    </div>
+  </section>
+</div>
+{% endif %}
