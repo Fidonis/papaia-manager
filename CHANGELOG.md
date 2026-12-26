@@ -78,6 +78,10 @@ based on merged pull requests; this file mirrors the published releases.
   command for the host, and the API answers 409 `restore_point_encrypted` before a runner or job
   starts, also for the data rollback of an add-on. The way back shown after an interrupted
   upgrade reads the key from standard input for such a point.
+- The AI map's **Usage & quality** tab no longer says that learning mode `off` records nothing:
+  only question texts are left out. The note to the list of unanswered questions says that
+  questions recorded before can still show until their retention period ends, instead of calling
+  the list empty (Fidonis/papaia#1007).
 - The AI map editor reads `required_roles` written as one text as that one role, also on an access
   path, and refuses to save an entry whose value holds no role name. The marker the core's map
   shows for such a value is not offered as a role. Role names are saved as written, a role typed
