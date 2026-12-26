@@ -300,6 +300,8 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
         ? (t.retention_days === null ? T.telemetry_not_a_number
           : T.telemetry_restart.replace("{value}", t.retention_days === 0 ? T.telemetry_none_short : T.telemetry_days_short.replace("{days}", t.retention_days)))
         : t.retention_days === null ? T.telemetry_not_a_number : T["telemetry_" + t.source];
+      // A server without a place to write to records nothing, whatever the retention says.
+      if (this.usage && this.usage.telemetry && this.usage.telemetry.enabled === false && inEffect !== 0) return T.telemetry_none;
       if (inEffect === null) return why;
       // What is kept depends on the learning mode: none (results only), masked or verbatim.
       const mode = this.usage && this.usage.telemetry ? this.usage.telemetry.learning_mode : "";

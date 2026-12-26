@@ -400,6 +400,13 @@ test("the telemetry line says what the learning mode keeps", () => {
     "No question texts are recorded. The operator has set this.");
 });
 
+test("a server that records nothing is not said to keep question texts", () => {
+  const { map } = setup();
+  map.telemetry = { retention_days: 30, source: "default" };
+  map.usage = { totals: {}, telemetry: { enabled: false, retention_days: 30, learning_mode: "aggregate" } };
+  assert.equal(map.telemetryLine(), "No question texts are recorded.");
+});
+
 test("the usage tab asks for the chosen period and names what the list lacks", async () => {
   const { map, sent } = setup();
   map.setDays(30);
