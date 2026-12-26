@@ -5,6 +5,8 @@ ignore: |
   .pk/
   # Files exactly as an older release wrote them (tests/test_upgrade_from_1_6_0.py).
   tests/fixtures/manager-1.6.0/
+  # Files exactly as the platform's render wrote them (tests/test_knowledge_map_reachability.py).
+  tests/data/reachability_render/
 
 rules:
   line-length: disable
