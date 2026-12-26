@@ -9893,6 +9893,12 @@ msgstr "Der Server der KI-Landkarte hat das Admin-Token abgelehnt."
 msgid "The AI map server answered %(code)s %(detail)s"
 msgstr "Der Server der KI-Landkarte antwortete %(code)s %(detail)s"
 
+msgid "The period is 14 or 30 days."
+msgstr "Der Zeitraum beträgt 14 oder 30 Tage."
+
+msgid "The AI map server sent an unexpected answer."
+msgstr "Der Server der KI-Landkarte hat eine unerwartete Antwort geschickt."
+
 msgid "The AI map server sent no JSON."
 msgstr "Der Server der KI-Landkarte hat kein JSON geschickt."
 
@@ -10053,8 +10059,14 @@ msgstr "Routen"
 msgid "Agents to delegate to"
 msgstr "Agenten zum Delegieren"
 
-msgid "Use in the last 14 days"
-msgstr "Nutzung der letzten 14 Tage"
+msgid "Period"
+msgstr "Zeitraum"
+
+msgid "14 days"
+msgstr "14 Tage"
+
+msgid "Download unanswered questions (CSV)"
+msgstr "Unbeantwortete Fragen herunterladen (CSV)"
 
 msgid "routing requests"
 msgstr "Routing-Anfragen"
@@ -10515,8 +10527,32 @@ msgstr "vollständig: Anfragetexte werden wörtlich gespeichert"
 msgid "kept for {days} days"
 msgstr "aufbewahrt für {days} Tage"
 
-msgid "an unanswered need is listed once {n} different profiles asked it, {count} times or more"
-msgstr "eine unbeantwortete Anfrage erscheint erst, wenn {n} verschiedene Profile sie gestellt haben, {count}-mal oder öfter"
+msgid "Use in the last {days} days"
+msgstr "Nutzung der letzten {days} Tage"
+
+msgid "Unanswered questions are listed only when they were asked at least 3 times by at least {n} different role profiles, and at most 20 are shown. The list is not complete. E-mail addresses, IBANs, phone numbers and long numbers in a question are masked; names are not."
+msgstr "Unbeantwortete Fragen erscheinen nur, wenn sie mindestens 3-mal von mindestens {n} verschiedenen Rollenprofilen gestellt wurden; es werden höchstens 20 gezeigt. Die Liste ist nicht vollständig. E-Mail-Adressen, IBANs, Telefonnummern und lange Zahlen in einer Frage sind maskiert, Namen nicht."
+
+msgid "The map server records nothing at present (recording is switched off), so this list is empty."
+msgstr "Der Kartenserver zeichnet derzeit nichts auf (die Aufzeichnung ist ausgeschaltet), daher ist diese Liste leer."
+
+msgid "The map server's learning mode is off and it keeps no question texts, so this list is empty."
+msgstr "Der Lernmodus des Kartenservers ist aus und er speichert keine Fragetexte, daher ist diese Liste leer."
+
+msgid "Check the list below for names before you tick the box: the file leaves the map server's retention."
+msgstr "Prüfen Sie die Liste unten auf Namen, bevor Sie das Kästchen anhaken: Die Datei verlässt die Aufbewahrung des Kartenservers."
+
+msgid "Confirm that the text contains no names of persons before downloading it."
+msgstr "Bestätigen Sie, dass der Text keine Namen von Personen enthält, bevor Sie ihn herunterladen."
+
+msgid "The list covers only the last {days} days: the map server keeps no older records."
+msgstr "Die Liste deckt nur die letzten {days} Tage ab: Der Kartenserver hat keine älteren Aufzeichnungen."
+
+msgid "The map server keeps records for 30 days by default; a shorter setting there makes this list cover less."
+msgstr "Der Kartenserver bewahrt Aufzeichnungen standardmäßig 30 Tage auf; eine kürzere Einstellung dort verkürzt den Zeitraum dieser Liste."
+
+msgid "a suggestion is offered once {n} different profiles asked about it, {count} times or more"
+msgstr "ein Vorschlag erscheint erst, wenn {n} verschiedene Profile danach gefragt haben, {count}-mal oder öfter"
 
 msgid "Asked, but nothing fits"
 msgstr "Gefragt, aber nichts passt"
