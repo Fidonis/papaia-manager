@@ -1,0 +1,19 @@
+access:
+- key_tools:
+  - search
+  target: wiki.pages
+  via: mcp
+coverage: wiki pages
+id: wiki.content
+on_denied: acknowledge
+required_roles:
+- staff
+system: Wiki
+provenance:
+  declared_by: operator
+handling:
+  classification: internal
+  personal_data: ordinary
+content_hash: sha256:e7f5679cffb1b8cdf4494f7072520e8a43a996a7e06ecba187b404f683186118
+generated_at: '2026-12-26T12:00:00+00:00'
+valid_until: '2027-01-02T12:00:00+00:00'

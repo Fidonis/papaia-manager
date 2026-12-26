@@ -13,12 +13,26 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- **Memory** pages for the realm role `memory-editor`: the entries of the company and of teams,
+  the suggestions of members, the changes that wait for a second person and who may edit a team.
+  Settings > Installation switches what counts of the memory and, with a core that has these
+  settings, how knowledge comes about by itself. Needs the core profile `memory`
+  (Fidonis/papaia#913).
 - The AI map's **Usage & quality** tab can show the last 30 days besides the last 14, says when the
   map server records nothing or keeps fewer days than chosen, and offers the questions that got no
   source as a CSV download (`GET /api/v1/knowledge-map/unmatched.csv?days=14|30&confirm_no_personal_data=true`,
   audited as `knowledge-map.export`). The list is the map server's own aggregate: it masks contact
   details and long numbers but not names, so the download needs the confirmation that the list names no
   person. Floor, profile minimum, limit and covered days are columns of the file.
+- The AI map's governance export offers a reachability report as `reachability.json` and
+  `reachability.csv`: per role, source and access path the class, personal data, record-of-processing
+  reference and exceptions, and a separate table of the model routes with class and tier. What the
+  inputs do not state reads `not determined`, missing inputs are named, and the report says that it
+  documents configuration and is no proof of enforcement. Its content hash is written to the audit
+  log, and posting an earlier report adds a `changes` section. What it does not show (roles
+  recorded in the map and not the rights in the target systems, servers set up only in the
+  workplace, access through agents, the chat not bound to the map) is stated first in both files
+  and next to the export buttons.
 - An ingest job has a tab *Quality* with the documents waiting for a decision, the ones with a
   quality flag and the block list. An administrator approves or rejects documents, removes them
   from the index for good and allows them again; the job editor offers *Approval before
