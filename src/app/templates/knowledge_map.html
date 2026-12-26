@@ -57,7 +57,13 @@
   "learning": {"off": _("off: nothing is recorded"), "aggregate": _("aggregated: need texts are masked"),
                "full": _("full: need texts are kept verbatim")},
   "retention": _("kept for {days} days"),
-  "min_profiles": _("an unanswered need is listed once {n} different profiles asked it, {count} times or more"),
+  "usage_title": _("Use in the last {days} days"),
+  "floor": _("Unanswered questions are listed only when they were asked at least 3 times by at least {n} different role profiles, and at most 20 are shown. The list is not complete. E-mail addresses, IBANs, phone numbers and long numbers in a question are masked; names are not."),
+  "cover_off": _("The map server records nothing at present (recording is switched off), so this list is empty."),
+  "cover_learning_off": _("The map server's learning mode is off and it keeps no question texts, so this list is empty."),
+  "cover_short": _("The list covers only the last {days} days: the map server keeps no older records."),
+  "cover_unknown": _("The map server keeps records for 30 days by default; a shorter setting there makes this list cover less."),
+  "min_profiles": _("a suggestion is offered once {n} different profiles asked about it, {count} times or more"),
   "not_set": _("not set"),
   "suggested": _("suggested by add-on:"),
   "until": _("accepted until {date}"),
@@ -509,7 +515,21 @@
   <section x-show="tab==='usage'" class="grid gap-4 lg:grid-cols-2">
     <div class="card border border-base-300 bg-base-100">
       <div class="card-body gap-2 p-4 text-sm">
-        <h2 class="font-brand text-base font-bold">{% trans %}Use in the last 14 days{% endtrans %}</h2>
+        <h2 class="font-brand text-base font-bold" x-text="usageTitle()"></h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="join" role="group" aria-label="{{ _('Period') }}">
+            <button type="button" class="btn btn-sm join-item" :class="days===14 && 'btn-active'" :aria-pressed="days===14" @click="setDays(14)">{% trans %}14 days{% endtrans %}</button>
+            <button type="button" class="btn btn-sm join-item" :class="days===30 && 'btn-active'" :aria-pressed="days===30" @click="setDays(30)">{% trans %}30 days{% endtrans %}</button>
+          </div>
+          <label class="label cursor-pointer gap-2 py-0 text-xs">
+            <input type="checkbox" class="checkbox checkbox-xs" x-model="csvConfirmed">
+            <span>{% trans %}Contains no names of persons{% endtrans %}</span>
+          </label>
+          <button type="button" class="btn btn-sm" :disabled="!csvConfirmed" @click="downloadCsv()">{% trans %}Download unanswered questions (CSV){% endtrans %}</button>
+        </div>
+        <p class="text-xs text-pk-text-muted">{% trans %}Check the list below for names before you tick the box: the file leaves the map server's retention.{% endtrans %}</p>
+        <p class="text-xs text-pk-text-muted" x-text="floorText()"></p>
+        <p class="text-xs text-warning" x-show="coverageNote()" x-text="coverageNote()"></p>
         <template x-if="usage">
           <div class="space-y-2">
             <p><span class="text-2xl font-bold" x-text="usage.totals.requests"></span> {% trans %}routing requests{% endtrans %},
