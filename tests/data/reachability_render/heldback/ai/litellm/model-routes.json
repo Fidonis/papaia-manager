@@ -1,0 +1,9 @@
+{
+  "format": "papaia.model-routes/1",
+  "generated_at": "2026-12-20T10:00:00Z",
+  "routes": {
+    "papaia-chat": "internal",
+    "papaia-embed": "internal",
+    "gpt-x": "public"
+  }
+}

@@ -278,6 +278,8 @@ def _entry_view(data: dict[str, Any]) -> dict[str, Any]:
         # The effective handling label the render writes into a manifest; the add-on's
         # proposal and an agent's model come from lints.yaml (see `rendered`).
         "handling": _mapping_of(data.get("handling")),
+        # The class of a RAG collection on the platform's scale (not the governance class).
+        "data_class": data.get("data_class"),
         "governance_proposal": _mapping_of(data.get("governance_proposal")),
         "model": _mapping_of(data.get("model")),
         "generated_at": data.get("generated_at"),

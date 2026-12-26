@@ -1,0 +1,16 @@
+access:
+- key_tools:
+  - search
+  target: wiki.pages
+  via: mcp
+coverage: c
+id: x.s4
+system: S4
+provenance:
+  declared_by: operator
+handling:
+  classification: unclassified
+  personal_data: unknown
+content_hash: sha256:8be59013c621f8cb6323a15bde8776ef5891d89cb4a65f8615c30324882901f5
+generated_at: '2026-12-26T13:00:00+00:00'
+valid_until: '2027-01-02T13:00:00+00:00'

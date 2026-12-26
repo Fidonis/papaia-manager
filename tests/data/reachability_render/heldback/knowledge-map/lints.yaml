@@ -1,0 +1,220 @@
+generated_at: '2026-12-26T14:00:00+00:00'
+findings:
+- severity: medium
+  code: missing_negative_knowledge
+  target: hr.files
+  message: HR files declares nothing it does NOT cover
+  origin: render
+  category: quality
+- severity: low
+  code: missing_examples
+  target: hr.files
+  message: HR files has no example questions
+  origin: render
+  category: quality
+- severity: high
+  code: undeclared_server
+  target: mcp.hidden
+  message: Hidden is connected but describes no knowledge; abstentions may be wrong
+  origin: render
+  category: quality
+- severity: high
+  code: undeclared_server
+  target: mcp.wiki
+  message: Wiki is connected but describes no knowledge; abstentions may be wrong
+  origin: render
+  category: quality
+- severity: low
+  code: governance_unknown_entry
+  target: wiki.content
+  message: overlay/knowledge-map/governance.yaml describes 'wiki.content', which is
+    not on the map
+  origin: render
+  category: governance
+  fix: remove sources.wiki.content from overlay/knowledge-map/governance.yaml or fix
+    the id
+  params:
+    entry: wiki.content
+- severity: medium
+  code: classification_open
+  target: null
+  message: 2 entries not yet classified
+  origin: render
+  category: governance
+  fix: 'confirm the add-on proposals or set a classification in overlay/knowledge-map/governance.yaml
+    for: mcp.hidden, mcp.wiki'
+  params:
+    count: 2
+    proposed_count: 0
+    entries: &id001
+    - mcp.hidden
+    - mcp.wiki
+  subjects: *id001
+- severity: medium
+  code: personal_data_unknown
+  target: mcp.hidden
+  message: Hidden is connected but undeclared; whether it reaches personal data is
+    not documented
+  origin: render
+  category: governance
+  fix: set sources.mcp.hidden.personal_data in overlay/knowledge-map/governance.yaml
+  params:
+    entry: mcp.hidden
+    rag: false
+- severity: medium
+  code: personal_data_unknown
+  target: mcp.wiki
+  message: Wiki is connected but undeclared; whether it reaches personal data is not
+    documented
+  origin: render
+  category: governance
+  fix: set sources.mcp.wiki.personal_data in overlay/knowledge-map/governance.yaml
+  params:
+    entry: mcp.wiki
+    rag: false
+- severity: high
+  code: rag_copy_sensitive
+  target: hr.files
+  message: 'HR files: the vector index holds a copy of confidential / special personal
+    data content that bypasses the source''s rights and deletions'
+  origin: render
+  category: governance
+  fix: take hr.files out of the vector index, or restrict its collection to the roles
+    of the source and re-ingest after deletions
+  params:
+    entry: hr.files
+    classification: confidential
+    personal_data: special
+- severity: high
+  code: embedding_model_policy
+  target: hr.files
+  message: 'HR files: the embedding model ''nomic-embed-text'' (tier third_country)
+    is not allowed for confidential content with special personal data'
+  origin: render
+  category: governance
+  fix: set policy.embedding_model to a model of tier ['local'], or take hr.files out
+    of the vector index
+  params:
+    entry: hr.files
+    classification: confidential
+    personal_data: special
+    model: nomic-embed-text
+    tier: third_country
+    allowed_tiers:
+    - local
+- severity: medium
+  code: confidential_in_free_chat
+  target: mcp.qdrant
+  message: Qdrant reaches hr.files and can be selected in free chat with any model
+  origin: render
+  category: governance
+  fix: 'set chatMenu: false for Qdrant in librechat.yaml and use it through agents
+    whose model the policy allows'
+  params:
+    entry: mcp.qdrant
+    server: Qdrant
+    entries:
+    - hr.files
+  exception:
+    expires: '2027-01-31'
+    reason: Approved by Max Mustermann
+    risk_ref: R-1
+    accepted_by_role: dpo
+- severity: medium
+  code: confidential_in_free_chat
+  target: mcp.wiki
+  message: Wiki reaches mcp.wiki and can be selected in free chat with any model
+  origin: render
+  category: governance
+  fix: 'set chatMenu: false for Wiki in librechat.yaml and use it through agents whose
+    model the policy allows'
+  params:
+    entry: mcp.wiki
+    server: Wiki
+    entries:
+    - mcp.wiki
+- severity: high
+  code: mcp_static_credentials
+  target: mcp.wiki
+  message: Wiki uses a shared credential to reach mcp.wiki; the target system no longer
+    sees which user asks
+  origin: render
+  category: governance
+  fix: switch the Wiki MCP server to the user's token ({{LIBRECHAT_OPENID_ACCESS_TOKEN}})
+    instead of a shared credential
+  params:
+    entry: mcp.wiki
+    server: Wiki
+    entries:
+    - mcp.wiki
+- severity: high
+  code: unclassified_model_in_use
+  target: nomic-embed-text
+  message: model 'nomic-embed-text' has no tier (counted as third_country); embedding
+    for hr.files
+  origin: render
+  category: governance
+  fix: 'add models.nomic-embed-text: {tier: <tier>} to overlay/knowledge-map/governance.yaml'
+  params:
+    model: nomic-embed-text
+    agents: []
+    embedding_for:
+    - hr.files
+- severity: medium
+  code: exception_expired
+  target: mcp.wiki
+  message: the accepted exception for mcp_static_credentials on mcp.wiki expired on
+    2026-12-01
+  origin: render
+  category: governance
+  fix: fix the mcp_static_credentials finding, or renew the exception in overlay/knowledge-map/governance.yaml
+    with a new expires date
+  params:
+    finding: mcp_static_credentials
+    subject: mcp.wiki
+    expires: '2026-12-01'
+warnings:
+- 'knowledge map: this render would remove 7 of 11 entries — kept them; check the
+  add-on and chat configuration. If the removal is intended, render again (the next
+  setup, start or addon command does): an identical result prunes.'
+proposals: {}
+policy:
+  allowed_tiers:
+    public:
+    - local
+    - eu_hosted
+    - third_country_contracted
+    - third_country
+    internal:
+    - local
+    - eu_hosted
+    - third_country_contracted
+    confidential:
+    - local
+    - eu_hosted
+    strictly_confidential:
+    - local
+  personal_data_tiers:
+    special:
+    - local
+    criminal:
+    - local
+  broad_roles:
+  - user
+  embedding_model: nomic-embed-text
+exceptable:
+- classification_downgraded
+- personal_data_unknown
+- personal_data_without_ropa
+- open_confidential
+- special_data_broad_access
+- rag_copy_sensitive
+- embedding_model_policy
+- agent_model_policy
+- unclassified_model_in_use
+- confidential_in_free_chat
+- mcp_static_credentials
+- a2a_external
+- model_tier_contradiction
+- unclassified_model
+agents: {}

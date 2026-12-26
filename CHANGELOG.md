@@ -13,6 +13,12 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- The AI map's governance export offers a reachability report as `reachability.json` and
+  `reachability.csv`: per role, source and access path the class, personal data, record-of-processing
+  reference and exceptions, and a separate table of the model routes with class and tier. What the
+  inputs do not state reads `not determined`, missing inputs are named, and the report says that it
+  documents configuration and is no proof of enforcement. Its content hash is written to the audit
+  log, and posting an earlier report adds a `changes` section.
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
   collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of

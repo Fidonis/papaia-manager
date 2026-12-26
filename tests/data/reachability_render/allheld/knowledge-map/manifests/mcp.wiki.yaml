@@ -1,0 +1,18 @@
+id: mcp.wiki
+kind: mcp
+system: Wiki
+coverage: ''
+undeclared: false
+access:
+- via: mcp
+  target: Wiki
+provenance:
+  declared_by: inventory:librechat
+required_roles: []
+on_denied: hidden
+handling:
+  classification: unclassified
+  personal_data: unknown
+content_hash: sha256:925f2c1d97291e1f3ab9dd349afc2250cef185d0fac39962c8f8a1372c08b159
+generated_at: '2026-12-26T13:00:00+00:00'
+valid_until: '2027-01-02T13:00:00+00:00'

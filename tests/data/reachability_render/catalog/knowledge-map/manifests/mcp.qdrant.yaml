@@ -1,0 +1,19 @@
+id: mcp.qdrant
+kind: mcp
+system: Qdrant
+coverage: ''
+undeclared: false
+access:
+- via: mcp
+  target: Qdrant
+provenance:
+  declared_by: inventory:librechat
+required_roles:
+- staff
+on_denied: hidden
+handling:
+  classification: unclassified
+  personal_data: unknown
+content_hash: sha256:784eece49f3b8ecec8806bbe3fa5e28dbc82661b09213032aa8250d8a540ae53
+generated_at: '2026-12-26T12:00:00+00:00'
+valid_until: '2027-01-02T12:00:00+00:00'
