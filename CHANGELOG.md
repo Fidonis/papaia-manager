@@ -50,10 +50,20 @@ based on merged pull requests; this file mirrors the published releases.
   command for the host, and the API answers 409 `restore_point_encrypted` before a runner or job
   starts, also for the data rollback of an add-on. The way back shown after an interrupted
   upgrade reads the key from standard input for such a point.
+- The AI map editor reads `required_roles` written as one text as that one role, also on an access
+  path, and refuses to save an entry whose value holds no role name. The marker the core's map
+  shows for such a value is not offered as a role. Role names are saved as written, a role typed
+  but not confirmed with Enter is saved with the entry, and a save that does not send the roles
+  or access paths of an entry keeps them. Saving a reference keeps its access paths.
 
 ### Upgrade notes
 - A catalog the manager already lists keeps working as before until it is attached (**Attach** on the
   Catalogs page). With core 1.15.0 a catalog added from now on is attached.
+
+### Changed
+- The catalog declaration names `rag.uploads` at `https://manager-tls:8443`, the TLS
+  bridge the core runs in front of the manager, so that a caller can send a person's token
+  (Fidonis/papaia#952). The manager's own pages keep their address.
 
 ## [1.13.0] - 2026-12-23
 

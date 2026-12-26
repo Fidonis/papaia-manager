@@ -68,6 +68,9 @@ _ACCESS_KEYS = (
     "required_roles",
 )
 _ACCESS_LISTS = ("key_tools", "skills", "required_roles")
+# The fields that restrict who the map tells about an entry. A save that does not carry one of
+# them keeps the stored value.
+_RESTRICTIONS = ("required_roles", "access")
 # What the core assumes for a field that is not declared; a form value equal to it is no change.
 _DEFAULTS = {"kind": "source", "on_denied": "hidden"}
 ON_DENIED = ("hidden", "acknowledge")
@@ -95,6 +98,12 @@ def _texts(value: Any) -> list[str]:
         if text and text not in seen:
             seen.append(text)
     return seen
+
+
+def _roles(value: Any) -> list[str]:
+    """The role names of a `required_roles` value, each exactly as the render reads it: a name
+    trimmed or cut here would be another role than the one written."""
+    return list(dict.fromkeys(km.read_roles(value)))
 
 
 def _topics(value: Any) -> list[dict[str, Any]]:
@@ -136,7 +145,12 @@ def _access(value: Any) -> list[dict[str, Any]]:
         path: dict[str, Any] = {}
         for key in _ACCESS_KEYS:
             if key in _ACCESS_LISTS:
-                texts = _texts(item.get(key))
+                # A path without the key has no roles of its own; a key with no value does not
+                # say that.
+                if key == "required_roles" and key in item:
+                    texts = _roles(item[key])
+                else:
+                    texts = _texts(item.get(key))
                 if texts:
                     path[key] = texts
             elif _text(item.get(key)):
@@ -148,8 +162,9 @@ def _access(value: Any) -> list[dict[str, Any]]:
 
 
 def clean(fields: dict[str, Any]) -> dict[str, Any]:
-    """The editable fields of a form, normalised: unknown keys dropped, text trimmed, empty
-    values left out (an empty field means "not declared", not "declared empty")."""
+    """The editable fields of a form, normalised: unknown keys dropped, text trimmed (role names
+    stay as written), empty values left out (an empty field means "not declared", not "declared
+    empty")."""
     out: dict[str, Any] = {}
     for key in EDITABLE:
         if key not in fields:
@@ -161,6 +176,8 @@ def clean(fields: dict[str, Any]) -> dict[str, Any]:
             cleaned = _not_covered(value)
         elif key == "access":
             cleaned = _access(value)
+        elif key == "required_roles":
+            cleaned = _roles(value)
         elif key in _LISTS_OF_TEXT:
             cleaned = _texts(value)
         else:
@@ -213,6 +230,16 @@ def _origin(declared_by: str) -> str:
     return "declared"
 
 
+def _form_fields(entry: dict[str, Any]) -> dict[str, Any]:
+    """The editable fields of a stored or rendered entry, every `required_roles` as a list."""
+    fields = {k: copy.deepcopy(entry[k]) for k in EDITABLE if k in entry}
+    paths = fields.get("access")
+    for item in [fields, *(paths if isinstance(paths, list) else [])]:
+        if isinstance(item, dict) and "required_roles" in item:
+            item["required_roles"] = km.read_roles(item["required_roles"])
+    return fields
+
+
 def form(config_dir: str, entry_id: str) -> dict[str, Any]:
     """What the editor needs for one entry: its editable fields as they apply now, who
     declared it, which fields the operator changed, and the revision of the file a save
@@ -232,7 +259,7 @@ def form(config_dir: str, entry_id: str) -> dict[str, Any]:
             "id": entry_id,
             "origin": "own",
             "declared_by": "operator",
-            "fields": {k: copy.deepcopy(own[k]) for k in EDITABLE if k in own},
+            "fields": _form_fields(own),
             "overridden": [],
             "file": "sources",
             "revision": sources_state.revision,
@@ -247,7 +274,7 @@ def form(config_dir: str, entry_id: str) -> dict[str, Any]:
         "id": entry_id,
         "origin": _origin(declared_by),
         "declared_by": declared_by,
-        "fields": {k: copy.deepcopy(manifest[k]) for k in EDITABLE if k in manifest},
+        "fields": _form_fields(manifest),
         "overridden": sorted(k for k in (override or {}) if k in EDITABLE)
         if isinstance(override, dict)
         else [],
@@ -261,6 +288,30 @@ def form(config_dir: str, entry_id: str) -> dict[str, Any]:
 
 def _problems_of(entry: dict[str, Any]) -> list[str]:
     return km._check_sources({"sources": [entry]})
+
+
+def _role_problems(entry_id: str, written: dict[str, Any], filename: str) -> list[str]:
+    """Why a save is refused for its roles. `written` holds the cleaned fields this save writes
+    to `filename`: `NO_ROLE` in them stands for a value that is no list of role names, which the
+    editor neither writes as a role nor leaves out."""
+    problems: list[str] = []
+    if km.NO_ROLE in (written.get("required_roles") or []):
+        problems.append(
+            _(
+                "%(id)s: the roles are not a list of role names. Remove the “nobody” entry "
+                "under “Who may know it exists?” and add the roles that apply."
+            )
+            % {"id": entry_id}
+        )
+    if any(km.NO_ROLE in p.get("required_roles", []) for p in written.get("access") or []):
+        problems.append(
+            _(
+                "%(id)s: the roles of an access path are not a list of role names. Correct "
+                "them under Files → %(file)s first."
+            )
+            % {"id": entry_id, "file": filename}
+        )
+    return problems
 
 
 def create(config_dir: str, fields: dict[str, Any]) -> tuple[str, bytes, str, list[str]]:
@@ -283,14 +334,16 @@ def create(config_dir: str, fields: dict[str, Any]) -> tuple[str, bytes, str, li
             [_("The id %(id)s is taken; choose another one.") % {"id": entry_id}],
         )
     items.append(entry)
-    return "sources", km._dump(document), state.revision, _problems_of(entry)
+    problems = _role_problems(entry_id, entry, "sources.yaml") + _problems_of(entry)
+    return "sources", km._dump(document), state.revision, problems
 
 
 def update(
     config_dir: str, entry_id: str, fields: dict[str, Any], reset: list[str]
 ) -> tuple[str, bytes, str, list[str]]:
     """Save the form of an existing entry. Own entries are replaced in `sources.yaml`
-    (non-editable keys kept); declared entries get an override of the changed fields."""
+    (non-editable keys kept, and `_RESTRICTIONS` not in `fields`); declared entries get an
+    override of the changed fields."""
     current = form(config_dir, entry_id)
     wanted = clean(fields)
     if current["origin"] == "own":
@@ -299,10 +352,15 @@ def update(
         items = _own(document)
         for index, item in enumerate(items):
             if isinstance(item, dict) and str(item.get("id")) == entry_id:
-                kept = {k: v for k, v in item.items() if k not in EDITABLE}
+                kept = {
+                    k: v
+                    for k, v in item.items()
+                    if k not in EDITABLE or (k in _RESTRICTIONS and k not in fields)
+                }
                 entry = {"id": entry_id, **{k: v for k, v in kept.items() if k != "id"}, **wanted}
                 items[index] = entry
-                return "sources", km._dump(document), state.revision, _problems_of(entry)
+                problems = _role_problems(entry_id, wanted, "sources.yaml") + _problems_of(entry)
+                return "sources", km._dump(document), state.revision, problems
         raise km.KnowledgeMapError(_("Unknown entry."))
 
     state = km.read_file(config_dir, "overrides")
@@ -313,6 +371,7 @@ def update(
     existing = overrides.get(entry_id)
     patch = dict(existing) if isinstance(existing, dict) else {}
     effective = clean(current["fields"])
+    changed: dict[str, Any] = {}
     for key in EDITABLE:
         if key in reset:
             patch.pop(key, None)
@@ -323,7 +382,7 @@ def update(
         if now != then:
             # A field emptied in the form overrides the declaration with "nothing".
             empty: Any = [] if key in (*_LISTS_OF_TEXT, "topics", "not_covered", "access") else ""
-            patch[key] = now if now is not None else empty
+            patch[key] = changed[key] = now if now is not None else empty
     if patch:
         overrides[entry_id] = patch
     else:
@@ -334,7 +393,8 @@ def update(
     for key in reset:
         # What the declaration says again is not known here; the render checks it.
         merged.pop(key, None)
-    problems = km._check_overrides(document) + (_problems_of(merged) if not reset else [])
+    problems = _role_problems(entry_id, changed, "overrides.yaml")
+    problems += km._check_overrides(document) + (_problems_of(merged) if not reset else [])
     return "overrides", km._dump(document), state.revision, problems
 
 
