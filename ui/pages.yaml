@@ -34,6 +34,13 @@ pages:
     needs_neighbours: true
     person: anna
   - module: manager
+    path: /outgoing
+    title_key: manager.outgoing
+    nav_group: manager.monitor
+    kinds: [tabelle]
+    needs_neighbours: true
+    person: anna
+  - module: manager
     path: /models
     title_key: manager.models
     nav_group: manager.monitor

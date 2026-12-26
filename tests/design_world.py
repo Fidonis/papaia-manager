@@ -93,6 +93,26 @@ def make_world(root: Path, *, rag_catalog: bool = False) -> tuple[Path, Path]:
     (config / "manager" / "settings.yaml").write_text(
         "catalogs:\n  auto_refresh: false\n", encoding="utf-8"
     )
+    # The allow lists of the exit, so the page Outside access has its tables.
+    (config / "infra" / "egress").mkdir(parents=True, exist_ok=True)
+    (config / "infra" / "egress" / "egress.json").write_text(
+        json.dumps(
+            {
+                "format": "papaia.egress/1",
+                "sources": [
+                    {
+                        "name": "papaia-rag",
+                        "alias": "egress-papaia-rag",
+                        "allow": [{"host": "cloud.example.test", "ports": [443]}],
+                        "internal": ["10.20.30.0/24"],
+                    }
+                ],
+                "protected": [{"name": "erp", "hosts": ["erp-sql.example.test"], "ports": []}],
+                "upstream": None,
+            }
+        ),
+        encoding="utf-8",
+    )
     if rag_catalog:
         (config / "ai" / "rag" / "catalog").mkdir(parents=True, exist_ok=True)
     return config, workspace

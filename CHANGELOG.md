@@ -22,6 +22,14 @@ based on merged pull requests; this file mirrors the published releases.
   quality flag and the block list. An administrator approves or rejects documents, removes them
   from the index for good and allows them again; the job editor offers *Approval before
   indexing*. Needs an ingester that reports `quality`, `review` and `blocks` (#334).
+- A run of a gold set also reports Recall@k and nDCG@k, records what it was measured under
+  (embedding model, number of chunks and, as far as the search server reports them, kind of
+  search and reranking) and says how many questions came better or worse than in the run before
+  with the same questions. With k above 10 a run asks for
+  k hits; before, Hit@k was counted over ten.
+- The page **Outside access** (Monitor) shows which service may reach what outside the
+  installation: the allow lists of papaia-egress, and the services that have a way out of their
+  own, which no list limits.
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
   collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of
