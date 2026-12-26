@@ -9893,6 +9893,12 @@ msgstr "Der Server der KI-Landkarte hat das Admin-Token abgelehnt."
 msgid "The AI map server answered %(code)s %(detail)s"
 msgstr "Der Server der KI-Landkarte antwortete %(code)s %(detail)s"
 
+msgid "The period is 14 or 30 days."
+msgstr "Der Zeitraum beträgt 14 oder 30 Tage."
+
+msgid "The AI map server sent an unexpected answer."
+msgstr "Der Server der KI-Landkarte hat eine unerwartete Antwort geschickt."
+
 msgid "The AI map server sent no JSON."
 msgstr "Der Server der KI-Landkarte hat kein JSON geschickt."
 
@@ -10053,8 +10059,14 @@ msgstr "Routen"
 msgid "Agents to delegate to"
 msgstr "Agenten zum Delegieren"
 
-msgid "Use in the last 14 days"
-msgstr "Nutzung der letzten 14 Tage"
+msgid "Period"
+msgstr "Zeitraum"
+
+msgid "14 days"
+msgstr "14 Tage"
+
+msgid "Download unanswered questions (CSV)"
+msgstr "Unbeantwortete Fragen herunterladen (CSV)"
 
 msgid "routing requests"
 msgstr "Routing-Anfragen"
@@ -10533,8 +10545,32 @@ msgstr "vollständig: Anfragetexte werden wörtlich gespeichert"
 msgid "kept for {days} days"
 msgstr "aufbewahrt für {days} Tage"
 
-msgid "an unanswered need is listed once {n} different profiles asked it, {count} times or more"
-msgstr "eine unbeantwortete Anfrage erscheint erst, wenn {n} verschiedene Profile sie gestellt haben, {count}-mal oder öfter"
+msgid "Use in the last {days} days"
+msgstr "Nutzung der letzten {days} Tage"
+
+msgid "Unanswered questions are listed only when they were asked at least 3 times by at least {n} different role profiles, and at most 20 are shown. The list is not complete. E-mail addresses, IBANs, phone numbers and long numbers in a question are masked; names are not."
+msgstr "Unbeantwortete Fragen erscheinen nur, wenn sie mindestens 3-mal von mindestens {n} verschiedenen Rollenprofilen gestellt wurden; es werden höchstens 20 gezeigt. Die Liste ist nicht vollständig. E-Mail-Adressen, IBANs, Telefonnummern und lange Zahlen in einer Frage sind maskiert, Namen nicht."
+
+msgid "The map server records nothing at present (recording is switched off), so this list is empty."
+msgstr "Der Kartenserver zeichnet derzeit nichts auf (die Aufzeichnung ist ausgeschaltet), daher ist diese Liste leer."
+
+msgid "The map server's learning mode is off and it keeps no question texts, so this list is empty."
+msgstr "Der Lernmodus des Kartenservers ist aus und er speichert keine Fragetexte, daher ist diese Liste leer."
+
+msgid "Check the list below for names before you tick the box: the file leaves the map server's retention."
+msgstr "Prüfen Sie die Liste unten auf Namen, bevor Sie das Kästchen anhaken: Die Datei verlässt die Aufbewahrung des Kartenservers."
+
+msgid "Confirm that the text contains no names of persons before downloading it."
+msgstr "Bestätigen Sie, dass der Text keine Namen von Personen enthält, bevor Sie ihn herunterladen."
+
+msgid "The list covers only the last {days} days: the map server keeps no older records."
+msgstr "Die Liste deckt nur die letzten {days} Tage ab: Der Kartenserver hat keine älteren Aufzeichnungen."
+
+msgid "The map server keeps records for 30 days by default; a shorter setting there makes this list cover less."
+msgstr "Der Kartenserver bewahrt Aufzeichnungen standardmäßig 30 Tage auf; eine kürzere Einstellung dort verkürzt den Zeitraum dieser Liste."
+
+msgid "a suggestion is offered once {n} different profiles asked about it, {count} times or more"
+msgstr "ein Vorschlag erscheint erst, wenn {n} verschiedene Profile danach gefragt haben, {count}-mal oder öfter"
 
 msgid "Asked, but nothing fits"
 msgstr "Gefragt, aber nichts passt"
@@ -13817,3 +13853,71 @@ msgstr "%(id)s: Die Rollen sind keine Liste von Rollennamen. Entfernen Sie unter
 #, python-format
 msgid "%(id)s: the roles of an access path are not a list of role names. Correct them under Files → %(file)s first."
 msgstr "%(id)s: Die Rollen eines Zugangswegs sind keine Liste von Rollennamen. Korrigieren Sie sie zuerst unter Dateien → %(file)s."
+
+msgid "Outside access"
+msgstr "Zugriff nach außen"
+
+msgid "Model gateway"
+msgstr "Modell-Gateway"
+
+msgid "Audit log export"
+msgstr "Ausleitung des Audit-Logs"
+
+msgid "Ingest of documents"
+msgstr "Einlesen von Dokumenten"
+
+msgid "Status sync with the directory"
+msgstr "Statusabgleich mit dem Verzeichnis"
+
+msgid "Which service may reach what outside this installation"
+msgstr "Welcher Dienst darf was außerhalb dieser Installation erreichen"
+
+msgid "Allowed targets per service"
+msgstr "Erlaubte Ziele je Dienst"
+
+msgid "Through the exit papaia-egress each of these services reaches only the targets listed here. A service that is in the second list as well has a way out of its own besides."
+msgstr "Über den Ausgang papaia-egress erreicht jeder dieser Dienste nur die hier genannten Ziele. Steht ein Dienst auch in der zweiten Liste, hat er daneben einen eigenen Weg nach draußen."
+
+msgid "There are no allow lists yet. papaia-ctl start writes them; a papAIa core without papaia-egress has none."
+msgstr "Es gibt noch keine Freigabelisten. papaia-ctl start schreibt sie; ein papAIa Core ohne papaia-egress hat keine."
+
+msgid "The allow lists cannot be read. papaia-ctl doctor egress names the reason, papaia-ctl start writes them again."
+msgstr "Die Freigabelisten sind nicht lesbar. papaia-ctl doctor egress nennt den Grund, papaia-ctl start schreibt sie neu."
+
+msgid "Service"
+msgstr "Dienst"
+
+msgid "Targets"
+msgstr "Ziele"
+
+msgid "Opened addresses in the company network"
+msgstr "Freigegebene Adressen im Firmennetz"
+
+msgid "No service uses the exit: nothing leaves through it."
+msgstr "Kein Dienst nutzt den Ausgang: Darüber verlässt nichts die Installation."
+
+msgid "Services with a way out of their own"
+msgstr "Dienste mit eigenem Weg nach draußen"
+
+msgid "No list limits these services: their network has a way to the outside. This does not mean that they use it. What they may reach is limited only by the firewall in front of this server."
+msgstr "Diese Dienste begrenzt keine Liste: Ihr Netz hat einen Weg nach draußen. Das heißt nicht, dass sie ihn nutzen. Was sie erreichen dürfen, begrenzt nur die Firewall vor diesem Server."
+
+msgid "Every service leaves through the exit or not at all."
+msgstr "Jeder Dienst geht über den Ausgang oder gar nicht nach draußen."
+
+msgid "Protected systems"
+msgstr "Geschützte Systeme"
+
+msgid "The exit refuses these systems for every service, whatever its list says."
+msgstr "Der Ausgang lehnt diese Systeme für jeden Dienst ab, gleich was dessen Liste sagt."
+
+msgid "Addresses"
+msgstr "Adressen"
+
+#, python-format
+msgid "The exit goes through the proxy of the company network: %(proxy)s"
+msgstr "Der Ausgang führt über den Proxy des Firmennetzes: %(proxy)s"
+
+#, python-format
+msgid "This list is incomplete. These files could not be read: %(files)s"
+msgstr "Diese Liste ist unvollständig. Diese Dateien waren nicht lesbar: %(files)s"

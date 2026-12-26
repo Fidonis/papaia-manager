@@ -13,6 +13,12 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- The AI map's **Usage & quality** tab can show the last 30 days besides the last 14, says when the
+  map server records nothing or keeps fewer days than chosen, and offers the questions that got no
+  source as a CSV download (`GET /api/v1/knowledge-map/unmatched.csv?days=14|30&confirm_no_personal_data=true`,
+  audited as `knowledge-map.export`). The list is the map server's own aggregate: it masks contact
+  details and long numbers but not names, so the download needs the confirmation that the list names no
+  person. Floor, profile minimum, limit and covered days are columns of the file.
 - The AI map's governance export offers a reachability report as `reachability.json` and
   `reachability.csv`: per role, source and access path the class, personal data, record-of-processing
   reference and exceptions, and a separate table of the model routes with class and tier. What the
@@ -31,6 +37,9 @@ based on merged pull requests; this file mirrors the published releases.
   search and reranking) and says how many questions came better or worse than in the run before
   with the same questions. With k above 10 a run asks for
   k hits; before, Hit@k was counted over ten.
+- The page **Outside access** (Monitor) shows which service may reach what outside the
+  installation: the allow lists of papaia-egress, and the services that have a way out of their
+  own, which no list limits.
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
   collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of

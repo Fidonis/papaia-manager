@@ -166,6 +166,7 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
             [
                 NavRow("/services", _("Services"), ("/services",), "layout-dashboard"),
                 NavRow("/host", _("Host"), ("/host",), "server"),
+                NavRow("/outgoing", _("Outside access"), ("/outgoing",), "external-link"),
                 NavRow("/models", _("Models & Usage"), ("/models",), "sparkles"),
                 NavRow("/jobs", _("Jobs"), ("/jobs",), "clock"),
             ],

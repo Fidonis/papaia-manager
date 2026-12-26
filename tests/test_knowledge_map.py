@@ -67,7 +67,7 @@ WIKI = {
 }
 # What the map server records, as its admin stats and suggestions report it.
 TELEMETRY = {"enabled": True, "learning_mode": "aggregate", "retention_days": 30,
-             "min_profiles": 3, "min_occurrences": 3}
+             "min_profiles": 3, "min_occurrences": 5}
 CALENDAR = {
     "id": "mcp.calendar",
     "kind": "mcp",
@@ -109,6 +109,10 @@ class FakeMapServer:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, Any]] = []
         self.decisions: dict[str, str] = {}
+        self.stats_days: list[str] = []
+        # A test sets these to make the stats answer something else.
+        self.stats_body: Any = None
+        self.stats_status = 200
         self.suggestions = [
             {"id": "aaaaaaaaaaaa", "kind": "example_query", "target": "wiki.main",
              "title": "Add an example", "evidence": {"occurrences": 6},
@@ -142,6 +146,9 @@ class FakeMapServer:
             self.decisions[path.split("/")[4]] = body["decision"]
             return httpx.Response(200, json={"recorded": True})
         if path == "/admin/api/stats":
+            self.stats_days.append(request.url.params.get("days", ""))
+            if self.stats_body is not None or self.stats_status != 200:
+                return httpx.Response(self.stats_status, json=self.stats_body)
             return httpx.Response(200, json={
                 "totals": {"requests": 12, "abstention_rate": 0.25},
                 "top_sources": {"wiki.main": 9}, "unmatched": [],
@@ -198,7 +205,8 @@ def _as(client: TestClient, *roles: str) -> TestClient:
 
 
 @pytest.mark.parametrize(
-    "path", [_BASE, f"{_BASE}/server", f"{_BASE}/suggestions", "/knowledge-map"]
+    "path",
+    [_BASE, f"{_BASE}/server", f"{_BASE}/suggestions", f"{_BASE}/unmatched.csv", "/knowledge-map"],
 )
 def test_only_administrators_may_look(client: TestClient, path: str) -> None:
     assert _as(client, "user").get(path).status_code == 403
@@ -478,3 +486,206 @@ async def test_the_gold_set_is_written_without_a_render(
     )
     await callback(_ctx(tmp_path))
     assert verbs.calls == []
+
+
+# ── the unanswered questions as CSV ─────────────────────────────────────────────────────────
+
+_UNMATCHED = [
+    {"need": "=HYPERLINK(\"http://x\")", "count": 7, "profiles": 4, "code": "no_match"},
+    {"need": "parental leave, abroad", "count": 3, "profiles": 3, "code": "low_confidence"},
+]
+_CSV = f"{_BASE}/unmatched.csv"
+_OK = "confirm_no_personal_data=true"
+
+
+def _csv_rows(text: str) -> list[list[str]]:
+    import csv
+    import io
+
+    return list(csv.reader(io.StringIO(text)))
+
+
+def _table(text: str) -> tuple[list[str], list[dict[str, str]]]:
+    header, *rows = _csv_rows(text)
+    return header, [dict(zip(header, r, strict=True)) for r in rows]
+
+
+def _get(client: TestClient, query: str) -> Any:
+    return _as(client, "admin").get(f"{_CSV}?{query}")
+
+
+def test_the_unmatched_export_passes_the_period_and_audits(
+    client: TestClient, server: FakeMapServer, config_dir: Path
+) -> None:
+    server.stats_body = {"unmatched": _UNMATCHED, "telemetry": TELEMETRY}
+    res = _get(client, f"days=30&{_OK}")
+    assert res.status_code == 200
+    assert server.stats_days == ["30"]
+    assert res.headers["content-type"].startswith("text/csv")
+    assert "knowledge-map-unmatched-30d-" in res.headers["content-disposition"]
+    assert res.headers["cache-control"] == "no-store"
+    header, (first, second) = _table(res.text)
+    # No comment row: the first line is the header, every reader takes the file as it is.
+    assert res.text.startswith("question,occurrences,")
+    assert header == ["question", "occurrences", "role_profiles", "abstention_code", "floor",
+                      "min_role_profiles", "list_limit", "covered_days", "note", "period_start",
+                      "period_end", "exported_at"]
+    # A cell a spreadsheet would run as a formula is neutralised, a comma is quoted.
+    assert first["question"] == "'=HYPERLINK(\"http://x\")"
+    assert (first["occurrences"], first["role_profiles"], first["abstention_code"]) == (
+        "7", "4", "no_match")
+    assert second["question"] == "parental leave, abroad"
+    assert second["abstention_code"] == "low_confidence"
+    # The server's settings differ from its fixed floor: 5 is the suggestions' minimum.
+    assert (first["floor"], first["min_role_profiles"], first["list_limit"]) == ("3", "3", "20")
+    assert first["covered_days"] == "30" and first["note"] == ""
+    assert first["period_start"] < first["period_end"]
+    assert first["exported_at"].startswith(first["period_end"])
+    log = audit_path(str(config_dir)).read_text()
+    assert "knowledge-map.export" in log and "knowledge-map:unmatched-30d" in log
+    assert '"confirmed": true' in log
+    assert "parental" not in log
+
+
+def test_the_unmatched_export_needs_the_confirmation(
+    client: TestClient, server: FakeMapServer, config_dir: Path
+) -> None:
+    for query in ("days=14", "days=14&confirm_no_personal_data=false"):
+        res = _get(client, query)
+        assert res.status_code == 422 and "no names of persons" in res.json()["detail"]
+    assert server.stats_days == []
+    assert not audit_path(str(config_dir)).exists() or (
+        "unmatched" not in audit_path(str(config_dir)).read_text()
+    )
+
+
+def test_the_unmatched_export_defaults_to_14_days(
+    client: TestClient, server: FakeMapServer
+) -> None:
+    assert _get(client, _OK).status_code == 200
+    assert server.stats_days == ["14"]
+
+
+@pytest.mark.parametrize("days", ["7", "0", "90", "abc", ""])
+def test_the_unmatched_export_rejects_other_periods(
+    client: TestClient, server: FakeMapServer, days: str
+) -> None:
+    assert _get(client, f"days={days}&{_OK}").status_code == 422
+    assert server.stats_days == []
+
+
+def test_the_unmatched_export_says_when_the_server_keeps_less(
+    client: TestClient, server: FakeMapServer
+) -> None:
+    server.stats_body = {"unmatched": _UNMATCHED, "telemetry": {**TELEMETRY, "retention_days": 7}}
+    _header, (first, _second) = _table(_get(client, f"days=30&{_OK}").text)
+    assert first["note"] == "retention_shorter" and first["covered_days"] == "7"
+    from datetime import date
+
+    assert (date.fromisoformat(first["period_end"])
+            - date.fromisoformat(first["period_start"])).days == 7
+
+
+def test_the_unmatched_export_without_a_retention_says_so(
+    client: TestClient, server: FakeMapServer
+) -> None:
+    server.stats_body = {"unmatched": [{"need": "x", "count": 3, "profiles": 3}]}
+    _header, (row,) = _table(_get(client, f"days=30&{_OK}").text)
+    assert row["note"] == "retention_unknown" and row["min_role_profiles"] == ""
+    _header, (row,) = _table(_get(client, _OK).text)
+    assert row["note"] == ""
+
+
+@pytest.mark.parametrize(
+    ("telemetry", "note"),
+    [
+        ({"enabled": False, "retention_days": 0, "learning_mode": "aggregate"}, "recording_off"),
+        ({"retention_days": 0}, "recording_off"),
+        ({"enabled": True, "retention_days": 30, "learning_mode": "off"}, "learning_mode_off"),
+    ],
+)
+def test_the_unmatched_export_names_a_server_that_records_nothing(
+    client: TestClient, server: FakeMapServer, telemetry: dict[str, Any], note: str
+) -> None:
+    server.stats_body = {"unmatched": [{"need": "x", "count": 3, "profiles": 3}],
+                         "telemetry": telemetry}
+    _header, (row,) = _table(_get(client, f"days=30&{_OK}").text)
+    assert row["note"] == note
+
+
+def test_an_empty_list_still_carries_the_note_and_the_period(
+    client: TestClient, server: FakeMapServer
+) -> None:
+    server.stats_body = {"unmatched": [], "telemetry": {**TELEMETRY, "enabled": False}}
+    _header, (row,) = _table(_get(client, f"days=30&{_OK}").text)
+    assert row["question"] == "" and row["occurrences"] == ""
+    assert row["note"] == "recording_off" and row["floor"] == "3"
+    assert row["period_start"] < row["period_end"] and row["exported_at"]
+
+
+def test_a_period_that_starts_in_the_previous_month() -> None:
+    from datetime import UTC, datetime
+
+    from app.core import knowledge_map_unmatched as um
+
+    now = datetime(2026, 12, 5, 9, 30, tzinfo=UTC)
+    _header, (row,) = _table(um.to_csv(
+        {"unmatched": [{"need": "x", "count": 3, "profiles": 3}], "telemetry": TELEMETRY}, 30, now
+    ))
+    assert (row["period_start"], row["period_end"]) == ("2026-11-05", "2026-12-05")
+    assert row["exported_at"] == "2026-12-05T09:30:00+00:00"
+
+
+def test_implausible_counts_are_left_empty() -> None:
+    from app.core import knowledge_map_unmatched as um
+
+    stats = {"unmatched": [{"need": "a", "count": True, "profiles": 0, "code": 5},
+                           {"need": "b", "count": -2, "profiles": 3.5}],
+             "telemetry": {"min_profiles": True, "retention_days": True}}
+    assert um.rows(stats) == [
+        {"question": "a", "occurrences": "", "role_profiles": "", "abstention_code": ""},
+        {"question": "b", "occurrences": "", "role_profiles": "", "abstention_code": ""},
+    ]
+    assert um.min_profiles(stats) is None and um.retention_days(stats) is None
+    assert um.note(stats, 30) == "retention_unknown"
+
+
+def test_the_unmatched_export_skips_rows_of_another_shape(
+    client: TestClient, server: FakeMapServer
+) -> None:
+    server.stats_body = {"unmatched": ["x", {"count": 3}, {"need": "ok", "count": "many"}, None]}
+    _header, (row,) = _table(_get(client, _OK).text)
+    assert (row["question"], row["occurrences"], row["role_profiles"]) == ("ok", "", "")
+
+
+@pytest.mark.parametrize("body", [{}, {"unmatched": "none"}, {"unmatched": {"a": 1}}])
+def test_the_unmatched_export_answers_502_for_an_unexpected_shape(
+    client: TestClient, server: FakeMapServer, config_dir: Path, body: dict[str, Any]
+) -> None:
+    server.stats_body = body
+    assert _get(client, _OK).status_code == 502
+    assert "unmatched-14d" not in (
+        audit_path(str(config_dir)).read_text() if audit_path(str(config_dir)).exists() else ""
+    )
+
+
+def test_the_unmatched_export_answers_503_when_the_server_is_down(
+    client: TestClient, server: FakeMapServer
+) -> None:
+    server.stats_status, server.stats_body = 500, {"error": "boom"}
+    res = _get(client, _OK)
+    assert res.status_code == 503 and "boom" in res.json()["detail"]
+
+
+def test_the_unmatched_export_answers_503_without_a_token(
+    client: TestClient, config_dir: Path
+) -> None:
+    (config_dir / km.MODULE_ENV).write_text("KM_ADMIN_TOKEN=\n", encoding="utf-8")
+    assert _get(client, _OK).status_code == 503
+
+
+def test_the_usage_tab_offers_both_periods_and_the_export(client: TestClient) -> None:
+    page = _as(client, "admin").get("/knowledge-map").text
+    assert "setDays(30)" in page and "downloadCsv()" in page and "csvConfirmed" in page
+    # The hint on suggestions names suggestions, so it does not read as the list's floor.
+    assert "a suggestion is offered once" in page
