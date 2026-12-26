@@ -16,6 +16,12 @@ const T = {
   error: "Something went wrong: {detail}",
   unreachable: "The map server can't be asked: {detail}",
   saved: "Saved.",
+  usage_title: "Use in the last {days} days",
+  floor: "listed at least 3 times by at least {n} different role profiles",
+  cover_short: "covers only the last {days} days",
+  cover_unknown: "retention unknown",
+  cover_off: "recording off",
+  cover_learning_off: "learning off",
   job_running: "Rendering …",
   subjects: { employees: "employees", customers: "customers" },
   tiers: { local: "local" },
@@ -333,4 +339,90 @@ test("a role typed but not confirmed with Enter is saved with the entry", async 
   map.ed.newRole = " legal ";
   await map.saveEditor();
   assert.deepEqual(JSON.parse(sent[0].options.body).fields.required_roles, ["legal"]);
+});
+
+test("the usage tab asks for the chosen period and names what the list lacks", async () => {
+  const { map, sent } = setup();
+  map.setDays(30);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.ok(sent.some((s) => s.url === "/api/v1/knowledge-map/stats?days=30"));
+  assert.equal(
+    map.csvHref(),
+    "/api/v1/knowledge-map/unmatched.csv?days=30&confirm_no_personal_data=true",
+  );
+  map.usage = { telemetry: { retention_days: 30, min_profiles: 5 } };
+  assert.equal(map.coverageNote(), "");
+  assert.match(map.floorText(), /at least 5 different/);
+  map.usage = { telemetry: { retention_days: 7 } };
+  assert.match(map.coverageNote(), /7 days/);
+  map.usage = { telemetry: { enabled: false, retention_days: 0 } };
+  assert.equal(map.coverageNote(), T.cover_off);
+  map.usage = { telemetry: { retention_days: 30, learning_mode: "off" } };
+  assert.equal(map.coverageNote(), T.cover_learning_off);
+  map.usage = {};
+  assert.equal(map.coverageNote(), T.cover_unknown);
+  map.days = 14;
+  assert.equal(map.coverageNote(), "");
+});
+
+test("only the last answer after a quick change of period is shown", async () => {
+  const pending = {};
+  const map = createKnowledgeMap(T, {
+    doc,
+    fetchImpl: (url) => new Promise((resolve) => { pending[url] = resolve; }),
+  });
+  map.setDays(30);
+  map.setDays(14);
+  pending["/api/v1/knowledge-map/stats?days=14"](reply(200, { window_days: 14 }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  pending["/api/v1/knowledge-map/eval/history"]?.(reply(200, {}));
+  pending["/api/v1/knowledge-map/stats?days=30"](reply(200, { window_days: 30 }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(map.usage.window_days, 14);
+});
+
+test("the download waits for the tick box and shows an error instead of saving it", async () => {
+  const { map, sent } = setup(() => reply(503, { detail: "The AI map server refused the admin token." }));
+  await map.downloadCsv();
+  assert.equal(sent.length, 0);
+  map.csvConfirmed = true;
+  await map.downloadCsv();
+  assert.equal(sent.length, 1);
+  assert.equal(map.messageClass, "alert-error");
+  assert.match(map.message, /refused the admin token/);
+});
+
+test("a successful download is saved from the blob under the server's file name", async () => {
+  const clicked = [];
+  const link = { click() { clicked.push(link); }, remove() {} };
+  const saved = {
+    ...doc,
+    createElement: () => link,
+    body: { appendChild() {} },
+  };
+  const map = createKnowledgeMap(T, {
+    doc: saved,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob(["question\r\n"]),
+      headers: { get: () => 'attachment; filename="knowledge-map-unmatched-14d-20261226.csv"' },
+    }),
+  });
+  map.csvConfirmed = true;
+  await map.downloadCsv();
+  assert.equal(clicked.length, 1);
+  assert.equal(link.download, "knowledge-map-unmatched-14d-20261226.csv");
+  assert.equal(map.message, "");
+});
+
+test("a tick does not carry over to another period or a reloaded list", async () => {
+  const { map } = setup();
+  map.csvConfirmed = true;
+  map.setDays(30);
+  assert.equal(map.csvConfirmed, false);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  map.csvConfirmed = true;
+  map.showUsage();
+  assert.equal(map.csvConfirmed, false);
 });

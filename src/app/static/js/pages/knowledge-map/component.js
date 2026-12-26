@@ -44,7 +44,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     T, tab: "map", entries: [], findings: [], warnings: [], files: [], generatedAt: null,
     server: {}, serverError: "", selected: null, viewAs: "*", filter: "",
     sim: { need: "", role: "*", busy: false, result: null },
-    usage: null, history: [], lastEval: null, evalBusy: false,
+    usage: null, days: 14, usageSeq: 0, csvConfirmed: false, history: [], lastEval: null, evalBusy: false,
     suggestions: [], suggestionsLoaded: false, busy: false,
     file: null, draft: "", problems: [], message: "", messageClass: "", jobLink: "",
     gov: { data: null, sub: "findings", edit: null, form: {}, exc: null, busy: false },
@@ -117,6 +117,48 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     // ── what the template computed itself before the CSP build of Alpine
     showEntry(e) { this.selected = e; this.tab = "map"; this.draw(); },
     showUsage() { this.tab = "usage"; this.loadUsage(); },
+    // The period of the usage tab: 14 days, or 30 (the longest the map server keeps by default).
+    setDays(n) { this.days = n; this.usage = null; this.csvConfirmed = false; this.loadUsage(); },
+    usageTitle() { return T.usage_title.replace("{days}", this.days); },
+    // What the list can not show. The map server's answer names its settings; when recording
+    // is off or the retention is shorter than the period, the list says so. Without a
+    // retention in the answer, only the 30-day choice carries a fixed hint.
+    coverageNote() {
+      const t = (this.usage || {}).telemetry || {};
+      if (t.enabled === false || t.retention_days === 0) return T.cover_off;
+      if (t.learning_mode === "off") return T.cover_learning_off;
+      const kept = t.retention_days;
+      if (Number.isInteger(kept) && kept > 0) return kept < this.days ? T.cover_short.replace("{days}", kept) : "";
+      return this.days > 14 ? T.cover_unknown : "";
+    },
+    // The map server's floor: 3 occurrences and the top 20 are fixed there, the number of
+    // profiles is its setting (3 unless changed) and comes with the answer.
+    floorText() {
+      const n = ((this.usage || {}).telemetry || {}).min_profiles;
+      return T.floor.replace("{n}", Number.isInteger(n) && n > 0 ? n : 3);
+    },
+    csvHref() { return "/api/v1/knowledge-map/unmatched.csv?days=" + this.days + "&confirm_no_personal_data=true"; },
+    // The file is fetched, not linked: an error answer is a JSON text that a browser would save
+    // as a CSV, and the page shows it as it shows every other error.
+    async downloadCsv() {
+      if (!this.csvConfirmed) return;
+      try {
+        const res = await fetchImpl(this.csvHref());
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          const d = data.detail;
+          throw new Error(typeof d === "string" ? d : (d && d.message) || res.statusText);
+        }
+        const blob = await res.blob();
+        const header = (res.headers && res.headers.get("Content-Disposition")) || "";
+        const named = /filename="([^"]+)"/.exec(header);
+        const a = doc.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = named ? named[1] : "knowledge-map-unmatched-" + this.days + "d.csv";
+        doc.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(a.href);
+      } catch (e) { this.flash(T.error.replace("{detail}", e.message), "alert-error"); }
+    },
     showSuggestions() { this.tab = "suggestions"; this.loadSuggestions(); },
     showGovernance() { this.tab = "governance"; this.loadGovernance(); },
     confidenceText(r) { return Number(r.confidence).toFixed(2); },
@@ -248,13 +290,21 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
 
     // ── usage and gold set
     async loadUsage() {
+      // Switching the period quickly leaves requests in flight; only the last one counts.
+      const seq = ++this.usageSeq;
+      // A tick belongs to the list that was on the page when it was given.
+      this.csvConfirmed = false;
       try {
-        this.usage = await api("GET", "/stats?days=14");
+        const usage = await api("GET", "/stats?days=" + this.days);
+        if (seq !== this.usageSeq) return;
+        this.usage = usage;
         // The history keeps the figures over all questions of each run; the split into
         // development and held-out questions exists only for a run made on this page.
-        this.history = (await api("GET", "/eval/history")).runs || [];
+        const history = (await api("GET", "/eval/history")).runs || [];
+        if (seq !== this.usageSeq) return;
+        this.history = history;
         if (!this.lastEval && this.history.length) this.lastEval = { all: this.history[this.history.length - 1] };
-      } catch (e) { this.flash(T.unreachable.replace("{detail}", e.message), "alert-error"); }
+      } catch (e) { if (seq === this.usageSeq) this.flash(T.unreachable.replace("{detail}", e.message), "alert-error"); }
     },
     async runEval() {
       this.evalBusy = true;
