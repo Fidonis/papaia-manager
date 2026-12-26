@@ -763,6 +763,8 @@ def test_the_usage_tab_shows_what_the_map_server_records(client: TestClient) -> 
     page = admin.get("/knowledge-map").text
     assert "usage.telemetry.learning_mode" in page and "usage.telemetry.retention_days" in page
     assert "usage.telemetry.min_profiles" in page
+    assert 'x-text="telemetryLine()"' in page
+    assert "!telemetry && usage.telemetry.retention_days" in page
 
 
 def test_enum_values_in_finding_texts_read_as_labels() -> None:

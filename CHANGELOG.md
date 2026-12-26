@@ -13,6 +13,11 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- The *Usage & quality* tab of the AI map says in one line how many days question texts are kept
+  or that none are recorded, and why: set by the operator, professional secrecy, or the standard
+  setting. The map server's own value is the one shown; where the render's settings name another,
+  the line says that it applies after a restart. It needs a core that writes `telemetry` into
+  `knowledge-map/lints.yaml` (Fidonis/papaia#1007); with an older core the tab is unchanged.
 - An ingest job has a tab *Quality* with the documents waiting for a decision, the ones with a
   quality flag and the block list. An administrator approves or rejects documents, removes them
   from the index for good and allows them again; the job editor offers *Approval before

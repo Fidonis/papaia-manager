@@ -1056,7 +1056,10 @@ entry with all its access paths and their roles; **Findings** lists what the cor
 reports. **Test routing** asks the map server which source would answer a question for a set
 of roles, without recording the question. **Usage** shows what the map server records (its
 learning mode, how long it keeps records and how many distinct profiles a need must come from
-before it is listed) and the gold-set runs (the **Usage & quality** tab); **Suggestions** offers refinements the map server
+before it is listed; with a core that reports it in `lints.yaml` (`telemetry`), one line says how
+many days question texts are kept or that none are recorded, and why: set by the operator,
+professional secrecy or the standard setting. The map server's own value is the one in effect;
+where the settings name another, the line says that it applies after a restart) and the gold-set runs (the **Usage & quality** tab); **Suggestions** offers refinements the map server
 mined from use, to accept or reject: a suggestion that carries text people asked is only
 accepted with the confirmation that it names no person. **New entry** and **Edit** open an
 entry as a form (what it is, topics and which of them it is authoritative for, example

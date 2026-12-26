@@ -164,6 +164,21 @@ def _load(path: Path) -> Any:
         return None
 
 
+TELEMETRY_SOURCES = ("explicit", "professional_secrecy", "default")
+
+
+def _telemetry_view(value: Any) -> dict[str, Any] | None:
+    """What the render says about the map's routing telemetry (`telemetry` in `lints.yaml`:
+    `retention_days`, null where the set value is no number, and `source`), or None where
+    a core does not write it or the block is not in that shape, so the page shows nothing."""
+    if not isinstance(value, dict) or value.get("source") not in TELEMETRY_SOURCES:
+        return None
+    days = value.get("retention_days", False)
+    if days is not None and (isinstance(days, bool) or not isinstance(days, int) or days < 0):
+        return None
+    return {"retention_days": days, "source": value["source"]}
+
+
 def rendered(config_dir: str) -> dict[str, Any]:
     """Every rendered entry, the render's findings and when it ran. An entry that cannot be
     read is skipped: the page shows what is there, the core's render reports the rest."""
@@ -201,6 +216,7 @@ def rendered(config_dir: str) -> dict[str, Any]:
         "policy": _mapping_of(lints.get("policy")),
         "exceptable": [str(c) for c in lints.get("exceptable") or [] if isinstance(c, str)],
         "agents": agents,
+        "telemetry": _telemetry_view(lints.get("telemetry")),
     }
 
 

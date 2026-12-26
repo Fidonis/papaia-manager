@@ -10515,6 +10515,42 @@ msgstr "vollständig: Anfragetexte werden wörtlich gespeichert"
 msgid "kept for {days} days"
 msgstr "aufbewahrt für {days} Tage"
 
+msgid "Question texts are kept for {days} days."
+msgstr "Fragetexte werden {days} Tage aufbewahrt."
+
+msgid "No question texts are recorded, only results without text, for {days} days."
+msgstr "Es werden keine Fragetexte aufgezeichnet, nur Ergebnisse ohne Text, {days} Tage lang."
+
+msgid "Question texts are kept for {days} days, without mail addresses and numbers; names can be included."
+msgstr "Fragetexte werden {days} Tage aufbewahrt, ohne Mailadressen und Nummern; Namen können enthalten sein."
+
+msgid "Question texts are kept for {days} days, word for word."
+msgstr "Fragetexte werden {days} Tage wörtlich aufbewahrt."
+
+msgid "No question texts are recorded."
+msgstr "Es werden keine Fragetexte aufgezeichnet."
+
+msgid "The operator has set this."
+msgstr "Das hat der Betreiber so festgelegt."
+
+msgid "The installation works under professional secrecy."
+msgstr "Die Installation arbeitet unter Berufsgeheimnis."
+
+msgid "This is the standard setting."
+msgstr "Das ist die Standardeinstellung."
+
+msgid "The value in the settings is not a number."
+msgstr "Der Wert in den Einstellungen ist keine Zahl."
+
+msgid "The settings now say: {value}. That applies after the map server is restarted."
+msgstr "Die Einstellungen sagen jetzt: {value}. Das gilt nach einem Neustart des Kartenservers."
+
+msgid "{days} days"
+msgstr "{days} Tage"
+
+msgid "record nothing"
+msgstr "nichts aufzeichnen"
+
 msgid "an unanswered need is listed once {n} different profiles asked it, {count} times or more"
 msgstr "eine unbeantwortete Anfrage erscheint erst, wenn {n} verschiedene Profile sie gestellt haben, {count}-mal oder öfter"
 

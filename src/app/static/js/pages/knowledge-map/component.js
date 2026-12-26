@@ -41,7 +41,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     roles === null || !required || !required.length || required.some(r => roles.includes(r));
 
   return {
-    T, tab: "map", entries: [], findings: [], warnings: [], files: [], generatedAt: null,
+    T, tab: "map", entries: [], findings: [], warnings: [], files: [], generatedAt: null, telemetry: null,
     server: {}, serverError: "", selected: null, viewAs: "*", filter: "",
     sim: { need: "", role: "*", busy: false, result: null },
     usage: null, history: [], lastEval: null, evalBusy: false,
@@ -71,7 +71,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     async load() {
       const d = await api("GET", "");
       this.entries = d.entries; this.findings = d.findings.filter(f => f.category !== "governance"); this.warnings = d.warnings;
-      this.files = d.files; this.generatedAt = d.generated_at;
+      this.files = d.files; this.generatedAt = d.generated_at; this.telemetry = d.telemetry || null;
       if (this.file) this.openFile(this.files.find(f => f.key === this.file.key));
       this.$nextTick(() => this.draw());
     },
@@ -247,6 +247,24 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     },
 
     // ── usage and gold set
+    // One line on how long question texts are kept and why. The map server's own value is the
+    // one in effect; where the render's settings name another, they apply after a restart.
+    telemetryLine() {
+      const t = this.telemetry;
+      if (!t) return "";
+      const live = this.usage && this.usage.telemetry ? this.usage.telemetry.retention_days : null;
+      const inEffect = Number.isInteger(live) && live >= 0 ? live : t.retention_days;
+      const why = Number.isInteger(live) && live !== t.retention_days
+        ? (t.retention_days === null ? T.telemetry_not_a_number
+          : T.telemetry_restart.replace("{value}", t.retention_days === 0 ? T.telemetry_none_short : T.telemetry_days_short.replace("{days}", t.retention_days)))
+        : t.retention_days === null ? T.telemetry_not_a_number : T["telemetry_" + t.source];
+      if (inEffect === null) return why;
+      // What is kept depends on the learning mode: none (results only), masked or verbatim.
+      const mode = this.usage && this.usage.telemetry ? this.usage.telemetry.learning_mode : "";
+      const kept = T["telemetry_kept_" + mode] || T.telemetry_kept;
+      const what = (inEffect === 0 ? T.telemetry_none : kept).replace("{days}", inEffect);
+      return what + " " + why;
+    },
     async loadUsage() {
       try {
         this.usage = await api("GET", "/stats?days=14");
