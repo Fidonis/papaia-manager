@@ -54,6 +54,9 @@
           <span class="badge badge-info badge-sm"
                 title="{{ _('This restore point holds only part of the stack and can be restored by selection only.') }}">{% trans scope=(p.scope|join(", ")) %}only {{ scope }}{% endtrans %}</span>
           {% endif %}
+          {% if p.encrypted %}
+          <span class="badge badge-info badge-sm">{% trans %}encrypted{% endtrans %}</span>
+          {% endif %}
         </div>
 
         {# Tier 2: inspecting a restore point is safe and stays in the open;
@@ -66,7 +69,9 @@
           <button class="btn btn-outline btn-xs"
                   data-backup-action="open-detail" data-restore-point="{{ p.id }}">{% trans %}Details{% endtrans %}</button>
           {% call overflow_menu(size='xs', label=_('More actions for restore point %(name)s', name=p.id)) %}
-            {% if p.is_usable %}
+            {% if p.is_usable and p.encrypted %}
+            <li class="disabled"><a title="{{ _('This restore point is encrypted and can only be restored on the host.') }}">{% trans %}Restore{% endtrans %}</a></li>
+            {% elif p.is_usable %}
             {# The values of the row reach the page module (static/js/pages/backup.js)
                as data-* attributes; the scope list as JSON in a single-quoted attribute,
                which `tojson` escapes for. #}
@@ -94,6 +99,20 @@
         <span class="text-pk-text-muted ml-2">{% trans %}no add-ons{% endtrans %}</span>
         {% endif %}
       </div>
+      {# An encrypted point opens only with the private key of a recipient, which the manager
+         neither holds nor asks for: the restore is a command on the host. #}
+      {% if p.encrypted and p.is_usable %}
+      <div class="mt-2 text-sm">
+        <p>{% trans %}This restore point is encrypted. The manager holds no backup key and cannot restore it.{% endtrans %}
+          {% if p.recipients %}{% trans names=(p.recipients|join(", ")) %}One of these keys opens it: {{ names }}.{% endtrans %}{% endif %}</p>
+        {% if distributed %}
+        <p class="mt-1 text-pk-text-muted">{% trans %}This papAIa version cannot restore an encrypted restore point in a distributed installation on the host either.{% endtrans %}</p>
+        {% else %}
+        <p class="mt-1 text-pk-text-muted">{% trans %}An administrator restores it on the host with this command. It reads the private key from standard input (paste it, then Ctrl-D) and starts without asking again:{% endtrans %}</p>
+        <code class="mt-1 block select-all break-all rounded bg-base-200 px-3 py-2 font-mono text-xs">{{ host_commands[p.id] }}</code>
+        {% endif %}
+      </div>
+      {% endif %}
     </div>
   </div>
   {% endfor %}

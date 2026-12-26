@@ -284,6 +284,29 @@ export function createQuality(env, values) {
     mrrText(run) {
       return decimal(run.mrr);
     },
+    recallText(run) {
+      return percent(run.recall_at_k);
+    },
+    ndcgText(run) {
+      return decimal(run.ndcg_at_k);
+    },
+    // What a run was measured under; a run of an older manager recorded nothing.
+    setupText(run) {
+      const setup = run.setup || {};
+      const parts = [];
+      if (setup.embedding_model) parts.push(setup.embedding_model);
+      if (setup.mode) parts.push(texts["mode_" + setup.mode] || setup.mode);
+      if (setup.reranked) parts.push(texts["reranked_" + setup.reranked] || "");
+      if (typeof setup.points === "number") parts.push(env.fmt(texts.points, { count: setup.points }));
+      return parts.filter((part) => part).join(", ") || "–";
+    },
+    comparedText(run) {
+      const c = run.compared;
+      if (!c) return "–";
+      const counts = c.better || c.worse ? env.fmt(texts.compared, { better: c.better, worse: c.worse }) : texts.comparedSame;
+      const changed = (c.changed || []).map((name) => texts["changed_" + name] || name);
+      return changed.length ? counts + " " + env.fmt(texts.comparedChanged, { what: changed.join(", ") }) : counts;
+    },
   };
 }
 

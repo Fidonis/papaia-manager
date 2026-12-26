@@ -22,6 +22,15 @@ based on merged pull requests; this file mirrors the published releases.
   recorded in the map and not the rights in the target systems, servers set up only in the
   workplace, access through agents, the chat not bound to the map) is stated first in both files
   and next to the export buttons.
+- An ingest job has a tab *Quality* with the documents waiting for a decision, the ones with a
+  quality flag and the block list. An administrator approves or rejects documents, removes them
+  from the index for good and allows them again; the job editor offers *Approval before
+  indexing*. Needs an ingester that reports `quality`, `review` and `blocks` (#334).
+- A run of a gold set also reports Recall@k and nDCG@k, records what it was measured under
+  (embedding model, number of chunks and, as far as the search server reports them, kind of
+  search and reranking) and says how many questions came better or worse than in the run before
+  with the same questions. With k above 10 a run asks for
+  k hits; before, Hit@k was counted over ten.
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
   collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of
@@ -51,6 +60,10 @@ based on merged pull requests; this file mirrors the published releases.
 ### Fixed
 - Install and upgrade requests are checked for the format of the add-on name and of the
   reviewed revision; other values are refused with 422.
+- An encrypted restore point is no longer offered for restore in the browser: the page shows the
+  command for the host, and the API answers 409 `restore_point_encrypted` before a runner or job
+  starts, also for the data rollback of an add-on. The way back shown after an interrupted
+  upgrade reads the key from standard input for such a point.
 - The AI map editor reads `required_roles` written as one text as that one role, also on an access
   path, and refuses to save an entry whose value holds no role name. The marker the core's map
   shows for such a value is not offered as a role. Role names are saved as written, a role typed

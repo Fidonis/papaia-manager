@@ -42,7 +42,7 @@ from app.core.catalog_refresh import failing_catalogs
 from app.core.catalog_refresh import load_state as load_refresh_state
 from app.core.catalogs import catalog_scan_path, load_registry, scan_catalog_addons
 from app.core.components import components_for
-from app.core.ctl import CtlError
+from app.core.ctl import CtlError, papaia_ctl_path
 from app.core.envfile import load_env_file
 from app.core.ingest import catalog as ingest_catalog
 from app.core.ingest import runs as ingest_runs
@@ -1341,6 +1341,14 @@ async def partial_restore_points(
             request,
             user,
             restore_points=points,
+            distributed=nodes.is_distributed(settings.papaia_config_dir),
+            host_commands={
+                p.id: backups.host_restore_command(
+                    papaia_ctl_path(settings.papaia_workspace_dir), settings.papaia_config_dir, p
+                )
+                for p in points
+                if p.encrypted
+            },
             backup_dir=str(backup_dir) if backup_dir else None,
             backup_dir_reachable=backups.is_reachable(backup_dir),
         ),
