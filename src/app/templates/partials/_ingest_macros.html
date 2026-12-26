@@ -81,3 +81,12 @@
 <span class="badge badge-warning badge-sm">{{ status_text.get(status, status) }}</span>
 {% endif %}
 {% endmacro %}
+
+
+{# The quality flags of a document (`curation.flags`); `detail` is the ingester's own reason. #}
+{% macro flag_badges(flags, detail='') %}
+{% for flag in flags or [] %}
+<span class="badge badge-warning badge-outline badge-sm whitespace-nowrap" title="{{ flag.help }}">{{ flag.text }}</span>
+{% endfor %}
+{% if flags and detail %}<p class="mt-1 max-w-sm break-words text-xs text-pk-text-muted">{{ detail }}</p>{% endif %}
+{% endmacro %}

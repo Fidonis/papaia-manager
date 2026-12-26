@@ -3,7 +3,8 @@
 Serves the manager with the fake ingester (tests/design_serve.py --with-ingest) on 127.0.0.1
 and walks the pages with tests/ingest_browser.mjs, once per colour scheme on a fresh world: list
 and filter the jobs, disable and enable one, start a run and abort it, filter the runs and
-delete runs of a job, switch the tabs of a job, delete a job, remove a leftover, save the
+delete runs of a job, switch the tabs of a job, approve, reject, block and unblock documents,
+delete a job, remove a leftover, save the
 defaults and check the job file, and see the panel of a list that cannot be loaded; then create
 a job in the editor, edit one (the app's dialog asks before a link leaves unsaved changes),
 store a credential from the editor, store, replace and delete one on the Credentials page, and
@@ -42,6 +43,7 @@ STEPS = [
     "start a run and abort it",
     "filter the runs and delete those of a job",
     "switch the tabs of a job",
+    "approve, reject, block and unblock documents",
     "delete a job",
     "remove a leftover",
     "save the defaults and check the file",

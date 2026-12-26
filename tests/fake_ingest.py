@@ -25,6 +25,11 @@ progress fields, exactly like the 0.3.0 the core still pins.
 `until` (excluded), counts with `dry_run`, refuses without `confirm=true`, and never deletes a
 run that is still working. It answers for jobs that are not in the catalog, because the history
 of a deleted job is what it is for.
+
+With `CURATION_FEATURES` it serves `/quality`, `/review` and `/blocks` of a job: an approval is
+recorded and leaves the document waiting (a run would index it), a rejection and a block take it
+off the job and onto the block list, a source the job neither tracks nor could produce is a 422,
+and a run of a job indexes what was approved when the test finishes it with `index_approved`.
 """
 from __future__ import annotations
 
@@ -41,6 +46,8 @@ import yaml
 TOKEN = "test-ingest-token"
 
 _RUN_FIELDS = {"mode", "full_scope", "dry_run", "skip_sync", "force", "queue", "delete_vanished"}
+# Quality flags, approvals and the block list (qdrant-ingest 1.3); a test adds them.
+CURATION_FEATURES = ["quality", "review", "blocks"]
 ALL_FEATURES = ["run_progress", "documents", "validate", "delete_runs", "secret_store"]
 _SECRET_KEYS = {
     "pass",
@@ -111,6 +118,10 @@ class FakeIngest:
         self.sandbox_bodies: list[dict[str, Any]] = []
         self.on_sandbox_ready: Any = None
         self.preview_chunks: dict[str, list[dict[str, Any]]] = {}
+        # The block list, the approvals and the bodies of the decisions, by job id.
+        self.blocks: dict[str, dict[str, dict[str, Any]]] = {}
+        self.approvals: dict[str, set[str]] = {}
+        self.curation_bodies: list[tuple[str, str, dict[str, Any]]] = []
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -247,6 +258,8 @@ class FakeIngest:
             return self._sandbox(method, parts[1:], body)
         if parts[:1] == ["jobs"] and parts[2:] == ["chunk-preview"] and method == "POST":
             return self._chunk_preview(parts[1], body or {})
+        if parts[:1] == ["jobs"] and parts[2:] in (["quality"], ["review"], ["blocks"]):
+            return self._curation(method, parts[1], parts[2], query, body)
         if parts == ["sources"] and method == "GET":
             return self._sources()
         if parts[:1] == ["jobs"] and parts[2:] == ["rights"] and method == "GET":
@@ -338,6 +351,70 @@ class FakeIngest:
                 200, {"total": len(rows), "counts": counts, "items": rows[offset : offset + limit]}
             )
         return _detail(404, "Not Found")
+
+    def _curation(
+        self, method: str, job_id: str, what: str, query: dict[str, str], body: Any
+    ) -> httpx.Response:
+        if what not in self.features:
+            return _detail(404, "Not Found")
+        if (method, what) not in {
+            ("GET", "quality"), ("POST", "review"),
+            ("GET", "blocks"), ("POST", "blocks"), ("DELETE", "blocks"),
+        }:  # fmt: skip
+            return _detail(405, "Method Not Allowed")
+        if job_id not in self.jobs:
+            return _detail(404, f"unknown job '{job_id}'")
+        blocks = self.blocks.setdefault(job_id, {})
+        rows = self.documents.setdefault(job_id, [])
+        if what == "quality":
+            flagged = [
+                {
+                    "source": row["source"],
+                    "rel_path": row["rel_path"],
+                    "status": row["status"],
+                    "run_id": None,
+                    **row["quality"],
+                }
+                for row in rows
+                if row.get("quality")
+            ]
+            offset, limit = int(query.get("offset", 0)), int(query.get("limit", 50))
+            return _json(200, {"total": len(flagged), "items": flagged[offset : offset + limit]})
+        if method == "GET":
+            return _json(200, {"items": [blocks[source] for source in sorted(blocks)]})
+        if method == "DELETE":
+            if blocks.pop(query["source"], None) is None:
+                return _detail(404, f"'{query['source']}' is not blocked")
+            return _json(200, {"unblocked": query["source"]})
+        self.curation_bodies.append((job_id, what, body))
+        source = self.jobs[job_id].get("source") or {}
+        prefix = f"{source.get('type')}://{source.get('label')}/"
+        tracked = {row["source"]: row for row in rows}
+        for name in body["sources"]:
+            if name not in tracked and not name.startswith(prefix):
+                return _detail(422, f"'{name}' is no document of job '{job_id}'")
+        if body.get("decision") == "approve":
+            self.approvals.setdefault(job_id, set()).update(body["sources"])
+            return _json(200, {"approved": len(body["sources"])})
+        removed = 0
+        for name in body["sources"]:
+            blocks[name] = {
+                "source": name,
+                "reason": body.get("reason")
+                or ("rejected in review" if what == "review" else None),
+                "blocked_by": body.get("by"),
+                "blocked_at": "2026-12-18T10:00:00+00:00",
+            }
+            removed += name in tracked and tracked[name]["status"] == "indexed"
+        self.documents[job_id] = [row for row in rows if row["source"] not in blocks]
+        done = "blocked" if what == "blocks" else "rejected"
+        return _json(200, {done: len(body["sources"]), "removed": removed})
+
+    def index_approved(self, job_id: str) -> None:
+        """What the next run does with the approved documents."""
+        for row in self.documents.get(job_id, []):
+            if row["source"] in self.approvals.get(job_id, set()):
+                row.update(status="indexed", chunk_count=1)
 
     def _sandbox(self, method: str, rest: list[str], body: Any) -> httpx.Response:
         if "sandbox" not in self.features:

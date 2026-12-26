@@ -5,6 +5,7 @@
 // and the buttons name what they do in `data-backup-action`, which one listener on the
 // document dispatches -- so the rows htmx swaps in need nothing run for them. The Alpine
 // components of the page are registered here, before Alpine starts (base.html, block `page_modules`).
+import { ragDetail } from "../core/actions.js";
 import { csrfToken } from "../core/csrf.js";
 import { escapeHtml, fmt, fmtHtml, fmtPlural } from "../core/format.js";
 import { readIsland } from "../core/islands.js";
@@ -31,11 +32,11 @@ function toastText(type, text) {
   toaster.show(type, escapeHtml(text));
 }
 
-// Shared error extraction: the API answers with {detail: ...} on every 4xx.
+// Shared error extraction: the API answers with {detail: ...} on every 4xx, a sentence or an
+// object that carries it in `message`.
 async function _apiError(r) {
   try {
-    const e = await r.json();
-    return e.detail || JSON.stringify(e);
+    return ragDetail(await r.json(), r.status);
   } catch (_) {
     return String(r.status);
   }
