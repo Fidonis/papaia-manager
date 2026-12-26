@@ -78,6 +78,10 @@
   "ed_lands_at": _("lands at {name}"),
   "ed_close": _("close call"),
   "ed_abstains": _("the map abstains"),
+  "ed_adjust_fields": _("This entry has an adjustment that wins over the entry itself. It holds: {fields}. The form shows what applies of it and saves changes into it; fields it holds that the form does not show stay as they are."),
+  "ed_adjust_empty": _("This entry has an adjustment with nothing in it. It changes nothing and can be removed."),
+  "ed_adjust_ask": _("The whole adjustment goes: {fields}. The entry then applies as it is written; fields the form does not show go too. Remove it?"),
+  "ed_adjust_gone": _("The adjustment is removed. The map is rendered without it."),
   "ed_not_routable": _("Agents are found by their delegation text, not by questions; the probe does not apply."),
   "ed_degraded": _("The embedding model can't be reached; the probe used the word-based fallback."),
   "ed_unsaved": _("Unsaved changes"),
@@ -242,7 +246,7 @@
 
   {# ── entry editor ────────────────────────────────────────────────────────── #}
   {% macro mark(key) -%}
-  <span x-show="ed.origin !== 'own' && ed.mode === 'edit'" class="ml-1 inline-flex items-center gap-1 align-middle">
+  <span x-show="adjusts()" class="ml-1 inline-flex items-center gap-1 align-middle">
     <span x-show="!isChanged('{{ key }}')" class="badge badge-ghost badge-xs" x-text="T.ed_from_declaration.replace('{origin}', ed.declared_by)"></span>
     <span x-show="isChanged('{{ key }}')" class="badge badge-info badge-xs" x-text="T.ed_changed"></span>
     <button type="button" x-show="ed.overridden.includes('{{ key }}') && !ed.reset.includes('{{ key }}')" class="link text-xs" @click="resetField('{{ key }}')">{% trans %}reset{% endtrans %}</button>
@@ -278,6 +282,16 @@
             <h3 class="font-brand text-base font-bold" x-text="ed.f.system || ed.id || '…'"></h3>
             <span x-show="ed.mode === 'edit'" class="font-mono text-xs text-pk-text-muted" x-text="ed.id"></span>
             <span x-show="ed.origin !== 'own' && ed.mode === 'edit'" class="ml-auto text-xs text-pk-text-muted">{% trans %}Changes are saved as an adjustment in overrides.yaml; the add-on's declaration stays as it is.{% endtrans %}</span>
+          </div>
+
+          <div x-show="hasAdjustment()" class="alert alert-warning block text-sm" role="status">
+            <p x-text="adjustmentText()"></p>
+            <p class="mt-1 flex flex-wrap items-center gap-2">
+              <button type="button" x-show="!ed.confirmReset" class="btn btn-sm" :disabled="ed.busy" @click="ed.confirmReset = true">{% trans %}Remove the adjustment{% endtrans %}</button>
+              <span x-show="ed.confirmReset" x-text="resetAllText()"></span>
+              <button type="button" x-show="ed.confirmReset" class="btn btn-error btn-sm" :disabled="ed.busy" @click="resetAll()">{% trans %}Yes, remove the adjustment{% endtrans %}</button>
+              <button type="button" x-show="ed.confirmReset" class="btn btn-ghost btn-sm" @click="ed.confirmReset = false">{% trans %}Keep{% endtrans %}</button>
+            </p>
           </div>
 
           <div x-show="ed.drafted" class="alert alert-info text-sm"><span x-text="ed.draftNote"></span></div>
@@ -416,7 +430,7 @@
             </template>
           </div>
           <div x-show="ed.showYaml">
-            <p class="text-xs text-pk-text-muted" x-text="ed.origin === 'own' || ed.mode === 'new' ? 'overlay/knowledge-map/sources.yaml' : 'overlay/knowledge-map/overrides.yaml'"></p>
+            <p class="text-xs text-pk-text-muted" x-text="(ed.origin === 'own' && !ed.adjusted) || ed.mode === 'new' ? 'overlay/knowledge-map/sources.yaml' : 'overlay/knowledge-map/overrides.yaml'"></p>
             <pre class="max-h-80 overflow-auto rounded-box bg-base-200 p-3 text-xs" x-text="yamlPreview()"></pre>
           </div>
         </div>

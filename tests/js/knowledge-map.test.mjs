@@ -334,3 +334,54 @@ test("a role typed but not confirmed with Enter is saved with the entry", async 
   await map.saveEditor();
   assert.deepEqual(JSON.parse(sent[0].options.body).fields.required_roles, ["legal"]);
 });
+
+test("a refused decision reloads the list and keeps the reason", async () => {
+  const answers = [
+    () => reply(409, { detail: "changed, so it was not accepted" }),
+    () => reply(200, { suggestions: [{ id: "bbbbbbbbbbbb", kind: "example_query" }] }),
+  ];
+  const { map, sent } = setup(() => answers.shift()());
+  map.suggestions = [{ id: "aaaaaaaaaaaa", kind: "example_query", confirmed: true }];
+  await map.decide(map.suggestions[0], "accepted");
+  assert.equal(sent[1].url, "/api/v1/knowledge-map/suggestions?days=28");
+  assert.deepEqual(map.suggestions.map((s) => s.id), ["bbbbbbbbbbbb"]);
+  assert.match(map.message, /not accepted/);
+  assert.equal(map.busy, false);
+});
+
+test("an own entry with an override is edited like an adjusted one", () => {
+  const { map } = setup();
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjusted: true, overridden: ["example_queries"],
+    f: { ...map.blankForm(), system: "Canteen" } });
+  assert.equal(map.adjusts(), true);
+  assert.match(map.yamlPreview(), /^sources:\n  own\.canteen:/);
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjusted: false, overridden: [], f: { ...map.blankForm(), system: "Canteen" } });
+  assert.equal(map.adjusts(), false);
+  assert.match(map.yamlPreview(), /^sources:\n  - id: /m);
+  map.openEditor({ mode: "edit", id: "wiki.main", origin: "declared", overridden: [], f: { ...map.blankForm(), system: "Wiki" } });
+  assert.equal(map.adjusts(), true);
+});
+
+test("an own entry with any override names what it holds and can drop it whole", async () => {
+  const { map, sent } = setup(() => reply(202, { job_id: "j1" }));
+  map.follow = async () => true;
+  map.editEntry = async () => {};
+  map.T.ed_adjust_fields = "holds: {fields}";
+  map.T.ed_adjust_empty = "empty";
+  map.T.ed_adjust_ask = "goes: {fields}";
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjusted: false, adjustment: ["counter_examples", "owner"], revision: "r1",
+    f: { ...map.blankForm(), system: "Canteen" } });
+  assert.equal(map.hasAdjustment(), true);
+  assert.equal(map.adjustmentText(), "holds: counter_examples, owner");
+  assert.equal(map.resetAllText(), "goes: counter_examples, owner");
+  await map.resetAll();
+  assert.equal(sent[0].url, "/api/v1/knowledge-map/entries/own.canteen/adjustment");
+  assert.equal(sent[0].options.method, "DELETE");
+  assert.deepEqual(JSON.parse(sent[0].options.body), { revision: "r1" });
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjustment: [], f: { ...map.blankForm() } });
+  assert.equal(map.adjustmentText(), "empty");
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", f: { ...map.blankForm() } });
+  assert.equal(map.hasAdjustment(), false);
+  map.openEditor({ mode: "edit", id: "wiki.main", origin: "declared", adjustment: null, f: { ...map.blankForm() } });
+  assert.equal(map.hasAdjustment(), false);
+});

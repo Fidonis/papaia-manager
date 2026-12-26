@@ -13525,3 +13525,33 @@ msgstr "%(id)s: Die Rollen sind keine Liste von Rollennamen. Entfernen Sie unter
 #, python-format
 msgid "%(id)s: the roles of an access path are not a list of role names. Correct them under Files → %(file)s first."
 msgstr "%(id)s: Die Rollen eines Zugangswegs sind keine Liste von Rollennamen. Korrigieren Sie sie zuerst unter Dateien → %(file)s."
+
+msgid "The suggestion changed after you opened the list, so it was not accepted. The list is reloaded; decide again on what it shows."
+msgstr "Der Vorschlag hat sich geändert, nachdem Sie die Liste geöffnet haben, und wurde deshalb nicht übernommen. Die Liste wird neu geladen; entscheiden Sie erneut über das, was sie zeigt."
+
+msgid "This entry has an adjustment that wins over the entry itself. It holds: {fields}. The form shows what applies of it and saves changes into it; fields it holds that the form does not show stay as they are."
+msgstr "Dieser Eintrag hat eine Anpassung, die vor dem Eintrag selbst gilt. Sie enthält: {fields}. Das Formular zeigt, was davon gilt, und speichert Änderungen darin; Felder, die sie enthält und das Formular nicht zeigt, bleiben unverändert."
+
+msgid "This entry has an adjustment with nothing in it. It changes nothing and can be removed."
+msgstr "Dieser Eintrag hat eine Anpassung ohne Inhalt. Sie ändert nichts und kann entfernt werden."
+
+msgid "The whole adjustment goes: {fields}. The entry then applies as it is written; fields the form does not show go too. Remove it?"
+msgstr "Die ganze Anpassung entfällt: {fields}. Der Eintrag gilt dann, wie er geschrieben ist; auch Felder, die das Formular nicht zeigt, entfallen. Entfernen?"
+
+msgid "The adjustment is removed. The map is rendered without it."
+msgstr "Die Anpassung ist entfernt. Die Landkarte wird ohne sie neu erzeugt."
+
+msgid "Remove the adjustment"
+msgstr "Anpassung entfernen"
+
+msgid "Yes, remove the adjustment"
+msgstr "Ja, Anpassung entfernen"
+
+msgid "%(id)s has an adjustment. Remove the adjustment in the editor first, then remove the entry."
+msgstr "%(id)s hat eine Anpassung. Entfernen Sie zuerst im Editor die Anpassung und danach den Eintrag."
+
+msgid "This entry is declared elsewhere: reset its changed fields in the editor."
+msgstr "Dieser Eintrag ist anderswo deklariert: Setzen Sie seine geänderten Felder im Editor zurück."
+
+msgid "This entry has no adjustment."
+msgstr "Dieser Eintrag hat keine Anpassung."
