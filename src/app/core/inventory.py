@@ -125,13 +125,13 @@ def core_inventory(
     `status.core_inventory` skips it.
     """
     root = Path(workspace_dir) / "papaia" / "src" / "docker-compose.yml"
-    document = _load_yaml(root)
+    document = load_compose(root)
     if document is None:
         return []
 
     expected: list[ExpectedService] = []
-    for fragment in _include_paths(document, root.parent):
-        for service, body in _services(_load_yaml(fragment)).items():
+    for fragment in include_paths(document, root.parent):
+        for service, body in _services(load_compose(fragment)).items():
             declared = _profiles(body)
             # A service without `profiles` is unconditional in Compose. None of
             # the shipped fragments does this today, but reading it as "always
@@ -142,6 +142,29 @@ def core_inventory(
                 continue
             expected.append(_expected(service, body, fallback_module=UNGROUPED_MODULE))
     return expected
+
+
+def added_services(
+    shipped: Iterable[dict[str, Any]],
+    added: Iterable[dict[str, Any]],
+    profiles: set[str],
+    *,
+    fallback_module: str,
+) -> list[ExpectedService]:
+    """The services that only the `added` documents (override files) bring: named in no
+    shipped document, with an image or a build of their own, and of an active profile."""
+    known = {name for document in shipped for name in _services(document)}
+    merged: dict[str, dict[str, Any]] = {}
+    for document in added:
+        for name, body in _services(document).items():
+            if name not in known:
+                merged.setdefault(name, {}).update(body)
+    return [
+        _expected(name, body, fallback_module=fallback_module)
+        for name, body in sorted(merged.items())
+        if ("image" in body or "build" in body)
+        and (not _profiles(body) or _profiles(body) & profiles)
+    ]
 
 
 def expected_core(config_dir: str, workspace_dir: str) -> list[ExpectedService]:
@@ -206,7 +229,7 @@ def addon_inventory(
     to the add-on's own name. Without it such an add-on would land in the
     `other` bucket and read as a stray container rather than as itself.
     """
-    document = _load_yaml(Path(addon_path) / "docker-compose.yml")
+    document = load_compose(Path(addon_path) / "docker-compose.yml")
     on = _addon_profiles(Path(addon_path), core_profiles)
     return [
         replace(_expected(service, body, fallback_module=fallback_module), profiles=frozenset())
@@ -259,7 +282,7 @@ def _restart(body: dict[str, Any]) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _load_yaml(path: Path) -> dict[str, Any] | None:
+def load_compose(path: Path) -> dict[str, Any] | None:
     """Parse one Compose file, or None if it cannot be read.
 
     Unreadable is a normal state here: the workspace is a bind mount that may
@@ -277,7 +300,7 @@ def _load_yaml(path: Path) -> dict[str, Any] | None:
     return document
 
 
-def _include_paths(document: dict[str, Any], base: Path) -> list[Path]:
+def include_paths(document: dict[str, Any], base: Path) -> list[Path]:
     """Resolve the `include:` entries of a Compose file.
 
     Compose accepts both the short form (a path string) and the long form

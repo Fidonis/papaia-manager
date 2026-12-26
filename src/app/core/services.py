@@ -660,8 +660,15 @@ def declared_restart_policies(
 # ---------------------------------------------------------------------------
 
 
-def addon_projects(config_dir: str, workspace_dir: str) -> dict[str, list[ExpectedService]]:
-    """Compose project name to declared services, for every active add-on.
+@dataclass(frozen=True)
+class ActiveAddon:
+    name: str
+    project: str
+    path: Path
+
+
+def active_addons(config_dir: str, workspace_dir: str) -> list[ActiveAddon]:
+    """Every active add-on with its Compose project and its directory.
 
     The project name is `state.addon_project`: the one the add-on's entry records,
     or the directory's basename for an entry an earlier core wrote. That is what
@@ -673,8 +680,7 @@ def addon_projects(config_dir: str, workspace_dir: str) -> dict[str, list[Expect
     resolved against the workspace, the root the manifest is relative to.
     """
     deployment = load_deployment_yaml(config_dir)
-    core_profiles = active_profiles(config_dir)
-    projects: dict[str, list[ExpectedService]] = {}
+    addons: list[ActiveAddon] = []
     for name, entry in deployment_addons_by_name(deployment).items():
         if not entry.get("active", False):
             continue
@@ -684,10 +690,23 @@ def addon_projects(config_dir: str, workspace_dir: str) -> dict[str, list[Expect
         path = Path(raw_path)
         if not path.is_absolute():
             path = Path(workspace_dir) / path
-        projects[addon_project(entry, name)] = addon_inventory(
-            str(path), fallback_module=name, core_profiles=core_profiles
-        )
-    return projects
+        addons.append(ActiveAddon(name, addon_project(entry, name), path))
+    return addons
+
+
+def addon_services(addon: ActiveAddon, core_profiles: set[str]) -> list[ExpectedService]:
+    return addon_inventory(
+        str(addon.path), fallback_module=addon.name, core_profiles=core_profiles
+    )
+
+
+def addon_projects(config_dir: str, workspace_dir: str) -> dict[str, list[ExpectedService]]:
+    """Compose project name to declared services, for every active add-on."""
+    core_profiles = active_profiles(config_dir)
+    return {
+        addon.project: addon_services(addon, core_profiles)
+        for addon in active_addons(config_dir, workspace_dir)
+    }
 
 
 def native_health(check: NativeCheck | None) -> ServiceHealth:

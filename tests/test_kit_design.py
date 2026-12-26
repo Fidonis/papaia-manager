@@ -141,7 +141,8 @@ def test_the_page_list_names_every_full_page_template() -> None:
     full = {p.name for p in templates_dir.glob("*.html")} - {"base.html", "error.html"}
     # One row per full-page template: the templates the routes of the list render.
     rendered = {
-        "dashboard.html", "services.html", "host.html", "models.html", "jobs.html",
+        "dashboard.html", "services.html", "host.html", "outgoing.html", "models.html",
+        "jobs.html",
         "job_log.html", "addons.html", "addon_detail.html", "addon_upgrade.html",
         "modules.html", "catalogs.html", "connections.html", "collections.html",
         "embedding.html", "ingest_jobs.html", "ingest_job_edit.html", "ingest_job.html",
