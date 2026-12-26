@@ -17,7 +17,9 @@ based on merged pull requests; this file mirrors the published releases.
   or that none are recorded, and why: set by the operator, professional secrecy, or the standard
   setting. The map server's own value is the one shown; where the render's settings name another,
   the line says that it applies after a restart. It needs a core that writes `telemetry` into
-  `knowledge-map/lints.yaml` (Fidonis/papaia#1007); with an older core the tab is unchanged.
+  `knowledge-map/lints.yaml` (Fidonis/papaia#1007); with an older core the tab is unchanged. The
+  learning mode *off* is described as recording no question texts instead of nothing, because the
+  map server still records results without text.
 - The AI map's **Usage & quality** tab can show the last 30 days besides the last 14, says when the
   map server records nothing or keeps fewer days than chosen, and offers the questions that got no
   source as a CSV download (`GET /api/v1/knowledge-map/unmatched.csv?days=14|30&confirm_no_personal_data=true`,

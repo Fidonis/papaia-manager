@@ -10515,8 +10515,8 @@ msgstr "Governance → Modelle: Bestätigen Sie die vorgeschlagene Stufe %(sugge
 msgid "not assessable"
 msgstr "nicht bewertbar"
 
-msgid "off: nothing is recorded"
-msgstr "aus: nichts wird aufgezeichnet"
+msgid "off: question texts are not recorded"
+msgstr "aus: Fragetexte werden nicht aufgezeichnet"
 
 msgid "aggregated: need texts are masked"
 msgstr "aggregiert: Anfragetexte werden maskiert"
@@ -10533,8 +10533,8 @@ msgstr "Fragetexte werden {days} Tage aufbewahrt."
 msgid "No question texts are recorded, only results without text, for {days} days."
 msgstr "Es werden keine Fragetexte aufgezeichnet, nur Ergebnisse ohne Text, {days} Tage lang."
 
-msgid "Question texts are kept for {days} days, without mail addresses and numbers; names can be included."
-msgstr "Fragetexte werden {days} Tage aufbewahrt, ohne Mailadressen und Nummern; Namen können enthalten sein."
+msgid "Question texts are kept for {days} days with mail addresses, IBANs, phone numbers and long numbers masked; names can be included."
+msgstr "Fragetexte werden {days} Tage aufbewahrt; Mailadressen, IBANs, Telefonnummern und lange Nummern sind maskiert, Namen können enthalten sein."
 
 msgid "Question texts are kept for {days} days, word for word."
 msgstr "Fragetexte werden {days} Tage wörtlich aufbewahrt."
