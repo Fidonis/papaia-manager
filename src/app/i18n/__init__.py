@@ -34,7 +34,8 @@ Rules when writing a text the user reads:
   `tests/test_i18n_static.py` fails on `_()` that runs at import time.
 - Caches read by several people never hold a translated text.
 - Not translated, on purpose: log lines, audit parameters, job titles and job logs, notification
-  emails and webhooks, upgrade runner markers, anything the operator or an add-on catalog
+  emails and webhooks, the sentences of the reachability export (a file kept as evidence reads the
+  same in every language), upgrade runner markers, anything the operator or an add-on catalog
   supplies, and what Keycloak or `papaia-ctl` return. Code outside a request runs in English.
 - Never build a sentence from translated words; give each variant its own whole sentence.
 

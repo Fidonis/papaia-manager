@@ -6,11 +6,14 @@ and from LiteLLM's model list; LiteLLM that can't be
 read is stated in the answer and the view is evaluated from the files alone. Every change
 builds the new `governance.yaml` from the one the page read and goes through the same
 compare-and-swap job as the operator files (202 with the job id). The fact export is a download
-for the operator's own GRC, CMDB or wiki.
+for the operator's own GRC, CMDB or wiki; the reachability export is a static report for the
+data protection and information security officers, with an optional comparison against an
+earlier one.
 """
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
@@ -23,6 +26,7 @@ from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
 from app.core import knowledge_map as km
 from app.core import knowledge_map_governance as gov
+from app.core import knowledge_map_reachability as reach
 from app.core.audit import write_audit_entry
 from app.core.knowledge_map_jobs import ACTION, write_callback
 from app.i18n import gettext
@@ -268,6 +272,86 @@ def _generator() -> str:
     return f"papaia-manager {version}" if version else "papaia-manager"
 
 
+def _download(content: str, media: str, name: str) -> Response:
+    return Response(
+        content=content.encode("utf-8"),
+        media_type=media,
+        headers={
+            "Content-Disposition": f'attachment; filename="knowledge-map-{name}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+# The largest earlier report the comparison reads; a report of a large installation is far
+# below it.
+_MAX_PREVIOUS_BYTES = 4 * 1024 * 1024
+
+
+async def _previous_report(request: Request) -> Any:
+    """The `previous` of the request body: None when there is none. Size and nesting are
+    bounded here, so no body can cost more than a refusal."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > _MAX_PREVIOUS_BYTES:
+        raise HTTPException(status_code=413, detail=gettext("The previous file is too large."))
+    # A chunked body has no length up front: read it in pieces and stop at the limit.
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > _MAX_PREVIOUS_BYTES:
+            raise HTTPException(status_code=413,
+                                detail=gettext("The previous file is too large."))
+        chunks.append(chunk)
+    raw = b"".join(chunks)
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(status_code=422, detail=gettext("The body is not valid JSON.")) \
+            from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail=gettext("The body is not valid JSON."))
+    return payload.get("previous")
+
+
+def _reachability(settings: Settings, previous: Any) -> dict[str, Any]:
+    report = reach.build(settings.papaia_config_dir, datetime.now(tz=UTC), _generator())
+    if previous is not None:
+        try:
+            report["changes"] = reach.compare(previous, report)
+        except reach.ReachabilityError as exc:
+            raise HTTPException(status_code=422, detail=gettext(
+                "The previous file is not an export of this report in this version.")) from exc
+    return report
+
+
+def _audit_reachability(settings: Settings, user: OIDCClaims, name: str, digest: str) -> None:
+    # The papaia.audit/1 schema has `detail.statement_hash`, but the manager's `build_row` takes
+    # no `detail`. Until it does, the digest goes where the local log keeps comparable data: the
+    # params of the entry.
+    write_audit_entry(
+        settings.papaia_config_dir,
+        user=_user_id(user),
+        action="knowledge-map.export",
+        target=f"knowledge-map:{name}",
+        params={"content_sha256": digest},
+    )
+
+
+@router.post("/export/reachability.json")
+async def export_reachability_with_changes(
+    request: Request,
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    """The reachability report with a `changes` section against an earlier one (body
+    `{"previous": <reachability.json>}`; without it the answer equals the download)."""
+    verify_csrf(request)
+    report = _reachability(settings, await _previous_report(request))
+    _audit_reachability(settings, user, "reachability.json", report["content_sha256"])
+    return _download(reach.report_json(report), "application/json", "reachability.json")
+
+
 @router.get("/export/{name}")
 async def export(
     name: str,
@@ -275,7 +359,14 @@ async def export(
     settings: Annotated[Settings, Depends(get_settings)],
     transport: LitellmTransport,
 ) -> Response:
-    """The facts of the map as JSON or as CSV (entries only), for import elsewhere."""
+    """The facts of the map as JSON or as CSV (entries only), or the reachability report, for
+    import or review elsewhere."""
+    if name in reach.EXPORTS:
+        report = _reachability(settings, None)
+        _audit_reachability(settings, user, name, report["content_sha256"])
+        if name == "reachability.json":
+            return _download(reach.report_json(report), "application/json", name)
+        return _download(reach.report_csv(report), "text/csv; charset=utf-8", name)
     if name not in gov.EXPORTS:
         raise HTTPException(status_code=404, detail=gettext("Unknown export."))
     view = await _view(settings, transport)
@@ -290,11 +381,4 @@ async def export(
         action="knowledge-map.export",
         target=f"knowledge-map:{name}",
     )
-    return Response(
-        content=content.encode("utf-8"),
-        media_type=media,
-        headers={
-            "Content-Disposition": f'attachment; filename="knowledge-map-{name}"',
-            "Cache-Control": "no-store",
-        },
-    )
+    return _download(content, media, name)

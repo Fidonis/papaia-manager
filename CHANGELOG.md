@@ -24,6 +24,15 @@ based on merged pull requests; this file mirrors the published releases.
   audited as `knowledge-map.export`). The list is the map server's own aggregate: it masks contact
   details and long numbers but not names, so the download needs the confirmation that the list names no
   person. Floor, profile minimum, limit and covered days are columns of the file.
+- The AI map's governance export offers a reachability report as `reachability.json` and
+  `reachability.csv`: per role, source and access path the class, personal data, record-of-processing
+  reference and exceptions, and a separate table of the model routes with class and tier. What the
+  inputs do not state reads `not determined`, missing inputs are named, and the report says that it
+  documents configuration and is no proof of enforcement. Its content hash is written to the audit
+  log, and posting an earlier report adds a `changes` section. What it does not show (roles
+  recorded in the map and not the rights in the target systems, servers set up only in the
+  workplace, access through agents, the chat not bound to the map) is stated first in both files
+  and next to the export buttons.
 - An ingest job has a tab *Quality* with the documents waiting for a decision, the ones with a
   quality flag and the block list. An administrator approves or rejects documents, removes them
   from the index for good and allows them again; the job editor offers *Approval before
