@@ -10,9 +10,10 @@ or by accepting a suggestion, is a queued job (202 with the job id), see
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
 from app.auth.csrf import verify_csrf
@@ -21,6 +22,7 @@ from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
 from app.core import knowledge_map as km
 from app.core import knowledge_map_entries as entries
+from app.core import knowledge_map_unmatched as unmatched
 from app.core.audit import write_audit_entry
 from app.core.jobs import JobQueue
 from app.core.knowledge_map_client import MapServerClient, MapServerError
@@ -152,6 +154,54 @@ async def stats(
         return await _client(settings, transport).stats(days)
     except MapServerError as exc:
         raise _unavailable(exc) from exc
+
+
+@router.get("/unmatched.csv")
+async def unmatched_export(
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+    transport: KnowledgeMapTransport,
+    days: int = 14,
+    confirm_no_personal_data: bool = False,
+) -> Response:
+    """The questions the map could not answer, for 14 or 30 days, as the map server aggregates
+    them. The server masks contact details and long numbers, not names, and the file leaves its
+    retention, so the administrator confirms that the list names no person, as for a suggestion
+    that carries text. Audited like the fact export."""
+    if days not in unmatched.PERIODS:
+        raise HTTPException(status_code=422, detail=gettext("The period is 14 or 30 days."))
+    if not confirm_no_personal_data:
+        raise HTTPException(
+            status_code=422,
+            detail=gettext(
+                "Confirm that the text contains no names of persons before downloading it."
+            ),
+        )
+    try:
+        stats_ = await _client(settings, transport).stats(days)
+        content = unmatched.to_csv(stats_, days)
+    except MapServerError as exc:
+        raise _unavailable(exc) from exc
+    except unmatched.UnexpectedAnswerError as exc:
+        raise HTTPException(
+            status_code=502, detail=gettext("The AI map server sent an unexpected answer.")
+        ) from exc
+    write_audit_entry(
+        settings.papaia_config_dir,
+        user=_user_id(user),
+        action="knowledge-map.export",
+        target=f"knowledge-map:unmatched-{days}d",
+        params={"days": days, "rows": len(unmatched.rows(stats_)), "confirmed": True},
+    )
+    name = f"knowledge-map-unmatched-{days}d-{datetime.now(tz=UTC):%Y%m%d}.csv"
+    return Response(
+        content=content.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/eval/history")
