@@ -22,6 +22,9 @@ based on merged pull requests; this file mirrors the published releases.
   search and reranking) and says how many questions came better or worse than in the run before
   with the same questions. With k above 10 a run asks for
   k hits; before, Hit@k was counted over ten.
+- The page **Outside access** (Monitor) shows which service may reach what outside the
+  installation: the allow lists of papaia-egress, and the services that have a way out of their
+  own, which no list limits.
 - While the RAG system is on, the manager writes `platform/rag-collections.json` for the
   knowledge map of the core: data class, read roles and last successful ingest run of each
   collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of
