@@ -128,6 +128,11 @@ based on merged pull requests; this file mirrors the published releases.
 - The catalog declaration names `rag.uploads` at `https://manager-tls:8443`, the TLS
   bridge the core runs in front of the manager, so that a caller can send a person's token
   (Fidonis/papaia#952). The manager's own pages keep their address.
+- The manager runs papaia-kit 0.6.0 in place of 0.4.0.
+  Where the sidebar scrolls in a low window, a band at its edge shows that more
+  entries lie beyond it.
+  Kit 0.6.0 is a visual release: the modules of a suite that render kit UI move to it
+  together.
 
 ## [1.13.0] - 2026-12-23
 
