@@ -53,7 +53,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.core import ctl, gateway, localai_runtime, nodes
+from app.core import ctl, gateway, gateway_switch, localai_runtime, nodes
 from app.core import knowledge_map as km
 from app.core.ctl import (
     MODULE_URL_FLAGS,
@@ -505,8 +505,8 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
             if module.switchable and not supported
             else ""
         )
-        # LiteLLM stays on while every consumer is pointed at it.
-        in_use = enabled and _is_active_gateway(module.name, config_dir)
+        # LiteLLM stays on while consumers are, or may still be, pointed at it.
+        held = _held_note(module.name, config_dir) if enabled else ""
         rows.append(
             {
                 "name": module.name,
@@ -517,17 +517,13 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
                 # A module that is on can always be switched off, unless the core has no
                 # switch for it at all (the chat before 1.11.0).
                 "switchable": module.switchable
-                and not in_use
+                and not held
                 and (supported or (enabled and _core_switches(module, workspace_dir))),
                 "supported": supported,
                 "problem": problem,
                 "link": _link(module, config_dir, enabled=enabled),
                 "link_label": gettext(module.link_label) if module.link_label else "",
-                "note": (
-                    gettext(ACTIVE_GATEWAY_NOTE) % {"title": gateway.title(module.name)}
-                    if in_use
-                    else (gettext(module.note) if module.note else "")
-                ),
+                "note": held or (gettext(module.note) if module.note else ""),
                 "mandatory": module.mandatory,
                 "services": services,
                 "modules": modules,
@@ -574,14 +570,36 @@ ACTIVE_GATEWAY_NOTE = N_(
 )
 
 
-def _is_active_gateway(name: str, config_dir: str) -> bool:
-    return name == gateway.LITELLM and gateway.active_gateway(config_dir) == gateway.LITELLM
+# The same, while a change away from it has not reached the stack.
+PENDING_SWITCH_NOTE = N_(
+    "%(title)s stays on until the change of the model gateway is complete. Start the stack on "
+    "the Services page."
+)
+# Only the record can be removed by hand.
+PENDING_SWITCH_HINT = N_("If it was started on the host with papaia-ctl, delete %(path)s.")
+
+
+def _held_note(name: str, config_dir: str) -> str:
+    """Why LiteLLM cannot be switched off now, or nothing."""
+    if name != gateway.LITELLM:
+        return ""
+    title = gateway.title(name)
+    if gateway.active_gateway(config_dir) == gateway.LITELLM:
+        return gettext(ACTIVE_GATEWAY_NOTE) % {"title": title}
+    if not gateway_switch.pending(config_dir):
+        return ""
+    note = gettext(PENDING_SWITCH_NOTE) % {"title": title}
+    if gateway_switch.recorded(config_dir) is not None:
+        path = gateway_switch.marker_path(config_dir).as_posix()
+        note = f"{note} {gettext(PENDING_SWITCH_HINT) % {'path': path}}"
+    return note
 
 
 def refuse_active_gateway(name: str, config_dir: str) -> None:
-    """Raises ModuleError for switching off the module every consumer is pointed at."""
-    if _is_active_gateway(name, config_dir):
-        raise ModuleError(gettext(ACTIVE_GATEWAY_NOTE) % {"title": gateway.title(name)})
+    """Raises ModuleError for switching off a module consumers are or may be pointed at."""
+    note = _held_note(name, config_dir)
+    if note:
+        raise ModuleError(note)
 
 
 def gateway_selection(config_dir: str, workspace_dir: str) -> dict[str, object] | None:

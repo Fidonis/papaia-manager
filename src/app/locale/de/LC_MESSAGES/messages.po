@@ -14747,3 +14747,26 @@ msgstr "agentgateway hat für dieses Modell keine Kosten erfasst"
 
 msgid "A model without a recorded cost shows no spend however much it is used. agentgateway calculates the cost from its own price list."
 msgstr "Ein Modell ohne erfasste Kosten zeigt keine Ausgaben, gleich wie viel es genutzt wird. agentgateway berechnet die Kosten aus seiner eigenen Preisliste."
+
+#, python-format
+msgid "%(title)s has more rows for %(day)s than can be read, so nothing was exported."
+msgstr "%(title)s hat für %(day)s mehr Zeilen, als gelesen werden können, daher wurde nichts exportiert."
+
+#, python-format
+msgid "%(title)s stays on until the change of the model gateway is complete. Start the stack on the Services page."
+msgstr "%(title)s bleibt eingeschaltet, bis der Wechsel des Modell-Gateways abgeschlossen ist. Starten Sie den Stack auf der Seite „Dienste“."
+
+#, python-format
+msgid "The change could not be recorded, so nothing was changed: %(error)s"
+msgstr "Der Wechsel konnte nicht vermerkt werden, daher wurde nichts geändert: %(error)s"
+
+#, python-format
+msgid "Download the usage recorded by %(title)s (CSV)"
+msgstr "Die von %(title)s erfasste Nutzung herunterladen (CSV)"
+
+msgid "Figures per day and model, not per user or key. Deleting the data removes them."
+msgstr "Werte je Tag und Modell, nicht je Benutzer oder Schlüssel. Beim Löschen der Daten gehen sie verloren."
+
+#, python-format
+msgid "If it was started on the host with papaia-ctl, delete %(path)s."
+msgstr "Wurde er auf dem Host mit papaia-ctl gestartet, löschen Sie %(path)s."

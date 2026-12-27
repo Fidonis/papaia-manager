@@ -39,7 +39,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from itsdangerous import TimestampSigner  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
-from app.core import model_usage  # noqa: E402
+from app.core import litellm as litellm_client  # noqa: E402
+from app.core import model_usage, usage_export  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.routers.models_deps import get_litellm_transport  # noqa: E402
 from tests.fake_litellm import MASTER_KEY, FakeLitellm  # noqa: E402
@@ -260,3 +261,71 @@ def test_the_api_only_reads(admin: TestClient, litellm: FakeLitellm) -> None:
     admin.get(_BASE + "/usage")
 
     assert litellm.methods == {"GET"}
+
+
+# ── the export of LiteLLM's usage ───────────────────────────────────────────
+
+
+def _profiles(config_dir: Path, profiles: str, active: str = "agentgateway") -> None:
+    (config_dir / ".env").write_text(
+        f"COMPOSE_PROFILES={profiles}\nPAPAIA_MODEL_GATEWAY={active}\n", encoding="utf-8"
+    )
+
+
+@pytest.fixture
+def _export_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(usage_export, "utc_today", lambda: TODAY)
+
+
+@pytest.mark.usefixtures("_export_today")
+@pytest.mark.parametrize("paged", [False, True], ids=["whole-years", "halved-windows"])
+def test_the_usage_litellm_recorded_is_exported_in_full(
+    app: FastAPI,
+    config_dir: Path,
+    litellm: FakeLitellm,
+    monkeypatch: pytest.MonkeyPatch,
+    paged: bool,
+) -> None:
+    """Whichever gateway is active; a window with more rows than can be read is split."""
+    _profiles(config_dir, "nginx,litellm,agentgateway")
+    litellm.use(date(2024, 3, 1), "=formula", ok=1)
+    if paged:
+        monkeypatch.setattr(litellm_client, "PAGE_SIZE", 1)
+        monkeypatch.setattr(litellm_client, "MAX_PAGES", 1)
+    answer = _browser(app, "admin").get(f"{_BASE}/usage/litellm.csv")
+
+    assert answer.status_code == 200, answer.text
+    assert answer.headers["content-type"].startswith("text/csv")
+    assert 'filename="litellm-usage-2026-10-24.csv"' in answer.headers["content-disposition"]
+    lines = answer.text.splitlines()
+    assert lines[0] == "date,model,requests,failed_requests,prompt_tokens,completion_tokens,spend"
+    assert lines[1] == "2024-03-01,'=formula,1,0,0,0,0.0"
+    assert lines[-1] == "2026-10-24,gpt-4o-mini,11,1,1000,2000,0.0021"
+    assert len(lines) == 6
+
+
+@pytest.mark.usefixtures("_export_today")
+def test_an_export_that_would_be_short_is_not_made(
+    app: FastAPI, config_dir: Path, litellm: FakeLitellm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _profiles(config_dir, "nginx,litellm,agentgateway")
+    litellm.use(TODAY, "second-model", ok=1)
+    litellm.split_days = True
+    monkeypatch.setattr(litellm_client, "PAGE_SIZE", 1)
+    monkeypatch.setattr(litellm_client, "MAX_PAGES", 1)
+    answer = _browser(app, "admin").get(f"{_BASE}/usage/litellm.csv")
+    assert answer.status_code == 503 and "nothing was exported" in answer.json()["detail"]
+
+
+def test_litellm_is_not_asked_once_it_is_switched_off(
+    app: FastAPI, config_dir: Path, litellm: FakeLitellm
+) -> None:
+    """Its name then belongs to agentgateway, which must not get LiteLLM's key."""
+    _profiles(config_dir, "nginx,agentgateway")
+    answer = _browser(app, "admin").get(f"{_BASE}/usage/litellm.csv")
+    assert answer.status_code == 409 and litellm.requests == []
+
+
+def test_the_export_is_for_administrators(app: FastAPI, litellm: FakeLitellm) -> None:
+    assert _browser(app, "user").get(f"{_BASE}/usage/litellm.csv").status_code == 403
+    assert litellm.requests == []

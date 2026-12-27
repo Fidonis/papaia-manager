@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from app.auth.deps import AdminUser
 from app.config import Settings, get_settings
-from app.core.gateway import Metrics, ModelEntry
+from app.core.audit import write_audit_entry
+from app.core.gateway import LITELLM, GatewayError, Metrics, ModelEntry, title
+from app.core.inventory import active_profiles
 from app.core.model_usage import (
     DEFAULT_RANGE,
     InvalidWindow,
@@ -22,6 +24,8 @@ from app.core.model_usage import (
     load_reading,
     resolve_window,
 )
+from app.core.usage_export import litellm_usage_csv
+from app.i18n import gettext
 from app.routers.models_deps import LitellmTransport
 
 router = APIRouter(prefix="/api/v1/models")
@@ -169,4 +173,36 @@ async def usage(
             )
             for model in report.models
         ],
+    )
+
+
+@router.get("/usage/litellm.csv", response_class=Response)
+async def export_litellm_usage(
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+    transport: LitellmTransport,
+) -> Response:
+    """Everything LiteLLM recorded per day and model, to keep before its data is deleted.
+
+    Only while the module is on: without it LiteLLM's name belongs to the other gateway, which
+    must not be handed LiteLLM's key."""
+    if LITELLM not in active_profiles(settings.papaia_config_dir):
+        raise HTTPException(
+            status_code=409,
+            detail=gettext("Switch %(title)s on first.") % {"title": title(LITELLM)},
+        )
+    try:
+        name, body = await litellm_usage_csv(settings, transport)
+    except GatewayError as exc:
+        raise HTTPException(status_code=503, detail=exc.problem.text()) from exc
+    write_audit_entry(
+        settings.papaia_config_dir,
+        user=user.preferred_username or user.sub,
+        action="models.usage.export",
+        target="gateway:litellm",
+    )
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )

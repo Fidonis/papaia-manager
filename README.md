@@ -440,6 +440,15 @@ the Services page does, so the module keys are issued for the chosen gateway and
 key changes are restarted; chat and other services are briefly interrupted. LiteLLM can be
 chosen only while it is on, and it can't be switched off while it is the active gateway. A core
 without agentgateway shows none of this.
+A change of the active gateway reaches the consumers only with the start of the stack, so until
+then LiteLLM stays on as well. The manager keeps the open change in
+`manager/gateway-switch.json` of the configuration directory and closes it once a start or
+restart of the whole stack from the Services page has succeeded. After `papaia-ctl start` on
+the host it cannot tell: delete that file then. A manager whose own `PAPAIA_MODEL_GATEWAY`
+differs from the root `.env` holds LiteLLM on for the same reason.
+The dialog that switches LiteLLM off links to a CSV file of the usage LiteLLM recorded, one row
+per UTC day and model (not per user or key); agentgateway takes over no history, so this is the
+place to keep it before the data is deleted. It is offered only while LiteLLM is on.
 
 Switching the mail relay or the chat off ends with a realm sync: the realm drops the relay as
 its mail server, and the chat's sign-in addresses and relay. While the chat is off, **Clear
@@ -505,7 +514,9 @@ drop reordering, a live preview of each tile, and one **Save changes** that
 writes the whole file. Hand editing the file keeps working, but a save from the
 UI rewrites the document, so comments are not preserved; a concurrent change on
 the host is detected and refused rather than overwritten. The raw file is also
-editable from the editor's overflow menu. The default tiles (LibreChat, LiteLLM,
+editable from the editor's overflow menu. An existing `tiles.yaml` is never rewritten for a
+change of the model gateway: its **LiteLLM** tile stays until it is edited or removed, and a
+tile for agentgateway is added the same way. The default tiles (LibreChat, LiteLLM,
 Keycloak, NGINX Proxy Manager and Qdrant) show an icon that ships with the
 manager; a tile of an older `tiles.yaml` without an icon gets it by its name, and
 an `icon` set on the tile wins. An `icon` is a path on the manager's own site
@@ -1120,6 +1131,11 @@ the price column is missing and the spend is what agentgateway recorded per requ
 whose provider the listener does not name counts as not internal for the AI map; and without a
 request log database the page lists the models and says that there are no usage figures. The
 link to the gateway's UI is built from `AGENTGATEWAY_PUBLIC_URL`.
+
+With `agentgateway` active, the **service is unhealthy** notification also covers what its
+containers do not show: the gateway does not answer the manager, or it has not applied its
+current configuration. A guard (`model-guard`) that is down is named in the notification of the
+gateway's module.
 
 **AI map.** An admin-only page at `/knowledge-map` with its own sidebar entry, shown while the
 core runs its `knowledge-map` profile (without it, the page links to **Settings > Modules**, where the AI map is switched on). It shows which data the AI reaches, for whom, over which access path
@@ -2088,6 +2104,8 @@ GET    /api/v1/models                        # the models the active gateway ser
 GET    /api/v1/models/usage                  # ?range=7d|30d|90d|month|custom&from=&to= (UTC days):
                                              #   totals, per day and per model; 422 for a window that
                                              #   makes no sense, 503 when the gateway or its usage cannot be read
+GET    /api/v1/models/usage/litellm.csv      # everything LiteLLM recorded per day and model; 409 while
+                                             #   LiteLLM is off, 503 when it cannot be read in full
 GET    /api/v1/knowledge-map                 # the rendered map: entries, findings, warnings, operator files
 GET    /api/v1/knowledge-map/server          # the map server's own view; 503 when it can't be asked
 POST   /api/v1/knowledge-map/simulate        # {need, roles?} route a question as a role set (not recorded)
@@ -2152,14 +2170,14 @@ POST   /api/v1/mail/test-message             # {to} hand one message to the rela
 GET    /api/v1/config/modules                # the optional modules, their state, the LocalAI and voice variants (variants, voice_variants), the revision,
                                              #   gateway: the active model gateway and the choices, null for a core with LiteLLM only
 POST   /api/v1/config/gateway                # {revision, gateway: agentgateway|litellm} 202 with a job, 409 if stale or busy
-GET    /api/v1/config/modules/{name}/info    # localai | web-search | rag | voice | mail | knowledge-map | me | connect: the volumes and settings a switch-off
+GET    /api/v1/config/modules/{name}/info    # litellm | localai | web-search | rag | voice | mail | knowledge-map | me | connect: the volumes and settings a switch-off
                                              #   could delete, the knowledge map's operator files and whether each exists, and the open setup questions (public URL)
                                              #   a switch-on asks
 POST   /api/v1/config/modules/{name}/enable  # {revision, variant?, public_url?, mail?} 202 with a job. variant: localai | voice; public_url: rag | localai; mail: the mail
                                              #   server when none is stored. The RAG system needs no clashing add-on
 POST   /api/v1/config/modules/{name}/disable # {revision, scope?: keep|data|all, operator_files?, confirm?}; 202 with a job. A deletion needs the module name in
                                              #   confirm, and a single host. operator_files: knowledge-map only, also deletes the files written on the AI map page
-GET    /api/v1/config/overlay                # the four editable overlay files and the other files under overlay/
+GET    /api/v1/config/overlay                # the five editable overlay files and the other files under overlay/
 GET    /api/v1/config/overlay/{key}          # librechat | litellm | agentgateway | chatterbox | searxng: content, revision, versions
 POST   /api/v1/config/overlay/{key}/check    # {content} syntax check, nothing is written
 POST   /api/v1/config/overlay/{key}/preview  # {content} the effective result as a diff (needs the core's render-preview)

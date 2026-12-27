@@ -256,6 +256,8 @@ async function openOffDialog(name) {
   const note = offEl("module-off-note");
   note.textContent = [OFF_NOTES[name], row.keep_only].filter(Boolean).join(" ");
   note.classList.toggle("hidden", !note.textContent);
+  // Its figures are gone once the data is deleted.
+  offEl("module-off-export").classList.toggle("hidden", name !== "litellm");
   if (info) renderScopes(name, info);
   syncOffButton();
   offEl("module-off-dialog").showModal();

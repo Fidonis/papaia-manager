@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
+from app.core import gateway_switch, runner, services
 from app.core import knowledge_map as km
-from app.core import runner, services
 from app.core.audit import audit_path
 from app.core.config import history, modules, overlay
 from app.core.config import service as svc
@@ -1310,3 +1310,70 @@ def test_a_waiting_job_keeps_the_stack_from_starting_next_to_it(
     assert stack.started == []
     [entry] = _audit(config)
     assert entry["result"] == "partial"
+
+
+def _stores_the_choice(monkeypatch: pytest.MonkeyPatch, config: str, code: int = 0) -> None:
+    """`setup` as the core does it: it writes the choice, or refuses and leaves it."""
+
+    async def gateway_setup(spec: Any, **kwargs: Any) -> tuple[int, str, str]:
+        if code:
+            return code, "", "ERROR: refused"
+        (Path(config) / ".env").write_text(
+            "COMPOSE_PROFILES=nginx,litellm,agentgateway\n"
+            f"PAPAIA_MODEL_GATEWAY={spec.gateway}\n",
+            encoding="utf-8",
+        )
+        return 0, "", ""
+
+    monkeypatch.setattr(svc, "run_gateway_setup", gateway_setup)
+
+
+def _switch_litellm_off(config: str) -> Any:
+    return svc.disable_callback(
+        module="litellm", scope="all", user="admin", workspace_dir="/w", config_dir=config
+    )
+
+
+def test_litellm_stays_on_until_the_stack_was_started_with_the_other_gateway(
+    tmp_path: Path, run: _Run, stack: _Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The choice is stored, the start fails: consumers still run on LiteLLM."""
+    config = _config(tmp_path, "nginx,litellm,agentgateway")
+    _stores_the_choice(monkeypatch, config)
+    stack.refuse = "docker is not available"
+    with pytest.raises(svc.StepFailedError):
+        _go(_choose(config), _context(tmp_path))
+    with pytest.raises(svc.SetupRefusedError, match="stays on until the change"):
+        _go(_switch_litellm_off(config), _context(tmp_path))
+    assert run.steps == []
+
+    # A change back that the core refuses says nothing about the one that is still open.
+    open_change = gateway_switch.recorded(config)
+    _stores_the_choice(monkeypatch, config, code=3)
+    with pytest.raises(svc.SetupRefusedError):
+        _go(_choose(config, "litellm"), _context(tmp_path))
+    assert gateway_switch.recorded(config) == open_change
+
+
+def test_a_refused_change_leaves_nothing_open(
+    tmp_path: Path, run: _Run, stack: _Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    _stores_the_choice(monkeypatch, config, code=3)
+    with pytest.raises(svc.SetupRefusedError):
+        _go(_choose(config), _context(tmp_path))
+    assert gateway_switch.recorded(config) is None
+
+
+def test_a_change_that_cannot_be_recorded_is_not_made(
+    tmp_path: Path, run: _Run, stack: _Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+
+    def full(*args: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(gateway_switch, "record", full)
+    with pytest.raises(svc.StepFailedError, match="nothing was changed"):
+        _go(_choose(config), _context(tmp_path))
+    assert run.steps == [] and stack.started == []

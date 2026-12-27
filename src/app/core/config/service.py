@@ -40,10 +40,12 @@ content is never written to the job log or the audit log.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
-from app.core import gateway, nodes, runner, services
+from app.core import gateway, gateway_switch, nodes, runner, services
 from app.core import knowledge_map as km
 from app.core.audit import write_audit_entry
 from app.core.config import history, modules, overlay
@@ -479,6 +481,7 @@ def disable_callback(
         skipped: list[str] = []
         # Before anything is stopped: the gateway may have been switched on the host since the
         # job was queued, and `setup` would only refuse after the containers are gone.
+        await gateway_switch.settle(config_dir)
         try:
             modules.refuse_active_gateway(module, config_dir)
         except modules.ModuleError as exc:
@@ -564,6 +567,7 @@ async def _start_stack(*, workspace_dir: str, config_dir: str) -> None:
             raise runner.RunnerError(
                 _("a stack %(target)s is still running") % {"target": existing.target}
             )
+        await gateway_switch.settle(config_dir)
         await runner.clear_runner(existing.name, runner.STACK_KIND)
     await runner.start_stack_action(
         action="start", workspace_dir=workspace_dir, config_dir=config_dir
@@ -590,6 +594,19 @@ def gateway_callback(
     params: dict[str, Any] = {"gateway": name}
 
     async def _callback(ctx: JobContext) -> None:
+        # Recorded before anything changes: once `setup` has stored the choice, LiteLLM must
+        # not be switched off until the stack has been started with it.
+        source = gateway.active_gateway(config_dir)
+        previous = gateway_switch.recorded(config_dir)
+        try:
+            gateway_switch.record(
+                config_dir, gateway_switch.Switch(source, name, datetime.now(UTC))
+            )
+        except OSError as exc:
+            raise StepFailedError(
+                _("The change could not be recorded, so nothing was changed: %(error)s")
+                % {"error": exc.strerror or type(exc).__name__}
+            ) from exc
         ctx.log("[ctl] papaia-ctl setup (the model gateway only)")
         code, out, err = await run_gateway_setup(
             GatewaySetup(name), workspace_dir=workspace_dir, config_dir=config_dir
@@ -598,7 +615,19 @@ def gateway_callback(
             if line.strip():
                 ctx.log(line.rstrip())
         if code != 0:
+            if gateway.active_gateway(config_dir) == source:
+                # Refused: nothing changed, so what was open before is still what is open.
+                if previous is None:
+                    gateway_switch.remove(config_dir)
+                else:
+                    with contextlib.suppress(OSError):
+                        gateway_switch.record(config_dir, previous)
             raise SetupRefusedError(refusal(code, out, err))
+        # Only a start from now on reads the new choice.
+        with contextlib.suppress(OSError):
+            gateway_switch.record(
+                config_dir, gateway_switch.Switch(source, name, datetime.now(UTC))
+            )
         problem = ""
         if others_waiting():
             problem = _("a job is running; wait for it to finish")

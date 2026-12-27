@@ -15,6 +15,7 @@ import re
 import tempfile
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +40,7 @@ from itsdangerous import TimestampSigner  # noqa: E402
 
 import app.main as app_main  # noqa: E402
 from app.config import get_settings  # noqa: E402
-from app.core import runner  # noqa: E402
+from app.core import gateway_switch, runner  # noqa: E402
 from app.core.config import history, modules, overlay, preview, service  # noqa: E402
 from app.core.jobs import JobQueue  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -1601,3 +1602,43 @@ def test_nothing_is_queued_behind_a_change_of_the_gateway(
     )
     assert off.status_code == 409 and "a job is running" in off.json()["detail"]
     assert len(queue.list_jobs()) == 1
+
+
+def test_litellm_stays_on_until_the_change_of_the_gateway_has_arrived(
+    client: TestClient,
+    workspace: Path,
+    config_dir: Path,
+    queue: JobQueue,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """agentgateway is stored as active, but no stack start has read it yet."""
+    _with_agentgateway(workspace)
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", "agentgateway")
+    gateway_switch.record(
+        str(config_dir),
+        gateway_switch.Switch("litellm", "agentgateway", datetime(2026, 1, 1, tzinfo=UTC)),
+    )
+    row = _rows(client)["litellm"]
+    assert row["switchable"] is False and "stays on until the change" in row["note"]
+    answer = _admin(client).post(
+        f"{_BASE}/modules/litellm/disable",
+        json={"revision": _modules_revision(client), "scope": "all", "confirm": "litellm"},
+        headers=_CSRF_HEADER,
+    )
+    assert answer.status_code == 422 and "stays on until" in answer.json()["detail"]
+    assert queue.list_jobs() == []
+
+    async def started(kind: Any = None) -> Any:
+        if kind is not runner.STACK_KIND:
+            return None
+        return runner.RunnerStatus(
+            name="papaia-stack-start",
+            target="start",
+            status="exited",
+            exit_code=0,
+            started_at="2026-01-02T00:00:00.000000001Z",
+            finished_at="",
+        )
+
+    monkeypatch.setattr(runner, "find_runner", started)
+    assert _rows(client)["litellm"]["switchable"] is True

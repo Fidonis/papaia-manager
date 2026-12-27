@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse
 
 from app.auth.deps import AdminUser, PlatformAdmin
 from app.config import Settings, get_settings
-from app.core import gateway, installation, shared_memory
+from app.core import gateway, gateway_switch, installation, shared_memory
 from app.core.config import modules, overlay, preview, service
 from app.core.jobs import Job, JobQueue, JobStatus
 from app.core.mail.settings import DEFAULT_PORTS, SECURITY_MODES
@@ -166,6 +166,7 @@ async def modules_page(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
     """The optional modules and a switch for those that can be switched here."""
+    await gateway_switch.settle(settings.papaia_config_dir)
     return _no_store(
         _templates.TemplateResponse(
             request,

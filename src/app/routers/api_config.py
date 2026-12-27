@@ -25,7 +25,7 @@ from app.auth.csrf import verify_csrf
 from app.auth.deps import AdminUser
 from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
-from app.core import nodes
+from app.core import gateway_switch, nodes
 from app.core.config import history, modules, overlay, preview, service
 from app.core.config.overlay import OverlayError
 from app.core.jobs import JobQueue, JobStatus
@@ -175,6 +175,7 @@ def _read(settings: Settings, key: str) -> overlay.OverlayFile:
 async def get_modules(
     user: AdminUser, settings: Annotated[Settings, Depends(get_settings)]
 ) -> dict[str, Any]:
+    await gateway_switch.settle(settings.papaia_config_dir)
     return {
         "revision": modules.revision(settings.papaia_config_dir),
         "modules": modules.state(settings.papaia_config_dir, settings.papaia_workspace_dir),
@@ -302,6 +303,7 @@ async def disable_module(
     body = await _body(request, DisableBody)
     if not _module_current(settings, name, body.revision):
         raise HTTPException(status_code=409, detail=gettext("This module is not switched on."))
+    await gateway_switch.settle(settings.papaia_config_dir)
     try:
         scope = modules.validate_scope(
             name,
