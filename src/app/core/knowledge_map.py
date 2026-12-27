@@ -164,6 +164,21 @@ def _load(path: Path) -> Any:
         return None
 
 
+TELEMETRY_SOURCES = ("explicit", "professional_secrecy", "default")
+
+
+def _telemetry_view(value: Any) -> dict[str, Any] | None:
+    """What the render says about the map's routing telemetry (`telemetry` in `lints.yaml`:
+    `retention_days`, null where the set value is no number, and `source`), or None where
+    a core does not write it or the block is not in that shape, so the page shows nothing."""
+    if not isinstance(value, dict) or value.get("source") not in TELEMETRY_SOURCES:
+        return None
+    days = value.get("retention_days", False)
+    if days is not None and (isinstance(days, bool) or not isinstance(days, int) or days < 0):
+        return None
+    return {"retention_days": days, "source": value["source"]}
+
+
 def rendered(config_dir: str) -> dict[str, Any]:
     """Every rendered entry, the render's findings and when it ran. An entry that cannot be
     read is skipped: the page shows what is there, the core's render reports the rest."""
@@ -201,6 +216,7 @@ def rendered(config_dir: str) -> dict[str, Any]:
         "policy": _mapping_of(lints.get("policy")),
         "exceptable": [str(c) for c in lints.get("exceptable") or [] if isinstance(c, str)],
         "agents": agents,
+        "telemetry": _telemetry_view(lints.get("telemetry")),
     }
 
 
@@ -543,12 +559,32 @@ def _parsed(state: FileState) -> dict[str, Any]:
     return document
 
 
+def _own_entry(
+    config_dir: str, entry_id: str
+) -> tuple[FileState, dict[str, Any], dict[str, Any]] | None:
+    """(file state, parsed document, the entry) of an entry of the operator's own in
+    `sources.yaml`, else None."""
+    state = read_file(config_dir, "sources")
+    document = copy.deepcopy(_parsed(state))
+    items = document.get("sources")
+    if not isinstance(items, list):
+        return None
+    for item in items:
+        if isinstance(item, dict) and str(item.get("id")) == entry_id:
+            return state, document, item
+    return None
+
+
 def suggestion_change(config_dir: str, suggestion: dict[str, Any]) -> tuple[str, bytes, str]:
     """(file key, new bytes, expected revision) that accepting `suggestion` writes.
 
     A suggestion carries its change ready-made (the map server built and counter-checked it):
     a patch for one entry goes into the overrides, merged key-wise over what is already
-    overridden for that entry; a declaration goes into the own entries unless an entry with
+    overridden for that entry; for an entry of the operator's own it goes into `sources.yaml`,
+    where the entry editor keeps the entry, unless the entry's override already holds one of the
+    changed fields (an override of an earlier accepted suggestion, which wins over the entry at
+    render): then it goes there, or the accepted change would be shadowed; a declaration goes
+    into the own entries unless an entry with
     its id exists; a gold question is appended to the gold set. The written file is plain
     YAML; comments in it are not kept, the previous version is in the history."""
     if suggestion.get("patch") and suggestion.get("target"):
@@ -558,6 +594,12 @@ def suggestion_change(config_dir: str, suggestion: dict[str, Any]) -> tuple[str,
         if not isinstance(sources, dict):
             raise KnowledgeMapError(_("overrides can't be parsed; fix it first."))
         current = sources.get(suggestion["target"])
+        own = _own_entry(config_dir, str(suggestion["target"]))
+        held = isinstance(current, dict) and any(k in current for k in suggestion["patch"])
+        if own is not None and not held:
+            own_state, own_document, item = own
+            item.update(suggestion["patch"])
+            return "sources", _dump(own_document), own_state.revision
         merged = dict(current) if isinstance(current, dict) else {}
         merged.update(suggestion["patch"])
         sources[suggestion["target"]] = merged

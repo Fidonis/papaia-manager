@@ -13,6 +13,18 @@ const T = {
   count_mcp: ["{n} server", "{n} servers"],
   all_roles: "all roles",
   not_set: "not set",
+  telemetry_kept: "Question texts are kept for {days} days.",
+  telemetry_kept_off: "No question texts are recorded, only results without text, for {days} days.",
+  telemetry_kept_aggregate: "Kept {days} days, masked; names can be included.",
+  telemetry_kept_full: "Kept {days} days, word for word.",
+  telemetry_none: "No question texts are recorded.",
+  telemetry_explicit: "The operator has set this.",
+  telemetry_professional_secrecy: "The installation works under professional secrecy.",
+  telemetry_default: "This is the standard setting.",
+  telemetry_not_a_number: "The value in the settings is not a number.",
+  telemetry_restart: "The settings now say: {value}. That applies after the map server is restarted.",
+  telemetry_days_short: "{days} days",
+  telemetry_none_short: "record nothing",
   error: "Something went wrong: {detail}",
   unreachable: "The map server can't be asked: {detail}",
   saved: "Saved.",
@@ -339,6 +351,124 @@ test("a role typed but not confirmed with Enter is saved with the entry", async 
   map.ed.newRole = " legal ";
   await map.saveEditor();
   assert.deepEqual(JSON.parse(sent[0].options.body).fields.required_roles, ["legal"]);
+});
+
+test("a refused decision reloads the list and keeps the reason", async () => {
+  const answers = [
+    () => reply(409, { detail: "changed, so it was not accepted" }),
+    () => reply(200, { suggestions: [{ id: "bbbbbbbbbbbb", kind: "example_query" }] }),
+  ];
+  const { map, sent } = setup(() => answers.shift()());
+  map.suggestions = [{ id: "aaaaaaaaaaaa", kind: "example_query", confirmed: true }];
+  await map.decide(map.suggestions[0], "accepted");
+  assert.equal(sent[1].url, "/api/v1/knowledge-map/suggestions?days=28");
+  assert.deepEqual(map.suggestions.map((s) => s.id), ["bbbbbbbbbbbb"]);
+  assert.match(map.message, /not accepted/);
+  assert.equal(map.busy, false);
+});
+
+test("an own entry with an override is edited like an adjusted one", () => {
+  const { map } = setup();
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjusted: true, overridden: ["example_queries"],
+    f: { ...map.blankForm(), system: "Canteen" } });
+  assert.equal(map.adjusts(), true);
+  assert.match(map.yamlPreview(), /^sources:\n  own\.canteen:/);
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjusted: false, overridden: [], f: { ...map.blankForm(), system: "Canteen" } });
+  assert.equal(map.adjusts(), false);
+  assert.match(map.yamlPreview(), /^sources:\n  - id: /m);
+  map.openEditor({ mode: "edit", id: "wiki.main", origin: "declared", overridden: [], f: { ...map.blankForm(), system: "Wiki" } });
+  assert.equal(map.adjusts(), true);
+});
+
+test("an own entry with any override names what it holds and can drop it whole", async () => {
+  const { map, sent } = setup(() => reply(202, { job_id: "j1" }));
+  map.follow = async () => true;
+  map.editEntry = async () => {};
+  map.T.ed_adjust_fields = "holds: {fields}";
+  map.T.ed_adjust_empty = "empty";
+  map.T.ed_adjust_ask = "goes: {fields}";
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjusted: false, adjustment: ["counter_examples", "owner"], revision: "r1",
+    f: { ...map.blankForm(), system: "Canteen" } });
+  assert.equal(map.hasAdjustment(), true);
+  assert.equal(map.adjustmentText(), "holds: counter_examples, owner");
+  assert.equal(map.resetAllText(), "goes: counter_examples, owner");
+  await map.resetAll();
+  assert.equal(sent[0].url, "/api/v1/knowledge-map/entries/own.canteen/adjustment");
+  assert.equal(sent[0].options.method, "DELETE");
+  assert.deepEqual(JSON.parse(sent[0].options.body), { revision: "r1" });
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjustment: [], f: { ...map.blankForm() } });
+  assert.equal(map.adjustmentText(), "empty");
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", f: { ...map.blankForm() } });
+  assert.equal(map.hasAdjustment(), false);
+  map.openEditor({ mode: "edit", id: "wiki.main", origin: "declared", adjustment: null, f: { ...map.blankForm() } });
+  assert.equal(map.hasAdjustment(), false);
+});
+
+test("removing the adjustment warns before unsaved changes are lost", async () => {
+  const { map, sent } = setup(() => reply(202, { job_id: "j1" }));
+  map.follow = async () => true;
+  map.editEntry = async () => {};
+  map.openEditor({ mode: "edit", id: "own.canteen", origin: "own", adjustment: ["owner"], revision: "r1",
+    f: { ...map.blankForm(), system: "Canteen" } });
+  map.ed.f.system = "Canteen South";
+  await map.resetAll();
+  assert.equal(sent.length, 0);
+  await map.resetAll();
+  assert.equal(sent[0].options.method, "DELETE");
+});
+
+function telemetryLine(telemetry, live, mode) {
+  const { map } = setup();
+  map.telemetry = telemetry;
+  map.usage = live === undefined ? { totals: {} } : { totals: {}, telemetry: { retention_days: live, learning_mode: mode } };
+  return map.telemetryLine();
+}
+
+test("the telemetry line names the days and the source the render reports", () => {
+  assert.equal(telemetryLine({ retention_days: 14, source: "explicit" }, 14),
+    "Question texts are kept for 14 days. The operator has set this.");
+  assert.equal(telemetryLine({ retention_days: 0, source: "explicit" }, 0),
+    "No question texts are recorded. The operator has set this.");
+  assert.equal(telemetryLine({ retention_days: 0, source: "professional_secrecy" }, 0),
+    "No question texts are recorded. The installation works under professional secrecy.");
+  assert.equal(telemetryLine({ retention_days: 30, source: "default" }, 30),
+    "Question texts are kept for 30 days. This is the standard setting.");
+});
+
+test("without the render's block the line stays empty; without a server value the render's value shows", () => {
+  assert.equal(telemetryLine(null, 30), "");
+  assert.equal(telemetryLine({ retention_days: 30, source: "default" }), "Question texts are kept for 30 days. This is the standard setting.");
+});
+
+test("a value that is no number is said so, and the server's value stays the one in effect", () => {
+  assert.equal(telemetryLine({ retention_days: null, source: "explicit" }), "The value in the settings is not a number.");
+  assert.equal(telemetryLine({ retention_days: null, source: "explicit" }, 30),
+    "Question texts are kept for 30 days. The value in the settings is not a number.");
+});
+
+test("another value on the server is the one in effect and a restart is due", () => {
+  assert.equal(telemetryLine({ retention_days: 0, source: "professional_secrecy" }, 30),
+    "Question texts are kept for 30 days. The settings now say: record nothing. That applies after the map server is restarted.");
+  assert.equal(telemetryLine({ retention_days: 7, source: "explicit" }, 0),
+    "No question texts are recorded. The settings now say: 7 days. That applies after the map server is restarted.");
+});
+
+test("the telemetry line says what the learning mode keeps", () => {
+  const set = { retention_days: 30, source: "default" };
+  assert.equal(telemetryLine(set, 30, "off"),
+    "No question texts are recorded, only results without text, for 30 days. This is the standard setting.");
+  assert.equal(telemetryLine(set, 30, "aggregate"),
+    "Kept 30 days, masked; names can be included. This is the standard setting.");
+  assert.equal(telemetryLine(set, 30, "full"), "Kept 30 days, word for word. This is the standard setting.");
+  assert.equal(telemetryLine({ retention_days: 0, source: "explicit" }, 0, "off"),
+    "No question texts are recorded. The operator has set this.");
+});
+
+test("a server that records nothing is not said to keep question texts", () => {
+  const { map } = setup();
+  map.telemetry = { retention_days: 30, source: "default" };
+  map.usage = { totals: {}, telemetry: { enabled: false, retention_days: 30, learning_mode: "aggregate" } };
+  assert.equal(map.telemetryLine(), "No question texts are recorded.");
 });
 
 test("the usage tab asks for the chosen period and names what the list lacks", async () => {

@@ -18,6 +18,13 @@ based on merged pull requests; this file mirrors the published releases.
   Settings > Installation switches what counts of the memory and, with a core that has these
   settings, how knowledge comes about by itself. Needs the core profile `memory`
   (Fidonis/papaia#913).
+- The *Usage & quality* tab of the AI map says in one line how many days question texts are kept
+  or that none are recorded, and why: set by the operator, professional secrecy, or the standard
+  setting. The map server's own value is the one shown; where the render's settings name another,
+  the line says that it applies after a restart. It needs a core that writes `telemetry` into
+  `knowledge-map/lints.yaml` (Fidonis/papaia#1007); with an older core the tab is unchanged. The
+  learning mode *off* is described as recording no question texts instead of nothing, because the
+  map server still records results without text.
 - The AI map's **Usage & quality** tab can show the last 30 days besides the last 14, says when the
   map server records nothing or keeps fewer days than chosen, and offers the questions that got no
   source as a CSV download (`GET /api/v1/knowledge-map/unmatched.csv?days=14|30&confirm_no_personal_data=true`,
@@ -72,6 +79,21 @@ based on merged pull requests; this file mirrors the published releases.
   add-on of another publisher needs (#338).
 
 ### Fixed
+- Accepting a suggestion of the map server (example question, "not here", authoritative source) for
+  an entry of your own now writes the change into `sources.yaml`, where the entry editor keeps the
+  entry. Before, it went into `overrides.yaml`, whose lists win over the entry at render, so a
+  later change of the same field in the editor was saved ("Saved") but never reached the map.
+  Entries an add-on, a module or the inventory declares are still changed by an override.
+- An own entry that already has such an override (from a suggestion accepted with an earlier
+  release) shows in the editor what applies, is saved into that override like a declared entry
+  (changed fields marked, "reset" removes one from it), and a suggestion for a field the override
+  holds is accepted into it, so nothing is lost and what the page confirms is what the map renders.
+  **Remove adjustment** takes the whole override away, fields the form does not show included; the
+  entry itself can be removed after that. A change of either file by someone else while the form is
+  open is refused as a conflict.
+- Accepting a suggestion that changed after the list was read (the map server offers the second
+  suggestion of an entry under a new id once the first was accepted) answers 409 with a text and
+  the page reloads the list, instead of "Unknown suggestion".
 - Install and upgrade requests are checked for the format of the add-on name and of the
   reviewed revision; other values are refused with 422.
 - An encrypted restore point is no longer offered for restore in the browser: the page shows the

@@ -25,6 +25,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     if (!res.ok) {
       const d = data.detail;
       const err = new Error(typeof d === "string" ? d : (d && d.message) || res.statusText);
+      err.status = res.status;
       if (d && Array.isArray(d.problems)) err.problems = d.problems;
       throw err;
     }
@@ -41,7 +42,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     roles === null || !required || !required.length || required.some(r => roles.includes(r));
 
   return {
-    T, tab: "map", entries: [], findings: [], warnings: [], files: [], generatedAt: null,
+    T, tab: "map", entries: [], findings: [], warnings: [], files: [], generatedAt: null, telemetry: null,
     server: {}, serverError: "", selected: null, viewAs: "*", filter: "",
     sim: { need: "", role: "*", busy: false, result: null },
     usage: null, days: 14, usageSeq: 0, csvConfirmed: false, history: [], lastEval: null, evalBusy: false,
@@ -71,7 +72,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     async load() {
       const d = await api("GET", "");
       this.entries = d.entries; this.findings = d.findings.filter(f => f.category !== "governance"); this.warnings = d.warnings;
-      this.files = d.files; this.generatedAt = d.generated_at;
+      this.files = d.files; this.generatedAt = d.generated_at; this.telemetry = d.telemetry || null;
       if (this.file) this.openFile(this.files.find(f => f.key === this.file.key));
       this.$nextTick(() => this.draw());
     },
@@ -289,6 +290,26 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     },
 
     // ── usage and gold set
+    // One line on how long question texts are kept and why. The map server's own value is the
+    // one in effect; where the render's settings name another, they apply after a restart.
+    telemetryLine() {
+      const t = this.telemetry;
+      if (!t) return "";
+      const live = this.usage && this.usage.telemetry ? this.usage.telemetry.retention_days : null;
+      const inEffect = Number.isInteger(live) && live >= 0 ? live : t.retention_days;
+      const why = Number.isInteger(live) && live !== t.retention_days
+        ? (t.retention_days === null ? T.telemetry_not_a_number
+          : T.telemetry_restart.replace("{value}", t.retention_days === 0 ? T.telemetry_none_short : T.telemetry_days_short.replace("{days}", t.retention_days)))
+        : t.retention_days === null ? T.telemetry_not_a_number : T["telemetry_" + t.source];
+      // A server without a place to write to records nothing, whatever the retention says.
+      if (this.usage && this.usage.telemetry && this.usage.telemetry.enabled === false && inEffect !== 0) return T.telemetry_none;
+      if (inEffect === null) return why;
+      // What is kept depends on the learning mode: none (results only), masked or verbatim.
+      const mode = this.usage && this.usage.telemetry ? this.usage.telemetry.learning_mode : "";
+      const kept = T["telemetry_kept_" + mode] || T.telemetry_kept;
+      const what = (inEffect === 0 ? T.telemetry_none : kept).replace("{days}", inEffect);
+      return what + " " + why;
+    },
     async loadUsage() {
       // Switching the period quickly leaves requests in flight; only the last one counts.
       const seq = ++this.usageSeq;
@@ -314,9 +335,9 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
     },
 
     // ── suggestions
-    async loadSuggestions() {
+    async loadSuggestions(keepMessage) {
       try { this.suggestions = ((await api("GET", "/suggestions?days=28")).suggestions || []).map(x => ({ ...x, confirmed: false })); this.suggestionsLoaded = true; }
-      catch (e) { this.flash(T.unreachable.replace("{detail}", e.message), "alert-error"); }
+      catch (e) { if (!keepMessage) this.flash(T.unreachable.replace("{detail}", e.message), "alert-error"); }
     },
     async decide(s, decision) {
       this.busy = true;
@@ -325,7 +346,12 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
         if (decision === "rejected") { this.flash(T.rejected, "alert-info"); }
         else { await this.follow(r.job_id, T.accepted); }
         this.suggestions = this.suggestions.filter(x => x.id !== s.id);
-      } catch (e) { this.flash(T.error.replace("{detail}", e.message), "alert-error"); }
+      } catch (e) {
+        this.flash(T.error.replace("{detail}", e.message), "alert-error");
+        // The suggestion changed after the list was read (accepting the first one of an entry
+        // changes the second): the list shown is not what the server has, so it is read again.
+        if (e.status === 409) await this.loadSuggestions(true);
+      }
       finally { this.busy = false; }
     },
 
@@ -443,7 +469,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
       return out;
     },
     openEditor(state) {
-      this.ed = { step: "form", mode: "edit", id: "", origin: "own", declared_by: "", overridden: [], reset: [], revision: "",
+      this.ed = { step: "form", mode: "edit", id: "", origin: "own", adjusted: false, adjustment: null, confirmReset: false, declared_by: "", overridden: [], reset: [], revision: "",
         f: this.blankForm(), initial: "", replaces: [], newTopic: "", newQuestion: "", newRole: "", probe: null,
         probeBusy: false, busy: false, confirmDelete: false, showYaml: false, problems: [], idTouched: false, ...state };
       this.ed.initial = JSON.stringify(this.fieldsOut());
@@ -453,7 +479,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
       if (this.ed && this.edDirty() && !this.edDiscardOk()) return;
       try {
         const d = await api("GET", "/entries/" + encodeURIComponent(id));
-        this.openEditor({ mode: "edit", id: d.id, origin: d.origin, declared_by: d.declared_by, overridden: d.overridden,
+        this.openEditor({ mode: "edit", id: d.id, origin: d.origin, adjusted: d.file === "overrides", adjustment: d.adjustment === undefined ? null : d.adjustment, declared_by: d.declared_by, overridden: d.overridden,
           revision: d.revision, f: this.toForm(d.fields) });
       } catch (e) { this.flash(T.error.replace("{detail}", e.message), "alert-error"); }
     },
@@ -513,6 +539,31 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
         .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
       const prefix = { reference: "place", agent: "agent" }[this.ed.f.kind] || "source";
       this.ed.id = slug ? prefix + "." + slug : "";
+    },
+    // Saved as an adjustment in overrides.yaml: an entry an add-on declares, and an entry of your
+    // own that already has an override (an accepted suggestion of an earlier release wrote one).
+    adjusts() { return this.ed.mode === "edit" && (this.ed.origin !== "own" || this.ed.adjusted); },
+    // An entry of your own with an override of any kind: what it holds is named, also what the
+    // form does not show, and the whole override can go at once.
+    hasAdjustment() { return this.ed.mode === "edit" && this.ed.origin === "own" && Array.isArray(this.ed.adjustment); },
+    adjustmentFields() { return (this.ed.adjustment || []).join(", "); },
+    adjustmentText() {
+      return (this.ed.adjustment || []).length ? T.ed_adjust_fields.replace("{fields}", this.adjustmentFields()) : T.ed_adjust_empty;
+    },
+    resetAllText() { return T.ed_adjust_ask.replace("{fields}", this.adjustmentFields() || "—"); },
+    async resetAll() {
+      const ed = this.ed;
+      // The entry is read again afterwards: what was typed and not saved would be lost.
+      if (this.edDirty() && !this.edDiscardOk()) return;
+      ed.busy = true; ed.problems = [];
+      try {
+        const r = await api("DELETE", "/entries/" + encodeURIComponent(ed.id) + "/adjustment", { revision: ed.revision });
+        const ok = await this.follow(r.job_id, T.ed_adjust_gone);
+        if (this.ed !== ed) return;
+        if (ok) { const id = ed.id; this.ed = null; await this.editEntry(id); }
+        else if (ok === false) { ed.confirmReset = false; ed.problems = [T.ed_not_rendered]; }
+      } catch (e) { ed.problems = [e.message]; ed.confirmReset = false; }
+      finally { ed.busy = false; }
     },
     isChanged(key) {
       if (this.ed.reset.includes(key)) return false;
@@ -579,7 +630,7 @@ export function createKnowledgeMap(T, { doc = document, fetchImpl = fetch } = {}
         if (v && typeof v === "object") return Object.entries(v).map(([k, x]) => (x && typeof x === "object") ? pad + k + ":\n" + y(x, ind + 1) : pad + k + ": " + JSON.stringify(x)).join("\n");
         return pad + JSON.stringify(v);
       };
-      if (this.ed.origin === "own" || this.ed.mode === "new") return "sources:\n" + y([{ id: this.ed.id, ...clean(out) }], 1);
+      if ((this.ed.origin === "own" && !this.ed.adjusted) || this.ed.mode === "new") return "sources:\n" + y([{ id: this.ed.id, ...clean(out) }], 1);
       const then = JSON.parse(this.ed.initial), patch = {};
       Object.keys(out).forEach(k => { if (JSON.stringify(out[k]) !== JSON.stringify(then[k]) && !this.ed.reset.includes(k)) patch[k] = out[k]; });
       return "sources:\n  " + this.ed.id + ":\n" + (Object.keys(patch).length ? y(patch, 2) : "    {}");

@@ -99,7 +99,10 @@ def test_the_form_of_an_own_entry_comes_from_sources_yaml(cfg: Path) -> None:
     assert view["origin"] == "own" and view["file"] == "sources"
     assert view["fields"]["location"] == OWN["location"]
     assert "owner" not in view["fields"]
-    assert view["revision"] == km.read_file(str(cfg), "sources").revision
+    # The form shows values of both files an own entry can come from: its revision covers both.
+    assert view["revision"] == entries._page_revision(
+        km.read_file(str(cfg), "sources"), km.read_file(str(cfg), "overrides")
+    )
 
 
 def test_the_form_of_a_declared_entry_names_the_changed_fields(cfg: Path) -> None:
