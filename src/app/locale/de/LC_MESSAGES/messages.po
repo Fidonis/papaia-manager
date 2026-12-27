@@ -1431,8 +1431,8 @@ msgstr "Lässt LibreChat im Web suchen und Seiten lesen."
 msgid "Lets the chat and the workplace search the web, and the chat read pages."
 msgstr "Lässt den Chat und den Arbeitsplatz im Web suchen und den Chat auch Seiten lesen."
 
-msgid "The workplace offers it once the pairing of papaia-work with mcp-websearch is approved on the host (papaia-ctl pairing approve, then papaia-ctl start) and a workplace administrator has approved its server."
-msgstr "Der Arbeitsplatz bietet sie an, sobald auf dem Host die Kopplung von papaia-work mit mcp-websearch freigegeben ist (papaia-ctl pairing approve, danach papaia-ctl start) und die Verwaltung des Arbeitsplatzes den Server der Websuche freigegeben hat."
+msgid "Switching it recreates the workplace and its database container, so the workplace is briefly unavailable. The workplace offers it once the pairing of papaia-work with mcp-websearch is approved on the host (papaia-ctl pairing approve, then papaia-ctl start) and a workplace administrator has approved its server."
+msgstr "Beim Umschalten werden der Arbeitsplatz und sein Datenbank-Container neu erstellt, der Arbeitsplatz ist dabei kurz nicht erreichbar. Der Arbeitsplatz bietet sie an, sobald auf dem Host die Kopplung von papaia-work mit mcp-websearch freigegeben ist (papaia-ctl pairing approve, danach papaia-ctl start) und die Verwaltung des Arbeitsplatzes den Server der Websuche freigegeben hat."
 
 msgid "RAG System"
 msgstr "RAG-System"

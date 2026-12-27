@@ -233,9 +233,10 @@ MODULES: tuple[ModuleDef, ...] = (
         description=N_("Lets the chat and the workplace search the web, and the chat read pages."),
         switchable=True,
         note=N_(
-            "The workplace offers it once the pairing of papaia-work with mcp-websearch is "
-            "approved on the host (papaia-ctl pairing approve, then papaia-ctl start) and a "
-            "workplace administrator has approved its server."
+            "Switching it recreates the workplace and its database container, so the workplace "
+            "is briefly unavailable. The workplace offers it once the pairing of papaia-work "
+            "with mcp-websearch is approved on the host (papaia-ctl pairing approve, then "
+            "papaia-ctl start) and a workplace administrator has approved its server."
         ),
         parts=("web-search-mcp", "librechat-websearch"),
         former_profiles=("librechat-websearch", "searxng", "firecrawl", "jinaai"),

@@ -926,6 +926,19 @@ def test_the_web_search_no_longer_needs_the_chat(tmp_path: Path) -> None:
     assert "mcp-websearch" in str(row["note"])
 
 
+def test_the_web_search_row_says_that_switching_it_interrupts_the_workplace(
+    tmp_path: Path,
+) -> None:
+    """Only on a core where the switch recreates the workplace; before 1.16.0 it does not."""
+    config = tmp_path / "config"
+    _env(config, "COMPOSE_PROFILES=nginx,work\n")
+    _core(tmp_path / "new", profiles=_SEARCH, listed=("librechat",))
+    _core(tmp_path / "old", profiles=_CHAT_SEARCH, listed=("librechat",))
+    said = "recreates the workplace and its database container"
+    assert said in str(_search_row(config, tmp_path / "new")["note"])
+    assert said not in str(_search_row(config, tmp_path / "old")["note"])
+
+
 def test_the_web_search_is_defined_by_the_core_that_is_installed(tmp_path: Path) -> None:
     listed = modules.SWITCHABLE["web-search"]
     _core(tmp_path / "new", profiles=_SEARCH)

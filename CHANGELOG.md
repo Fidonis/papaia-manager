@@ -85,7 +85,8 @@ based on merged pull requests; this file mirrors the published releases.
 - Web search on Settings > Modules follows the core 1.16.0, where it has the profile
   `web-search` and works without the chat: the switch no longer asks for LibreChat, an
   installation that still lists `librechat-websearch` shows it as on, switching it off stops the
-  chat's and the workplace's parts too and switching it recreates the workplace. The SearXNG
+  chat's and the workplace's parts too and switching it recreates the workplace and its
+  database container, which the row says. The SearXNG
   overlay restarts the new profile. With an older core the web search stays the chat's
   (Fidonis/papaia#925).
 - Accepting a suggestion of the map server (example question, "not here", authoritative source) for

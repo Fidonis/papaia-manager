@@ -422,7 +422,8 @@ as they route speech to its engines and offer it in the speech panel, the workpl
 search (papAIa 1.16.0 and newer), which reads once at start whether the search is on in a new
 conversation, and My area for the connection registry, whose client certificate My area reads
 once at start. The chat is unavailable for a short
-while during that; a service that is switched off is left alone. Voice downloads several
+while during that, and so is the workplace, database container included, when web search is
+switched; a service that is switched off is left alone. Voice downloads several
 GB of models on its first start, which takes longer than a switch waits: the switch
 finishes while they load, and the Services page shows when voice is ready. The
 RAG pages and the Mail page hold those modules' settings and no longer switch
