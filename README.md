@@ -433,6 +433,26 @@ core derives from the stack's address, and for the mail relay the mail server (h
 connection, port, login, password, sender address), which **Test mail server** tries before the
 relay is switched on without sending a mail or saving anything. A module whose settings exist switches on
 without a dialog. The mail server can also be saved on the Mail page with the relay off.
+With a core that has agentgateway as a second model gateway, the tab lists **agentgateway** as
+a mandatory component and **LiteLLM** as a module of its own: it is switched off with the same
+choice about its data and settings as every module, switched on again, and agentgateway is
+recreated after either, since it also answers under the name `litellm` while LiteLLM is off.
+Under **Active model gateway** an administrator chooses which of the two takes the model calls.
+The job stores the choice with the core's `setup --model-gateway` and then starts the stack as
+the Services page does, so the module keys are issued for the chosen gateway and add-ons whose
+key changes are restarted; chat and other services are briefly interrupted. LiteLLM can be
+chosen only while it is on, and it can't be switched off while it is the active gateway. A core
+without agentgateway shows none of this.
+A change of the active gateway reaches the consumers only with the start of the stack, so until
+then LiteLLM stays on as well. The manager keeps the open change in
+`manager/gateway-switch.json` of the configuration directory and closes it once a start or
+restart of the whole stack from the Services page has succeeded. After `papaia-ctl start` on
+the host it cannot tell: delete that file then. A manager whose own `PAPAIA_MODEL_GATEWAY`
+differs from the root `.env` holds LiteLLM on for the same reason.
+The dialog that switches LiteLLM off links to a CSV file of the usage LiteLLM recorded, one row
+per UTC day and model (not per user or key); agentgateway takes over no history, so this is the
+place to keep it before the data is deleted. It is offered only while LiteLLM is on.
+
 Switching the mail relay, the chat or the memory off ends with a realm sync: the realm drops the
 relay as its mail server, the chat's sign-in addresses and relay, and the chat's part of the
 memory. While the chat is off, **Clear
@@ -480,7 +500,8 @@ machine, and the GPU check, which the core skips for the native runtime, has no 
 `localai-data` nor `localai-models`, which the native runtime does not use. The check
 needs a core that ships it; without it the process reads as *not checked yet*. **Overlay** edits the customer overlay, the files under
 `$PAPAIA_CONFIG_DIR/overlay/` that the core merges last into the LibreChat,
-LiteLLM, Chatterbox (the speech synthesis of voice) and SearXNG configuration. The editor checks the YAML while you type,
+LiteLLM, agentgateway (when the core renders its configuration from the overlay), Chatterbox
+(the speech synthesis of voice) and SearXNG configuration. The editor checks the YAML while you type,
 shows the effective result (the core merges the draft in memory and the page
 shows the difference to what the file renders to now; this needs a core with the
 `render-preview` command, otherwise only the syntax check is available), and
@@ -507,7 +528,9 @@ drop reordering, a live preview of each tile, and one **Save changes** that
 writes the whole file. Hand editing the file keeps working, but a save from the
 UI rewrites the document, so comments are not preserved; a concurrent change on
 the host is detected and refused rather than overwritten. The raw file is also
-editable from the editor's overflow menu. The default tiles (LibreChat, LiteLLM,
+editable from the editor's overflow menu. An existing `tiles.yaml` is never rewritten for a
+change of the model gateway: its **LiteLLM** tile stays until it is edited or removed, and a
+tile for agentgateway is added the same way. The default tiles (LibreChat, LiteLLM,
 Keycloak, NGINX Proxy Manager and Qdrant) show an icon that ships with the
 manager; a tile of an older `tiles.yaml` without an icon gets it by its name, and
 an `icon` set on the tile wins. An `icon` is a path on the manager's own site
@@ -568,7 +591,7 @@ administrators:
 
 **Mail.** Administrators open **Mail** (System), which has two tabs: **Notifications** (the page the menu entry opens) and **Mail Server**.
 
-**Notifications.** The first tab is where the manager tells people when something needs attention. A recipient is one email address or one webhook URL, and each recipient ticks which events it receives, in a matrix of recipients and events that saves at once. The events: a **job failed** (a job in the manager's queue ended with an error, reported when it ends); the **backup is overdue** (the newest good backup is older than the backup schedule allows, so it needs a schedule); a **service is unhealthy** (a service a check saw brought up is now stopped, unhealthy or gone, also after you stopped it in the manager, with or without “Clean up”; a check runs right after every job in the manager ends; at most once per debounce window for each service); an **update is available** (a newer papAIa release, or a newer version of an installed add-on in a catalog on disk; the catalogs are refreshed in the background every few hours, so an add-on update shows up after the next refresh); a **certificate is expiring** (within the lead time, among the certificates the host check sees); an **AI map finding** (a new or changed high finding of the AI map that no exception covers, from the core's render or from the manager's check of the models against LiteLLM; only while the `knowledge-map` profile runs). The check interval (default 5 minutes), the debounce (30 minutes) and the lead time (14 days) are the same for every recipient. Each event is reported once per occurrence, and the manager remembers what it reported (`manager/notifications-state.json`), so a restart sends nothing twice. Email goes through the mail relay: while the Mail Server is not set up, the tab says so and email recipients wait, and webhooks keep working. A webhook gets a JSON `POST` of `{event, severity, message, timestamp, details}`; redirects are not followed and a network error or a 5xx answer is tried once more. Its URL is kept in `manager/notifications.yaml` (mode 0600, part of the configuration directory's backups) and is never shown again after it is saved, only its host. **Send test** checks a recipient, and the tab lists what was sent lately. A notification carries no job log and no error text, only what is needed to find the job. Restores, upgrades and whole-stack actions run outside the job queue and are not reported.
+**Notifications.** The first tab is where the manager tells people when something needs attention. A recipient is one email address or one webhook URL, and each recipient ticks which events it receives, in a matrix of recipients and events that saves at once. The events: a **job failed** (a job in the manager's queue ended with an error, reported when it ends); the **backup is overdue** (the newest good backup is older than the backup schedule allows, so it needs a schedule); a **service is unhealthy** (a service a check saw brought up is now stopped, unhealthy or gone, also after you stopped it in the manager, with or without “Clean up”; a check runs right after every job in the manager ends; at most once per debounce window for each service); an **update is available** (a newer papAIa release, or a newer version of an installed add-on in a catalog on disk; the catalogs are refreshed in the background every few hours, so an add-on update shows up after the next refresh); a **certificate is expiring** (within the lead time, among the certificates the host check sees); an **AI map finding** (a new or changed high finding of the AI map that no exception covers, from the core's render or from the manager's check of the models against the model gateway; only while the `knowledge-map` profile runs). The check interval (default 5 minutes), the debounce (30 minutes) and the lead time (14 days) are the same for every recipient. Each event is reported once per occurrence, and the manager remembers what it reported (`manager/notifications-state.json`), so a restart sends nothing twice. Email goes through the mail relay: while the Mail Server is not set up, the tab says so and email recipients wait, and webhooks keep working. A webhook gets a JSON `POST` of `{event, severity, message, timestamp, details}`; redirects are not followed and a network error or a 5xx answer is tried once more. Its URL is kept in `manager/notifications.yaml` (mode 0600, part of the configuration directory's backups) and is never shown again after it is saved, only its host. **Send test** checks a recipient, and the tab lists what was sent lately. A notification carries no job log and no error text, only what is needed to find the job. Restores, upgrades and whole-stack actions run outside the job queue and are not reported.
 
 **Mail Server.** The second tab sets up the stack's outbound mail relay, the optional `smtp` profile of papAIa 1.6.0 and newer. One internal relay holds the credentials of your mail server and forwards to it, and Keycloak, and add-ons that attach it, send through it. The page edits the mail server behind the relay, with the relay on or off: host, connection security (STARTTLS, TLS or none), port, login, password and sender address. The sender name is not a setting: papAIa core 1.10.0 sends every mail under the name of the installation (Settings > Installation), stores it as the relay's sender name with every `setup` and refuses any other, so the page shows that name and says when the relay still has a former one, which the next save replaces. The password is write-only: it is never shown, an empty field keeps the stored one, and a stored password is only used for the host, port and login it was stored with. **Save and apply** is a queued job: the core's own `setup` stores the values (so its validation, sticky values and password revision stay in one place), and while the relay is on `papaia-ctl start --profiles=smtp` recreates it and Keycloak's realm gets the relay as its mail server, so the Users page offers "email a link" from then on. With the relay off the button is **Save settings** and only stores the values. The relay is switched on and off in Settings > Modules. A job whose last step could not reach Keycloak fails with that reason instead of reporting success. **Test connection** talks to the mail server with the values in the form (greeting, STARTTLS or TLS, login) without sending a mail or saving anything, and **Send test mail** hands one message to the relay: "sent" means the relay took it, not that it arrived, because the relay queues and retries for a day. The page shows whether the relay runs and how many messages wait in its queue. Switching the relay off (in Settings > Modules) stops it, takes it out of the stack's profiles and removes the mail server it put into the realm; the settings and the password are kept unless you choose to delete them there. The page needs a core with the relay and tells you so otherwise.
 
@@ -1094,7 +1117,8 @@ says "Host needs attention" while a check warns or has failed, and in the same w
 job is running, an add-on upgrade or a newer papAIa release is available.
 
 **Models & Usage.** An admin-only page at `/models`, in the *Monitor* group after Host, that
-shows which models LiteLLM serves and what they consumed. A window of days is chosen at the top:
+shows which models the model gateway serves and what they consumed. What follows describes it
+with LiteLLM, and the last paragraph what differs with agentgateway. A window of days is chosen at the top:
 the last 7 days (the default), 30 or 90 days, this month, or a custom range of up to a year. The
 **Overview** tab adds up all models: tokens (with input and output), spend in USD and requests,
 as a bar per day stacked by model, with a switch between the three, a tooltip per day (also with
@@ -1110,6 +1134,22 @@ local one) counts tokens and requests but no spend. The manager reads LiteLLM at
 logs or sends anywhere else; a LiteLLM that is down, or a key it refuses, is a message on the
 page and not an error. A reading is kept for a minute and shared between everyone who has the
 page open.
+
+The page shows the gateway the stack runs, `PAPAIA_MODEL_GATEWAY` of the root `.env`
+(`litellm` when it is not set). With `agentgateway` active the manager reads three routes of
+agentgateway's read-only manager listener at `AGENTGATEWAY_ADMIN_URL` (default
+`http://agentgateway:15001`) with the bearer `AGENTGATEWAY_MANAGER_READ_KEY`: whether the
+newest configuration is applied, the model list, and the usage summary of its request log. It
+never reads the request log database. Differences to LiteLLM: the listener names no prices, so
+the price column is missing and the spend is what agentgateway recorded per request; a model
+whose provider the listener does not name counts as not internal for the AI map; and without a
+request log database the page lists the models and says that there are no usage figures. The
+link to the gateway's UI is built from `AGENTGATEWAY_PUBLIC_URL`.
+
+With `agentgateway` active, the **service is unhealthy** notification also covers what its
+containers do not show: the gateway does not answer the manager, or it has not applied its
+current configuration. A guard (`model-guard`) that is down is named in the notification of the
+gateway's module.
 
 **AI map.** An admin-only page at `/knowledge-map` with its own sidebar entry, shown while the
 core runs its `knowledge-map` profile (without it, the page links to **Settings > Modules**, where the AI map is switched on). It shows which data the AI reaches, for whom, over which access path
@@ -1156,7 +1196,7 @@ each source and the tier of each model (`overlay/knowledge-map/governance.yaml`)
 add-on's proposal or a model's suggested tier with one click, lists the agents with their model
 tier and what they reach, and shows the findings with what to change, each acceptable until a
 date; the render evaluates the rules, the page shows its results in the reader's language and
-adds a live check of the model tiers against LiteLLM. The facts can be exported as
+adds a live check of the model tiers against the active model gateway. The facts can be exported as
 `facts.json` or `facts.csv` for a GRC tool, a CMDB or a wiki. Every change is a queued job that
 checks the file, writes it, renders the map and puts the previous file back when the render
 refuses it. The page reads the map from the configuration directory and the rest from the map
@@ -2077,10 +2117,12 @@ POST   /api/v1/settings/branding/reset       # {revision} back to the defaults, 
 PUT    /api/v1/settings/host                 # {revision, refresh_seconds} 10 to 3600
 PUT    /api/v1/settings/catalogs             # {revision, auto_refresh, interval_hours} 1 to 168
 
-GET    /api/v1/models                        # the models LiteLLM serves: type, host, price per million tokens
+GET    /api/v1/models                        # the models the active gateway serves: type, host, price per million tokens
 GET    /api/v1/models/usage                  # ?range=7d|30d|90d|month|custom&from=&to= (UTC days):
                                              #   totals, per day and per model; 422 for a window that
-                                             #   makes no sense, 503 when LiteLLM cannot be read
+                                             #   makes no sense, 503 when the gateway or its usage cannot be read
+GET    /api/v1/models/usage/litellm.csv      # everything LiteLLM recorded per day and model; 409 while
+                                             #   LiteLLM is off, 503 when it cannot be read in full
 GET    /api/v1/knowledge-map                 # the rendered map: entries, findings, warnings, operator files
 GET    /api/v1/knowledge-map/server          # the map server's own view; 503 when it can't be asked
 POST   /api/v1/knowledge-map/simulate        # {need, roles?} route a question as a role set (not recorded)
@@ -2143,16 +2185,18 @@ PUT    /api/v1/mail                          # {revision, host, port?, security,
 POST   /api/v1/mail/probe                    # {host?, port?, security?, user?, password?} try the mail server, send nothing
 POST   /api/v1/mail/test-message             # {to} hand one message to the relay
 
-GET    /api/v1/config/modules                # the optional modules, their state, the LocalAI and voice variants (variants, voice_variants), the revision
-GET    /api/v1/config/modules/{name}/info    # localai | web-search | rag | voice | mail | knowledge-map | memory | me | connect: the volumes and settings a switch-off
+GET    /api/v1/config/modules                # the optional modules, their state, the LocalAI and voice variants (variants, voice_variants), the revision,
+                                             #   gateway: the active model gateway and the choices, null for a core with LiteLLM only
+POST   /api/v1/config/gateway                # {revision, gateway: agentgateway|litellm} 202 with a job, 409 if stale or busy
+GET    /api/v1/config/modules/{name}/info    # litellm | localai | web-search | rag | voice | mail | knowledge-map | memory | me | connect: the volumes and settings a switch-off
                                              #   could delete, the knowledge map's operator files and whether each exists, and the open setup questions (public URL)
                                              #   a switch-on asks
 POST   /api/v1/config/modules/{name}/enable  # {revision, variant?, public_url?, mail?} 202 with a job. variant: localai | voice; public_url: rag | localai; mail: the mail
                                              #   server when none is stored. The RAG system needs no clashing add-on
 POST   /api/v1/config/modules/{name}/disable # {revision, scope?: keep|data|all, operator_files?, confirm?}; 202 with a job. A deletion needs the module name in
                                              #   confirm, and a single host. operator_files: knowledge-map only, also deletes the files written on the AI map page
-GET    /api/v1/config/overlay                # the four editable overlay files and the other files under overlay/
-GET    /api/v1/config/overlay/{key}          # librechat | litellm | chatterbox | searxng: content, revision, versions
+GET    /api/v1/config/overlay                # the five editable overlay files and the other files under overlay/
+GET    /api/v1/config/overlay/{key}          # librechat | litellm | agentgateway | chatterbox | searxng: content, revision, versions
 POST   /api/v1/config/overlay/{key}/check    # {content} syntax check, nothing is written
 POST   /api/v1/config/overlay/{key}/preview  # {content} the effective result as a diff (needs the core's render-preview)
 PUT    /api/v1/config/overlay/{key}          # {content, revision} save, back up and recreate; 202 with a job, 409 if stale
@@ -2202,7 +2246,8 @@ papaia-manager/
 │       │                   # backup_run + schedule + scheduler (backup schedule),
 │       │                   # host_health + docker_usage (host readings from the core's doctor),
 │       │                   # nodes (a distributed installation: the registry, the executors, the lock),
-│       │                   # litellm + model_usage + usage_view + charts (Models & Usage),
+│       │                   # gateway + litellm + agentgateway + model_usage + usage_view + charts
+│       │                   # (Models & Usage),
 │       │                   # knowledge_map + knowledge_map_client + knowledge_map_jobs +
 │       │                   # knowledge_map_entries (the entry editor) +
 │       │                   # knowledge_map_governance (the AI map page),

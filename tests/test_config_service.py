@@ -15,12 +15,12 @@ from typing import Any
 
 import pytest
 
+from app.core import gateway_switch, runner, services
 from app.core import knowledge_map as km
-from app.core import services
 from app.core.audit import audit_path
 from app.core.config import history, modules, overlay
 from app.core.config import service as svc
-from app.core.ctl import CtlError, ModuleSetup, SmtpSetup
+from app.core.ctl import CtlError, GatewaySetup, ModuleSetup, SmtpSetup
 from app.core.jobs import Job, JobContext
 from app.core.mail import service as mail_service
 from app.core.mail.settings import MailInput, MailSettings
@@ -1391,3 +1391,199 @@ def test_switching_the_chat_off_without_the_web_search_stops_the_chat_alone(
         ("setup", ModuleSetup("librechat", False)),
         ("keycloak-role-sync", []),
     ]
+
+
+# -- the model gateway -------------------------------------------------------------------------
+
+
+class _Stack:
+    """The detached stack action the gateway job ends with."""
+
+    def __init__(self) -> None:
+        self.started: list[str] = []
+        self.refuse = ""
+
+
+@pytest.fixture
+def stack(monkeypatch: pytest.MonkeyPatch, run: _Run) -> _Stack:
+    state = _Stack()
+
+    async def find_runner(kind: Any = None) -> Any:
+        return None
+
+    async def start_stack_action(**kwargs: Any) -> None:
+        if state.refuse:
+            raise runner.RunnerError(state.refuse)
+        state.started.append(kwargs["action"])
+
+    monkeypatch.setattr(runner, "find_runner", find_runner)
+    monkeypatch.setattr(runner, "start_stack_action", start_stack_action)
+
+    async def gateway_setup(spec: Any, **kwargs: Any) -> tuple[int, str, str]:
+        return await run.setup(spec)
+
+    monkeypatch.setattr(svc, "run_gateway_setup", gateway_setup)
+    return state
+
+
+def _choose(config: str, name: str = "agentgateway") -> Any:
+    return svc.gateway_callback(name=name, user="admin", workspace_dir="/w", config_dir=config)
+
+
+def test_choosing_a_gateway_stores_it_and_starts_the_stack(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config = _config(tmp_path)
+    _go(_choose(config), _context(tmp_path))
+    assert run.steps == [("setup", GatewaySetup("agentgateway"))]
+    assert stack.started == ["start"]
+    [entry] = _audit(config)
+    assert (entry["action"], entry["target"], entry["result"]) == (
+        "config.gateway.select",
+        "gateway:agentgateway",
+        "ok",
+    )
+
+
+def test_a_gateway_the_core_refuses_starts_nothing(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config = _config(tmp_path)
+    run.setup_result = (3, "", "ERROR: update the add-on paperless first")
+    with pytest.raises(svc.SetupRefusedError, match="update the add-on paperless first"):
+        _go(_choose(config), _context(tmp_path))
+    assert stack.started == [] and _audit(config) == []
+
+
+def test_a_stack_that_cannot_be_started_is_said(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config = _config(tmp_path)
+    stack.refuse = "docker is not available"
+    with pytest.raises(svc.StepFailedError, match="Start the stack on the Services page"):
+        _go(_choose(config), _context(tmp_path))
+    [entry] = _audit(config)
+    assert entry["result"] == "partial"
+
+
+def test_switching_litellm_off_recreates_agentgateway(
+    tmp_path: Path, run: _Run, health: dict[str, Any]
+) -> None:
+    config = _config(tmp_path, "nginx,litellm,agentgateway")
+    (Path(config) / ".env").write_text(
+        "COMPOSE_PROFILES=nginx,litellm,agentgateway\nPAPAIA_MODEL_GATEWAY=agentgateway\n",
+        encoding="utf-8",
+    )
+    _go(
+        svc.disable_callback(
+            module="litellm", scope="keep", user="admin", workspace_dir="/w", config_dir=config
+        ),
+        _context(tmp_path),
+    )
+    assert run.steps == [
+        ("stop", ["--clean-up", "--profiles=litellm"]),
+        ("setup", ModuleSetup("litellm", False)),
+        ("stop", ["--clean-up", "--profiles=agentgateway"]),
+        ("start", ["--profiles=agentgateway"]),
+    ]
+
+
+def test_litellm_is_not_stopped_while_it_is_the_active_gateway(
+    tmp_path: Path, run: _Run, health: dict[str, Any]
+) -> None:
+    """The gateway can be switched back on the host after the job was queued."""
+    config = _config(tmp_path)
+    with pytest.raises(svc.SetupRefusedError, match="active model gateway"):
+        _go(
+            svc.disable_callback(
+                module="litellm",
+                scope="all",
+                user="admin",
+                workspace_dir="/w",
+                config_dir=config,
+            ),
+            _context(tmp_path),
+        )
+    assert run.steps == []
+
+
+def test_a_waiting_job_keeps_the_stack_from_starting_next_to_it(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config = _config(tmp_path)
+    callback = svc.gateway_callback(
+        name="agentgateway", user="admin", workspace_dir="/w", config_dir=config,
+        others_waiting=lambda: True,
+    )
+    with pytest.raises(svc.StepFailedError, match="a job is running"):
+        _go(callback, _context(tmp_path))
+    assert stack.started == []
+    [entry] = _audit(config)
+    assert entry["result"] == "partial"
+
+
+def _stores_the_choice(monkeypatch: pytest.MonkeyPatch, config: str, code: int = 0) -> None:
+    """`setup` as the core does it: it writes the choice, or refuses and leaves it."""
+
+    async def gateway_setup(spec: Any, **kwargs: Any) -> tuple[int, str, str]:
+        if code:
+            return code, "", "ERROR: refused"
+        (Path(config) / ".env").write_text(
+            "COMPOSE_PROFILES=nginx,litellm,agentgateway\n"
+            f"PAPAIA_MODEL_GATEWAY={spec.gateway}\n",
+            encoding="utf-8",
+        )
+        return 0, "", ""
+
+    monkeypatch.setattr(svc, "run_gateway_setup", gateway_setup)
+
+
+def _switch_litellm_off(config: str) -> Any:
+    return svc.disable_callback(
+        module="litellm", scope="all", user="admin", workspace_dir="/w", config_dir=config
+    )
+
+
+def test_litellm_stays_on_until_the_stack_was_started_with_the_other_gateway(
+    tmp_path: Path, run: _Run, stack: _Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The choice is stored, the start fails: consumers still run on LiteLLM."""
+    config = _config(tmp_path, "nginx,litellm,agentgateway")
+    _stores_the_choice(monkeypatch, config)
+    stack.refuse = "docker is not available"
+    with pytest.raises(svc.StepFailedError):
+        _go(_choose(config), _context(tmp_path))
+    with pytest.raises(svc.SetupRefusedError, match="stays on until the change"):
+        _go(_switch_litellm_off(config), _context(tmp_path))
+    assert run.steps == []
+
+    # A change back that the core refuses says nothing about the one that is still open.
+    open_change = gateway_switch.recorded(config)
+    _stores_the_choice(monkeypatch, config, code=3)
+    with pytest.raises(svc.SetupRefusedError):
+        _go(_choose(config, "litellm"), _context(tmp_path))
+    assert gateway_switch.recorded(config) == open_change
+
+
+def test_a_refused_change_leaves_nothing_open(
+    tmp_path: Path, run: _Run, stack: _Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    _stores_the_choice(monkeypatch, config, code=3)
+    with pytest.raises(svc.SetupRefusedError):
+        _go(_choose(config), _context(tmp_path))
+    assert gateway_switch.recorded(config) is None
+
+
+def test_a_change_that_cannot_be_recorded_is_not_made(
+    tmp_path: Path, run: _Run, stack: _Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+
+    def full(*args: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(gateway_switch, "record", full)
+    with pytest.raises(svc.StepFailedError, match="nothing was changed"):
+        _go(_choose(config), _context(tmp_path))
+    assert run.steps == [] and stack.started == []

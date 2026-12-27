@@ -38,6 +38,8 @@ SERVICES: dict[str, tuple[str, str]] = {
     "QDRANT_INGEST_URL": ("http", ""),
     "KNOWLEDGE_MAP_URL": ("http", ""),
     "LITELLM_URL": ("http", ""),
+    "AGENTGATEWAY_ADMIN_URL": ("http", ""),
+    "PAPAIA_MODEL_GATEWAY_URL": ("http", ""),
     "PREFS_URL": ("http", ""),
     "MEMORY_URL": ("http", ""),
     "RAG_SEARCH_URL": ("http", "/mcp"),

@@ -651,12 +651,12 @@
   {# ── governance ──────────────────────────────────────────────────────────── #}
   <section x-show="tab==='governance'" class="space-y-4">
     <div class="alert text-sm">
-      <span>{% trans %}Wiring checks: where the configuration and the documented handling of a source disagree. The map restricts no data access and no model use; that happens in the target systems, in LiteLLM's teams and keys, and in the agent bindings of the chat.{% endtrans %}</span>
+      <span>{% trans gateway=gateway_title %}Wiring checks: where the configuration and the documented handling of a source disagree. The map restricts no data access and no model use; that happens in the target systems, in the keys of {{ gateway }}, and in the agent bindings of the chat.{% endtrans %}</span>
     </div>
     <template x-if="gov.data">
       <div class="space-y-4">
         <div x-show="!gov.data.litellm.available" class="alert alert-warning text-sm">
-          <span>{% trans %}LiteLLM can't be read, so the model inventory is evaluated from governance.yaml and the agents' models only:{% endtrans %} <span x-text="gov.data.litellm.problem"></span></span>
+          <span>{% trans gateway=gateway_title %}{{ gateway }} can't be read, so the model inventory is evaluated from governance.yaml and the agents' models only:{% endtrans %} <span x-text="gov.data.litellm.problem"></span></span>
         </div>
         <div x-show="gov.data.parse_error" class="alert alert-error text-sm"><span x-text="gov.data.parse_error"></span></div>
 
@@ -670,7 +670,7 @@
         {# findings and exceptions #}
         <div x-show="gov.sub==='findings'" class="card border border-base-300 bg-base-100">
           <div class="card-body gap-3 p-4 text-sm">
-            <p class="text-pk-text-muted">{% trans %}Policy findings from the last render and from the live check against LiteLLM, each with what to change. An accepted finding always has an expiry; when it expires, the finding returns. New or changed findings with high action needed can be sent through Notifications.{% endtrans %}</p>
+            <p class="text-pk-text-muted">{% trans gateway=gateway_title %}Policy findings from the last render and from the live check against {{ gateway }}, each with what to change. An accepted finding always has an expiry; when it expires, the finding returns. New or changed findings with high action needed can be sent through Notifications.{% endtrans %}</p>
             <p x-show="!gov.data.findings.length">{% trans %}Nothing found.{% endtrans %}</p>
             <ul class="divide-y divide-base-300">
               <template x-for="f in gov.data.findings" :key="f.origin + f.code + f.target">
@@ -784,7 +784,7 @@
         {# models #}
         <div x-show="gov.sub==='models'" class="card border border-base-300 bg-base-100">
           <div class="card-body gap-3 p-4">
-            <p class="text-sm text-pk-text-muted">{% trans %}Every model LiteLLM serves, every model an agent names and the embedding model. A model without a tier is evaluated as third country.{% endtrans %}</p>
+            <p class="text-sm text-pk-text-muted">{% trans gateway=gateway_title %}Every model {{ gateway }} serves, every model an agent names and the embedding model. A model without a tier is evaluated as third country.{% endtrans %}</p>
             <div class="overflow-x-auto">
               <table class="table table-sm">
                 <thead><tr><th>{% trans %}Model{% endtrans %}</th><th>{% trans %}Hosts{% endtrans %}</th><th>{% trans %}Evaluated as{% endtrans %}</th><th>{% trans %}Used by{% endtrans %}</th><th>{% trans %}Tier{% endtrans %}</th></tr></thead>
@@ -792,7 +792,7 @@
                   <template x-for="m in gov.data.models" :key="m.name">
                     <tr class="align-top">
                       <td><div class="font-mono text-xs" x-text="m.name"></div>
-                        <span x-show="!m.in_litellm && gov.data.litellm.available" class="badge badge-ghost badge-sm">{% trans %}not in LiteLLM{% endtrans %}</span>
+                        <span x-show="!m.in_litellm && gov.data.litellm.available" class="badge badge-ghost badge-sm">{% trans gateway=gateway_title %}not in {{ gateway }}{% endtrans %}</span>
                         <span x-show="m.mixed" class="badge badge-warning badge-sm">{% trans %}mixed hosts{% endtrans %}</span></td>
                       <td class="font-mono text-xs" x-text="m.hosts.join(', ')"></td>
                       <td><span class="badge badge-sm" :class="m.tier ? '' : 'badge-warning'" x-text="lbl('tiers', m.effective_tier)"></span></td>

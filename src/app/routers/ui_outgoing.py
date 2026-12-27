@@ -29,6 +29,7 @@ def _source_titles() -> dict[str, str]:
     """The core's own sources in words; an add-on is shown by its name."""
     return {
         "litellm": _("Model gateway"),
+        "agentgateway": _("Model gateway"),
         "papaia-audit": _("Audit log export"),
         "papaia-rag": _("Ingest of documents"),
         "lifecycle": _("Status sync with the directory"),

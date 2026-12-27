@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse
 
 from app.auth.deps import AdminUser, PlatformAdmin
 from app.config import Settings, get_settings
-from app.core import installation, shared_memory
+from app.core import gateway, gateway_switch, installation, shared_memory
 from app.core.config import modules, overlay, preview, service
 from app.core.jobs import Job, JobQueue, JobStatus
 from app.core.mail.settings import DEFAULT_PORTS, SECURITY_MODES
@@ -65,6 +65,13 @@ def describe(job: Job) -> tuple[str, str, str]:
             f"Switching {title} off{also}",
             f"{title} is off{done}",
             f"Switching {title} off{also} failed",
+        )
+    if job.action == service.GATEWAY_ACTION:
+        title = gateway.title(name)
+        return (
+            f"Making {title} the active model gateway",
+            f"{title} is the active model gateway; the stack is starting",
+            f"Making {title} the active model gateway failed",
         )
     label = next((t.label for t in overlay.TARGETS if t.key == name), name)
     if job.action == service.DISCARD_ACTION:
@@ -159,6 +166,7 @@ async def modules_page(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
     """The optional modules and a switch for those that can be switched here."""
+    await gateway_switch.settle(settings.papaia_config_dir)
     return _no_store(
         _templates.TemplateResponse(
             request,
@@ -168,6 +176,9 @@ async def modules_page(
                 user,
                 revision=modules.revision(settings.papaia_config_dir),
                 module_rows=modules.state(
+                    settings.papaia_config_dir, settings.papaia_workspace_dir
+                ),
+                gateway_choice=modules.gateway_selection(
                     settings.papaia_config_dir, settings.papaia_workspace_dir
                 ),
                 variants=modules.variant_options(),
@@ -192,12 +203,13 @@ async def overlay_page(
     target: str = "",
 ) -> HTMLResponse:
     """The overlay files, an editor for them and their saved versions."""
-    keys = [t.key for t in overlay.TARGETS]
+    offered = overlay.offered(settings.papaia_workspace_dir)
+    keys = [t.key for t in offered]
     selected = target if target in keys else keys[0]
     init = {
         "selected": selected,
         "preview_available": preview.available(settings.papaia_workspace_dir),
-        "targets": [target_json(settings, t) for t in overlay.TARGETS],
+        "targets": [target_json(settings, t) for t in offered],
         "other": overlay.other_files(
             settings.papaia_config_dir, settings.papaia_workspace_dir
         ),

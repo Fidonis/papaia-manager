@@ -150,10 +150,10 @@ def test_the_knowledge_map_is_a_plain_switch() -> None:
         module_setup_flags(ModuleSetup("knowledge-map", True, "cpu"))
 
 
-def test_the_nine_optional_modules_are_switchable_and_the_mandatory_ones_are_not() -> None:
+def test_the_ten_optional_modules_are_switchable_and_the_mandatory_ones_are_not() -> None:
     assert set(modules.SWITCHABLE) == {
         "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "memory",
-        "connect",
+        "connect", "litellm",
     }
     assert set(modules.SWITCHABLE) == set(ctl.PURGE_MODULES)
     rows = modules.state("/nonexistent", "/nonexistent")

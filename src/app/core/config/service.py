@@ -40,17 +40,22 @@ content is never written to the job log or the audit log.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
+from app.core import gateway, gateway_switch, nodes, runner, services
 from app.core import knowledge_map as km
-from app.core import nodes, services
 from app.core.audit import write_audit_entry
 from app.core.config import history, modules, overlay
 from app.core.ctl import (
     CtlError,
+    GatewaySetup,
     ModuleSetup,
     SmtpSetup,
     run_core_verb,
+    run_gateway_setup,
     run_module_purge,
     run_module_setup,
     run_smtp_setup,
@@ -69,10 +74,11 @@ APPLY_ACTION = "config-overlay-apply"
 DISCARD_ACTION = "config-overlay-discard"
 ROLLBACK_ACTION = "config-overlay-rollback"
 CHAT_TOOLS_ACTION = "config-chat-tools-apply"
+GATEWAY_ACTION = "config-gateway-select"
 
 CONFIG_ACTIONS = (
     ENABLE_ACTION, DISABLE_ACTION, APPLY_ACTION, DISCARD_ACTION, ROLLBACK_ACTION,
-    CHAT_TOOLS_ACTION,
+    CHAT_TOOLS_ACTION, GATEWAY_ACTION,
 )
 
 # How long a recreated group gets to report healthy, and how often it is looked at.
@@ -282,7 +288,10 @@ async def _recreate(
     active = modules.active(config_dir)
     for profile in profiles:
         if profile not in active:
-            ctx.log(f"[info] {profile} is not switched on; not recreated")
+            # agentgateway is mandatory where the core has it, so off means an older core,
+            # which the job log should not name it on.
+            if profile != gateway.AGENTGATEWAY:
+                ctx.log(f"[info] {profile} is not switched on; not recreated")
             continue
         flag = f"--profiles={profile}"
         await _verb(
@@ -507,6 +516,13 @@ def disable_callback(
 
     async def _callback(ctx: JobContext) -> None:
         skipped: list[str] = []
+        # Before anything is stopped: the gateway may have been switched on the host since the
+        # job was queued, and `setup` would only refuse after the containers are gone.
+        await gateway_switch.settle(config_dir)
+        try:
+            modules.refuse_active_gateway(module, config_dir)
+        except modules.ModuleError as exc:
+            raise SetupRefusedError(str(exc)) from exc
         # Stopped while the profile is still active: once `setup` has removed it, Compose no
         # longer knows what to stop. `--volumes` takes the anonymous volumes of the containers
         # with them, which only the `down` that removes the containers can do.
@@ -573,6 +589,111 @@ def disable_callback(
         if skipped:
             raise hook_nodes_failed(skipped)
         ctx.log("[info] done")
+
+    return _callback
+
+
+# ---------------------------------------------------------------------------
+# The active model gateway
+# ---------------------------------------------------------------------------
+
+
+async def _start_stack(*, workspace_dir: str, config_dir: str) -> None:
+    """`papaia-ctl start` of the whole stack, detached: it can recreate this container."""
+    existing = await runner.find_runner(runner.STACK_KIND)
+    if existing is not None:
+        if existing.is_running:
+            raise runner.RunnerError(
+                _("a stack %(target)s is still running") % {"target": existing.target}
+            )
+        await gateway_switch.settle(config_dir)
+        await runner.clear_runner(existing.name, runner.STACK_KIND)
+    await runner.start_stack_action(
+        action="start", workspace_dir=workspace_dir, config_dir=config_dir
+    )
+
+
+def gateway_callback(
+    *,
+    name: str,
+    user: str,
+    workspace_dir: str,
+    config_dir: str,
+    others_waiting: Callable[[], bool] = lambda: False,
+) -> JobCallback:
+    """The job that makes `name` the active model gateway.
+
+    `setup` stores the choice (or refuses it, and nothing has changed). Every consumer picks it
+    up with a `start` of the whole stack: the gateway's network name moves, module keys are
+    issued for it and add-ons with a new key are started again. That start runs as a detached
+    stack action, because it may recreate the manager; the job ends once it is under way, and
+    the Services page shows how it goes. It is not started while `others_waiting`: a job queued
+    behind this one would run next to it."""
+    title = gateway.title(name)
+    params: dict[str, Any] = {"gateway": name}
+
+    async def _callback(ctx: JobContext) -> None:
+        # Recorded before anything changes: once `setup` has stored the choice, LiteLLM must
+        # not be switched off until the stack has been started with it.
+        source = gateway.active_gateway(config_dir)
+        previous = gateway_switch.recorded(config_dir)
+        try:
+            gateway_switch.record(
+                config_dir, gateway_switch.Switch(source, name, datetime.now(UTC))
+            )
+        except OSError as exc:
+            raise StepFailedError(
+                _("The change could not be recorded, so nothing was changed: %(error)s")
+                % {"error": exc.strerror or type(exc).__name__}
+            ) from exc
+        ctx.log("[ctl] papaia-ctl setup (the model gateway only)")
+        code, out, err = await run_gateway_setup(
+            GatewaySetup(name), workspace_dir=workspace_dir, config_dir=config_dir
+        )
+        for line in (*out.splitlines(), *err.splitlines()):
+            if line.strip():
+                ctx.log(line.rstrip())
+        if code != 0:
+            if gateway.active_gateway(config_dir) == source:
+                # Refused: nothing changed, so what was open before is still what is open.
+                if previous is None:
+                    gateway_switch.remove(config_dir)
+                else:
+                    with contextlib.suppress(OSError):
+                        gateway_switch.record(config_dir, previous)
+            raise SetupRefusedError(refusal(code, out, err))
+        # Only a start from now on reads the new choice.
+        with contextlib.suppress(OSError):
+            gateway_switch.record(
+                config_dir, gateway_switch.Switch(source, name, datetime.now(UTC))
+            )
+        problem = ""
+        if others_waiting():
+            problem = _("a job is running; wait for it to finish")
+        else:
+            ctx.log("[ctl] papaia-ctl start (detached)")
+            try:
+                await _start_stack(workspace_dir=workspace_dir, config_dir=config_dir)
+            except runner.RunnerError as exc:
+                problem = str(exc)
+        write_audit_entry(
+            config_dir,
+            user=user,
+            action="config.gateway.select",
+            target=f"gateway:{name}",
+            params=params,
+            job_id=ctx.job.id,
+            result="partial" if problem else "ok",
+        )
+        if problem:
+            raise StepFailedError(
+                _(
+                    "%(title)s is stored as the active model gateway, but the stack was not "
+                    "started: %(error)s. Start the stack on the Services page."
+                )
+                % {"title": title, "error": problem}
+            )
+        ctx.log("[info] the stack is starting; the Services page shows its progress")
 
     return _callback
 

@@ -23,6 +23,7 @@ so what the editor previews and what the dashboard renders cannot drift apart.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import logging
 import re
@@ -33,6 +34,7 @@ from typing import Any, ClassVar, Literal, get_args
 
 import yaml
 
+from app.core import gateway
 from app.i18n import gettext
 
 logger = logging.getLogger(__name__)
@@ -233,12 +235,28 @@ _DEFAULT_TILES: dict[str, Any] = {
 # ---------------------------------------------------------------------------
 
 
+def _default_tiles(config_dir: str) -> dict[str, Any]:
+    """The set a fresh installation is seeded with: the tile of the model gateway is that of
+    the one the stack runs."""
+    if gateway.active_gateway(config_dir) != gateway.AGENTGATEWAY:
+        return _DEFAULT_TILES
+    seeded = copy.deepcopy(_DEFAULT_TILES)
+    apps = seeded["groups"][0]["tiles"]
+    apps[[tile["name"] for tile in apps].index("LiteLLM")] = {
+        "name": "agentgateway",
+        "href": "{{AGENTGATEWAY_PUBLIC_URL}}/ui",
+        "description": "Model gateway",
+        "visibility": "admin",
+    }
+    return seeded
+
+
 def load_tiles(config_dir: str) -> TilesConfig:
     """Load tiles.yaml, seeding the shipped default set on first run."""
     tiles_path = _tiles_path(config_dir)
     if not tiles_path.exists():
         logger.info("tiles.yaml not found; seeding default dashboard tiles")
-        config = _config_from_dict(_DEFAULT_TILES)
+        config = _config_from_dict(_default_tiles(config_dir))
         save_tiles(config_dir, config)
         return config
 

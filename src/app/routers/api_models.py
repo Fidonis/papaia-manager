@@ -1,28 +1,31 @@
-"""REST API: the models LiteLLM serves and what they consumed. Read-only, administrators only.
+"""REST API: the models the gateway serves and what they consumed. Read-only, administrators only.
 
 The same reading the Models page draws, as JSON. A window the API cannot make sense of is a 422;
-LiteLLM that cannot be read (down, no key, a key it refuses, an answer that makes no sense) is a
-503 that says which.
+a gateway that cannot be read (down, no key, a key it refuses, an answer that makes no sense) is
+a 503 that says which, and so are usage figures the gateway does not keep.
 """
 from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
 from app.auth.deps import AdminUser
 from app.config import Settings, get_settings
+from app.core.audit import write_audit_entry
+from app.core.gateway import LITELLM, GatewayError, Metrics, ModelEntry, title
+from app.core.inventory import active_profiles
 from app.core.model_usage import (
     DEFAULT_RANGE,
     InvalidWindow,
-    Metrics,
-    ModelEntry,
     Reading,
     UsageReport,
     load_reading,
     resolve_window,
 )
+from app.core.usage_export import litellm_usage_csv
+from app.i18n import gettext
 from app.routers.models_deps import LitellmTransport
 
 router = APIRouter(prefix="/api/v1/models")
@@ -40,6 +43,7 @@ class ModelOut(BaseModel):
 
 
 class CatalogOut(BaseModel):
+    gateway: str
     models: list[ModelOut]
 
 
@@ -102,7 +106,11 @@ def _report(reading: Reading) -> UsageReport:
     if reading.report is None:
         raise HTTPException(
             status_code=503,
-            detail=reading.problem.text() if reading.problem else "LiteLLM cannot be read",
+            detail=(
+                reading.problem.text()
+                if reading.problem
+                else "The model gateway cannot be read"
+            ),
         )
     return reading.report
 
@@ -113,10 +121,14 @@ async def list_models(
     settings: Annotated[Settings, Depends(get_settings)],
     transport: LitellmTransport,
 ) -> CatalogOut:
-    """The models LiteLLM serves, with their prices per million tokens."""
+    """The models the active gateway serves, with their prices per million tokens where it
+    lists them (agentgateway does not)."""
     reading = await load_reading(settings, resolve_window(DEFAULT_RANGE), transport=transport)
     report = _report(reading)
-    return CatalogOut(models=[_model(m.entry) for m in report.models if m.entry is not None])
+    return CatalogOut(
+        gateway=reading.gateway,
+        models=[_model(m.entry) for m in report.models if m.entry is not None],
+    )
 
 
 @router.get("/usage", response_model=UsageOut)
@@ -137,7 +149,10 @@ async def usage(
         window = resolve_window(range, from_, to)
     except InvalidWindow as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    report = _report(await load_reading(settings, window, transport=transport))
+    reading = await load_reading(settings, window, transport=transport)
+    report = _report(reading)
+    if reading.usage_problem is not None:
+        raise HTTPException(status_code=503, detail=reading.usage_problem.text())
     return UsageOut(
         range=window.key,
         start=window.start.isoformat(),
@@ -158,4 +173,36 @@ async def usage(
             )
             for model in report.models
         ],
+    )
+
+
+@router.get("/usage/litellm.csv", response_class=Response)
+async def export_litellm_usage(
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+    transport: LitellmTransport,
+) -> Response:
+    """Everything LiteLLM recorded per day and model, to keep before its data is deleted.
+
+    Only while the module is on: without it LiteLLM's name belongs to the other gateway, which
+    must not be handed LiteLLM's key."""
+    if LITELLM not in active_profiles(settings.papaia_config_dir):
+        raise HTTPException(
+            status_code=409,
+            detail=gettext("Switch %(title)s on first.") % {"title": title(LITELLM)},
+        )
+    try:
+        name, body = await litellm_usage_csv(settings, transport)
+    except GatewayError as exc:
+        raise HTTPException(status_code=503, detail=exc.problem.text()) from exc
+    write_audit_entry(
+        settings.papaia_config_dir,
+        user=user.preferred_username or user.sub,
+        action="models.usage.export",
+        target="gateway:litellm",
+    )
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )

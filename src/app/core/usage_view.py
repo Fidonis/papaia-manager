@@ -22,12 +22,12 @@ from urllib.parse import urlencode
 import httpx
 
 from app.config import Settings
-from app.core import charts
+from app.core import charts, gateway
+from app.core.gateway import Metrics
 from app.core.model_usage import (
     DEFAULT_RANGE,
     MAX_DAYS,
     InvalidWindow,
-    Metrics,
     ModelUsage,
     Reading,
     UsageReport,
@@ -166,20 +166,48 @@ def _day_chart(
     )
 
 
-def _unpriced_note(models: Sequence[ModelUsage]) -> int:
+def _unpriced_note(models: Sequence[ModelUsage], *, listed: bool) -> int:
     """How many served models with traffic have no price, so their spend is not the whole story.
 
-    A model LiteLLM no longer serves is not counted: what it spent was priced when it ran.
+    With prices `listed` by the gateway that is a model without one. Without them it is a model
+    that used tokens and has no cost recorded. A model the gateway no longer serves is not
+    counted: what it spent was priced when it ran.
     """
     return sum(
         1
         for model in models
-        if model.used and model.entry is not None and not model.entry.priced
+        if model.used
+        and model.entry is not None
+        and (
+            not model.entry.priced
+            if listed
+            else model.totals.tokens > 0 and not model.totals.spend
+        )
     )
 
 
-def _kpis(totals: Metrics, models: Sequence[ModelUsage], *, overview: bool) -> list[dict[str, str]]:
-    unpriced = _unpriced_note(models)
+def _spend_sub(unpriced: int, *, listed: bool) -> str:
+    if not listed:
+        if not unpriced:
+            return gettext("USD, as agentgateway records it")
+        return ngettext(
+            "%(count)s model without a recorded cost",
+            "%(count)s models without a recorded cost",
+            unpriced,
+        ) % {"count": unpriced}
+    if not unpriced:
+        return gettext("USD, as LiteLLM prices it")
+    return ngettext(
+        "%(count)s model without a price",
+        "%(count)s models without a price",
+        unpriced,
+    ) % {"count": unpriced}
+
+
+def _kpis(
+    totals: Metrics, models: Sequence[ModelUsage], *, overview: bool, listed: bool
+) -> list[dict[str, str]]:
+    unpriced = _unpriced_note(models, listed=listed)
     items = [
         {
             "label": gettext("Tokens"),
@@ -193,16 +221,7 @@ def _kpis(totals: Metrics, models: Sequence[ModelUsage], *, overview: bool) -> l
         {
             "label": gettext("Spend"),
             "value": charts.format_usd(totals.spend),
-            "sub": (
-                ngettext(
-                    "%(count)s model without a price",
-                    "%(count)s models without a price",
-                    unpriced,
-                )
-                % {"count": unpriced}
-                if unpriced
-                else gettext("USD, as LiteLLM prices it")
-            ),
+            "sub": _spend_sub(unpriced, listed=listed),
         },
         {
             "label": gettext("Requests"),
@@ -412,7 +431,15 @@ def _day_table(report: UsageReport, model: ModelUsage | None) -> list[dict[str, 
     ]
 
 
-def _body(report: UsageReport, query: Query) -> dict[str, Any]:
+def _catalog_body(report: UsageReport, query: Query) -> dict[str, Any]:
+    """The models alone, for a reading that has no figures."""
+    return {
+        "kind": "catalog",
+        "rows": [_row(model, query) for model in report.models if model.configured],
+    }
+
+
+def _body(report: UsageReport, query: Query, *, listed: bool) -> dict[str, Any]:
     """What the tab asked for: the overview, the table of models or one model."""
     metric = query.metric
     detail = report.model(query.model) if query.model else None
@@ -426,14 +453,14 @@ def _body(report: UsageReport, query: Query) -> dict[str, Any]:
             kind="detail",
             model=detail,
             row=_row(detail, query),
-            kpis=_kpis(detail.totals, [detail], overview=False),
-            unpriced=_unpriced_note([detail]),
+            kpis=_kpis(detail.totals, [detail], overview=False, listed=listed),
+            unpriced=_unpriced_note([detail], listed=listed),
             day_table=_day_table(report, detail),
             **_detail_chart(detail, report.days, metric),
         )
         return body
-    body["kpis"] = _kpis(report.totals, report.models, overview=True)
-    body["unpriced"] = _unpriced_note(report.models)
+    body["kpis"] = _kpis(report.totals, report.models, overview=True, listed=listed)
+    body["unpriced"] = _unpriced_note(report.models, listed=listed)
     body["day_table"] = _day_table(report, None)
     if query.view == "models" or body["model_missing"]:
         order = sorted(
@@ -535,11 +562,19 @@ async def build(
         if reading.report is not None
         else 0,
         "problem": reading.problem.text() if reading.problem else "",
+        "usage_problem": reading.usage_problem.text() if reading.usage_problem else "",
+        "gateway": reading.gateway,
+        "gateway_title": gateway.title(reading.gateway),
+        "prices_listed": reading.prices_listed,
         "updated": reading.fetched_at.strftime("%H:%M"),
         "fmt": fmt_namespace(),
         "report": reading.report,
         "kind": "",
     }
-    if reading.report is not None:
-        context.update(_body(reading.report, query))
+    if reading.report is None:
+        return context
+    if reading.usage_problem is not None:
+        context.update(_catalog_body(reading.report, query))
+    else:
+        context.update(_body(reading.report, query, listed=reading.prices_listed))
     return context

@@ -109,12 +109,20 @@ def _installed(name: str) -> modules.ModuleDef:
         return modules.installed(modules.SWITCHABLE[name], workspace)
 
 
-def _lacks(core: dict[str, ModuleType]) -> set[str]:
-    """The modules of this list that the core under test is too old for."""
-    return {"memory"} - set(core["modules"].MODULES)
-
-
 # -- the tables the manager mirrors --------------------------------------------------------
+
+
+def _absent(core: dict[str, ModuleType]) -> set[str]:
+    """The modules of this list the core under test does not list: the two model gateways of a
+    core without agentgateway, and the memory of a core older than 1.16.0."""
+    newer = {m.name for m in modules.MODULES if m.only_with_core_entry} | {"memory"}
+    return newer - set(core["modules"].MODULES)
+
+
+def _targets(core: dict[str, ModuleType]) -> list[overlay.OverlayTarget]:
+    """The overlay targets the page offers on this core."""
+    rendered = set(core["render_core"].BASE_RENDER_TARGETS)
+    return [t for t in overlay.TARGETS if not t.needs_render_target or t.path in rendered]
 
 
 def test_the_variants_the_page_offers_are_variants_the_core_has(
@@ -145,7 +153,7 @@ def test_the_core_only_looks_at_the_devices_of_the_host_for_the_variant_left_out
 def test_the_overlay_targets_are_all_of_the_cores_render_targets(
     core: dict[str, ModuleType],
 ) -> None:
-    mine = {t.path for t in overlay.TARGETS} | set(overlay.OTHER_RENDER_TARGETS)
+    mine = {t.path for t in _targets(core)} | set(overlay.OTHER_RENDER_TARGETS)
     assert mine == set(core["render_core"].BASE_RENDER_TARGETS)
 
 
@@ -206,18 +214,18 @@ def test_a_file_below_a_directory_target_is_listed_as_used_exactly_when_the_core
 
 
 def test_the_profiles_of_the_overlay_targets_and_the_modules_exist_in_the_compose_files(
-    checkout_copy: Path, tmp_path: Path
+    core: dict[str, ModuleType], checkout_copy: Path, tmp_path: Path
 ) -> None:
     workspace = tmp_path / "workspace"
     shutil.copytree(checkout_copy, workspace / "papaia")
-    listed = (checkout_copy / "tools" / "lib" / "modules.py").read_text(encoding="utf-8")
+    absent = _absent(core)
     wanted: set[str] = set()
     for module in modules.SWITCHABLE.values():
-        if module.name == "memory" and '"memory": ModuleSpec(' not in listed:
+        if module.name in absent:
             continue
         definition = modules.installed(module, str(workspace))
         wanted |= {definition.profile, *definition.parts}
-    for target in overlay.TARGETS:
+    for target in _targets(core):
         module_of = next(
             (m for m in modules.SWITCHABLE.values() if m.profile == target.profile), None
         )
@@ -233,7 +241,7 @@ def test_the_flags_the_manager_passes_are_options_the_core_knows(
     core: dict[str, ModuleType],
 ) -> None:
     text = (Path(_SRC) / "tools" / "lib" / "cli.py").read_text(encoding="utf-8")
-    if "memory" not in _lacks(core):
+    if "memory" not in _absent(core):
         for item in ctl.module_setup_flags(ModuleSetup("memory", True)):
             assert f'"{item.split("=", 1)[0]}"' in text, item
     for flag in (
@@ -267,6 +275,13 @@ def test_the_flags_the_manager_passes_are_options_the_core_knows(
             assert f'"{item.split("=", 1)[0]}"' in text, item
     for item in ctl.smtp_setup_flags(SmtpSetup(enable=True)):
         assert f'"{item.split("=", 1)[0]}"' in text, item
+    # A core with a choice of model gateway: the manager passes these only to such a core.
+    if '"--model-gateway"' in text:
+        specs = (ModuleSetup("litellm", True, public_url="https://llm.test"),)
+        for item in ctl.module_setup_flags(specs[0]):
+            assert f'"{item.split("=", 1)[0]}"' in text, item
+        for item in ctl.gateway_setup_flags(ctl.GatewaySetup("agentgateway")):
+            assert f'"{item.split("=", 1)[0]}"' in text, item
     assert '"render-preview"' in text
     assert '"module-info"' in text and '"module-purge"' in text
     assert preview.COMMAND == "render-preview"
@@ -276,17 +291,18 @@ def test_the_modules_the_manager_can_delete_are_the_modules_the_core_knows(
     core: dict[str, ModuleType],
 ) -> None:
     known = core["modules"].MODULES
-    assert {name for name, m in known.items() if not m.mandatory} == set(
-        ctl.PURGE_MODULES
-    ) - _lacks(core)
-    for name in set(modules.SWITCHABLE) - _lacks(core):
+    absent = _absent(core)
+    assert {name for name, m in known.items() if not m.mandatory} == (
+        set(ctl.PURGE_MODULES) - absent
+    )
+    for name in set(modules.SWITCHABLE) - absent:
         assert known[name].profile == _installed(name).profile, name
     # The mandatory components are the rows without a switch, and the chat is a module the
     # core lists (the row's own check for an older core).
     assert {name for name, m in known.items() if m.mandatory} == {
-        m.name for m in modules.MODULES if m.mandatory
+        m.name for m in modules.MODULES if m.mandatory and m.name not in absent
     }
-    assert {m.name for m in modules.MODULES if m.needs_core_entry} <= set(known)
+    assert {m.name for m in modules.MODULES if m.needs_core_entry} - absent <= set(known)
 
 
 def test_what_the_core_takes_out_with_the_chat_is_what_the_manager_stops_with_it(
@@ -323,7 +339,7 @@ def test_every_module_whose_data_can_be_deleted_may_be_stopped_with_its_volumes(
     match = re.search(r'^_VOLUME_DELETE_PROFILES="([^"]*)"', text, re.MULTILINE)
     assert match is not None
     deletable = set(match.group(1).split())
-    for name in ctl.PURGE_MODULES - _lacks(core):
+    for name in set(ctl.PURGE_MODULES) - _absent(core):
         definition = _installed(name)
         stopped = {definition.profile, *definition.parts, *definition.takes_along}
         assert stopped <= deletable, name
@@ -535,7 +551,7 @@ async def test_switching_localai_changes_what_litellm_reads(deployment: _Deploym
     assert code == 0, err
     assert model["name"] in await listed()
     assert deployment.env("ai/litellm/.env")["LOCALAI_API_KEY"]
-    assert modules.SWITCHABLE["localai"].recreate == ("litellm",)
+    assert modules.SWITCHABLE["localai"].recreate == ("litellm", "agentgateway")
     code, _, err = await _apply(deployment, ModuleSetup("localai", False))
     assert code == 0, err
     assert model["name"] not in await listed()
@@ -614,7 +630,7 @@ async def test_a_draft_the_core_cannot_merge_comes_back_with_its_line(
 async def test_every_target_the_page_offers_can_be_previewed_and_what_it_shows_is_the_render(
     deployment: _Deployment,
 ) -> None:
-    for target in overlay.TARGETS:
+    for target in overlay.offered(str(deployment.workspace)):
         result = await preview.run(
             workspace_dir=str(deployment.workspace),
             config_dir=str(deployment.config),
@@ -819,11 +835,10 @@ async def test_the_info_names_the_volumes_the_dialog_lists(deployment: _Deployme
     assert info["settings"]["dirs"]
 
 
-async def test_every_module_answers_the_info_the_dialog_reads(deployment: _Deployment) -> None:
-    listed = (deployment.repo / "tools" / "lib" / "modules.py").read_text(encoding="utf-8")
-    for name in modules.SWITCHABLE:
-        if name == "memory" and '"memory": ModuleSpec(' not in listed:
-            continue
+async def test_every_module_answers_the_info_the_dialog_reads(
+    core: dict[str, ModuleType], deployment: _Deployment
+) -> None:
+    for name in set(modules.SWITCHABLE) - _absent(core):
         code, out, err = await run_module_info(
             name, workspace_dir=str(deployment.workspace), config_dir=str(deployment.config)
         )
@@ -841,7 +856,7 @@ async def test_every_module_answers_the_info_the_dialog_reads(deployment: _Deplo
 async def test_switching_the_memory_on_and_off_stores_the_profile(
     deployment: _Deployment, core: dict[str, ModuleType]
 ) -> None:
-    if "memory" in _lacks(core):
+    if "memory" in _absent(core):
         pytest.skip("this core has no memory")
     before = deployment.profiles()
     code, _, err = await _apply(deployment, ModuleSetup("memory", True))
