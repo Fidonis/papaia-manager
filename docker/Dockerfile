@@ -93,7 +93,7 @@ RUN cat tailwind.brand.css tailwind.app.css > tailwind.input.css \
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 
 # Version of the vendored platform kit in this image (src/kit.lock).
-LABEL de.fidonis.platform-kit="0.4.0"
+LABEL de.fidonis.platform-kit="0.6.0"
 
 # Debian security fixes the base image does not carry yet: each package is upgraded to
 # exactly this version from the Debian archive (signatures checked by apt), and nothing
