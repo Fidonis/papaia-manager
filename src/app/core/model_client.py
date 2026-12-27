@@ -1,10 +1,10 @@
 """The manager's own calls to a language model, for the tuning wizard of a job.
 
 The wizard asks a model twice: to propose typical questions from a sample of a job's documents,
-and to explain the ranked result of the variants in plain words. Both calls go through LiteLLM
-with the manager's own module key (`MANAGER_MODEL_KEY`), never with the master key, and name
-the data class of the collection in the header `x-papaia-data-class`, so the gateway's class
-guard judges the request like every other module's.
+and to explain the ranked result of the variants in plain words. Both calls go through the active
+model gateway with the manager's own module key (`MANAGER_MODEL_KEY`), never with the master
+key, and name the data class of the collection in the header `x-papaia-data-class`, so the
+gateway's class guard judges the request like every other module's.
 
 Before a call the manager checks the platform catalog itself: the alias it uses
 (`MANAGER_MODEL_ALIAS`, `papaia-chat-fast` by default) must be listed in the `models` block of
@@ -26,7 +26,7 @@ from typing import Any
 import httpx
 
 from app.config import Settings
-from app.core import data_classes
+from app.core import data_classes, gateway
 from app.i18n import N_
 from app.i18n import gettext as _
 
@@ -131,7 +131,7 @@ async def chat(
         "max_tokens": max_tokens,
         "temperature": 0.2,
     }
-    url = settings.litellm_url.rstrip("/") + "/v1/chat/completions"
+    url = gateway.chat_url(settings).rstrip("/") + "/v1/chat/completions"
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT, transport=transport) as client:
             response = await client.post(url, json=body, headers=headers)

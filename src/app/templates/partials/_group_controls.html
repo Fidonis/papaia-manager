@@ -108,7 +108,7 @@
        for everything. Compose will not warn, so the dialog does. #}
     <div class="alert alert-warning py-2 mb-4" x-show="pending !== 'start' && touchesShared">
       <span class="text-xs leading-snug">
-        {% trans %}Other profiles depend on this one — Keycloak issues the tokens, nginx is the public ingress, and LiteLLM backs LibreChat. They stay up but stop working until it is back.{% endtrans %}
+        {% trans %}Other profiles depend on this one — Keycloak issues the tokens, nginx is the public ingress, and the model gateway backs LibreChat. They stay up but stop working until it is back.{% endtrans %}
       </span>
     </div>
 

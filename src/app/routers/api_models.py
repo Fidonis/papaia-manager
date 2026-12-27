@@ -1,8 +1,8 @@
-"""REST API: the models LiteLLM serves and what they consumed. Read-only, administrators only.
+"""REST API: the models the gateway serves and what they consumed. Read-only, administrators only.
 
 The same reading the Models page draws, as JSON. A window the API cannot make sense of is a 422;
-LiteLLM that cannot be read (down, no key, a key it refuses, an answer that makes no sense) is a
-503 that says which.
+a gateway that cannot be read (down, no key, a key it refuses, an answer that makes no sense) is
+a 503 that says which, and so are usage figures the gateway does not keep.
 """
 from __future__ import annotations
 
@@ -13,11 +13,10 @@ from pydantic import BaseModel
 
 from app.auth.deps import AdminUser
 from app.config import Settings, get_settings
+from app.core.gateway import Metrics, ModelEntry
 from app.core.model_usage import (
     DEFAULT_RANGE,
     InvalidWindow,
-    Metrics,
-    ModelEntry,
     Reading,
     UsageReport,
     load_reading,
@@ -40,6 +39,7 @@ class ModelOut(BaseModel):
 
 
 class CatalogOut(BaseModel):
+    gateway: str
     models: list[ModelOut]
 
 
@@ -102,7 +102,11 @@ def _report(reading: Reading) -> UsageReport:
     if reading.report is None:
         raise HTTPException(
             status_code=503,
-            detail=reading.problem.text() if reading.problem else "LiteLLM cannot be read",
+            detail=(
+                reading.problem.text()
+                if reading.problem
+                else "The model gateway cannot be read"
+            ),
         )
     return reading.report
 
@@ -113,10 +117,14 @@ async def list_models(
     settings: Annotated[Settings, Depends(get_settings)],
     transport: LitellmTransport,
 ) -> CatalogOut:
-    """The models LiteLLM serves, with their prices per million tokens."""
+    """The models the active gateway serves, with their prices per million tokens where it
+    lists them (agentgateway does not)."""
     reading = await load_reading(settings, resolve_window(DEFAULT_RANGE), transport=transport)
     report = _report(reading)
-    return CatalogOut(models=[_model(m.entry) for m in report.models if m.entry is not None])
+    return CatalogOut(
+        gateway=reading.gateway,
+        models=[_model(m.entry) for m in report.models if m.entry is not None],
+    )
 
 
 @router.get("/usage", response_model=UsageOut)
@@ -137,7 +145,10 @@ async def usage(
         window = resolve_window(range, from_, to)
     except InvalidWindow as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    report = _report(await load_reading(settings, window, transport=transport))
+    reading = await load_reading(settings, window, transport=transport)
+    report = _report(reading)
+    if reading.usage_problem is not None:
+        raise HTTPException(status_code=503, detail=reading.usage_problem.text())
     return UsageOut(
         range=window.key,
         start=window.start.isoformat(),

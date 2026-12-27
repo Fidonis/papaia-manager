@@ -29,7 +29,7 @@ function moduleToggled(box) {
   const name = box.dataset.module;
   const row = moduleRow(name);
   if (box.checked) {
-    if (name === "localai" || name === "rag" || name === "voice" || (name === "mail" && !row.configured)) openPanel(name);
+    if (name === "localai" || name === "rag" || name === "voice" || name === "litellm" || (name === "mail" && !row.configured)) openPanel(name);
     else enableModule(name);
   } else {
     openOffDialog(name);
@@ -108,8 +108,9 @@ async function openPanel(name) {
   box.disabled = true;
   const open = await openQuestions(name);
   box.disabled = false;
-  // The RAG system has nothing else to choose: with its settings in place it just switches on.
-  if (!open.length && name === "rag") {
+  // The RAG system and LiteLLM have nothing else to choose: with their settings in place they
+  // just switch on.
+  if (!open.length && (name === "rag" || name === "litellm")) {
     enableModule(name);
     return;
   }
@@ -227,7 +228,7 @@ function loadInfo(name) {
 
 // The modules that are on may be switched off (volumes, settings); the ones that ask a
 // question may be switched on.
-MODULE_ROWS.filter((r) => r.can_delete && (r.enabled || r.name === "rag" || r.name === "localai"))
+MODULE_ROWS.filter((r) => r.can_delete && (r.enabled || r.name === "rag" || r.name === "localai" || r.name === "litellm"))
   .forEach((r) => loadInfo(r.name));
 
 async function openOffDialog(name) {
@@ -436,6 +437,27 @@ async function confirmOff() {
   if (!ok) moduleBox(name).checked = true;
 }
 
+// The choice of the active model gateway, on a core that has two. The button is live once
+// another one than the current is picked.
+function chosenGateway() {
+  const picked = document.querySelector('input[name="model-gateway"]:checked');
+  return picked ? picked.value : "";
+}
+
+async function selectGateway(button) {
+  const gateway = chosenGateway();
+  const option = page.gateway.options.find((o) => o.id === gateway);
+  button.disabled = true;
+  const reply = await actions.ragRequest("POST", "/api/v1/config/gateway",
+    { revision: modulesRevision, gateway: gateway });
+  if (!reply.ok) {
+    if (!reply.handled) showToast("error", escapeHtml(reply.error));
+    button.disabled = false;
+    return;
+  }
+  startedModuleJob(reply.data.job_id, fmt(T.switchingGateway, { title: option.title }));
+}
+
 // The job strip shows the progress; this only waits for the end to show the new state.
 let configFollowing = false;
 function followConfigJob(jobId) {
@@ -462,6 +484,16 @@ window.addEventListener("papaia-config-job", (event) => {
 document.querySelectorAll("input[data-module]").forEach((box) => {
   if (!box.disabled) box.addEventListener("change", () => moduleToggled(box));
 });
+
+const gatewayGo = document.querySelector("[data-gateway-go]");
+if (gatewayGo) {
+  document.querySelectorAll('input[name="model-gateway"]').forEach((radio) => {
+    radio.addEventListener("change", () => {
+      gatewayGo.disabled = chosenGateway() === page.gateway.current;
+    });
+  });
+  gatewayGo.addEventListener("click", () => selectGateway(gatewayGo));
+}
 
 // The panels under the rows: switch on with the answers, or cancel. The mail form also
 // switches on when it is submitted (Enter in a field).

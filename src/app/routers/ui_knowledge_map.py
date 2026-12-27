@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse
 
 from app.auth.deps import AdminUser
 from app.config import Settings, get_settings
+from app.core import gateway
 from app.core import knowledge_map as km
 from app.routers.ui import _ctx, _no_store
 from app.templating import templates as _templates
@@ -30,6 +31,11 @@ async def knowledge_map_page(
         _templates.TemplateResponse(
             request,
             "knowledge_map.html",
-            _ctx(request, user, km_active=km.active(settings.papaia_config_dir)),
+            _ctx(
+                request,
+                user,
+                km_active=km.active(settings.papaia_config_dir),
+                gateway_title=gateway.title(gateway.active(settings)),
+            ),
         )
     )

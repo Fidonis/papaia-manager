@@ -198,6 +198,7 @@ ADMIN_WRITE_APIS = [
     "/api/v1/audit/prune",
     "/api/v1/config/modules/localai/enable",
     "/api/v1/config/modules/localai/disable",
+    "/api/v1/config/gateway",
     "/api/v1/config/overlay/librechat/check",
     "/api/v1/config/overlay/librechat/preview",
     "/api/v1/config/overlay/librechat/rollback",

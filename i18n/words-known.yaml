@@ -129,85 +129,47 @@ groups:
       sentences move to Modell / Model, the product name needs an allowed context in the glossary.
     findings:
       - W1 i18n/export/de.json#text.0022840ceb9a9ebb LLM
-      - W1 i18n/export/de.json#text.08bab7677f2df136 LLM
-      - W1 i18n/export/de.json#text.0e30afef75719276 LLM
       - W1 i18n/export/de.json#text.15f567bf1678775d LLM
       - W1 i18n/export/de.json#text.21a8a70825457d66 Sprachmodelle
       - W1 i18n/export/de.json#text.29e43ff7ffb94d4d LLM
       - W1 i18n/export/de.json#text.2ad8ec902bc976ec LLM
       - W1 i18n/export/de.json#text.2d1867a65baad2ff LLM
-      - W1 i18n/export/de.json#text.364fababa48e268b LLM
       - W1 i18n/export/de.json#text.4bbda60e8597fa32 LLM
-      - W1 i18n/export/de.json#text.5c9b6c7d5c5a76a7 LLM
       - W1 i18n/export/de.json#text.6007c22f09017464 LLM
       - W1 i18n/export/de.json#text.60c69b053f9ac52b LLM
       - W1 i18n/export/de.json#text.73068e749c9987c3 LLM
       - W1 i18n/export/de.json#text.778d2447406554db LLM
       - W1 i18n/export/de.json#text.778d2447406554db llm
       - W1 i18n/export/de.json#text.7923163d6bb857cc LLM
-      - W1 i18n/export/de.json#text.7974739a5f6cd25f LLM
-      - W1 i18n/export/de.json#text.8982bbd59c464402 LLM
       - W1 i18n/export/de.json#text.8daeff74255113a5 LLM
-      - W1 i18n/export/de.json#text.a755717ccaf20e5e LLM
-      - W1 i18n/export/de.json#text.b3d071bc4570d5b3 LLM
-      - W1 i18n/export/de.json#text.c148d776ac9a8746 LLM
       - W1 i18n/export/de.json#text.c4543975538fc4a7 LLM
-      - W1 i18n/export/de.json#text.c5557c470cb7a874 LLM
-      - W1 i18n/export/de.json#text.c56844c56be7f11b LLM
       - W1 i18n/export/de.json#text.c865999004d4e3a7 LLM
       - W1 i18n/export/de.json#text.c865999004d4e3a7 llm
-      - W1 i18n/export/de.json#text.c985f3511ecdfae8 LLM
-      - W1 i18n/export/de.json#text.cc73b3891d96e98e LLM
-      - W1 i18n/export/de.json#text.d37a58e4144821c3 LLM
-      - W1 i18n/export/de.json#text.dee850b9bab3a6d2 LLM
       - W1 i18n/export/de.json#text.fca87a2bfe5aed57 LLM
       - W1 i18n/export/en.json#text.0022840ceb9a9ebb LLM
-      - W1 i18n/export/en.json#text.08bab7677f2df136 LLM
-      - W1 i18n/export/en.json#text.0e30afef75719276 LLM
       - W1 i18n/export/en.json#text.15f567bf1678775d LLM
       - W1 i18n/export/en.json#text.29e43ff7ffb94d4d LLM
       - W1 i18n/export/en.json#text.2ad8ec902bc976ec LLM
       - W1 i18n/export/en.json#text.2d1867a65baad2ff LLM
-      - W1 i18n/export/en.json#text.364fababa48e268b LLM
       - W1 i18n/export/en.json#text.4bbda60e8597fa32 LLM
-      - W1 i18n/export/en.json#text.5c9b6c7d5c5a76a7 LLM
       - W1 i18n/export/en.json#text.6007c22f09017464 LLM
       - W1 i18n/export/en.json#text.60c69b053f9ac52b LLM
       - W1 i18n/export/en.json#text.73068e749c9987c3 LLM
       - W1 i18n/export/en.json#text.778d2447406554db LLM
       - W1 i18n/export/en.json#text.778d2447406554db llm
       - W1 i18n/export/en.json#text.7923163d6bb857cc LLM
-      - W1 i18n/export/en.json#text.7974739a5f6cd25f LLM
-      - W1 i18n/export/en.json#text.8982bbd59c464402 LLM
       - W1 i18n/export/en.json#text.8daeff74255113a5 LLM
-      - W1 i18n/export/en.json#text.a755717ccaf20e5e LLM
-      - W1 i18n/export/en.json#text.b3d071bc4570d5b3 LLM
-      - W1 i18n/export/en.json#text.c148d776ac9a8746 LLM
       - W1 i18n/export/en.json#text.c4543975538fc4a7 LLM
-      - W1 i18n/export/en.json#text.c5557c470cb7a874 LLM
-      - W1 i18n/export/en.json#text.c56844c56be7f11b LLM
       - W1 i18n/export/en.json#text.c865999004d4e3a7 LLM
       - W1 i18n/export/en.json#text.c865999004d4e3a7 llm
-      - W1 i18n/export/en.json#text.c985f3511ecdfae8 LLM
-      - W1 i18n/export/en.json#text.cc73b3891d96e98e LLM
-      - W1 i18n/export/en.json#text.d37a58e4144821c3 LLM
-      - W1 i18n/export/en.json#text.dee850b9bab3a6d2 LLM
       - W1 i18n/export/en.json#text.fca87a2bfe5aed57 LLM
-      - W1 src/app/templates/knowledge_map.html:627 LLM
-      - W1 src/app/templates/models.html:11 LLM
-      - W1 src/app/templates/models.html:4 LLM
-      - W1 src/app/templates/partials/_group_controls.html:111 LLM
-      - W1 src/app/templates/partials/embedding_body.html:210 LLM
-      - W1 src/app/templates/partials/models_body.html:175 LLM
-      - W1 src/app/templates/partials/models_body.html:214 LLM
-      - W1 src/app/templates/partials/models_body.html:223 LLM
-      - W1 src/app/templates/partials/models_body.html:228 LLM
-      - W1 src/app/templates/partials/models_body.html:252 LLM
-      - W1 src/app/templates/partials/models_body.html:254 LLM
-      - W1 src/app/templates/partials/models_body.html:283 LLM
-      - W1 src/app/templates/partials/models_body.html:310 LLM
-      - W1 src/app/templates/partials/models_body.html:348 LLM
-      - W1 src/app/templates/settings_modules.html:187 LLM
+      - W1 src/app/templates/partials/models_body.html:251 LLM
+      - W1 src/app/templates/partials/models_body.html:264 LLM
+      - W1 src/app/templates/partials/models_body.html:293 LLM
+      - W1 src/app/templates/partials/models_body.html:297 LLM
+      - W1 src/app/templates/partials/models_body.html:328 LLM
+      - W1 src/app/templates/partials/models_body.html:397 LLM
+      - W1 src/app/templates/settings_modules.html:216 LLM
   - ticket: MGR-014
     reason: login in operator texts (sign-in names for Keycloak, the mail relay and SSH); reworded
       to Anmelden / Sign in where the person's sign-in is meant.
@@ -1247,7 +1209,7 @@ groups:
       - W5 i18n/export/de.json#text.0c5081f748036fb5 jobs.yaml
       - W5 i18n/export/de.json#text.0d1c6fbab8f0a34e governance.yaml
       - W5 i18n/export/de.json#text.0d1c6fbab8f0a34e overrides.yaml
-      - W5 i18n/export/de.json#text.0e30afef75719276 governance.yaml
+      - W5 i18n/export/de.json#text.10d9ad41a2b1ecc9 governance.yaml
       - W5 i18n/export/de.json#text.13f290efbd206c61 jobs.yaml
       - W5 i18n/export/de.json#text.1639bd1d3165c8ed example.org
       - W5 i18n/export/de.json#text.1744a4f7078a86a7 connections.yaml
@@ -1410,7 +1372,7 @@ groups:
       - W5 i18n/export/en.json#text.0c5081f748036fb5 jobs.yaml
       - W5 i18n/export/en.json#text.0d1c6fbab8f0a34e governance.yaml
       - W5 i18n/export/en.json#text.0d1c6fbab8f0a34e overrides.yaml
-      - W5 i18n/export/en.json#text.0e30afef75719276 governance.yaml
+      - W5 i18n/export/en.json#text.10d9ad41a2b1ecc9 governance.yaml
       - W5 i18n/export/en.json#text.13f290efbd206c61 jobs.yaml
       - W5 i18n/export/en.json#text.1639bd1d3165c8ed example.org
       - W5 i18n/export/en.json#text.1744a4f7078a86a7 connections.yaml
@@ -1584,7 +1546,7 @@ groups:
       - W5 i18n/export/de.json#text.30d74db43fd3b91e Token
       - W5 i18n/export/de.json#text.4b3930f8d31d3cfa Token
       - W5 i18n/export/de.json#text.587d55916e11f724 token
-      - W5 i18n/export/de.json#text.5c9b6c7d5c5a76a7 Token
+      - W5 i18n/export/de.json#text.815003f224ce7aec Token
       - W5 i18n/export/de.json#text.62bdd6839740de93 Token
       - W5 i18n/export/de.json#text.6618f211cc66a0e5 Token
       - W5 i18n/export/de.json#text.6a306b827abf815c Token
@@ -1620,7 +1582,7 @@ groups:
       - W5 i18n/export/en.json#text.4b3930f8d31d3cfa token
       - W5 i18n/export/en.json#text.587d55916e11f724 token
       - W5 i18n/export/en.json#text.59ec9b9bd9418192 error
-      - W5 i18n/export/en.json#text.5c9b6c7d5c5a76a7 tokens
+      - W5 i18n/export/en.json#text.815003f224ce7aec tokens
       - W5 i18n/export/en.json#text.62bdd6839740de93 tokens
       - W5 i18n/export/en.json#text.64a3ba7f53a1c2c0 exception
       - W5 i18n/export/en.json#text.6618f211cc66a0e5 token

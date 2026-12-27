@@ -69,6 +69,9 @@ class OverlayTarget:
     # The recreated containers load for longer than the job waits for them (see
     # `ModuleDef.slow_start`): still starting when the wait ends is not a failure.
     slow_start: bool = False
+    # Offered only when the core of this installation renders `path`: an older core would
+    # leave the file unused.
+    needs_render_target: bool = False
 
 
 TARGETS: tuple[OverlayTarget, ...] = (
@@ -85,6 +88,14 @@ TARGETS: tuple[OverlayTarget, ...] = (
         path="ai/litellm/config.yaml",
         profile="litellm",
         description=N_("Models and routing of the LLM gateway."),
+    ),
+    OverlayTarget(
+        key="agentgateway",
+        label="agentgateway",
+        path="ai/agentgateway/config.yaml",
+        profile="agentgateway",
+        description=N_("Models and routing of the model gateway."),
+        needs_render_target=True,
     ),
     OverlayTarget(
         key="chatterbox",
@@ -109,6 +120,20 @@ _BY_KEY: dict[str, OverlayTarget] = {t.key: t for t in TARGETS}
 
 class OverlayError(Exception):
     """A request the store cannot act on. The message is shown as it is."""
+
+
+def offered(workspace_dir: str) -> tuple[OverlayTarget, ...]:
+    """The targets the editor offers on this installation: without those whose file the core's
+    render does not know."""
+    try:
+        render = (Path(workspace_dir) / "papaia" / "tools" / "lib" / "render_core.py").read_text(
+            encoding="utf-8"
+        )
+    except (OSError, UnicodeDecodeError):
+        render = ""
+    return tuple(
+        t for t in TARGETS if not t.needs_render_target or f'"{t.path}"' in render
+    )
 
 
 def target(key: str) -> OverlayTarget:
@@ -289,7 +314,7 @@ def other_files(config_dir: str, workspace_dir: str | None = None) -> list[dict[
     base = overlay_dir(config_dir)
     if not base.is_dir():
         return []
-    offered = {t.path for t in TARGETS}
+    editable = {t.path for t in offered(workspace_dir or "")}
     rendered = set(OTHER_RENDER_TARGETS)
     core_src = Path(workspace_dir) / "papaia" / "src" if workspace_dir else None
     found: list[dict[str, str]] = []
@@ -297,7 +322,7 @@ def other_files(config_dir: str, workspace_dir: str | None = None) -> list[dict[
         if not path.is_file() or path.name.startswith("."):
             continue
         rel = path.relative_to(base).as_posix()
-        if rel in offered:
+        if rel in editable:
             continue
         directory = next((t for t in rendered if rel.startswith(f"{t}/")), None)
         if directory is not None and core_src is not None and (core_src / directory).is_dir():

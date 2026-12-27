@@ -8,10 +8,10 @@ from fastapi import Depends
 
 
 def get_litellm_transport() -> httpx.AsyncBaseTransport | None:
-    """The transport every call to LiteLLM goes through.
+    """The transport every call to the model gateway goes through, whichever one runs.
 
     `None` is the network. Tests replace this dependency with a transport that answers for the
-    LiteLLM they simulate.
+    gateway they simulate.
     """
     return None
 

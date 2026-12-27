@@ -28,7 +28,7 @@ from app.config import Settings, get_settings
 from app.core import nodes
 from app.core.config import history, modules, overlay, preview, service
 from app.core.config.overlay import OverlayError
-from app.core.jobs import JobQueue
+from app.core.jobs import JobQueue, JobStatus
 from app.core.mail.settings import (
     MailError,
     MailInput,
@@ -72,6 +72,11 @@ class DisableBody(BaseModel):
     operator_files: bool = False
     # The module's name, typed back to confirm a deletion.
     confirm: str | None = None
+
+
+class GatewayBody(BaseModel):
+    revision: str
+    gateway: str
 
 
 class DraftBody(BaseModel):
@@ -121,11 +126,14 @@ def _overlay_error(exc: OverlayError, *, code: int = 422) -> HTTPException:
     return HTTPException(status_code=code, detail=str(exc))
 
 
-def _target(key: str) -> overlay.OverlayTarget:
+def _target(key: str, settings: Settings) -> overlay.OverlayTarget:
     try:
-        return overlay.target(key)
+        found = overlay.target(key)
     except OverlayError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if found not in overlay.offered(settings.papaia_workspace_dir):
+        raise HTTPException(status_code=404, detail=gettext("Unknown overlay file."))
+    return found
 
 
 def _stale(current_revision: str, given: str) -> None:
@@ -170,6 +178,10 @@ async def get_modules(
     return {
         "revision": modules.revision(settings.papaia_config_dir),
         "modules": modules.state(settings.papaia_config_dir, settings.papaia_workspace_dir),
+        # None on a core without a choice of model gateway.
+        "gateway": modules.gateway_selection(
+            settings.papaia_config_dir, settings.papaia_workspace_dir
+        ),
         "variants": modules.variant_options(),
         "voice_variants": modules.variant_options("voice"),
         "host_only_variants": list(modules.HOST_ONLY_VARIANTS),
@@ -329,6 +341,53 @@ async def disable_module(
     return {"job_id": job.id, "status": "queued"}
 
 
+@router.post("/gateway", status_code=status.HTTP_202_ACCEPTED)
+async def select_gateway(
+    request: Request,
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, str]:
+    """Make another model gateway the active one and start the stack with it. Answers with the
+    job to follow."""
+    verify_csrf(request)
+    body = await _body(request, GatewayBody)
+    if body.revision != modules.revision(settings.papaia_config_dir):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=gettext("The modules changed since this page was loaded. Reload and try again."),
+        )
+    try:
+        modules.validate_gateway(
+            body.gateway, settings.papaia_config_dir, settings.papaia_workspace_dir
+        )
+    except modules.ModuleError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await require_idle_stack()
+    # The job ends in a stack action, which would run next to any job still waiting.
+    if _queue().active_job() is not None:
+        raise HTTPException(
+            status_code=409, detail=gettext("a job is running; wait for it to finish")
+        )
+    username = _user_id(user)
+    queue = _queue()
+    job = await queue.enqueue(
+        action=service.GATEWAY_ACTION,
+        target=f"gateway:{body.gateway}",
+        user=username,
+        params={"gateway": body.gateway},
+        callback=service.gateway_callback(
+            name=body.gateway,
+            user=username,
+            workspace_dir=settings.papaia_workspace_dir,
+            config_dir=settings.papaia_config_dir,
+            others_waiting=lambda: any(
+                other.status == JobStatus.QUEUED for other in queue.list_jobs()
+            ),
+        ),
+    )
+    return {"job_id": job.id, "status": "queued"}
+
+
 # ---------------------------------------------------------------------------
 # Overlay
 # ---------------------------------------------------------------------------
@@ -366,7 +425,9 @@ async def list_overlay(
 ) -> dict[str, Any]:
     return {
         "preview_available": preview.available(settings.papaia_workspace_dir),
-        "targets": [target_json(settings, t) for t in overlay.TARGETS],
+        "targets": [
+            target_json(settings, t) for t in overlay.offered(settings.papaia_workspace_dir)
+        ],
         "other": overlay.other_files(
             settings.papaia_config_dir, settings.papaia_workspace_dir
         ),
@@ -377,7 +438,7 @@ async def list_overlay(
 async def get_overlay(
     key: str, user: AdminUser, settings: Annotated[Settings, Depends(get_settings)]
 ) -> dict[str, Any]:
-    target = _target(key)
+    target = _target(key, settings)
     file = _read(settings, key)
     return {
         **target_json(settings, target),
@@ -392,10 +453,11 @@ async def check_overlay(
     key: str,
     request: Request,
     user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, Any]:
     """Syntax check of a draft, as you type. Nothing is written and nothing leaves the manager."""
     verify_csrf(request)
-    _target(key)
+    _target(key, settings)
     body = await _body(request, DraftBody)
     problems = overlay.check(body.content)
     return {
@@ -414,7 +476,7 @@ async def preview_overlay(
 ) -> dict[str, Any]:
     """What the target renders to with the draft, against what it renders to now."""
     verify_csrf(request)
-    target = _target(key)
+    target = _target(key, settings)
     body = await _body(request, DraftBody)
     problems = overlay.check(body.content)
     if problems:
@@ -537,7 +599,7 @@ async def apply_overlay(
 ) -> dict[str, str]:
     """Save the draft and recreate the containers that read it. Answers with the job."""
     verify_csrf(request)
-    target = _target(key)
+    target = _target(key, settings)
     body = await _body(request, ApplyBody)
     _stale(_read(settings, key).revision, body.revision)
     data = await _validated(settings, target, body.content)
@@ -557,7 +619,7 @@ async def discard_overlay(
 ) -> dict[str, str]:
     """Remove the overlay file (after saving it to Versions) and recreate what reads it."""
     verify_csrf(request)
-    _target(key)
+    _target(key, settings)
     file = _read(settings, key)
     _stale(file.revision, revision)
     if not file.exists:
@@ -572,7 +634,7 @@ async def discard_overlay(
 async def list_versions(
     key: str, user: AdminUser, settings: Annotated[Settings, Depends(get_settings)]
 ) -> dict[str, Any]:
-    _target(key)
+    _target(key, settings)
     return {"versions": [v.as_json() for v in history.versions(settings.papaia_config_dir, key)]}
 
 
@@ -584,7 +646,7 @@ async def get_version(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, Any]:
     """One saved version: its content and how it differs from the file now."""
-    _target(key)
+    _target(key, settings)
     try:
         data = history.read(settings.papaia_config_dir, key, version_id)
     except OverlayError as exc:
@@ -608,7 +670,7 @@ async def rollback_overlay(
 ) -> dict[str, str]:
     """Make a saved version the overlay again (the current file is saved first)."""
     verify_csrf(request)
-    target = _target(key)
+    target = _target(key, settings)
     body = await _body(request, RollbackBody)
     _stale(_read(settings, key).revision, body.revision)
     try:

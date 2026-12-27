@@ -1,14 +1,16 @@
-"""The models LiteLLM serves and what each of them consumed in a window of days.
+"""The models the gateway serves and what each of them consumed in a window of days.
 
-LiteLLM reports usage per UTC day and per model group, the name a user puts in a request and the
-name `/model/info` lists, so a model of the catalog and its usage meet on one string. This module
-turns the three answers of `app.core.litellm` into a `UsageReport`: the catalog (with prices per
-million tokens), the days of the window, and for every model its numbers per day.
+Both gateways report usage per UTC day and per model name, the name a user puts in a request and
+the name the model list has, so a model of the catalog and its usage meet on one string. This
+module turns a reading of the active gateway (`ModelBackend`, chosen by `app.core.gateway`) into
+a `UsageReport`: the catalog (with prices per million tokens where the gateway lists them), the
+days of the window, and for every model its numbers per day. The LiteLLM backend and the reading
+of LiteLLM's answers are here; agentgateway's are in `app.core.agentgateway`.
 
 Reading is cached per window. The cache holds numbers and msgids only, never text in a language:
-one reading is served to every account, each in its own language. A reading never raises: LiteLLM
-being down, the key missing or refused, or an answer that cannot be read is a `Reading` with a
-`problem`, and the page says so.
+one reading is served to every account, each in its own language. A reading never raises: the
+gateway being down, the key missing or refused, or an answer that cannot be read is a `Reading`
+with a `problem`, and the page says so.
 """
 from __future__ import annotations
 
@@ -24,12 +26,24 @@ from urllib.parse import urlparse
 import httpx
 
 from app.config import Settings
+from app.core import agentgateway, litellm
+from app.core.gateway import (
+    AGENTGATEWAY,
+    LITELLM,
+    ZERO,
+    GatewayError,
+    Metrics,
+    ModelBackend,
+    ModelEntry,
+    Problem,
+    Snapshot,
+    active,
+)
 from app.core.litellm import (
     NO_KEY,
     UNREADABLE,
     LitellmClient,
     LitellmError,
-    Problem,
     litellm_secrets,
 )
 from app.core.qdrant import tls_verify
@@ -133,31 +147,6 @@ def _float(value: object) -> float:
         return 0.0
 
 
-@dataclass(frozen=True)
-class Metrics:
-    prompt_tokens: int = 0
-    completion_tokens: int = 0
-    spend: float = 0.0
-    requests: int = 0
-    failed: int = 0
-
-    @property
-    def tokens(self) -> int:
-        return self.prompt_tokens + self.completion_tokens
-
-    def __add__(self, other: Metrics) -> Metrics:
-        return Metrics(
-            self.prompt_tokens + other.prompt_tokens,
-            self.completion_tokens + other.completion_tokens,
-            self.spend + other.spend,
-            self.requests + other.requests,
-            self.failed + other.failed,
-        )
-
-
-ZERO = Metrics()
-
-
 def metrics_from(raw: object) -> Metrics:
     """LiteLLM's `metrics` object. Fields it leaves out count as nothing."""
     if not isinstance(raw, dict):
@@ -200,23 +189,6 @@ def parse_usage(
 
 
 # ── the catalog ─────────────────────────────────────────────────────────────────────────────
-
-
-@dataclass(frozen=True)
-class ModelEntry:
-    """A model LiteLLM serves, as users name it."""
-
-    name: str
-    provider: str = ""  # `openai`, `ollama`, ... ; what the deployment's model id starts with
-    host: str = ""  # the host of its `api_base`, when it has one
-    mode: str = ""  # `chat`, `embedding`, ... ; LiteLLM leaves it out for models it does not know
-    input_per_million: float | None = None
-    output_per_million: float | None = None
-    deployments: int = 1
-
-    @property
-    def priced(self) -> bool:
-        return bool(self.input_per_million) or bool(self.output_per_million)
 
 
 def _per_million(value: object) -> float | None:
@@ -290,6 +262,7 @@ def parse_catalog(data: Iterable[Mapping[str, Any]]) -> tuple[ModelEntry, ...]:
                 else entry.output_per_million
             ),
             deployments=seen.deployments + 1,
+            address_unknown=seen.address_unknown or entry.address_unknown,
         )
     return tuple(sorted(entries.values(), key=lambda entry: entry.name.casefold()))
 
@@ -303,7 +276,7 @@ SLOTS = 7
 @dataclass(frozen=True)
 class ModelUsage:
     name: str
-    entry: ModelEntry | None  # None: usage under a name LiteLLM no longer serves
+    entry: ModelEntry | None  # None: usage under a name the gateway does not list
     daily: tuple[Metrics, ...]  # one per day of the window
     totals: Metrics
     slot: int | None  # the model's colour, None for "Other"
@@ -324,7 +297,7 @@ class UsageReport:
     models: tuple[ModelUsage, ...]  # by name
     totals: Metrics
     daily_totals: tuple[Metrics, ...]
-    complete: bool  # False when LiteLLM had more pages than the manager reads
+    complete: bool  # False when the gateway had more than the manager reads
 
     def model(self, name: str) -> ModelUsage | None:
         return next((model for model in self.models if model.name == name), None)
@@ -385,7 +358,7 @@ def build_report(
 _TTL_OK = 60.0
 _TTL_FAILED = 15.0
 # A re-check inside this many seconds of the last reading is served that reading: two people
-# pressing Reload together make one round trip to LiteLLM, not two.
+# pressing Reload together make one round trip to the gateway, not two.
 _MIN_RECHECK = 5.0
 _MAX_CACHED = 16
 
@@ -399,13 +372,23 @@ class Reading:
     problem: Problem | None = None
     database: str = ""  # LiteLLM's word for its database ("connected"), when it said one
     report: UsageReport | None = None
+    gateway: str = LITELLM
+    # Why `report` has the models but no figures: its numbers are then all empty, not zero.
+    usage_problem: Problem | None = None
+    config_stale: bool = False
 
     @property
     def available(self) -> bool:
         return self.report is not None
 
+    @property
+    def prices_listed(self) -> bool:
+        """Whether the model list carries prices. LiteLLM's does; agentgateway records the
+        cost of each request and lists no prices."""
+        return self.gateway == LITELLM
 
-_Key = tuple[str, date, date]
+
+_Key = tuple[str, str, date, date]
 _cache: dict[_Key, tuple[float, Reading]] = {}
 _inflight: dict[_Key, asyncio.Task[Reading]] = {}
 
@@ -422,46 +405,119 @@ def _store(key: _Key, reading: Reading) -> Reading:
     return reading
 
 
+class LitellmBackend:
+    """`ModelBackend` for LiteLLM."""
+
+    def __init__(
+        self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
+        self._settings = settings
+        self._transport = transport
+
+    def _client(self, master_key: str) -> LitellmClient:
+        return LitellmClient(
+            self._settings.litellm_url,
+            master_key,
+            verify=tls_verify(self._settings.ssl_cert_file),
+            transport=self._transport,
+        )
+
+    async def snapshot(self, start: date, end: date) -> Snapshot:
+        secrets = litellm_secrets(self._settings.papaia_config_dir)
+        if not secrets.master_key:
+            # Nothing can be read without the key, so nobody is asked.
+            return Snapshot(problem=Problem(NO_KEY))
+        async with self._client(secrets.master_key) as client:
+            health, info, daily = await asyncio.gather(
+                client.health(),
+                client.model_info(),
+                client.daily_activity(start, end),
+                return_exceptions=True,
+            )
+        database = str(health.get("db") or "") if isinstance(health, dict) else ""
+        for outcome in (info, daily):
+            if isinstance(outcome, LitellmError):
+                return Snapshot(problem=outcome.problem, database=database)
+            if isinstance(outcome, BaseException):
+                raise outcome
+        assert isinstance(info, list)
+        assert isinstance(daily, tuple)
+        results, complete = daily
+        try:
+            return Snapshot(
+                catalog=parse_catalog(info),
+                usage=parse_usage(results, Window("custom", start, end)),
+                database=database,
+                complete=complete,
+            )
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return Snapshot(problem=Problem(UNREADABLE), database=database)
+
+    async def deployments(self) -> tuple[ModelEntry, ...]:
+        secrets = litellm_secrets(self._settings.papaia_config_dir)
+        if not secrets.master_key:
+            raise litellm.LitellmUnavailable(NO_KEY)
+        async with self._client(secrets.master_key) as client:
+            return parse_deployments(await client.model_info())
+
+
+def backend_for(
+    settings: Settings, gateway: str, transport: httpx.AsyncBaseTransport | None = None
+) -> ModelBackend:
+    if gateway == AGENTGATEWAY:
+        return agentgateway.AgentgatewayBackend(
+            settings.agentgateway_admin_url,
+            settings.agentgateway_manager_read_key,
+            verify=tls_verify(settings.ssl_cert_file),
+            transport=transport,
+        )
+    return LitellmBackend(settings, transport)
+
+
+def ui_url(config_dir: str, gateway: str) -> str:
+    """The address of the gateway's own UI in the browser, or "" when the stack names none."""
+    if gateway == AGENTGATEWAY:
+        return agentgateway.public_ui_url(config_dir)
+    return litellm.public_ui_url(config_dir)
+
+
+def _cache_key(settings: Settings, gateway: str, window: Window) -> _Key:
+    url = settings.agentgateway_admin_url if gateway == AGENTGATEWAY else settings.litellm_url
+    return (gateway, url, window.start, window.end)
+
+
 async def _fetch(
-    settings: Settings, window: Window, transport: httpx.AsyncBaseTransport | None
+    settings: Settings,
+    gateway: str,
+    window: Window,
+    transport: httpx.AsyncBaseTransport | None,
 ) -> Reading:
-    key: _Key = (settings.litellm_url, window.start, window.end)
-    secrets = litellm_secrets(settings.papaia_config_dir)
-    if not secrets.master_key:
-        # Nothing can be read without the key, so nobody is asked.
-        return _store(key, Reading(window, datetime.now(UTC), problem=Problem(NO_KEY)))
-    client = LitellmClient(
-        settings.litellm_url,
-        secrets.master_key,
-        verify=tls_verify(settings.ssl_cert_file),
-        transport=transport,
-    )
+    key = _cache_key(settings, gateway, window)
     try:
-        health, info, daily = await asyncio.gather(
-            client.health(),
-            client.model_info(),
-            client.daily_activity(window.start, window.end),
-            return_exceptions=True,
-        )
-    finally:
-        await client.aclose()
+        found = await backend_for(settings, gateway, transport).snapshot(window.start, window.end)
+    except GatewayError as exc:
+        found = Snapshot(problem=exc.problem)
     now = datetime.now(UTC)
-    database = str(health.get("db") or "") if isinstance(health, dict) else ""
-    for outcome in (info, daily):
-        if isinstance(outcome, LitellmError):
-            return _store(key, Reading(window, now, problem=outcome.problem, database=database))
-        if isinstance(outcome, BaseException):
-            raise outcome
-    assert isinstance(info, list)
-    assert isinstance(daily, tuple)
-    results, complete = daily
-    try:
-        report = build_report(
-            window, parse_catalog(info), parse_usage(results, window), complete=complete
+    if found.problem is not None:
+        return _store(
+            key,
+            Reading(
+                window, now, problem=found.problem, database=found.database, gateway=gateway
+            ),
         )
-    except (KeyError, TypeError, ValueError, AttributeError):
-        return _store(key, Reading(window, now, problem=Problem(UNREADABLE), database=database))
-    return _store(key, Reading(window, now, database=database, report=report))
+    report = build_report(window, found.catalog, found.usage, complete=found.complete)
+    return _store(
+        key,
+        Reading(
+            window,
+            now,
+            database=found.database,
+            report=report,
+            gateway=gateway,
+            usage_problem=found.usage_problem,
+            config_stale=found.config_stale,
+        ),
+    )
 
 
 async def load_reading(
@@ -476,16 +532,18 @@ async def load_reading(
     `fresh` asks for a new one but is folded into a reading younger than a few seconds. A
     reading in flight is shared by everyone who asks for it meanwhile.
     """
-    key: _Key = (settings.litellm_url, window.start, window.end)
+    gateway = active(settings)
+    key = _cache_key(settings, gateway, window)
     hit = _cache.get(key)
     if hit is not None:
         age = _clock() - hit[0]
-        ttl = _TTL_OK if hit[1].available else _TTL_FAILED
+        whole = hit[1].available and hit[1].usage_problem is None
+        ttl = _TTL_OK if whole else _TTL_FAILED
         if age < ttl and (not fresh or age < _MIN_RECHECK):
             return hit[1]
     task = _inflight.get(key)
     if task is None:
-        task = asyncio.ensure_future(_fetch(settings, window, transport))
+        task = asyncio.ensure_future(_fetch(settings, gateway, window, transport))
         _inflight[key] = task
 
         def _forget(done: asyncio.Task[Reading], key: _Key = key) -> None:
