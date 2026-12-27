@@ -708,8 +708,8 @@ def _spawn_recorder(monkeypatch: pytest.MonkeyPatch, seen: dict[str, Any]) -> No
 def test_the_purge_modules_are_the_nine_optional_ones() -> None:
     # My area is a mandatory component: the core never deletes its data or settings.
     assert {
-        "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "connect",
-        "litellm",
+        "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "memory",
+        "connect", "litellm",
     } == PURGE_MODULES
 
 

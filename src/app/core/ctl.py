@@ -229,6 +229,7 @@ MODULE_SETUP_FLAGS: dict[str, str] = {
     "localai": "--enable-local-ai",
     "web-search": "--enable-web-search",
     "rag": "--enable-rag",
+    "memory": "--enable-memory",
     "voice": "--enable-voice",
     "knowledge-map": "--enable-knowledge-map",
     "connect": "--enable-connect",
@@ -259,6 +260,7 @@ PURGE_MODULES: frozenset[str] = frozenset(
         "mail",
         "voice",
         "knowledge-map",
+        "memory",
         "connect",
         "litellm",
     }

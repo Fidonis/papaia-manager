@@ -307,6 +307,31 @@ async def _recreate(
         )
 
 
+async def _start_parts(
+    ctx: JobContext,
+    definition: modules.ModuleDef,
+    *,
+    workspace_dir: str,
+    config_dir: str,
+    skipped: list[str],
+) -> None:
+    """In a distributed installation a part of the module can be placed away from it (the web
+    search's server for the workplace runs on the controller), while the `start` of the module
+    runs on the module's own node. Such a part gets a `start` of its own."""
+    active = modules.active(config_dir)
+    home = nodes.profile_node(config_dir, definition.profile)
+    for part in definition.parts:
+        if part in active and nodes.profile_node(config_dir, part) != home:
+            await _verb(
+                ctx,
+                "start",
+                f"--profiles={part}",
+                workspace_dir=workspace_dir,
+                config_dir=config_dir,
+                skipped=skipped,
+            )
+
+
 async def _start(
     ctx: JobContext,
     module: str,
@@ -360,7 +385,7 @@ def enable_callback(
 
     `public_url` and `mail` are the answers to what `setup` asks for the module (its public
     URL, the mail server); they are only given when the settings were missing."""
-    definition = modules.SWITCHABLE[module]
+    definition = modules.installed(modules.SWITCHABLE[module], workspace_dir)
     spec = _setup_spec(
         module, enable=True, variant=variant, public_url=public_url, mail=mail
     )
@@ -389,6 +414,13 @@ def enable_callback(
                 ctx,
                 module,
                 flag,
+                workspace_dir=workspace_dir,
+                config_dir=config_dir,
+                skipped=skipped,
+            )
+            await _start_parts(
+                ctx,
+                definition,
                 workspace_dir=workspace_dir,
                 config_dir=config_dir,
                 skipped=skipped,
@@ -424,6 +456,11 @@ def enable_callback(
             workspace_dir=workspace_dir,
             slow_start=definition.slow_start,
         )
+        for part in definition.parts:
+            if problem is None and part in modules.active(config_dir):
+                problem = await wait_healthy(
+                    ctx, part, config_dir=config_dir, workspace_dir=workspace_dir
+                )
         write_audit_entry(
             config_dir,
             user=user,
@@ -470,7 +507,7 @@ def disable_callback(
     `keep` leaves the data and the settings, `data` deletes the module's volumes, `all` the
     volumes and the settings too. `operator_files` also deletes the files an administrator
     wrote for the module, whatever the scope, and this manager's history of them."""
-    definition = modules.SWITCHABLE[module]
+    definition = modules.installed(modules.SWITCHABLE[module], workspace_dir)
     delete_data = scope in (modules.SCOPE_DATA, modules.SCOPE_ALL)
     delete_config = scope == modules.SCOPE_ALL
     params: dict[str, Any] = {"module": module, "scope": scope}
@@ -489,10 +526,12 @@ def disable_callback(
         # Stopped while the profile is still active: once `setup` has removed it, Compose no
         # longer knows what to stop. `--volumes` takes the anonymous volumes of the containers
         # with them, which only the `down` that removes the containers can do.
-        # The profiles `setup` takes out with this one (the chat's web search) go the same way.
+        # The profiles `setup` takes out with this one (the chat's web search, the web search's
+        # own parts) go the same way.
         on = modules.active(config_dir)
-        if definition.profile in on:
-            profiles = [definition.profile, *(p for p in definition.takes_along if p in on)]
+        if modules.is_on(definition, on):
+            others = (*definition.takes_along, *definition.parts)
+            profiles = [definition.profile, *(p for p in others if p in on)]
             flags = [
                 "--clean-up",
                 *(["--volumes"] if delete_data else []),
@@ -781,7 +820,8 @@ def overlay_callback(
     containers that read it. `event` is `apply`, `discard` or `rollback`; `version` is the id a
     roll back restores, for the audit entry."""
     target = overlay.target(key)
-    flag = f"--profiles={target.profile}"
+    profile, _on = modules.installed_group(target.profile, config_dir, workspace_dir)
+    flag = f"--profiles={profile}"
     action = _EVENT_ACTION[event]
     subject = f"overlay:{key}"
 
@@ -820,7 +860,7 @@ def overlay_callback(
         if version is not None:
             params["version_restored"] = version
 
-        if target.profile not in modules.active(config_dir):
+        if not modules.installed_group(target.profile, config_dir, workspace_dir)[1]:
             ctx.log(
                 f"[info] {target.label} is not switched on; "
                 "the file applies the next time it starts"
@@ -878,7 +918,7 @@ def overlay_callback(
 
         problem = await wait_healthy(
             ctx,
-            target.profile,
+            profile,
             config_dir=config_dir,
             workspace_dir=workspace_dir,
             slow_start=target.slow_start,

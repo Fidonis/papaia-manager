@@ -1416,17 +1416,23 @@ msgstr "Chat (LibreChat)"
 msgid "The chat is switched off (Settings › Modules)."
 msgstr "Der Chat ist ausgeschaltet (Einstellungen › Module)."
 
-msgid "Conversations with the models of the gateway and the functions of the modules, with the chat's stores and its relay. On by default; the web search goes off with it."
-msgstr "Gespräche mit den Modellen des Gateways und den Funktionen der Module, mit den Speichern des Chats und seinem Relay. Standardmäßig an; die Websuche geht mit ihm aus."
+msgid "Conversations with the models of the gateway and the functions of the modules, with the chat's stores and its relay. On by default; the chat's web search goes off with it."
+msgstr "Gespräche mit den Modellen des Gateways und den Funktionen der Module, mit den Speichern des Chats und seinem Relay. Standardmäßig an; die Websuche des Chats geht mit ihm aus."
 
-msgid "The web search goes off with it, and nobody can sign in to the chat until it is switched on again. The realm is synced."
-msgstr "Die Websuche geht mit aus, und niemand kann sich am Chat anmelden, bis er wieder eingeschaltet ist. Der Realm wird abgeglichen."
+msgid "The chat’s web search goes off with it, and nobody can sign in to the chat until it is switched on again. The realm is synced."
+msgstr "Die Websuche des Chats geht mit aus, und niemand kann sich am Chat anmelden, bis er wieder eingeschaltet ist. Der Realm wird abgeglichen."
 
 msgid "Web Search"
 msgstr "Websuche"
 
 msgid "Lets LibreChat search the web and read pages."
 msgstr "Lässt LibreChat im Web suchen und Seiten lesen."
+
+msgid "Lets the chat and the workplace search the web, and the chat read pages."
+msgstr "Lässt den Chat und den Arbeitsplatz im Web suchen und den Chat auch Seiten lesen."
+
+msgid "Switching it recreates the workplace and its database container, so the workplace is briefly unavailable. The workplace offers it once the pairing of papaia-work with mcp-websearch is approved on the host (papaia-ctl pairing approve, then papaia-ctl start) and a workplace administrator has approved its server."
+msgstr "Beim Umschalten werden der Arbeitsplatz und sein Datenbank-Container neu erstellt, der Arbeitsplatz ist dabei kurz nicht erreichbar. Der Arbeitsplatz bietet sie an, sobald auf dem Host die Kopplung von papaia-work mit mcp-websearch freigegeben ist (papaia-ctl pairing approve, danach papaia-ctl start) und die Verwaltung des Arbeitsplatzes den Server der Websuche freigegeben hat."
 
 msgid "RAG System"
 msgstr "RAG-System"
@@ -13368,6 +13374,18 @@ msgstr "Der Chat hat keinen Server %(names)s."
 msgid "Memory"
 msgstr "Gedächtnis"
 
+msgid "Rules and facts of the company and of teams that every model of the installation knows, and a memory of their own for persons. Off by default."
+msgstr "Vorgaben und Fakten des Unternehmens und der Teams, die jedes Modell der Installation kennt, und für Personen ein eigenes Gedächtnis. Standardmäßig aus."
+
+msgid "Memory settings"
+msgstr "Einstellungen des Gedächtnisses"
+
+msgid "Persons with the role memory-editor write the entries under “Memory”."
+msgstr "Personen mit der Rolle memory-editor schreiben die Einträge unter „Gedächtnis“."
+
+msgid "Models stop receiving the entries, and nobody can edit them until the memory is switched on again."
+msgstr "Die Modelle erhalten die Einträge nicht mehr, und niemand kann sie bearbeiten, bis das Gedächtnis wieder eingeschaltet ist."
+
 msgid "The core of this installation keeps no switches for the memory yet."
 msgstr "Der Kern dieser Installation kennt die Schalter für das Gedächtnis noch nicht."
 
@@ -13627,8 +13645,8 @@ msgstr "Das Gedächtnis ist noch nicht eingeschaltet"
 msgid "With it, every model of this installation knows the rules and facts of the company and of teams, without anybody repeating them. Persons can also keep a memory of their own, which only they see."
 msgstr "Mit dem Gedächtnis kennt jedes Modell dieser Installation die Vorgaben und Fakten des Unternehmens und der Teams, ohne dass jemand sie wiederholen muss. Auch jede Person kann ein eigenes Gedächtnis führen, das nur sie selbst sieht."
 
-msgid "An administrator switches it on, on the host:"
-msgstr "Die Verwaltung schaltet es auf dem Host ein:"
+msgid "An administrator switches it on under “Settings › Modules”, or on the host:"
+msgstr "Die Verwaltung schaltet es unter „Einstellungen › Module“ ein oder auf dem Host:"
 
 msgid "Then reload this page. What counts is chosen under “Settings › Installation”."
 msgstr "Laden Sie danach diese Seite neu. Was gilt, wählen Sie unter „Einstellungen › Installation“."
@@ -13914,8 +13932,8 @@ msgstr "Gedächtnis gespeichert. Es gilt ab der nächsten Nachricht."
 msgid "What models know in every conversation without being told. Switching something off keeps what is stored; it only stops counting."
 msgstr "Was die Modelle in jeder Unterhaltung wissen, ohne dass es jemand sagt. Ausschalten löscht nichts; das Gespeicherte gilt dann nur nicht mehr."
 
-msgid "The memory service is not switched on, so none of this has an effect yet. On the host: “papaia-ctl setup --memory”, then “papaia-ctl start”."
-msgstr "Der Gedächtnisdienst ist nicht eingeschaltet, daher wirkt hier noch nichts. Auf dem Host: „papaia-ctl setup --memory“, danach „papaia-ctl start“."
+msgid "The memory service is not switched on, so none of this has an effect yet. Switch it on under “Settings › Modules”, or on the host: “papaia-ctl setup --memory”, then “papaia-ctl start”."
+msgstr "Der Gedächtnisdienst ist nicht eingeschaltet, daher wirkt hier noch nichts. Schalten Sie ihn unter „Einstellungen › Module“ ein oder auf dem Host: „papaia-ctl setup --memory“, danach „papaia-ctl start“."
 
 msgid "Rules and facts for everybody. Persons with the role memory-editor write them under “Memory”."
 msgstr "Vorgaben und Fakten für alle. Personen mit der Rolle memory-editor schreiben sie unter „Gedächtnis“."
