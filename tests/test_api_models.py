@@ -329,3 +329,15 @@ def test_litellm_is_not_asked_once_it_is_switched_off(
 def test_the_export_is_for_administrators(app: FastAPI, litellm: FakeLitellm) -> None:
     assert _browser(app, "user").get(f"{_BASE}/usage/litellm.csv").status_code == 403
     assert litellm.requests == []
+
+
+@pytest.mark.usefixtures("_export_today")
+def test_what_no_model_group_names_is_exported_as_well(
+    app: FastAPI, config_dir: Path, litellm: FakeLitellm
+) -> None:
+    """LiteLLM counts a row without a model group into its day, but into no group."""
+    _profiles(config_dir, "nginx,litellm,agentgateway")
+    litellm.use(date(2024, 3, 1), "", ok=2, failed=1)
+    litellm.use(date(2024, 3, 1), "second-model", ok=1)
+    lines = _browser(app, "admin").get(f"{_BASE}/usage/litellm.csv").text.splitlines()
+    assert lines[1:3] == ["2024-03-01,,3,1,0,0,0.0", "2024-03-01,second-model,1,0,0,0,0.0"]

@@ -606,7 +606,13 @@ def build_detectors(settings: Settings, queue: JobQueue | None) -> dict[Event, D
         was_up = frozenset(load_state(config_dir).up)
         findings, up_now = service_findings(snapshot, was_up)
         # In the same finding: one of its own would clear the other on every pass.
-        extra = await gateway_conditions(settings, snapshot)
+        try:
+            extra = await gateway_conditions(settings, snapshot)
+        except Exception as exc:
+            # It must not cost the findings of every other service. The class name only: an
+            # exception text can carry the address.
+            logger.warning("the check of the model gateway failed: %s", type(exc).__name__)
+            extra = ()
         findings = [replace(f, conditions=f.conditions + extra) for f in findings]
         if up_now != was_up:
 

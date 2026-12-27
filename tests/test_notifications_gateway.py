@@ -137,3 +137,23 @@ def test_the_stack_as_docker_lists_it_is_recognised(tmp_path: Path) -> None:
     assert asked == ["/api/runtime"] and [c.key for c in found] == ["model-gateway"]
     (finding,), _ = detect.service_findings(stack("Up 1 hour (unhealthy)"), frozenset())
     assert "(model-guard) is unhealthy" in finding.conditions[0].message
+
+
+def test_a_check_that_fails_keeps_the_findings_of_the_services(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def idle(queue: Any) -> bool:
+        return False
+
+    settings = _settings(tmp_path)
+    settings.agentgateway_admin_url = "http://agentgateway:15o01"
+    settings.papaia_workspace_dir = str(tmp_path)
+    stack = _stack()
+    stack.core.append(
+        services.ServiceModule(name="keycloak", containers=[_container("keycloak", _H.STOPPED)])
+    )
+    monkeypatch.setattr(detect, "stack_is_busy", idle)
+    monkeypatch.setattr(detect, "read_services", lambda *_: stack)
+    detector = detect.build_detectors(settings, None)[detect.Event.SERVICE_UNHEALTHY]
+    (finding,) = asyncio.run(detector(None))
+    assert [c.key for c in finding.conditions] == ["keycloak"]

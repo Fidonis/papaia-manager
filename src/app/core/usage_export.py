@@ -8,12 +8,13 @@ from __future__ import annotations
 import csv
 import io
 from datetime import date, timedelta
+from typing import Any
 
 import httpx
 
 from app.config import Settings
 from app.core.audit import csv_safe
-from app.core.gateway import LITELLM, title
+from app.core.gateway import LITELLM, ZERO, Metrics, title
 from app.core.litellm import (
     NO_KEY,
     LitellmClient,
@@ -21,7 +22,7 @@ from app.core.litellm import (
     LitellmUnavailable,
     litellm_secrets,
 )
-from app.core.model_usage import MAX_DAYS, Window, parse_usage, utc_today
+from app.core.model_usage import MAX_DAYS, Window, metrics_from, parse_usage, utc_today
 from app.core.qdrant import tls_verify
 from app.i18n import N_
 
@@ -51,7 +52,8 @@ async def _rows(client: LitellmClient, start: date, end: date) -> list[_Row]:
             client, middle + timedelta(days=1), end
         )
     usage = parse_usage(results, Window("custom", start, end))
-    return [
+    rest = _without_group(results, usage, start, end)
+    return rest + [
         (
             day.isoformat(),
             model,
@@ -64,6 +66,38 @@ async def _rows(client: LitellmClient, start: date, end: date) -> list[_Row]:
         for model, days in usage.items()
         for day, metrics in days.items()
     ]
+
+
+def _without_group(
+    results: list[dict[str, Any]],
+    usage: dict[str, dict[date, Metrics]],
+    start: date,
+    end: date,
+) -> list[_Row]:
+    """What a day's total holds beyond its model groups: LiteLLM counts a request without a
+    model group into the day only. One row per such day, with an empty model."""
+    totals: dict[date, Metrics] = {}
+    for entry in results:
+        try:
+            day = date.fromisoformat(str(entry.get("date")))
+        except ValueError:
+            continue
+        if start <= day <= end:
+            totals[day] = totals.get(day, ZERO) + metrics_from(entry.get("metrics"))
+    rows: list[_Row] = []
+    for day, total in totals.items():
+        named = sum((days.get(day, ZERO) for days in usage.values()), ZERO)
+        counts = (
+            max(total.requests - named.requests, 0),
+            max(total.failed - named.failed, 0),
+            max(total.prompt_tokens - named.prompt_tokens, 0),
+            max(total.completion_tokens - named.completion_tokens, 0),
+        )
+        # Rounded: adding up floats leaves a remainder of its own.
+        spend = max(round(total.spend - named.spend, 9), 0.0)
+        if any(counts) or spend:
+            rows.append((day.isoformat(), "", *counts, spend))
+    return rows
 
 
 async def litellm_usage_csv(

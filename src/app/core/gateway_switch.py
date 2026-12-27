@@ -94,7 +94,8 @@ async def settle(config_dir: str) -> None:
         if run is None or run.target not in _STARTING_ACTIONS or not run.succeeded:
             return
         started = datetime.fromisoformat(run.started_at)
-        if started >= switch.at:
+        # Read again: a change stored while Docker was asked is not the one the start proves.
+        if started >= switch.at and recorded(config_dir) == switch:
             remove(config_dir)
     except (runner.RunnerError, ValueError, TypeError):
         return

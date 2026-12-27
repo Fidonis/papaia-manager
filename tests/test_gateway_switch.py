@@ -139,3 +139,19 @@ def test_only_a_record_is_offered_for_deletion(
     with pytest.raises(modules.ModuleError, match="stays on until") as refused:
         modules.refuse_active_gateway("litellm", config)
     assert ("gateway-switch.json" in str(refused.value)) is says_delete
+
+
+def test_a_change_stored_while_docker_is_asked_stays_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    _open(config)
+    newer = gateway_switch.Switch("agentgateway", "litellm", datetime(2026, 1, 11, tzinfo=UTC))
+
+    async def find_runner(kind: Any = None) -> Any:
+        gateway_switch.record(config, newer)
+        return _run()
+
+    monkeypatch.setattr(runner, "find_runner", find_runner)
+    asyncio.run(gateway_switch.settle(config))
+    assert gateway_switch.recorded(config) == newer
