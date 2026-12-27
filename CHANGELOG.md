@@ -18,6 +18,9 @@ based on merged pull requests; this file mirrors the published releases.
   Settings > Installation switches what counts of the memory and, with a core that has these
   settings, how knowledge comes about by itself. Needs the core profile `memory`
   (Fidonis/papaia#913).
+- Settings > Modules switches the core module `memory` on and off, with the choice to delete its
+  data and settings when it goes off. Switching it recreates the chat, and switching it off ends
+  with a realm sync. Needs papAIa core 1.16.0 (Fidonis/papaia#913).
 - The *Usage & quality* tab of the AI map says in one line how many days question texts are kept
   or that none are recorded, and why: set by the operator, professional secrecy, or the standard
   setting. The map server's own value is the one shown; where the render's settings name another,
@@ -79,6 +82,12 @@ based on merged pull requests; this file mirrors the published releases.
   add-on of another publisher needs (#338).
 
 ### Fixed
+- Web search on Settings > Modules follows the core 1.16.0, where it has the profile
+  `web-search` and works without the chat: the switch no longer asks for LibreChat, an
+  installation that still lists `librechat-websearch` shows it as on, switching it off stops the
+  chat's and the workplace's parts too and switching it recreates the workplace. The SearXNG
+  overlay restarts the new profile. With an older core the web search stays the chat's
+  (Fidonis/papaia#925).
 - Accepting a suggestion of the map server (example question, "not here", authoritative source) for
   an entry of your own now writes the change into `sources.yaml`, where the entry editor keeps the
   entry. Before, it went into `overrides.yaml`, whose lists win over the entry at render, so a

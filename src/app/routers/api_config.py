@@ -187,7 +187,8 @@ def _module_current(settings: Settings, name: str, revision: str) -> bool:
             status_code=status.HTTP_409_CONFLICT,
             detail=gettext("The modules changed since this page was loaded. Reload and try again."),
         )
-    return modules.SWITCHABLE[name].profile in modules.active(settings.papaia_config_dir)
+    definition = modules.installed(modules.SWITCHABLE[name], settings.papaia_workspace_dir)
+    return modules.is_on(definition, modules.active(settings.papaia_config_dir))
 
 
 @router.get("/modules/{name}/info")
@@ -341,16 +342,19 @@ def target_json(settings: Settings, target: overlay.OverlayTarget) -> dict[str, 
     except OverlayError as exc:
         file = overlay.OverlayFile(target.key, False, None, "", None)
         problem = str(exc)
-    services, _ = modules.service_count(settings.papaia_workspace_dir, target.profile)
+    profile, group_active = modules.installed_group(
+        target.profile, settings.papaia_config_dir, settings.papaia_workspace_dir
+    )
+    services, _ = modules.service_count(settings.papaia_workspace_dir, profile)
     return {
         "key": target.key,
         "label": target.label,
         "path": target.path,
         "description": gettext(target.description),
-        "profile": target.profile,
-        "group_active": target.profile in modules.active(settings.papaia_config_dir),
+        "profile": profile,
+        "group_active": group_active,
         "services": services,
-        "node": nodes.profile_node(settings.papaia_config_dir, target.profile),
+        "node": nodes.profile_node(settings.papaia_config_dir, profile),
         "exists": file.exists,
         "revision": file.revision,
         "size": file.size,

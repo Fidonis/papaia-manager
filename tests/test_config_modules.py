@@ -131,6 +131,7 @@ def test_the_state_comes_from_compose_profiles(tmp_path: Path) -> None:
         "voice": False,
         "mail": True,
         "knowledge-map": False,
+        "memory": False,
         "me": False,
         "work": False,
         "connect": False,
@@ -149,9 +150,10 @@ def test_the_knowledge_map_is_a_plain_switch() -> None:
         module_setup_flags(ModuleSetup("knowledge-map", True, "cpu"))
 
 
-def test_the_eight_optional_modules_are_switchable_and_the_mandatory_ones_are_not() -> None:
+def test_the_nine_optional_modules_are_switchable_and_the_mandatory_ones_are_not() -> None:
     assert set(modules.SWITCHABLE) == {
-        "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "connect"
+        "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "memory",
+        "connect",
     }
     assert set(modules.SWITCHABLE) == set(ctl.PURGE_MODULES)
     rows = modules.state("/nonexistent", "/nonexistent")
@@ -866,7 +868,7 @@ def test_the_chat_is_switched_only_by_a_core_that_lists_it_among_its_modules(
     modules.check_enable("librechat", str(config), str(tmp_path / "new"))
 
 
-def test_the_web_search_needs_the_chat(tmp_path: Path) -> None:
+def test_the_web_search_of_a_core_before_1_16_needs_the_chat(tmp_path: Path) -> None:
     config = tmp_path / "config"
     _core(tmp_path / "w", profiles=("librechat", "librechat-websearch"), listed=("librechat",))
     _env(config, "COMPOSE_PROFILES=nginx\n")
@@ -882,7 +884,7 @@ def test_switching_the_chat_off_takes_the_web_search_and_syncs_the_realm() -> No
     assert chat.sync_realm is True
     assert modules.SWITCHABLE["mail"].sync_realm is True
     assert {name for name, m in modules.SWITCHABLE.items() if m.sync_realm} == {
-        "librechat", "mail"
+        "librechat", "mail", "memory"
     }
 
 
@@ -899,3 +901,127 @@ def test_the_chat_is_not_switched_off_through_a_core_without_its_switch(tmp_path
     assert modules.validate_scope(
         "librechat", "keep", None, str(tmp_path / "new"), config_dir=str(config)
     ) == "keep"
+
+
+# -- the web search, as the installed core ships it ------------------------------------
+
+_SEARCH = ("web-search", "web-search-mcp", "librechat-websearch", "librechat", "work")
+_CHAT_SEARCH = ("librechat", "librechat-websearch")
+
+
+def _search_row(config: Path, workspace: Path) -> dict[str, Any]:
+    [row] = [
+        r for r in modules.state(str(config), str(workspace)) if r["name"] == "web-search"
+    ]
+    return row
+
+
+def test_the_web_search_no_longer_needs_the_chat(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    _env(config, "COMPOSE_PROFILES=nginx,work\n")
+    _core(tmp_path / "w", profiles=_SEARCH, listed=("librechat",))
+    modules.check_enable("web-search", str(config), str(tmp_path / "w"))
+    row = _search_row(config, tmp_path / "w")
+    assert (row["profile"], row["switchable"], row["enabled"]) == ("web-search", True, False)
+    assert "mcp-websearch" in str(row["note"])
+
+
+def test_the_web_search_is_defined_by_the_core_that_is_installed(tmp_path: Path) -> None:
+    listed = modules.SWITCHABLE["web-search"]
+    _core(tmp_path / "new", profiles=_SEARCH)
+    _core(tmp_path / "old", profiles=_CHAT_SEARCH)
+    new = modules.installed(listed, str(tmp_path / "new"))
+    assert new is listed
+    assert new.parts == ("web-search-mcp", "librechat-websearch")
+    assert new.needs_profile == ""
+    assert new.recreate == ("work",)
+    old = modules.installed(listed, str(tmp_path / "old"))
+    assert old.profile == "librechat-websearch"
+    assert old.needs_profile == "librechat"
+    assert old.parts == old.recreate == ()
+    assert old.note == ""
+    # A workspace that cannot be read says nothing about the core.
+    assert modules.installed(listed, str(tmp_path / "gone")) is listed
+    assert modules.installed(modules.SWITCHABLE["rag"], str(tmp_path / "old")) is (
+        modules.SWITCHABLE["rag"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("core", "name"),
+    [
+        (core, name)
+        for core in (_SEARCH, _CHAT_SEARCH)
+        for name in ("librechat-websearch", "searxng", "firecrawl", "jinaai")
+    ]
+    + [(_SEARCH, "web-search")],
+)
+def test_the_web_search_is_on_under_every_name_the_core_renames(
+    tmp_path: Path, core: tuple[str, ...], name: str
+) -> None:
+    config = tmp_path / "config"
+    _env(config, f"COMPOSE_PROFILES=nginx,librechat,{name}\n")
+    _core(tmp_path / "w", profiles=core)
+    assert _search_row(config, tmp_path / "w")["enabled"] is True
+
+
+def test_the_web_search_counts_the_parts_that_run_with_it(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    _core(tmp_path / "w", profiles=_SEARCH)
+    for profiles, services in (
+        ("work", 1),
+        ("work,web-search,web-search-mcp", 2),
+        ("work,librechat,web-search,web-search-mcp,librechat-websearch", 3),
+    ):
+        _env(config, f"COMPOSE_PROFILES={profiles}\n")
+        row = _search_row(config, tmp_path / "w")
+        assert (row["services"], row["modules"]) == (services, services), profiles
+
+
+def test_an_overlay_target_follows_the_profile_of_the_installed_core(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    _env(config, "COMPOSE_PROFILES=nginx,librechat,librechat-websearch\n")
+    _core(tmp_path / "new", profiles=_SEARCH)
+    _core(tmp_path / "old", profiles=_CHAT_SEARCH)
+    group = modules.installed_group
+    assert group("web-search", str(config), str(tmp_path / "new")) == ("web-search", True)
+    assert group("web-search", str(config), str(tmp_path / "old")) == (
+        "librechat-websearch",
+        True,
+    )
+    # A profile no switchable module of this list names is what it says.
+    assert group("litellm", str(config), str(tmp_path / "new")) == ("litellm", False)
+
+
+# -- the memory --------------------------------------------------------------------------
+
+
+def test_the_memory_is_a_plain_switch() -> None:
+    assert module_setup_flags(ModuleSetup("memory", True)) == ["--enable-memory=true"]
+    assert module_setup_flags(ModuleSetup("memory", False)) == ["--enable-memory=false"]
+    with pytest.raises(ValueError, match="no image variant"):
+        module_setup_flags(ModuleSetup("memory", True, "cpu"))
+    with pytest.raises(ValueError, match="takes no public URL"):
+        module_setup_flags(ModuleSetup("memory", True, public_url="https://m.example.org"))
+
+
+def test_the_memory_is_switched_on_a_core_that_ships_it(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    _env(config, "COMPOSE_PROFILES=nginx\n")
+    _core(tmp_path / "new", profiles=("memory",))
+    _core(tmp_path / "old", profiles=("localai",))
+    new = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "new"))}
+    old = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "old"))}
+    assert (new["memory"]["switchable"], new["memory"]["enabled"]) == (True, False)
+    assert new["memory"]["link"] == ""
+    assert "memory-editor" in str(new["memory"]["note"])
+    assert old["memory"]["switchable"] is False
+    assert "too old" in str(old["memory"]["problem"])
+    modules.check_enable("memory", str(config), str(tmp_path / "new"))
+    with pytest.raises(modules.ModuleError, match="has no Memory"):
+        modules.check_enable("memory", str(config), str(tmp_path / "old"))
+
+    _env(config, "COMPOSE_PROFILES=nginx,memory\n")
+    on = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "new"))}
+    assert on["memory"]["enabled"] is True
+    assert on["memory"]["link"] == "/settings/installation#installation-memory"

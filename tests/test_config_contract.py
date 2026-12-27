@@ -98,6 +98,22 @@ def core() -> Iterator[dict[str, ModuleType]]:
             del sys.modules[name]
 
 
+def _installed(name: str) -> modules.ModuleDef:
+    """The module as the core under test ships it (`PAPAIA_SRC` need not be named `papaia`)."""
+    with tempfile.TemporaryDirectory(prefix="papaia-config-contract-ws-") as workspace:
+        shutil.copytree(
+            Path(_SRC) / "src",
+            Path(workspace) / "papaia" / "src",
+            ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules", ".env"),
+        )
+        return modules.installed(modules.SWITCHABLE[name], workspace)
+
+
+def _lacks(core: dict[str, ModuleType]) -> set[str]:
+    """The modules of this list that the core under test is too old for."""
+    return {"memory"} - set(core["modules"].MODULES)
+
+
 # -- the tables the manager mirrors --------------------------------------------------------
 
 
@@ -194,15 +210,32 @@ def test_the_profiles_of_the_overlay_targets_and_the_modules_exist_in_the_compos
 ) -> None:
     workspace = tmp_path / "workspace"
     shutil.copytree(checkout_copy, workspace / "papaia")
-    for profile in {t.profile for t in overlay.TARGETS} | {
-        m.profile for m in modules.MODULES if m.switchable
-    }:
+    listed = (checkout_copy / "tools" / "lib" / "modules.py").read_text(encoding="utf-8")
+    wanted: set[str] = set()
+    for module in modules.SWITCHABLE.values():
+        if module.name == "memory" and '"memory": ModuleSpec(' not in listed:
+            continue
+        definition = modules.installed(module, str(workspace))
+        wanted |= {definition.profile, *definition.parts}
+    for target in overlay.TARGETS:
+        module_of = next(
+            (m for m in modules.SWITCHABLE.values() if m.profile == target.profile), None
+        )
+        wanted.add(
+            modules.installed(module_of, str(workspace)).profile if module_of else target.profile
+        )
+    for profile in wanted:
         services, _ = modules.service_count(str(workspace), profile)
         assert services > 0, profile
 
 
-def test_the_flags_the_manager_passes_are_options_the_core_knows() -> None:
+def test_the_flags_the_manager_passes_are_options_the_core_knows(
+    core: dict[str, ModuleType],
+) -> None:
     text = (Path(_SRC) / "tools" / "lib" / "cli.py").read_text(encoding="utf-8")
+    if "memory" not in _lacks(core):
+        for item in ctl.module_setup_flags(ModuleSetup("memory", True)):
+            assert f'"{item.split("=", 1)[0]}"' in text, item
     for flag in (
         "--enable-librechat",
         "--enable-local-ai",
@@ -243,9 +276,11 @@ def test_the_modules_the_manager_can_delete_are_the_modules_the_core_knows(
     core: dict[str, ModuleType],
 ) -> None:
     known = core["modules"].MODULES
-    assert {name for name, m in known.items() if not m.mandatory} == set(ctl.PURGE_MODULES)
-    for name, definition in modules.SWITCHABLE.items():
-        assert known[name].profile == definition.profile, name
+    assert {name for name, m in known.items() if not m.mandatory} == set(
+        ctl.PURGE_MODULES
+    ) - _lacks(core)
+    for name in set(modules.SWITCHABLE) - _lacks(core):
+        assert known[name].profile == _installed(name).profile, name
     # The mandatory components are the rows without a switch, and the chat is a module the
     # core lists (the row's own check for an older core).
     assert {name for name, m in known.items() if m.mandatory} == {
@@ -257,24 +292,41 @@ def test_the_modules_the_manager_can_delete_are_the_modules_the_core_knows(
 def test_what_the_core_takes_out_with_the_chat_is_what_the_manager_stops_with_it(
     core: dict[str, ModuleType],
 ) -> None:
-    """`setup --enable-librechat=false` drops the web search too; the switch-off stops both
-    first, and the web search is refused without the chat as the core refuses it."""
+    """`setup --enable-librechat=false` drops the chat's web search too; the switch-off stops
+    both first. Up to core 1.15 that is the whole web search, refused without the chat; from
+    1.16 it is the chat's part of it."""
     resolve = core["resolve"]
     chat = modules.SWITCHABLE["librechat"]
+    search = _installed("web-search")
     assert chat.profile == resolve.CHAT_PROFILE
-    assert set(chat.takes_along) == {resolve._WEB_SEARCH_PROFILE}  # noqa: SLF001
-    assert modules.SWITCHABLE["web-search"].needs_profile == resolve.CHAT_PROFILE
+    if not hasattr(resolve, "WEB_SEARCH_NAMES"):
+        assert set(chat.takes_along) == {resolve._WEB_SEARCH_PROFILE}  # noqa: SLF001
+        assert search.needs_profile == resolve.CHAT_PROFILE
+        return
+    assert set(chat.takes_along) == {resolve.CHAT_WEB_SEARCH_PROFILE}
+    assert search.needs_profile == ""
+    assert search.profile == resolve.WEB_SEARCH_PROFILE
+    assert set(search.parts) == {
+        resolve.WEB_SEARCH_MCP_PROFILE,
+        resolve.CHAT_WEB_SEARCH_PROFILE,
+    }
+    # Every name an installation may still list for it.
+    assert {search.profile, *search.former_profiles} == set(resolve.WEB_SEARCH_NAMES)
 
 
-def test_every_module_whose_data_can_be_deleted_may_be_stopped_with_its_volumes() -> None:
+def test_every_module_whose_data_can_be_deleted_may_be_stopped_with_its_volumes(
+    core: dict[str, ModuleType],
+) -> None:
     """A switch-off that deletes the data starts with `stop --clean-up --volumes`, which the
     core limits to a list of profiles of its own; a module missing there fails at once."""
     text = (Path(_SRC) / "tools" / "lib" / "sh" / "lifecycle.sh").read_text(encoding="utf-8")
     match = re.search(r'^_VOLUME_DELETE_PROFILES="([^"]*)"', text, re.MULTILINE)
     assert match is not None
     deletable = set(match.group(1).split())
-    for name in ctl.PURGE_MODULES:
-        assert modules.SWITCHABLE[name].profile in deletable, name
+    for name in ctl.PURGE_MODULES - _lacks(core):
+        definition = _installed(name)
+        stopped = {definition.profile, *definition.parts, *definition.takes_along}
+        assert stopped <= deletable, name
 
 
 def test_the_operator_files_the_dialog_names_are_the_ones_the_core_deletes(
@@ -323,6 +375,9 @@ def test_what_may_still_be_loading_is_what_the_core_starts_for_longer_than_a_job
     for module in modules.MODULES:
         expected = periods.get(module.profile, 0.0) > service.HEALTH_TIMEOUT_SECONDS
         assert module.slow_start is expected, module.name
+        # A job waits for the parts of a module without that allowance.
+        for part in module.parts:
+            assert periods.get(part, 0.0) <= service.HEALTH_TIMEOUT_SECONDS, part
     for target in overlay.TARGETS:
         expected = periods.get(target.profile, 0.0) > service.HEALTH_TIMEOUT_SECONDS
         assert target.slow_start is expected, target.key
@@ -486,11 +541,15 @@ async def test_switching_localai_changes_what_litellm_reads(deployment: _Deploym
     assert model["name"] not in await listed()
 
 
-async def test_web_search_is_one_profile_and_touches_no_other(deployment: _Deployment) -> None:
+async def test_web_search_adds_its_profile_and_its_parts_and_touches_no_other(
+    deployment: _Deployment,
+) -> None:
     before = deployment.profiles()
+    search = modules.installed(modules.SWITCHABLE["web-search"], str(deployment.workspace))
     code, _, err = await _apply(deployment, ModuleSetup("web-search", True))
     assert code == 0, err
-    assert deployment.profiles() == before | {"librechat-websearch"}
+    # The chat and the workplace are on in a fresh installation.
+    assert deployment.profiles() == before | {search.profile, *search.parts}
     code, _, err = await _apply(deployment, ModuleSetup("web-search", False))
     assert code == 0, err
     assert deployment.profiles() == before
@@ -761,7 +820,10 @@ async def test_the_info_names_the_volumes_the_dialog_lists(deployment: _Deployme
 
 
 async def test_every_module_answers_the_info_the_dialog_reads(deployment: _Deployment) -> None:
+    listed = (deployment.repo / "tools" / "lib" / "modules.py").read_text(encoding="utf-8")
     for name in modules.SWITCHABLE:
+        if name == "memory" and '"memory": ModuleSpec(' not in listed:
+            continue
         code, out, err = await run_module_info(
             name, workspace_dir=str(deployment.workspace), config_dir=str(deployment.config)
         )
@@ -771,6 +833,25 @@ async def test_every_module_answers_the_info_the_dialog_reads(deployment: _Deplo
             document
         )
         assert {"dirs", "root_keys", "files", "regenerates_secrets"} <= set(document["settings"])
+
+
+# -- the memory ----------------------------------------------------------------------------------
+
+
+async def test_switching_the_memory_on_and_off_stores_the_profile(
+    deployment: _Deployment, core: dict[str, ModuleType]
+) -> None:
+    if "memory" in _lacks(core):
+        pytest.skip("this core has no memory")
+    before = deployment.profiles()
+    code, _, err = await _apply(deployment, ModuleSetup("memory", True))
+    assert code == 0, err
+    assert deployment.profiles() == before | {"memory"}
+    rows = {r["name"]: r for r in modules.state(str(deployment.config), str(deployment.workspace))}
+    assert rows["memory"]["enabled"] is True and rows["memory"]["switchable"] is True
+    code, _, err = await _apply(deployment, ModuleSetup("memory", False))
+    assert code == 0, err
+    assert deployment.profiles() == before
 
 
 # -- the knowledge map ---------------------------------------------------------------------------

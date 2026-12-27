@@ -5,19 +5,27 @@ acts on and what `papaia-ctl setup --enable-...` edits (`deployment.yaml` only m
 so the state is read from there and a change is asked of `setup`
 (`app.core.ctl.run_module_setup`, `run_smtp_setup`). The manager does not write the file.
 
-Eight modules are switched here, and this tab is the only place that switches them: the chat
+Nine modules are switched here, and this tab is the only place that switches them: the chat
 (LibreChat, on by default), LocalAI, web search, the RAG system, voice, the mail relay, the
-knowledge map (the AI map page) and the connection registry (off by default). The RAG and Mail
-pages hold their settings and work with the module off as well. The connection registry has no
-page. Three rows have no switch: My area and the workplace, mandatory components of the core
-(1.11.0), which are served outside this panel (each row links to the address the platform
-catalog names for it), and the manager, which runs this page and can't switch itself off.
+knowledge map (the AI map page), the memory (the Memory pages) and the connection registry (off
+by default). The RAG and Mail pages hold their settings and work with the module off as well.
+The connection registry has no page. Three rows have no switch: My area and the workplace,
+mandatory components of the core (1.11.0), which are served outside this panel (each row links
+to the address the platform catalog names for it), and the manager, which runs this page and
+can't switch itself off.
 
-The web search runs in the chat: the core refuses it without the chat, and switching the chat
-off takes the web search with it (`takes_along`). The chat's sign-in addresses and its relay
-are in the realm while it is on, so switching it off ends with a realm sync, as the mail relay's
-does (`sync_realm`). Before 1.11.0 the chat was part of every installation; a core that does not
-list it among its modules (`core_lists_module`) gets the row without a switch.
+The web search serves the chat and the workplace (core 1.16.0). It has a profile of its own,
+`web-search`, and the core keeps further profiles on next to it (`parts`): its server for the
+workplace and its part for the chat. Switching the chat off takes only the chat's part with it
+(`takes_along`). Before 1.16.0 the web search was the chat's: it had the profile
+`librechat-websearch` and the core refused it without the chat (`installed` gives that
+definition for such a core). A configuration can still list an earlier name until the core's
+`setup` renames it (`former_profiles`).
+
+The chat's sign-in addresses and its relay are in the realm while it is on, so switching it off
+ends with a realm sync, as the mail relay's does (`sync_realm`). Before 1.11.0 the chat was part
+of every installation; a core that does not list it among its modules (`core_lists_module`) gets
+the row without a switch.
 
 Switching a module off can also delete what it leaves behind. The core knows what that is
 (`module-info`): the named volumes the module owns and the settings it keeps. Three results
@@ -43,7 +51,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -146,6 +154,13 @@ class ModuleDef:
     # Profiles the core's `setup` takes out together with this one: stopped with it, while
     # Compose still knows them.
     takes_along: tuple[str, ...] = ()
+    # Profiles that hold further containers of this module, which the core switches on by
+    # itself next to `profile`: counted, waited for and stopped with it. `start` of `profile`
+    # takes them along on a single host.
+    parts: tuple[str, ...] = ()
+    # Names an earlier core listed the module under in `COMPOSE_PROFILES`; it is on while one
+    # of them is listed, until the core's `setup` renames it.
+    former_profiles: tuple[str, ...] = ()
     # The profile of another module this one needs on (the core refuses it otherwise).
     needs_profile: str = ""
     # The realm names the module while it is on: switching it off ends with a realm sync.
@@ -161,7 +176,8 @@ MODULES: tuple[ModuleDef, ...] = (
         title=N_("Chat (LibreChat)"),
         description=N_(
             "Conversations with the models of the gateway and the functions of the modules, with "
-            "the chat's stores and its relay. On by default; the web search goes off with it."
+            "the chat's stores and its relay. On by default; the chat's web search goes off with "
+            "it."
         ),
         switchable=True,
         needs_core_modules=True,
@@ -189,11 +205,19 @@ MODULES: tuple[ModuleDef, ...] = (
     ),
     ModuleDef(
         name="web-search",
-        profile="librechat-websearch",
+        profile="web-search",
         title=N_("Web Search"),
-        description=N_("Lets LibreChat search the web and read pages."),
+        description=N_("Lets the chat and the workplace search the web, and the chat read pages."),
         switchable=True,
-        needs_profile="librechat",
+        note=N_(
+            "The workplace offers it once the pairing of papaia-work with mcp-websearch is "
+            "approved on the host (papaia-ctl pairing approve, then papaia-ctl start) and a "
+            "workplace administrator has approved its server."
+        ),
+        parts=("web-search-mcp", "librechat-websearch"),
+        former_profiles=("librechat-websearch", "searxng", "firecrawl", "jinaai"),
+        # The workplace reads once at start whether the search is on in a new conversation.
+        recreate=("work",),
     ),
     ModuleDef(
         name="rag",
@@ -268,6 +292,25 @@ MODULES: tuple[ModuleDef, ...] = (
         operator_files=True,
     ),
     ModuleDef(
+        name="memory",
+        profile="memory",
+        title=N_("Memory"),
+        description=N_(
+            "Rules and facts of the company and of teams that every model of the installation "
+            "knows, and a memory of their own for persons. Off by default."
+        ),
+        switchable=True,
+        link="/settings/installation#installation-memory",
+        link_label=N_("Memory settings"),
+        link_needs_module=True,
+        note=N_("Persons with the role memory-editor write the entries under “Memory”."),
+        # The chat reads once at start whether it uses the memory.
+        recreate=("librechat",),
+        needs_core_modules=True,
+        # The realm holds the chat's token mappers for the memory only while it is on.
+        sync_realm=True,
+    ),
+    ModuleDef(
         name="me",
         profile="me",
         title=N_("My area"),
@@ -318,6 +361,18 @@ MODULES: tuple[ModuleDef, ...] = (
 
 SWITCHABLE: dict[str, ModuleDef] = {m.name: m for m in MODULES if m.switchable}
 
+# The web search as a core before 1.16.0 ships it: the chat's, under the chat's name.
+_CHAT_WEB_SEARCH = replace(
+    SWITCHABLE["web-search"],
+    profile="librechat-websearch",
+    description=N_("Lets LibreChat search the web and read pages."),
+    note="",
+    needs_profile="librechat",
+    parts=(),
+    former_profiles=("searxng", "firecrawl", "jinaai"),
+    recreate=(),
+)
+
 # Every module the core can purge is switchable here, and the other way round.
 assert set(SWITCHABLE) == set(PURGE_MODULES)  # noqa: S101 - a constant, checked at import
 # The same for the modules with operator files.
@@ -333,6 +388,33 @@ class ModuleError(Exception):
 def active(config_dir: str) -> set[str]:
     """The Compose profiles that are switched on."""
     return profiles_in(load_env_file(Path(config_dir) / ".env"))
+
+
+def installed(module: ModuleDef, workspace_dir: str) -> ModuleDef:
+    """`module` as the core of this installation ships it."""
+    if (
+        module.name != _CHAT_WEB_SEARCH.name
+        or service_count(workspace_dir, module.profile)[0]
+        or not service_count(workspace_dir, _CHAT_WEB_SEARCH.profile)[0]
+    ):
+        return module
+    return _CHAT_WEB_SEARCH
+
+
+def is_on(module: ModuleDef, on: set[str]) -> bool:
+    """Whether `module` is among the profiles `on`, under its own name or an earlier one."""
+    return module.profile in on or not on.isdisjoint(module.former_profiles)
+
+
+def installed_group(profile: str, config_dir: str, workspace_dir: str) -> tuple[str, bool]:
+    """(profile, on) for `profile` as this list names it: the profile the installed core holds
+    those services under, and whether they are switched on."""
+    on = active(config_dir)
+    module = next((m for m in SWITCHABLE.values() if m.profile == profile), None)
+    if module is None:
+        return profile, profile in on
+    module = installed(module, workspace_dir)
+    return module.profile, is_on(module, on)
 
 
 def stored_variant(config_dir: str, name: str = "localai") -> str:
@@ -364,11 +446,18 @@ def revision(config_dir: str) -> str:
 
 
 def service_count(
-    workspace_dir: str, profile: str, skip: frozenset[str] = frozenset()
+    workspace_dir: str,
+    profile: str,
+    skip: frozenset[str] = frozenset(),
+    parts: tuple[str, ...] = (),
 ) -> tuple[int, int]:
-    """(services, modules) the profile brings up, read from the shipped Compose fragments.
-    `skip` names services that run no container here (see `inventory.core_inventory`)."""
-    items = [i for i in core_inventory(workspace_dir, {profile}, skip) if profile in i.profiles]
+    """(services, modules) the profile brings up, read from the shipped Compose fragments,
+    together with those of the profiles in `parts`. `skip` names services that run no container
+    here (see `inventory.core_inventory`)."""
+    wanted = {profile, *parts}
+    items = [
+        i for i in core_inventory(workspace_dir, wanted, skip) if not wanted.isdisjoint(i.profiles)
+    ]
     return len(items), len({i.module for i in items})
 
 
@@ -432,9 +521,13 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
     manages = core_manages_modules(workspace_dir)
     distributed = nodes.is_distributed(config_dir)
     rows: list[dict[str, object]] = []
-    for module in MODULES:
-        services, modules = service_count(workspace_dir, module.profile)
-        enabled = module.profile in on
+    for listed in MODULES:
+        module = installed(listed, workspace_dir)
+        # The switch-off dialog names what stops, so the parts that are on count too.
+        services, modules = service_count(
+            workspace_dir, module.profile, parts=tuple(p for p in module.parts if p in on)
+        )
+        enabled = is_on(module, on)
         if native and module.name == "localai":
             containers, _ = service_count(
                 workspace_dir, module.profile, localai_runtime.NATIVE_SKIPPED_SERVICES
@@ -646,7 +739,7 @@ def check_enable(
 
     `mail_given` says the request carries the mail server (the dialog asks for it when none is
     stored), so the relay is not refused for lacking one."""
-    module = SWITCHABLE[name]
+    module = installed(SWITCHABLE[name], workspace_dir)
     if module.needs_core_modules and not core_manages_modules(workspace_dir):
         raise ModuleError(gettext(
             "This papAIa core is too old to switch it from here (it needs 1.6.0)."

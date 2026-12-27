@@ -871,6 +871,216 @@ def test_the_mail_password_is_scrubbed_from_the_log_and_the_refusal(
     assert "***" in _log(ctx)
 
 
+# -- modules: the web search with its parts, and the memory ------------------------------------
+
+
+def _search_core(tmp_path: Path, *profiles: str) -> str:
+    """A workspace whose core ships one service per profile."""
+    src = tmp_path / "core" / "papaia" / "src"
+    (src / "m").mkdir(parents=True)
+    (src / "docker-compose.yml").write_text(
+        "include:\n  - m/docker-compose.yml\n", encoding="utf-8"
+    )
+    (src / "m" / "docker-compose.yml").write_text(
+        "services:\n"
+        + "".join(
+            f"  svc-{p}:\n    profiles: [{p}]\n    labels:\n      de.fidonis.module: papaia-{p}\n"
+            for p in profiles
+        ),
+        encoding="utf-8",
+    )
+    return str(tmp_path / "core")
+
+
+def _waits(monkeypatch: pytest.MonkeyPatch, unhealthy: str = "") -> list[str]:
+    """The groups the job waits for, in order; `unhealthy` names one that does not come up."""
+    waited: list[str] = []
+
+    async def wait(ctx: JobContext, profile: str, **kwargs: Any) -> str | None:
+        waited.append(profile)
+        return f"The {profile} containers are unhealthy." if profile == unhealthy else None
+
+    monkeypatch.setattr(svc, "wait_healthy", wait)
+    return waited
+
+
+def _enable_search(config: str, workspace_dir: str = "/w") -> Any:
+    return svc.enable_callback(
+        module="web-search",
+        variant=None,
+        user="admin",
+        workspace_dir=workspace_dir,
+        config_dir=config,
+    )
+
+
+_ALL_SEARCH = "nginx,librechat,work,web-search,web-search-mcp,librechat-websearch"
+_WORK_AGAIN = [
+    ("stop", ["--clean-up", "--profiles=work"]),
+    ("start", ["--profiles=work"]),
+]
+
+
+def test_switching_the_web_search_on_recreates_the_workplace_and_waits_for_every_part(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited = _waits(monkeypatch)
+    config = _config(tmp_path, _ALL_SEARCH)  # as `setup` leaves it
+    _go(_enable_search(config), _context(tmp_path))
+    assert run.steps == [
+        ("setup", ModuleSetup("web-search", True)),
+        ("start", ["--profiles=web-search"]),
+        *_WORK_AGAIN,
+    ]
+    assert waited == ["web-search", "web-search-mcp", "librechat-websearch"]
+
+
+def test_a_part_of_the_web_search_that_does_not_come_up_is_said_so(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _waits(monkeypatch, unhealthy="web-search-mcp")
+    config = _config(tmp_path, _ALL_SEARCH)
+    with pytest.raises(svc.NotHealthyError, match="web-search-mcp containers"):
+        _go(_enable_search(config), _context(tmp_path))
+    assert [e["result"] for e in _audit(config)] == ["partial"]
+
+
+def test_a_part_placed_on_another_node_gets_a_start_of_its_own(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _waits(monkeypatch)
+    monkeypatch.setattr(
+        svc.nodes,
+        "profile_node",
+        lambda config_dir, profile: "controller" if profile == "web-search-mcp" else "search",
+    )
+    config = _config(tmp_path, _ALL_SEARCH)
+    _go(_enable_search(config), _context(tmp_path))
+    assert run.steps == [
+        ("setup", ModuleSetup("web-search", True)),
+        ("start", ["--profiles=web-search"]),
+        ("start", ["--profiles=web-search-mcp"]),
+        *_WORK_AGAIN,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("profiles", "stopped"),
+    [
+        ("nginx,work,web-search,web-search-mcp", "web-search,web-search-mcp"),
+        (_ALL_SEARCH, "web-search,web-search-mcp,librechat-websearch"),
+        # Not renamed by the core's `setup` yet: still the name up to core 1.15.
+        ("nginx,librechat,work,librechat-websearch", "web-search,librechat-websearch"),
+    ],
+)
+def test_switching_the_web_search_off_stops_every_part_that_is_on(
+    tmp_path: Path, run: _Run, profiles: str, stopped: str
+) -> None:
+    config = _config(tmp_path, profiles)
+    _go(_off(config, "web-search"), _context(tmp_path))
+    assert run.steps == [
+        ("stop", ["--clean-up", f"--profiles={stopped}"]),
+        ("setup", ModuleSetup("web-search", False)),
+        *_WORK_AGAIN,
+    ]
+
+
+def test_the_web_search_of_a_core_before_1_16_is_switched_under_the_chats_name(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited = _waits(monkeypatch)
+    old = _search_core(tmp_path, "librechat", "librechat-websearch")
+    config = _config(tmp_path, "nginx,librechat,work,librechat-websearch")
+    _go(_enable_search(config, old), _context(tmp_path))
+    _go(
+        svc.disable_callback(
+            module="web-search",
+            scope="keep",
+            user="admin",
+            workspace_dir=old,
+            config_dir=config,
+        ),
+        _context(tmp_path),
+    )
+    assert run.steps == [
+        ("setup", ModuleSetup("web-search", True)),
+        ("start", ["--profiles=librechat-websearch"]),
+        ("stop", ["--clean-up", "--profiles=librechat-websearch"]),
+        ("setup", ModuleSetup("web-search", False)),
+    ]
+    assert waited == ["librechat-websearch"]
+
+
+@pytest.mark.parametrize(
+    ("core", "profile"),
+    [(("web-search", "librechat-websearch"), "web-search"),
+     (("librechat-websearch",), "librechat-websearch")],
+)
+def test_the_searxng_overlay_recreates_the_profile_of_the_installed_core(
+    tmp_path: Path,
+    run: _Run,
+    monkeypatch: pytest.MonkeyPatch,
+    core: tuple[str, ...],
+    profile: str,
+) -> None:
+    waited = _waits(monkeypatch)
+    workspace = _search_core(tmp_path, *core)
+    config = _config(tmp_path, "nginx,librechat,librechat-websearch")
+    revision = overlay.read(config, "searxng").revision
+    _go(
+        svc.overlay_callback(
+            key="searxng",
+            content=NEW,
+            expected_revision=revision,
+            event="apply",
+            user="admin",
+            workspace_dir=workspace,
+            config_dir=config,
+        ),
+        _context(tmp_path),
+    )
+    assert run.steps == [
+        ("stop", ["--clean-up", f"--profiles={profile}"]),
+        ("start", [f"--profiles={profile}"]),
+    ]
+    assert waited == [profile]
+
+
+def test_switching_the_memory_on_recreates_the_chat(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited = _waits(monkeypatch)
+    config = _config(tmp_path, "nginx,librechat,memory")
+    _go(
+        svc.enable_callback(
+            module="memory", variant=None, user="admin", workspace_dir="/w", config_dir=config
+        ),
+        _context(tmp_path),
+    )
+    assert run.steps == [
+        ("setup", ModuleSetup("memory", True)),
+        ("start", ["--profiles=memory"]),
+        ("stop", ["--clean-up", "--profiles=librechat"]),
+        ("start", ["--profiles=librechat"]),
+    ]
+    assert waited == ["memory"]
+
+
+def test_switching_the_memory_off_syncs_the_realm_and_deletes_what_was_asked(
+    tmp_path: Path, run: _Run
+) -> None:
+    config = _config(tmp_path, "nginx,librechat,memory")
+    _go(_off(config, "memory", scope="all"), _context(tmp_path))
+    assert run.steps == [
+        ("stop", ["--clean-up", "--volumes", "--profiles=memory"]),
+        ("setup", ModuleSetup("memory", False)),
+        ("keycloak-role-sync", []),
+        ("stop", ["--clean-up", "--profiles=librechat"]),
+        ("start", ["--profiles=librechat"]),
+        ("purge", ("memory", True, True)),
+    ]
+
+
 # -- overlay: apply ------------------------------------------------------------------------------
 
 

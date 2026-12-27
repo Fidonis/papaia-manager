@@ -329,6 +329,33 @@ def test_switching_web_search_off_queues_a_job(
     assert [j.action for j in queue.list_jobs()] == [service.DISABLE_ACTION]
 
 
+def test_the_web_search_of_an_installation_that_still_uses_the_old_name_is_on(
+    client: TestClient, queue: JobQueue, config_dir: Path, workspace: Path
+) -> None:
+    # A core with the web search's own profile, and an `.env` its `setup` has not renamed yet.
+    compose = workspace / "papaia" / "src" / "svc" / "docker-compose.yml"
+    compose.write_text(
+        _COMPOSE
+        + "  searxng-own:\n    profiles: [web-search]\n"
+        + "    labels:\n      de.fidonis.module: papaia-searxng\n",
+        encoding="utf-8",
+    )
+    (config_dir / ".env").write_text(
+        "COMPOSE_PROFILES=nginx,librechat-websearch\n", encoding="utf-8"
+    )
+    response = _admin(client).post(
+        f"{_BASE}/modules/web-search/enable",
+        json={"revision": _modules_revision(client)},
+        headers=_CSRF_HEADER,
+    )
+    assert response.status_code == 409
+    assert "already" in response.json()["detail"]
+    targets = {t["key"]: t for t in _admin(client).get(f"{_BASE}/overlay").json()["targets"]}
+    assert targets["searxng"]["profile"] == "web-search"
+    assert targets["searxng"]["group_active"] is True
+    assert queue.list_jobs() == []
+
+
 @pytest.mark.parametrize(
     ("name", "body", "code", "message"),
     [

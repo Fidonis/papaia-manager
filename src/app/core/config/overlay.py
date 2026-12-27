@@ -63,7 +63,8 @@ class OverlayTarget:
     label: str
     path: str
     # The Compose profile whose containers read the rendered file. Applying an overlay
-    # recreates them (a replaced file is only seen by a new container).
+    # recreates them (a replaced file is only seen by a new container). Named as the current
+    # core names it: `modules.installed_group` gives the profile of the installed one.
     profile: str
     description: str
     # The recreated containers load for longer than the job waits for them (see
@@ -99,7 +100,7 @@ TARGETS: tuple[OverlayTarget, ...] = (
         key="searxng",
         label="SearXNG",
         path="services/searxng/settings.yml",
-        profile="librechat-websearch",
+        profile="web-search",
         description=N_("Engines and search behaviour of the meta-search."),
     ),
 )

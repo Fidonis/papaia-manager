@@ -229,6 +229,7 @@ MODULE_SETUP_FLAGS: dict[str, str] = {
     "localai": "--enable-local-ai",
     "web-search": "--enable-web-search",
     "rag": "--enable-rag",
+    "memory": "--enable-memory",
     "voice": "--enable-voice",
     "knowledge-map": "--enable-knowledge-map",
     "connect": "--enable-connect",
@@ -246,7 +247,17 @@ MAX_URL_LENGTH = 253
 # The modules `module-info` and `module-purge` know, by the core's names, without the
 # mandatory components (My area), whose data and settings the core never deletes.
 PURGE_MODULES: frozenset[str] = frozenset(
-    {"librechat", "localai", "web-search", "rag", "mail", "voice", "knowledge-map", "connect"}
+    {
+        "librechat",
+        "localai",
+        "web-search",
+        "rag",
+        "mail",
+        "voice",
+        "knowledge-map",
+        "memory",
+        "connect",
+    }
 )
 
 # The modules whose operator files (what the administrator wrote by hand for them) the core

@@ -193,7 +193,7 @@
       <p class="text-sm">{% trans %}The core of this installation keeps no switches for the memory yet.{% endtrans %}</p>
       {% else %}
       {% if not memory_active %}
-      <p class="text-sm" id="memory-inactive">{% trans %}The memory service is not switched on, so none of this has an effect yet. On the host: “papaia-ctl setup --memory”, then “papaia-ctl start”.{% endtrans %}</p>
+      <p class="text-sm" id="memory-inactive">{% trans %}The memory service is not switched on, so none of this has an effect yet. Switch it on under “Settings › Modules”, or on the host: “papaia-ctl setup --memory”, then “papaia-ctl start”.{% endtrans %}</p>
       {% endif %}
       {% set switches = shown.memory %}
       <form id="memory-form" class="space-y-5">

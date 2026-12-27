@@ -288,9 +288,9 @@ the page shows the new state and keeps what was typed. A model of the installati
 text before it is stored, which can take some seconds. Every attempt is one entry in the audit log (`memory.entry_create`,
 `memory.entry_update`, `memory.entry_withdraw`, `memory.suggestion_accept`,
 `memory.suggestion_reject`, `memory.editor_add`, `memory.editor_remove`) and one
-`papaia.audit/1` row with the entry's id; the text is in neither, and in no log. With the profile
-off the pages explain how it is switched on. What counts at all (company, teams, persons,
-learning from conversations) is switched in Settings > Installation.
+`papaia.audit/1` row with the entry's id; the text is in neither, and in no log. The profile
+`memory` is switched in Settings > Modules; with it off the pages say so. What counts at all
+(company, teams, persons, learning from conversations) is switched in Settings > Installation.
 
 **Permission report.** The page **Permission report** (`/access-report`, German
 "Berechtigungsbericht", navigation group Review) shows the platform's permission report
@@ -398,12 +398,13 @@ upgrade steps are in the [changelog](CHANGELOG.md).
 **Modules and overlay.** Settings has four tabs: **Manager** (the cards above),
 **Installation**, **Modules** and **Overlay**. **Modules** is the one place that switches the
 optional parts of the stack on and off: the chat (LibreChat, papAIa 1.11.0 and newer, on by
-default; switching it off takes the web search with it, and the web search can't be switched
-on without it), LocalAI, web search, the RAG system, voice
+default; switching it off takes the chat's web search with it), LocalAI, web search, the RAG
+system, voice
 (local speech-to-text and text-to-speech, papAIa 1.9.0 and newer), the mail relay,
 the AI map (the core's knowledge map, papAIa 1.9.0 and newer; switching it on also
 generates its secrets on an installation set up before the module existed, and shows
-the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
+the AI map page), the memory (papAIa 1.16.0 and newer, off by default; its pages are under
+**Memory**) and the connection registry (papAIa 1.10.0 and newer, off by default, no
 page of its own). My area (Mein Bereich) and the workplace (papaia-work) are mandatory
 components of papAIa 1.11.0: their rows have no switch and link to the address the platform
 catalog names for each; where the catalog does not name one (My area before papAIa 1.12.0),
@@ -411,14 +412,16 @@ the row links to `ME_PUBLIC_URL` or `WORK_PUBLIC_URL` of the core's `.env`. With
 than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
 (`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
-`--enable-knowledge-map`, `--enable-smtp`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
+`--enable-knowledge-map`, `--enable-memory`, `--enable-smtp`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
 the page because GPU detection cannot see the host from inside the container; voice
 offers CPU, NVIDIA with a driver for CUDA 12.8 or newer, and AMD ROCm) and starts the
 module's profile. Switching on or off also recreates the services that read the change:
 LiteLLM for LocalAI, whose models it lists (papAIa 1.9.0 and newer), LibreChat for the RAG
-system and the AI map, whose tools its configuration lists, both for voice, as they route
-speech to its engines and offer it in the speech panel, and My area for the connection
-registry, whose client certificate My area reads once at start. The chat is unavailable for a short
+system and the AI map, whose tools its configuration lists, and for the memory, both for voice,
+as they route speech to its engines and offer it in the speech panel, the workplace for web
+search (papAIa 1.16.0 and newer), which reads once at start whether the search is on in a new
+conversation, and My area for the connection registry, whose client certificate My area reads
+once at start. The chat is unavailable for a short
 while during that; a service that is switched off is left alone. Voice downloads several
 GB of models on its first start, which takes longer than a switch waits: the switch
 finishes while they load, and the Services page shows when voice is ready. The
@@ -430,10 +433,21 @@ core derives from the stack's address, and for the mail relay the mail server (h
 connection, port, login, password, sender address), which **Test mail server** tries before the
 relay is switched on without sending a mail or saving anything. A module whose settings exist switches on
 without a dialog. The mail server can also be saved on the Mail page with the relay off.
-Switching the mail relay or the chat off ends with a realm sync: the realm drops the relay as
-its mail server, and the chat's sign-in addresses and relay. While the chat is off, **Clear
+Switching the mail relay, the chat or the memory off ends with a realm sync: the realm drops the
+relay as its mail server, the chat's sign-in addresses and relay, and the chat's part of the
+memory. While the chat is off, **Clear
 chats** on the Users page is disabled with the reason. The manager itself cannot be switched
 off.
+
+**Web search** (papAIa 1.16.0 and newer) has the profile `web-search` and works with and without
+the chat. The core keeps `web-search-mcp` (its server for the workplace) and
+`librechat-websearch` (the chat's part) on next to it; the row counts, stops and waits for them
+with it. An installation whose configuration still lists an earlier name counts as on until the
+core's `setup` renames it. The workplace offers the search once the operator has approved its
+access (`papaia-ctl pairing approve --client=papaia-work --audience=mcp-websearch --effects=rx`,
+then `papaia-ctl start`) and a workplace administrator has approved the server. Up to papAIa
+1.15 the web search is the chat's alone: it has the profile `librechat-websearch` and can't be
+switched on without the chat.
 
 Switching a module off removes its containers and asks what happens to what it
 leaves behind: **keep the data and the settings** (switching it on again brings
@@ -1011,9 +1025,9 @@ green add-on module says only that its containers are running.
 unit is the Compose profile — a *service group* — because that is the only
 granularity `papaia-ctl` accepts; there is no per-container verb. Each module
 header carries its profile and a checkbox, and ticking one module ticks every
-module the same profile brings up: `librechat-websearch` alone covers Firecrawl,
-SearXNG, Jina and the Firecrawl MCP server, and stopping one without the others
-is not something Compose can do. Several groups can be selected and started,
+module the same profile brings up: `web-search` covers Firecrawl and SearXNG together
+(up to papAIa 1.15, `librechat-websearch` covers them with Jina and the Firecrawl MCP
+server), and stopping one without the other is not something Compose can do. Several groups can be selected and started,
 stopped or restarted in one run. On a single host this goes through
 `papaia-docker-gate`, one container at a time: a stop stops the group's running
 containers, a start starts its stopped ones, a restart does both. A service of the
@@ -2130,7 +2144,7 @@ POST   /api/v1/mail/probe                    # {host?, port?, security?, user?, 
 POST   /api/v1/mail/test-message             # {to} hand one message to the relay
 
 GET    /api/v1/config/modules                # the optional modules, their state, the LocalAI and voice variants (variants, voice_variants), the revision
-GET    /api/v1/config/modules/{name}/info    # localai | web-search | rag | voice | mail | knowledge-map | me | connect: the volumes and settings a switch-off
+GET    /api/v1/config/modules/{name}/info    # localai | web-search | rag | voice | mail | knowledge-map | memory | me | connect: the volumes and settings a switch-off
                                              #   could delete, the knowledge map's operator files and whether each exists, and the open setup questions (public URL)
                                              #   a switch-on asks
 POST   /api/v1/config/modules/{name}/enable  # {revision, variant?, public_url?, mail?} 202 with a job. variant: localai | voice; public_url: rag | localai; mail: the mail
