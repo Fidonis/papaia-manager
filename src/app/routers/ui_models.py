@@ -1,8 +1,9 @@
-"""The Models & Usage page: which models LiteLLM serves, and what they consumed.
+"""The Models & Usage page: which models the gateway serves, and what they consumed.
 
 Read-only. The page is a shell that loads its body (`/partials/models`) from the same query
 string it was asked with, so the window, the metric, the tab and the model in detail survive a
-reload and can be shared. Everything on it is read from LiteLLM; nothing can be changed from here.
+reload and can be shared. Everything on it is read from the active model gateway; nothing can be
+changed from here.
 """
 from __future__ import annotations
 
@@ -13,8 +14,8 @@ from fastapi.responses import HTMLResponse
 
 from app.auth.deps import AdminUser
 from app.config import Settings, get_settings
-from app.core import usage_view
-from app.core.litellm import public_ui_url
+from app.core import gateway, usage_view
+from app.core.model_usage import ui_url
 from app.core.usage_view import Query as ViewQuery
 from app.routers.models_deps import LitellmTransport
 from app.routers.ui import _ctx, _no_store
@@ -46,9 +47,10 @@ async def models_page(
     view: _Text = "",
     model: _Text = "",
 ) -> HTMLResponse:
-    """The shell. The body is fetched by the browser, so a slow LiteLLM shows a spinner in a
+    """The shell. The body is fetched by the browser, so a slow gateway shows a spinner in a
     page that is already there instead of a blank tab."""
     query = _query(range, from_, to, metric, view, model)
+    active = gateway.active(settings)
     return _no_store(
         _templates.TemplateResponse(
             request,
@@ -57,7 +59,8 @@ async def models_page(
                 request,
                 user,
                 first=query.link(),
-                litellm_ui_url=public_ui_url(settings.papaia_config_dir),
+                gateway_title=gateway.title(active),
+                gateway_ui_url=ui_url(settings.papaia_config_dir, active),
             ),
         )
     )

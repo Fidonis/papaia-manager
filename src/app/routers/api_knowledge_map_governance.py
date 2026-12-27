@@ -2,7 +2,7 @@
 
 `GET /` assembles the view from disk (the rendered map, `governance.yaml`, and from the
 render's `lints.yaml` its governance findings, add-on proposals, policy and agent evaluation)
-and from LiteLLM's model list; LiteLLM that can't be
+and from the gateway's model list; a gateway that can't be
 read is stated in the answer and the view is evaluated from the files alone. Every change
 builds the new `governance.yaml` from the one the page read and goes through the same
 compare-and-swap job as the operator files (202 with the job id). The fact export is a download
@@ -88,7 +88,7 @@ def _today() -> date:
 
 
 def build_view(config_dir: str, live: gov.LiveModels, today: date) -> dict[str, Any]:
-    """The whole governance view, from disk and one LiteLLM reading."""
+    """The whole governance view, from disk and one reading of the model gateway."""
     try:
         document, state, parse_error = gov.read_document(config_dir)
     except km.KnowledgeMapError as exc:
@@ -106,7 +106,9 @@ def build_view(config_dir: str, live: gov.LiveModels, today: date) -> dict[str, 
         "exists": state.raw is not None,
         "parse_error": parse_error,
         "rendered_at": rendered["generated_at"],
+        # Named before there was a second gateway: the state of whichever one runs.
         "litellm": {"available": live.available, "problem": live.problem},
+        "gateway": live.gateway,
         "matrix": gov.matrix(entries, document),
         "models": models,
         "agents": gov.agents_view(entries, rendered),
@@ -239,7 +241,7 @@ async def edit_model(
     user: AdminUser,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict[str, Any]:
-    """The tier of one model, by its LiteLLM name; no tier removes it."""
+    """The tier of one model, by the name the gateway serves it under; no tier removes it."""
     verify_csrf(request)
     if not name or len(name) > 200 or any(c.isspace() or not c.isprintable() for c in name):
         raise HTTPException(status_code=404, detail=gettext("Unknown model."))

@@ -111,6 +111,17 @@ class Settings(BaseSettings):
     # browser's address for the link on that page.
     litellm_url: str = "http://litellm:4000"
 
+    # Which model gateway the stack runs (`litellm` or `agentgateway`). The stack's root `.env`
+    # says so and wins; this is only read when it does not (see app/core/gateway.py).
+    papaia_model_gateway: str = ""
+
+    # agentgateway: its manager listener with the read key for it, and the address the active
+    # gateway takes model calls on. The listener serves the models, the state of the gateway
+    # and the analytics of its request log, nothing else (see app/core/agentgateway.py).
+    agentgateway_admin_url: str = "http://agentgateway:15001"
+    agentgateway_manager_read_key: str = Field(default="", max_length=512, repr=False)
+    papaia_model_gateway_url: str = "http://model-gateway:4000"
+
     # The search server of the RAG system (qdrant-mcp-rbac) and the audience its tokens carry.
     # The search test and the gold-set runs call its tools with the signed-in person's token,
     # exchanged for this audience, so the person's grants apply as in the chat.

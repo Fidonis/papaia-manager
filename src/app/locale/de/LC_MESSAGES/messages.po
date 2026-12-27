@@ -5392,12 +5392,6 @@ msgstr "Gestoppt bei {stage}: {reason}"
 msgid "The relay accepted the message. It may take a moment to arrive; the status above shows it while it waits."
 msgstr "Das Relay hat die Nachricht angenommen. Bis zur Zustellung kann es einen Moment dauern; der Status oben zeigt sie, solange sie wartet."
 
-msgid "The models LiteLLM serves and what they consumed"
-msgstr "Die Modelle, die LiteLLM bereitstellt, und was sie verbraucht haben"
-
-msgid "Open LiteLLM"
-msgstr "LiteLLM öffnen"
-
 msgid "Who is told when something needs attention, and what each of them receives"
 msgstr "Wer benachrichtigt wird, wenn etwas Aufmerksamkeit braucht, und was jeder erhält"
 
@@ -6558,9 +6552,6 @@ msgstr "Stoppt die ausgewählten Profile und startet sie dann wieder. Ein Job, e
 msgid "With the containers removed in between, this is a full recreate."
 msgstr "Wenn die Container dazwischen entfernt werden, ist das eine vollständige Neuerstellung."
 
-msgid "Other profiles depend on this one — Keycloak issues the tokens, nginx is the public ingress, and LiteLLM backs LibreChat. They stay up but stop working until it is back."
-msgstr "Andere Profile hängen von diesem ab — Keycloak stellt die Token aus, nginx ist der öffentliche Zugang, und LiteLLM stützt LibreChat. Sie bleiben oben, funktionieren aber nicht, bis es wieder da ist."
-
 msgid "Also remove the containers"
 msgstr "Auch die Container entfernen"
 
@@ -7704,9 +7695,6 @@ msgstr "Alles in der Collection wird zuerst gelöscht und dann aus dieser Auswah
 msgid "The collection records this model. Use Replace to change it."
 msgstr "Die Collection verzeichnet dieses Modell. Verwenden Sie „Ersetzen“, um es zu wechseln."
 
-msgid "The model the ingester embeds with, as LiteLLM names it. It is recorded for the collection."
-msgstr "Das Modell, mit dem der Ingester einbettet, wie LiteLLM es nennt. Es wird für die Collection verzeichnet."
-
 msgid "Start embedding"
 msgstr "Embedding starten"
 
@@ -8487,9 +8475,6 @@ msgstr "Modelle und Verbrauch sind nicht verfügbar"
 msgid "Try again"
 msgstr "Erneut versuchen"
 
-msgid "LiteLLM is reachable"
-msgstr "LiteLLM ist erreichbar"
-
 #, python-format
 msgid "%(count)s model served"
 msgid_plural "%(count)s models served"
@@ -8521,10 +8506,6 @@ msgstr "Stattdessen werden die letzten 7 Tage angezeigt."
 
 msgid "LiteLLM holds more records for this window than the manager reads, so the figures are incomplete. Choose a shorter window."
 msgstr "LiteLLM hält für dieses Zeitfenster mehr Datensätze, als der Manager liest; die Zahlen sind daher unvollständig. Wählen Sie ein kürzeres Zeitfenster."
-
-#, python-format
-msgid "LiteLLM has no model called %(name)s and nothing was used under that name in this window."
-msgstr "LiteLLM kennt kein Modell namens %(name)s, und unter diesem Namen wurde in diesem Zeitfenster nichts genutzt."
 
 msgid "All models"
 msgstr "Alle Modelle"
@@ -8562,9 +8543,6 @@ msgstr "keine Tokens"
 
 msgid "not used"
 msgstr "nicht genutzt"
-
-msgid "LiteLLM serves no models."
-msgstr "LiteLLM stellt keine Modelle bereit."
 
 msgid "This model per day"
 msgstr "Dieses Modell pro Tag"
@@ -10290,9 +10268,6 @@ msgstr "sonstige"
 msgid "Contains no names of persons"
 msgstr "Enthält keine Namen von Personen"
 
-msgid "LiteLLM can't be read, so the model inventory is evaluated from governance.yaml and the agents' models only:"
-msgstr "LiteLLM ist nicht lesbar, daher wird das Modellinventar nur aus governance.yaml und den Modellen der Agenten bewertet:"
-
 msgid "Models"
 msgstr "Modelle"
 
@@ -10310,12 +10285,6 @@ msgstr "Governance von"
 
 msgid "Owner (a role, not a person)"
 msgstr "Verantwortlich (eine Rolle, keine Person)"
-
-msgid "Every model LiteLLM serves, every model an agent names and the embedding model. A model without a tier is evaluated as third country."
-msgstr "Jedes Modell, das LiteLLM bereitstellt, jedes Modell, das ein Agent nennt, und das Embedding-Modell. Ein Modell ohne Stufe wird als Drittland bewertet."
-
-msgid "not in LiteLLM"
-msgstr "nicht in LiteLLM"
 
 msgid "mixed hosts"
 msgstr "gemischte Hosts"
@@ -10349,12 +10318,6 @@ msgstr "ein neuer oder geänderter Befund der KI-Landkarte mit hohem Handlungsbe
 
 msgid "Confirm {tier}"
 msgstr "{tier} bestätigen"
-
-msgid "Wiring checks: where the configuration and the documented handling of a source disagree. The map restricts no data access and no model use; that happens in the target systems, in LiteLLM's teams and keys, and in the agent bindings of the chat."
-msgstr "Verdrahtungsprüfungen: wo die Konfiguration und der dokumentierte Umgang mit einer Quelle nicht zusammenpassen. Die Karte beschränkt weder Datenzugriff noch Modellnutzung; das geschieht in den Zielsystemen, in den Teams und Schlüsseln von LiteLLM und in den Agenten-Bindungen des Chats."
-
-msgid "Policy findings from the last render and from the live check against LiteLLM, each with what to change. An accepted finding always has an expiry; when it expires, the finding returns. New or changed findings with high action needed can be sent through Notifications."
-msgstr "Richtlinien-Befunde aus der letzten Erzeugung und aus der Live-Prüfung gegen LiteLLM, jeweils mit dem, was zu ändern ist. Ein akzeptierter Befund hat immer ein Ablaufdatum; danach kehrt er zurück. Neue oder geänderte Befunde mit hohem Handlungsbedarf lassen sich über die Benachrichtigungen versenden."
 
 msgid "Fix:"
 msgstr "Abhilfe:"
@@ -10449,9 +10412,6 @@ msgstr "Setzen Sie in governance.yaml policy.embedding_model auf ein Modell der 
 msgid "%(agent)s uses the model %(model)s (tier %(tier)s), which the policy does not allow for %(entries)s."
 msgstr "%(agent)s nutzt das Modell %(model)s (Stufe %(tier)s), das die Richtlinie für %(entries)s nicht zulässt."
 
-msgid "Switch %(agent)s to a model of tier %(allowed_tiers)s and restrict its LiteLLM team or key to such models."
-msgstr "Stellen Sie %(agent)s auf ein Modell der Stufe %(allowed_tiers)s um und beschränken Sie sein LiteLLM-Team bzw. seinen Schlüssel auf solche Modelle."
-
 msgid "The model %(model)s has no tier and is evaluated as third_country."
 msgstr "Das Modell %(model)s hat keine Stufe und wird als Drittland bewertet."
 
@@ -10496,12 +10456,6 @@ msgstr "Beheben Sie den Befund %(finding)s oder akzeptieren Sie ihn mit „Akzep
 
 msgid "The model %(model)s has no tier in governance.yaml; it is evaluated as third_country."
 msgstr "Das Modell %(model)s hat in governance.yaml keine Stufe; es wird als Drittland bewertet."
-
-msgid "The model %(model)s is listed as local, but LiteLLM serves it from %(hosts)s."
-msgstr "Das Modell %(model)s ist als lokal eingetragen, LiteLLM bedient es aber über %(hosts)s."
-
-msgid "Either point every LiteLLM deployment of %(model)s at an internal host, or set its tier under Governance → Models → Tier to the one of %(hosts)s."
-msgstr "Richten Sie entweder jede LiteLLM-Bereitstellung von %(model)s auf einen internen Host oder setzen Sie unter Governance → Modelle → Stufe die Stufe von %(hosts)s."
 
 msgid "%(count)s entries are not yet classified, %(proposed_count)s of them with an add-on proposal."
 msgstr "%(count)s Einträge sind noch nicht eingestuft, %(proposed_count)s davon mit einem Vorschlag des Add-ons."
@@ -14675,3 +14629,210 @@ msgstr "Der Ausgang führt über den Proxy des Firmennetzes: %(proxy)s"
 #, python-format
 msgid "This list is incomplete. These files could not be read: %(files)s"
 msgstr "Diese Liste ist unvollständig. Diese Dateien waren nicht lesbar: %(files)s"
+
+#, python-format
+msgid "%(setting)s is not set, so the manager cannot read from agentgateway."
+msgstr "%(setting)s ist nicht gesetzt, daher kann der Manager nicht von agentgateway lesen."
+
+#, python-format
+msgid "agentgateway refused the read key. Check %(setting)s; agentgateway and the manager read it at start, so both need a restart after a change."
+msgstr "agentgateway hat den Leseschlüssel abgelehnt. Prüfen Sie %(setting)s; agentgateway und der Manager lesen ihn beim Start, nach einer Änderung brauchen also beide einen Neustart."
+
+#, python-format
+msgid "agentgateway is not reachable at %(where)s (%(error)s)."
+msgstr "agentgateway ist unter %(where)s nicht erreichbar (%(error)s)."
+
+#, python-format
+msgid "agentgateway answered with %(detail)s."
+msgstr "agentgateway hat mit %(detail)s geantwortet."
+
+msgid "agentgateway sent an answer the manager could not read."
+msgstr "agentgateway hat eine Antwort gesendet, die der Manager nicht lesen konnte."
+
+msgid "There are no usage figures: agentgateway is not recording requests in a database."
+msgstr "Es gibt keine Nutzungsdaten: agentgateway zeichnet Anfragen nicht in einer Datenbank auf."
+
+#, python-format
+msgid "model gateway must be one of %(value)s"
+msgstr "Das Modell-Gateway muss eines von %(value)s sein"
+
+#, python-format
+msgid "Switch %(agent)s to a model of tier %(allowed_tiers)s and restrict the key it uses at the model gateway to such models."
+msgstr "Stellen Sie %(agent)s auf ein Modell der Stufe %(allowed_tiers)s um und beschränken Sie den Schlüssel, den er am Modell-Gateway verwendet, auf solche Modelle."
+
+#, python-format
+msgid "The model %(model)s is listed as local, but the model gateway serves it from %(hosts)s."
+msgstr "Das Modell %(model)s ist als lokal eingetragen, das Modell-Gateway bedient es aber über %(hosts)s."
+
+#, python-format
+msgid "Either point every deployment of %(model)s at the model gateway to an internal host, or set its tier under Governance → Models → Tier to the one of %(hosts)s."
+msgstr "Richten Sie entweder jede Bereitstellung von %(model)s am Modell-Gateway auf einen internen Host oder setzen Sie unter Governance → Modelle → Stufe die Stufe von %(hosts)s."
+
+msgid "Model gateway keys and request log"
+msgstr "Schlüssel und aufgezeichnete Anfragen des Modell-Gateways"
+
+msgid "Keys created in the gateway's own UI since the snapshot are lost, and the requests recorded since then with them."
+msgstr "Seit der Sicherung in der Oberfläche des Gateways angelegte Schlüssel gehen verloren, und mit ihnen die seither aufgezeichneten Anfragen."
+
+msgid "Keys and request log"
+msgstr "Schlüssel und aufgezeichnete Anfragen"
+
+msgid "USD, as agentgateway records it"
+msgstr "USD, wie agentgateway es erfasst"
+
+#, python-format
+msgid "%(count)s model without a recorded cost"
+msgid_plural "%(count)s models without a recorded cost"
+msgstr[0] "%(count)s Modell ohne erfasste Kosten"
+msgstr[1] "%(count)s Modelle ohne erfasste Kosten"
+
+msgid "The second model gateway, with its own database of keys, budgets and usage."
+msgstr "Das zweite Modell-Gateway, mit eigener Datenbank für Schlüssel, Budgets und Nutzung."
+
+msgid "The model gateway of the core, with its own keys and request log."
+msgstr "Das Modell-Gateway des Kerns, mit eigenen Schlüsseln und eigenen aufgezeichneten Anfragen."
+
+#, python-format
+msgid "This papAIa core has no switch for %(title)s."
+msgstr "Dieser papAIa-Kern hat keinen Schalter für %(title)s."
+
+#, python-format
+msgid "%(title)s is the active model gateway. Select the other one as the active gateway before switching it off."
+msgstr "%(title)s ist das aktive Modell-Gateway. Wählen Sie das andere als aktives Gateway, bevor Sie es ausschalten."
+
+msgid "This papAIa core has no choice of model gateway."
+msgstr "Dieser papAIa-Kern bietet keine Wahl des Modell-Gateways."
+
+msgid "Choose the model gateway."
+msgstr "Wählen Sie das Modell-Gateway."
+
+#, python-format
+msgid "%(title)s is the active model gateway already."
+msgstr "%(title)s ist bereits das aktive Modell-Gateway."
+
+#, python-format
+msgid "Switch %(title)s on first."
+msgstr "Schalten Sie zuerst %(title)s ein."
+
+msgid "Models and routing of the model gateway."
+msgstr "Modelle und Routing des Modell-Gateways."
+
+#, python-format
+msgid "%(title)s is stored as the active model gateway, but the stack was not started: %(error)s. Start the stack on the Services page."
+msgstr "%(title)s ist als aktives Modell-Gateway gespeichert, der Stack wurde aber nicht gestartet: %(error)s. Starten Sie den Stack auf der Seite „Dienste“."
+
+#, python-format
+msgid "Wiring checks: where the configuration and the documented handling of a source disagree. The map restricts no data access and no model use; that happens in the target systems, in the keys of %(gateway)s, and in the agent bindings of the chat."
+msgstr "Verdrahtungsprüfungen: wo die Konfiguration und der dokumentierte Umgang mit einer Quelle nicht zusammenpassen. Die Karte beschränkt weder Datenzugriff noch Modellnutzung; das geschieht in den Zielsystemen, in den Schlüsseln von %(gateway)s und in den Agenten-Bindungen des Chats."
+
+#, python-format
+msgid "%(gateway)s can't be read, so the model inventory is evaluated from governance.yaml and the agents' models only:"
+msgstr "%(gateway)s ist nicht lesbar, daher wird das Modellinventar nur aus governance.yaml und den Modellen der Agenten bewertet:"
+
+#, python-format
+msgid "Policy findings from the last render and from the live check against %(gateway)s, each with what to change. An accepted finding always has an expiry; when it expires, the finding returns. New or changed findings with high action needed can be sent through Notifications."
+msgstr "Richtlinien-Befunde aus der letzten Erzeugung und aus der Live-Prüfung gegen %(gateway)s, jeweils mit dem, was zu ändern ist. Ein akzeptierter Befund hat immer ein Ablaufdatum; danach kehrt er zurück. Neue oder geänderte Befunde mit hohem Handlungsbedarf lassen sich über die Benachrichtigungen versenden."
+
+#, python-format
+msgid "Every model %(gateway)s serves, every model an agent names and the embedding model. A model without a tier is evaluated as third country."
+msgstr "Jedes Modell, das %(gateway)s bereitstellt, jedes Modell, das ein Agent nennt, und das Embedding-Modell. Ein Modell ohne Stufe wird als Drittland bewertet."
+
+#, python-format
+msgid "not in %(gateway)s"
+msgstr "nicht in %(gateway)s"
+
+#, python-format
+msgid "The models %(gateway)s serves and what they consumed"
+msgstr "Die Modelle, die %(gateway)s bereitstellt, und was sie verbraucht haben"
+
+#, python-format
+msgid "Open %(gateway)s"
+msgstr "%(gateway)s öffnen"
+
+msgid "Active model gateway"
+msgstr "Aktives Modell-Gateway"
+
+msgid "The gateway that takes every model call. Changing it starts the stack again, issues the module keys for the other gateway and restarts add-ons whose key changes; chat and other services are briefly interrupted."
+msgstr "Das Gateway, das jeden Modellaufruf annimmt. Ein Wechsel startet den Stack neu, stellt die Schlüssel der Dienste für das andere Gateway aus und startet Add-ons neu, deren Schlüssel sich ändert; der Chat und andere Dienste sind kurz unterbrochen."
+
+msgid "switch it on first"
+msgstr "zuerst einschalten"
+
+msgid "Switch gateway"
+msgstr "Gateway wechseln"
+
+msgid "Keycloak, Nginx Proxy Manager, oauth2-proxy and agentgateway are part of every installation and can't be switched off."
+msgstr "Keycloak, Nginx Proxy Manager, oauth2-proxy und agentgateway gehören zu jeder Installation und lassen sich nicht ausschalten."
+
+msgid "agentgateway is recreated and then also answers under the host name of this gateway, for add-ons that still use it."
+msgstr "agentgateway wird neu erstellt und antwortet dann auch unter dem Hostnamen dieses Gateways, für Add-ons, die ihn noch verwenden."
+
+#, python-brace-format
+msgid "Making {title} the active model gateway …"
+msgstr "{title} wird zum aktiven Modell-Gateway …"
+
+msgid "Other profiles depend on this one — Keycloak issues the tokens, nginx is the public ingress, and the model gateway backs LibreChat. They stay up but stop working until it is back."
+msgstr "Andere Profile hängen von diesem ab — Keycloak stellt die Token aus, nginx ist der öffentliche Zugang, und das Modell-Gateway stützt LibreChat. Sie bleiben oben, funktionieren aber nicht, bis es wieder da ist."
+
+msgid "The model the ingester embeds with, as the model gateway names it. It is recorded for the collection."
+msgstr "Das Modell, mit dem der Ingester einbettet, wie das Modell-Gateway es nennt. Es wird für die Collection verzeichnet."
+
+#, python-format
+msgid "%(gateway)s is reachable"
+msgstr "%(gateway)s ist erreichbar"
+
+#, python-format
+msgid "%(gateway)s has not applied its newest configuration, so it runs with the previous one. Its log says why."
+msgstr "%(gateway)s hat seine neueste Konfiguration nicht übernommen und läuft mit der vorherigen. Das Log nennt den Grund."
+
+msgid "Type and provider"
+msgstr "Typ und Anbieter"
+
+#, python-format
+msgid "%(gateway)s serves no models."
+msgstr "%(gateway)s stellt keine Modelle bereit."
+
+msgid "Days are UTC days."
+msgstr "Tage sind UTC-Tage."
+
+#, python-format
+msgid "%(gateway)s has no model called %(name)s and nothing was used under that name in this window."
+msgstr "%(gateway)s kennt kein Modell namens %(name)s, und unter diesem Namen wurde in diesem Zeitfenster nichts genutzt."
+
+msgid "agentgateway lists no prices here; the spend is what it recorded for each request."
+msgstr "agentgateway nennt hier keine Preise; die Ausgaben sind das, was es je Anfrage erfasst hat."
+
+msgid "This model is not in agentgateway's model list; the figures are what was recorded under its name."
+msgstr "Dieses Modell steht nicht in der Modellliste von agentgateway; die Zahlen sind das, was unter seinem Namen erfasst wurde."
+
+msgid "not in agentgateway's model list"
+msgstr "nicht in der Modellliste von agentgateway"
+
+msgid "agentgateway recorded no cost for this model"
+msgstr "agentgateway hat für dieses Modell keine Kosten erfasst"
+
+msgid "A model without a recorded cost shows no spend however much it is used. agentgateway calculates the cost from its own price list."
+msgstr "Ein Modell ohne erfasste Kosten zeigt keine Ausgaben, gleich wie viel es genutzt wird. agentgateway berechnet die Kosten aus seiner eigenen Preisliste."
+
+#, python-format
+msgid "%(title)s has more rows for %(day)s than can be read, so nothing was exported."
+msgstr "%(title)s hat für %(day)s mehr Zeilen, als gelesen werden können, daher wurde nichts exportiert."
+
+#, python-format
+msgid "%(title)s stays on until the change of the model gateway is complete. Start the stack on the Services page."
+msgstr "%(title)s bleibt eingeschaltet, bis der Wechsel des Modell-Gateways abgeschlossen ist. Starten Sie den Stack auf der Seite „Dienste“."
+
+#, python-format
+msgid "The change could not be recorded, so nothing was changed: %(error)s"
+msgstr "Der Wechsel konnte nicht vermerkt werden, daher wurde nichts geändert: %(error)s"
+
+#, python-format
+msgid "Download the usage recorded by %(title)s (CSV)"
+msgstr "Die von %(title)s erfasste Nutzung herunterladen (CSV)"
+
+msgid "Figures per day and model, not per user or key. Deleting the data removes them."
+msgstr "Werte je Tag und Modell, nicht je Benutzer oder Schlüssel. Beim Löschen der Daten gehen sie verloren."
+
+#, python-format
+msgid "If it was started on the host with papaia-ctl, delete %(path)s."
+msgstr "Wurde er auf dem Host mit papaia-ctl gestartet, löschen Sie %(path)s."

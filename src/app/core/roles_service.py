@@ -45,6 +45,7 @@ BUILT_IN_ROLES = frozenset(
         "librechat-admin",
         "librechat-user",
         "litellm-admin",
+        "agentgateway-admin",
         "manager-admin",
         "npm-admin",
         "user",

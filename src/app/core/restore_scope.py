@@ -93,6 +93,16 @@ _MODULES: dict[str, _Presentation] = {
             ),
         ),
     ),
+    "agentgateway": _Presentation(
+        label="agentgateway",
+        summary=N_("Model gateway keys and request log"),
+        hazards=(
+            N_(
+                "Keys created in the gateway's own UI since the snapshot are lost, and the "
+                "requests recorded since then with them."
+            ),
+        ),
+    ),
     "litellm": _Presentation(
         label="LiteLLM",
         summary=N_("Model routing, virtual keys and spend"),
@@ -136,6 +146,7 @@ _VOLUMES: dict[str, _Presentation] = {
     "librechat-uploads": _Presentation(N_("Uploaded files"), ""),
     "librechat-images": _Presentation(N_("Generated images"), ""),
     "litellm-postgresql": _Presentation(N_("Keys, budgets and spend"), ""),
+    "agentgateway-postgresql": _Presentation(N_("Keys and request log"), ""),
     "localai-data": _Presentation(N_("Local accounts and generated data"), ""),
     "localai-models": _Presentation(N_("Downloaded model weights"), "", advanced=True),
     "searxng_config": _Presentation(N_("Settings volume"), "", advanced=True),
@@ -144,7 +155,9 @@ _VOLUMES: dict[str, _Presentation] = {
 # Not offered individually: logs, scrape data and a search cache. They are still
 # restored when their module is, which is harmless; what they must not do is sit
 # in a picker looking like something worth choosing during an incident.
-_HIDDEN_VOLUMES = frozenset({"librechat-logs", "litellm-prometheus", "searxng_data"})
+_HIDDEN_VOLUMES = frozenset(
+    {"librechat-logs", "litellm-prometheus", "model-gateway-prometheus", "searxng_data"}
+)
 
 # Stated rather than left as a gap. The reverse proxy declares no named volume
 # at all -- its database and certificates are bind mounts under the config

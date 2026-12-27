@@ -13,6 +13,7 @@ import os
 import tempfile
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +41,7 @@ from itsdangerous import TimestampSigner  # noqa: E402
 
 from app import main as app_main  # noqa: E402
 from app.config import get_settings  # noqa: E402
-from app.core import runner  # noqa: E402
+from app.core import gateway_switch, runner  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.routers import api_stack  # noqa: E402
 
@@ -142,3 +143,35 @@ def test_clearing_a_finished_stack_runner_is_audited(
 
     (entry,) = [e for e in _audit() if e["action"] == "stack-runner-clear"]
     assert entry["target"] == "start"
+
+
+@pytest.mark.parametrize("url", ["/api/v1/stack/runner/clear", "/api/v1/stack/start"])
+def test_a_change_of_the_gateway_is_closed_before_its_proof_is_removed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    """The finished runner is the only proof that the stack was started after the change."""
+    gateway_switch.record(
+        _CONFIG_DIR,
+        gateway_switch.Switch("litellm", "agentgateway", datetime(2026, 1, 1, tzinfo=UTC)),
+    )
+    removed: list[str] = []
+
+    async def find(kind: runner.RunnerKind) -> runner.RunnerStatus | None:
+        if kind is runner.STACK_KIND and not removed:
+            return _status(running=False)
+        return None
+
+    async def clear(name: str, kind: runner.RunnerKind = runner.RESTORE_KIND) -> None:
+        removed.append(name)
+
+    async def start(**kwargs: Any) -> runner.RunnerStatus:
+        return _status(running=True)
+
+    monkeypatch.setattr(api_stack.runner, "find_runner", find)
+    monkeypatch.setattr(api_stack.runner, "clear_runner", clear)
+    monkeypatch.setattr(api_stack.runner, "start_stack_action", start)
+
+    response = _post(client, url)
+
+    assert response.status_code in (200, 202), response.text
+    assert removed and gateway_switch.recorded(_CONFIG_DIR) is None
