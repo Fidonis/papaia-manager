@@ -22,6 +22,7 @@ from app.core import connect_registry
 from app.core.ingest import catalog, curation, job_forms, jobspec, service_uploads
 from app.core.ingest.errors import CatalogRejected, IngestError, InvalidRequest, NotFound
 from app.core.ingest.jobs_service import (
+    FEATURE_ARCHIVES,
     FEATURE_CHUNK_PREVIEW,
     FEATURE_DELETE_RUNS,
     FEATURE_DOCUMENTS,
@@ -30,6 +31,7 @@ from app.core.ingest.jobs_service import (
     FEATURE_SANDBOX,
     FEATURE_SECRETS,
     FEATURE_TABLES,
+    FEATURE_TEXT_INDEX,
     FEATURE_VALIDATE,
     IngesterState,
     JobRow,
@@ -196,6 +198,9 @@ def _editor(
         # one refuses a catalog with keys it does not know. A job keeps them either way.
         "hybrid": FEATURE_HYBRID in features,
         "metadata": FEATURE_TABLES in features,
+        # Settings of qdrant-ingest 1.5, offered the same way.
+        "archives": FEATURE_ARCHIVES in features,
+        "textIndex": FEATURE_TEXT_INDEX in features,
         # Holding documents back is offered together with the tab that releases them.
         "review": curation.offered(IngesterState(features=features)),
         # A list: the data island sorts the keys of an object.

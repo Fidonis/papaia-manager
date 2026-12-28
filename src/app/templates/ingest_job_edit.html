@@ -493,6 +493,18 @@
       <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.safety.empty_source_guard"><span class="text-sm">{% trans %}Stop a run that finds the source empty, instead of removing everything{% endtrans %}</span></label>
       <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.mcp_allow_full"><span class="text-sm">{% trans %}An assistant may start a full rebuild of this job{% endtrans %}</span></label>
       <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.expand_embedded"><span class="text-sm">{% trans %}Index attachments of e-mails as documents of their own{% endtrans %}</span></label>
+      <template x-if="archivesOffered">
+        <div class="flex flex-col gap-1">
+          <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.expand_archives"><span class="text-sm">{% trans %}Index the files inside a ZIP archive as documents of their own, with the rights of the archive (turned off, the next run removes them from the index){% endtrans %}</span></label>
+          <p class="text-xs text-error" x-show="err('expand_archives')" x-text="err('expand_archives')"></p>
+        </div>
+      </template>
+      <template x-if="textIndexOffered">
+        <div class="flex flex-col gap-1">
+          <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.target.text_index"><span class="text-sm">{% trans %}Add the full-text index to a collection that exists without one (the next run builds it, which takes time and memory on a large collection; a new collection gets it anyway){% endtrans %}</span></label>
+          <p class="text-xs text-error" x-show="err('target.text_index')" x-text="err('target.text_index')"></p>
+        </div>
+      </template>
       <template x-if="hybridOffered">
         <div class="flex flex-col gap-1">
           <label class="flex items-start gap-3"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.target.hybrid"><span class="text-sm">{% trans %}Also index the exact words of each chunk for keyword search (all jobs of the collection must agree; turning it on or off for an existing collection, also an empty one created on the Collections page, needs a full run that rebuilds the collection){% endtrans %}</span></label>

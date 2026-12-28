@@ -111,7 +111,7 @@ def test_problems_name_the_field_without_the_source_type_in_it() -> None:
 def test_a_key_the_ingester_does_not_know_is_named() -> None:
     _, issues = jobspec.parse_job(_local(colour="blue"))
 
-    assert _fields(issues) == {"colour": "is not a setting the ingester knows"}
+    assert _fields(issues) == {"colour": "is not a setting this version of the manager knows"}
 
 
 def test_a_credential_typed_into_the_file_is_refused_with_a_way_out() -> None:
@@ -724,6 +724,169 @@ def test_extra_payload_may_not_set_a_field_the_job_writes_itself() -> None:
 
     with pytest.raises(ValueError, match="document_date"):
         jobspec.JobSpec.model_validate(job)
+
+
+# ---------------------------------------------------------------------------
+# Fields of qdrant-ingest 1.5, and settings of an ingester newer than the manager
+# ---------------------------------------------------------------------------
+
+
+def _with_15_fields() -> dict[str, Any]:
+    return _local(
+        target={"collection": "kb", "connection": "default", "text_index": True},
+        expand_archives=True,
+    )
+
+
+def test_the_fields_of_ingest_1_5_are_valid_and_survive_a_save_of_the_editor() -> None:
+    job = _with_15_fields()
+
+    spec, problems = jobspec.parse_job(job)
+    again, issues = job_forms.authored(copy.deepcopy(job_forms.form_state(job, None)), None)
+
+    assert problems == [] and spec is not None
+    assert spec.expand_archives is True and spec.target.text_index is True
+    assert issues == []
+    assert again["expand_archives"] is True and again["target"]["text_index"] is True
+
+
+def test_a_job_without_the_fields_of_ingest_1_5_is_written_without_them() -> None:
+    written, issues = job_forms.authored(job_forms.form_state(_local(), None), None)
+
+    assert issues == []
+    assert "expand_archives" not in written and "text_index" not in written["target"]
+
+
+def test_the_editor_can_turn_the_fields_of_ingest_1_5_off_again() -> None:
+    state = job_forms.form_state(_with_15_fields(), None)
+    state["expand_archives"] = False
+    state["target"]["text_index"] = False
+
+    written, _ = job_forms.authored(state, None)
+
+    assert "expand_archives" not in written and "text_index" not in written["target"]
+
+
+@pytest.mark.parametrize(
+    "change", [{"expand_archives": "often"}, {"target": {"text_index": "maybe"}}]
+)
+def test_wrong_values_of_the_fields_of_ingest_1_5_are_refused(change: dict[str, Any]) -> None:
+    job = _with_15_fields()
+    job["target"] = {**job["target"], **change.pop("target", {})}
+
+    with pytest.raises(ValueError):
+        jobspec.JobSpec.model_validate({**job, **change})
+
+
+# One value other than the default for every setting of a job. A setting added to the mirror
+# without a value here fails the test below, and one the editor forgets fails the next.
+_EVERY_SETTING: dict[str, Any] = {
+    "id": "docs",
+    "enabled": False,
+    "description": "d",
+    "source": {"type": "local", "label": "l", "path": "/data/local/a"},
+    "filters": {"include": ["**/*.pdf"], "exclude": ["**/tmp/**"], "max_file_bytes": 1048576},
+    "target": {
+        "collection": "kb",
+        "connection": "default",
+        "acl_tags": ["dept:a"],
+        "acl_users": ["u"],
+        "acl_groups": ["g"],
+        "acl_rules": [{"prefix": "a/", "users": ["u"], "groups": ["g"]}],
+        "extra_payload": {"origin": "x"},
+        "hybrid": True,
+        "text_index": True,
+    },
+    "mode": "full",
+    "full_scope": "collection",
+    "append_probe": "state",
+    "schedule": {
+        "cron": "0 4 * * mon",
+        "timezone": "Europe/Berlin",
+        "jitter_seconds": 7,
+        "misfire_grace_seconds": 9,
+        "run_on_startup": "never",
+    },
+    "chunking": {
+        "strategy": "sheet_rows",
+        "words": 300,
+        "overlap": 20,
+        "max_chars": 9000,
+        "table": {"header": "first_row", "unit": "group", "group_by": "order"},
+    },
+    "extraction": {"engine": "docling", "fallback": False},
+    "embedding": {"model": "m", "batch_size": 3},
+    "safety": {"max_delete_ratio": 0.4, "empty_source_guard": False},
+    "mcp_allow_full": True,
+    "expand_embedded": True,
+    "expand_archives": True,
+    "source_template": "x/{label}/{rel_path}",
+    "document_metadata": ["date"],
+    "review": "new",
+}
+
+
+def test_the_example_names_every_setting_of_a_job() -> None:
+    models = {
+        "filters": jobspec.FiltersSpec,
+        "chunking": jobspec.ChunkingSpec,
+        "extraction": jobspec.ExtractionSpec,
+        "embedding": jobspec.EmbeddingSpec,
+        "safety": jobspec.SafetySpec,
+        "target": jobspec.TargetSpec,
+    }
+
+    assert set(_EVERY_SETTING) == set(jobspec.JobSpec.model_fields)
+    for section, model in models.items():
+        assert set(_EVERY_SETTING[section]) == set(model.model_fields), section
+    # `every` is the alternative to `cron`; a schedule has one of them.
+    assert set(_EVERY_SETTING["schedule"]) | {"every"} == set(jobspec.ScheduleSpec.model_fields)
+
+
+def test_every_setting_of_a_job_survives_a_save_of_the_editor() -> None:
+    assert jobspec.parse_job(_EVERY_SETTING)[1] == []
+
+    written, issues = job_forms.authored(
+        copy.deepcopy(job_forms.form_state(_EVERY_SETTING, None)), None
+    )
+
+    assert issues == []
+    assert written == _EVERY_SETTING
+
+
+def test_a_setting_of_a_newer_ingester_is_found_wherever_it_stands() -> None:
+    job = _local(
+        target={
+            "collection": "kb",
+            "connection": "default",
+            "acl_rules": [{"prefix": "a/", "readers": ["x"]}],
+            "colour": "red",
+        },
+        chunking={"words": 300, "sentences": True},
+        surprise=1,
+    )
+    job["source"]["mirror"] = "b"
+
+    assert jobspec.unknown_job_fields(job) == [
+        "chunking.sentences",
+        "source.mirror",
+        "surprise",
+        "target.acl_rules.0.readers",
+        "target.colour",
+    ]
+    assert jobspec.unknown_job_fields(_local()) == []
+    assert jobspec.unknown_job_fields(_local(source={"ref": "nas", "depth": 2})) == [
+        "source.depth"
+    ]
+
+
+def test_a_copy_of_a_job_with_an_unknown_setting_is_refused_as_well() -> None:
+    state = job_forms.form_state(_local(surprise=1), None)
+
+    _, issues = job_forms.authored(state, None)
+
+    assert list(_fields(issues)) == ["surprise"]
+    assert "would remove it" in _fields(issues)["surprise"]
 
 
 def test_the_jobs_of_a_collection_must_agree_on_keyword_search() -> None:

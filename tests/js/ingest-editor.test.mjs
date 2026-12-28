@@ -483,3 +483,26 @@ test("changing the extraction or the longest chunk of a saved job warns about re
   const fresh = component(createJobEditor(env, boot({ state: { ...state, extraction: { engine: "docling" } } })));
   assert.equal(fresh.reembedWarning(), false);
 });
+
+test("the settings of ingest 1.5 are offered when announced, and kept and clearable when set", () => {
+  const older = component(createJobEditor(setup().env, boot({})));
+  assert.deepEqual([older.archivesOffered, older.textIndexOffered], [false, false]);
+  const newer = component(createJobEditor(setup().env, boot({ archives: true, textIndex: true })));
+  assert.deepEqual([newer.archivesOffered, newer.textIndexOffered], [true, true]);
+
+  const state = boot().state;
+  state.expand_archives = true;
+  state.target.text_index = true;
+  const set = component(createJobEditor(setup().env, boot({ state })));
+  assert.deepEqual([set.archivesOffered, set.textIndexOffered], [true, true]);
+  assert.equal(set.payload().expand_archives, true);
+  assert.equal(set.payload().target.text_index, true);
+  set.job.expand_archives = false;
+  assert.equal(set.archivesOffered, true, "the switch stays while the page is open");
+});
+
+test("a setting the manager does not know goes back with the job, so the server can refuse it", () => {
+  const state = { ...boot().state, unknown: ["surprise"] };
+  const editor = component(createJobEditor(setup().env, boot({ state })));
+  assert.deepEqual(editor.payload().unknown, ["surprise"]);
+});

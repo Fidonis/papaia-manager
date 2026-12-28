@@ -410,6 +410,26 @@ async def test_an_edit_made_meanwhile_by_somebody_else_is_not_overwritten(env: E
     assert env.file_bytes() == before
 
 
+async def test_a_job_with_a_setting_the_manager_does_not_know_is_not_overwritten(
+    env: Env,
+) -> None:
+    env.write_catalog(_authored(surprise=1))
+    before = env.file_bytes()
+    service = env.service()
+    state = _state(description="changed")
+
+    issues = await service.validate(state, create=False, original_id="handbook")
+    with pytest.raises(InvalidJob) as refused:
+        await service.save(state, create=False, etag=None, user="alice", original_id="handbook")
+
+    assert [issue.field for issue in issues] == ["surprise"], "also for a page that did not say so"
+    assert [issue.field for issue in refused.value.issues] == ["surprise"]
+    assert env.file_bytes() == before
+    opened = service.editor("handbook")["state"]
+    named = await service.validate(opened, create=False, original_id="handbook")
+    assert [issue.field for issue in named] == ["surprise"], "named once"
+
+
 async def test_the_id_of_a_job_never_changes(env: Env) -> None:
     env.write_catalog(_authored())
 
@@ -1078,3 +1098,17 @@ async def test_the_catalog_defaults_can_be_replaced_if_every_job_stays_valid(env
 
     await service.set_defaults({}, user="alice")
     assert service.defaults() == {}
+
+
+async def test_defaults_the_manager_does_not_know_are_not_removed(env: Env) -> None:
+    env.write_catalog(defaults={"chunking": {"words": 300, "sentences": True}, "ranking": {"k": 1}})
+    before = env.file_bytes()
+
+    with pytest.raises(InvalidJob) as refused:
+        await env.service().set_defaults({"chunking": {"words": 200}}, user="alice")
+
+    assert [i.field for i in refused.value.issues] == [
+        "defaults.chunking.sentences",
+        "defaults.ranking",
+    ]
+    assert env.file_bytes() == before

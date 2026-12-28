@@ -48,6 +48,9 @@ export function createJobEditor(env, boot) {
     sources: boot.sources, credentials: boot.credentials, connections: boot.connections,
     modes: boot.modes, strategies: boot.strategies, engines: boot.engines, minMaxChars: boot.minMaxChars,
     hybridOffered: boot.hybrid === true, metadataOffered: boot.metadata === true,
+    // A value the job already has is shown whatever the ingester announces, so it can be cleared.
+    archivesOffered: boot.archives === true || boot.state.expand_archives === true,
+    textIndexOffered: boot.textIndex === true || (boot.state.target || {}).text_index === true,
     reviewOffered: boot.review === true, reviews: boot.reviews || [],
     startups: boot.startups, presets: boot.presets, loaded: embeddingInputs(boot.state),
     timezones: boot.timezones, weekdays: boot.weekdays, defaults: boot.defaults, inherited: boot.inherited,
