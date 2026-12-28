@@ -1041,6 +1041,9 @@ def synthetic_recovery(
         "",
         gettext("To go back to %(frm)s:") % {"frm": frm},
         f"    git -C {repo} checkout v{frm}",
+        # The older papaia-ctl refuses `restore` and `start` on the runtime environment of the
+        # target release. `setup --help` builds its own and changes nothing else.
+        f"    bash {ctl} setup --help >/dev/null  # builds the runtime environment of {frm}",
     ]
     if restore_point:
         lines += _restore_step(ctl, config_dir, restore_point)
