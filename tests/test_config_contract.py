@@ -612,7 +612,8 @@ async def test_behind_an_own_proxy_the_core_moves_to_agentgateway_with_the_opera
 
     assert modules.forwards_confirmation_needed(config, workspace)
     code, _, err = await choose(GatewaySetup("agentgateway"))
-    assert code == 3 and ctl.GATEWAY_FORWARDS_FLAG in err, err
+    # The core's status for a refused setup: nothing has been written.
+    assert code == 4 and ctl.GATEWAY_FORWARDS_FLAG in err, err
     assert gateway.active_gateway(config) == "litellm"
 
     code, _, err = await choose(GatewaySetup("agentgateway", forwards_removed=True))
