@@ -1,15 +1,13 @@
-"""Release 1.13.0: one version everywhere it is written and a changelog entry for the RAG
-administration of qdrant-ingest 1.4.0 and qdrant-mcp-rbac 0.7.0 (#316 to #333), the background
-refresh of the add-on catalogs, the settings of new chats and the profiled add-on services.
+"""Release 1.13.0: a changelog entry for the RAG administration of qdrant-ingest 1.4.0 and
+qdrant-mcp-rbac 0.7.0 (#316 to #333), the background refresh of the add-on catalogs, the settings
+of new chats and the profiled add-on services.
 
-The tag itself is not part of the tree; these tests pin what the tag has to agree with: the
-package version (which the image label and the release take), the lock file and the German
-catalogue's header.
+The version written in the package, the lock file and the German catalogue is the current
+release's, which `test_release_1_14_0.py` pins.
 """
 from __future__ import annotations
 
 import re
-import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,23 +16,6 @@ VERSION = "1.13.0"
 
 def _changelog() -> str:
     return (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-
-
-def test_the_package_is_version_1_13_0() -> None:
-    project = tomllib.loads((ROOT / "src" / "pyproject.toml").read_text(encoding="utf-8"))
-    assert project["project"]["version"] == VERSION
-
-
-def test_the_lock_file_names_the_same_version() -> None:
-    lock = (ROOT / "src" / "uv.lock").read_text(encoding="utf-8")
-    entry = re.search(r'\[\[package\]\]\nname = "papaia-manager"\nversion = "([^"]+)"', lock)
-    assert entry is not None
-    assert entry.group(1) == VERSION
-
-
-def test_the_german_catalogue_names_the_same_version() -> None:
-    po = ROOT / "src" / "app" / "locale" / "de" / "LC_MESSAGES" / "messages.po"
-    assert f'"Project-Id-Version: papaia-manager {VERSION}\\n"' in po.read_text(encoding="utf-8")
 
 
 def test_the_changelog_has_a_dated_1_13_0_entry_above_1_12_1() -> None:
