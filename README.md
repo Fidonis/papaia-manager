@@ -913,6 +913,14 @@ signed-in person and the optional reason with each decision. The audit log recor
 counts, never a document's name or the reason. An unknown job is a 404, a document that is not
 the job's a 422, an ingester without the features a 409.
 
+**Settings of a newer ingester.** The job editor offers *Index the files inside a ZIP archive*
+(`expand_archives`) and the full-text index for an existing collection (`target.text_index`) with
+an ingester that announces `archives` and `text_index` (qdrant-ingest 1.5); a value already in
+`jobs.yaml` is shown and kept either way. A job, a location or the catalog's `defaults:` may also
+carry a setting this version of the manager does not know. Saving it from a form would remove the
+setting, so the manager refuses to save, changes nothing and names each such setting; change that
+entry in `jobs.yaml` on the server instead. Copying such a job is refused the same way.
+
 **Credentials.** A source refers to a credential by name, `${env:QI_SECRET_<NAME>}`
 in `jobs.yaml`. The ingester answers it from its environment (`QI_SECRET_*` in
 `ai/rag/.env`, which needs a restart) or from `ai/rag/catalog/secrets.yaml`, which

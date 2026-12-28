@@ -222,6 +222,7 @@ def form_state(
             if target.get("extra_payload")
             else "",
             "hybrid": target.get("hybrid") is True,
+            "text_index": target.get("text_index") is True,
         },
         "mode": raw.get("mode") or "upsert",
         "full_scope": raw.get("full_scope") or "job",
@@ -254,10 +255,13 @@ def form_state(
         },
         "mcp_allow_full": bool(raw.get("mcp_allow_full", False)),
         "expand_embedded": bool(raw.get("expand_embedded", False)),
+        "expand_archives": bool(raw.get("expand_archives", False)),
         "source_template": raw.get("source_template") or jobspec.TOP_DEFAULTS["source_template"],
         "document_metadata": list(raw.get("document_metadata") or []),
         "review": raw.get("review") or "off",
         "ingest_timezone": timezone,
+        # Settings of a newer ingester. The state cannot hold them, so `authored` refuses it.
+        "unknown": jobspec.unknown_job_fields(raw),
     }
 
 
@@ -374,6 +378,10 @@ def authored(
     issues: list[Issue] = []
     job_id = state.get("id") if isinstance(state.get("id"), str) else None
 
+    unknown = state.get("unknown")
+    if isinstance(unknown, list):
+        issues.extend(jobspec.lost_job_fields(job_id, [str(field) for field in unknown]))
+
     source_in = state.get("source")
     source = authored_source(source_in if isinstance(source_in, Mapping) else {})
 
@@ -404,6 +412,7 @@ def authored(
         "acl_rules": _rules(target_state.get("acl_rules")),
         "extra_payload": extra,
         "hybrid": target_state.get("hybrid", False),
+        "text_index": target_state.get("text_index", False),
     }
 
     filters_in = state.get("filters")
@@ -462,6 +471,7 @@ def authored(
         "append_probe": state.get("append_probe"),
         "mcp_allow_full": bool(state.get("mcp_allow_full", False)),
         "expand_embedded": bool(state.get("expand_embedded", False)),
+        "expand_archives": bool(state.get("expand_archives", False)),
         "source_template": state.get("source_template"),
         "document_metadata": _lines(state.get("document_metadata")),
         "review": state.get("review") or "off",

@@ -157,6 +157,15 @@ def _job(**overrides: Any) -> dict[str, Any]:
 # The mirror has the shape of the original
 # ---------------------------------------------------------------------------
 
+# Settings the manager knows and an older supported ingester (1.4) does not have yet. The
+# editor offers them by the ingester's features and leaves them out of the file when unset.
+NEW_IN_1_5_JOB = {"expand_archives"}
+NEW_IN_1_5_TARGET = {"text_index"}
+
+
+def _is_1_5(ingester: Any) -> bool:
+    return "expand_archives" in ingester.schema.JobConfig.model_fields
+
 
 def test_the_job_has_the_same_fields_and_the_same_defaults(ingester: Any) -> None:
     real = ingester.schema.JobConfig
@@ -165,7 +174,8 @@ def test_the_job_has_the_same_fields_and_the_same_defaults(ingester: Any) -> Non
     # `source_ref` is set by the ingester's loader when `source` names a location; a catalog
     # file never carries it, the manager writes the reference into `source` instead.
     internal = {"source_ref"}
-    assert set(real.model_fields) - internal == set(ours.model_fields)
+    missing = set() if _is_1_5(ingester) else NEW_IN_1_5_JOB
+    assert set(real.model_fields) - internal == set(ours.model_fields) - missing
     for name, info in real.model_fields.items():
         if name in internal:
             continue
@@ -201,7 +211,11 @@ def test_each_section_has_the_same_fields_and_defaults(ingester: Any, section: s
 
 
 def test_the_target_has_the_same_fields(ingester: Any) -> None:
-    assert set(ingester.schema.TargetConfig.model_fields) == set(jobspec.TargetSpec.model_fields)
+    missing = set() if _is_1_5(ingester) else NEW_IN_1_5_TARGET
+    assert (
+        set(ingester.schema.TargetConfig.model_fields)
+        == set(jobspec.TargetSpec.model_fields) - missing
+    )
     assert set(ingester.schema.AclRule.model_fields) == set(jobspec.AclRule.model_fields)
 
 
@@ -401,6 +415,25 @@ def test_a_job_the_editor_produces_loads_in_the_ingester_as_intended(
     # The mirror's view of the job and the ingester's agree on the fields that carry meaning.
     assert job.model_dump(by_alias=True)["source"]["type"] == state["source"]["type"]
     assert job.embedding.model == "m"
+
+
+def test_the_settings_of_1_5_load_there_and_are_refused_by_an_older_ingester(
+    ingester: Any, tmp_path: Path
+) -> None:
+    raw = _job(expand_archives=True)
+    raw["target"] = {**raw["target"], "text_index": True}
+    entry, issues = job_forms.authored(job_forms.form_state(raw, None), None)
+    assert issues == []
+
+    result = _load(ingester, tmp_path, entry)
+
+    if _is_1_5(ingester):
+        assert result.errors == [], [str(e) for e in result.errors]
+        [job] = result.jobs
+        assert job.expand_archives is True and job.target.text_index is True
+    else:
+        text = " ".join(str(e) for e in result.errors)
+        assert "expand_archives" in text and "text_index" in text
 
 
 def test_the_catalog_defaults_are_applied_the_same_way(ingester: Any, tmp_path: Path) -> None:

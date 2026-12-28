@@ -319,6 +319,23 @@ async def test_a_saved_source_renders_the_egress_allow_list_again(
     assert calls == ["follow"] and again.egress.done is None
 
 
+async def test_a_source_with_a_setting_the_manager_does_not_know_is_not_overwritten(
+    env: Env,
+) -> None:
+    await env.sources.save("cloud", _state(), create=True, etag=None, user="admin")
+    document = env.document()
+    document["sources"][0]["mirror"] = "b"
+    env.write(document)
+
+    with pytest.raises(InvalidJob) as refused:
+        await env.sources.save(
+            "cloud", _state(path="x"), create=False, etag=None, user="admin", original="cloud"
+        )
+
+    assert "sources.cloud.mirror" in [issue.field for issue in refused.value.issues]
+    assert env.document() == document
+
+
 async def test_a_second_source_of_the_same_name_is_refused(env: Env) -> None:
     await env.sources.save("cloud", _state(), create=True, etag=None, user="admin")
 

@@ -2079,8 +2079,11 @@ msgstr "Die Quellvorlage muss {label} und {rel_path} enthalten"
 msgid "this is required"
 msgstr "Das ist erforderlich"
 
-msgid "is not a setting the ingester knows"
-msgstr "ist keine Einstellung, die der Ingester kennt"
+msgid "is not a setting this version of the manager knows"
+msgstr "ist keine Einstellung, die diese Version des Managers kennt"
+
+msgid "this version of the manager does not know this setting and would remove it on saving; change the entry in the job file on the server instead"
+msgstr "Diese Version des Managers kennt diese Einstellung nicht und würde sie beim Speichern entfernen; bitte den Eintrag stattdessen auf dem Server in der Job-Datei ändern"
 
 msgid "has a format the ingester does not accept"
 msgstr "hat ein Format, das der Ingester nicht akzeptiert"
@@ -5087,6 +5090,12 @@ msgstr "Ein Assistent darf einen vollständigen Neuaufbau dieses Jobs starten"
 
 msgid "Index attachments of e-mails as documents of their own"
 msgstr "Anhänge von E-Mails als eigene Dokumente indexieren"
+
+msgid "Index the files inside a ZIP archive as documents of their own, with the rights of the archive (turned off, the next run removes them from the index)"
+msgstr "Dateien in einem ZIP-Archiv als eigene Dokumente indexieren, mit den Rechten des Archivs (ausgeschaltet entfernt der nächste Lauf sie aus dem Index)"
+
+msgid "Add the full-text index to a collection that exists without one (the next run builds it, which takes time and memory on a large collection; a new collection gets it anyway)"
+msgstr "Einer vorhandenen Sammlung ohne Volltextindex den Volltextindex hinzufügen (der nächste Lauf baut ihn, was bei einer großen Sammlung Zeit und Speicher braucht; eine neue Sammlung bekommt ihn ohnehin)"
 
 msgid "Address pattern of results"
 msgstr "Adressmuster der Ergebnisse"

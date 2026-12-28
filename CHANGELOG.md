@@ -52,6 +52,9 @@ based on merged pull requests; this file mirrors the published releases.
   search and reranking) and says how many questions came better or worse than in the run before
   with the same questions. With k above 10 a run asks for
   k hits; before, Hit@k was counted over ten.
+- The job editor knows two settings of qdrant-ingest 1.5.0: indexing the files inside ZIP archives
+  (`expand_archives`) and adding the full-text index to an existing collection
+  (`target.text_index`). They are offered when the ingester announces them.
 - The page **Outside access** (Monitor) shows which service may reach what outside the
   installation: the allow lists of papaia-egress, and the services that have a way out of their
   own, which no list limits.
@@ -82,6 +85,8 @@ based on merged pull requests; this file mirrors the published releases.
   add-on of another publisher needs (#338).
 
 ### Fixed
+- Saving a job, a location or the catalog defaults no longer removes a setting of a newer ingester
+  that the manager does not know. The save is refused and names the setting; the file stays as it is.
 - Changing the active model gateway to agentgateway works behind a reverse proxy of your own.
   Settings > Modules asks to confirm that the proxy no longer forwards to port 4000 of
   `litellm`, `model-gateway` or `agentgateway`, and hands that to the core's `setup`; without
