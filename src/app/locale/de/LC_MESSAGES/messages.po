@@ -14674,6 +14674,9 @@ msgstr "Es gibt keine Nutzungsdaten: agentgateway zeichnet Anfragen nicht in ein
 msgid "model gateway must be one of %(value)s"
 msgstr "Das Modell-Gateway muss eines von %(value)s sein"
 
+msgid "the confirmation goes with a change to agentgateway only"
+msgstr "Die Bestätigung gehört nur zu einem Wechsel auf agentgateway"
+
 #, python-format
 msgid "Switch %(agent)s to a model of tier %(allowed_tiers)s and restrict the key it uses at the model gateway to such models."
 msgstr "Stellen Sie %(agent)s auf ein Modell der Stufe %(allowed_tiers)s um und beschränken Sie den Schlüssel, den er am Modell-Gateway verwendet, auf solche Modelle."
@@ -14723,6 +14726,10 @@ msgstr "Dieser papAIa-Kern bietet keine Wahl des Modell-Gateways."
 
 msgid "Choose the model gateway."
 msgstr "Wählen Sie das Modell-Gateway."
+
+#, python-format
+msgid "The model gateway was not changed: your reverse proxy may still forward to the gateway inside the installation. Remove every forward to port 4000 under any of these names: %(names)s. Then confirm it under Active model gateway."
+msgstr "Das Modell-Gateway wurde nicht gewechselt: Ihr Reverse-Proxy leitet möglicherweise noch an das Gateway innerhalb der Installation weiter. Entfernen Sie jede Weiterleitung an Port 4000 unter jedem dieser Namen: %(names)s. Bestätigen Sie das danach unter „Aktives Modell-Gateway“."
 
 #, python-format
 msgid "%(title)s is the active model gateway already."
@@ -14778,6 +14785,38 @@ msgstr "zuerst einschalten"
 
 msgid "Switch gateway"
 msgstr "Gateway wechseln"
+
+msgid "Your reverse proxy"
+msgstr "Ihr Reverse-Proxy"
+
+#, python-format
+msgid "Before the switch, remove every forward of your reverse proxy to port 4000 of the gateway inside the installation, under any of these names: %(names)s. Calls through such a forward can count as calls from inside, where the master key works for embeddings and reranking. Such forwards are, for example:"
+msgstr "Entfernen Sie vor dem Wechsel jede Weiterleitung Ihres Reverse-Proxys an Port 4000 des Gateways innerhalb der Installation, unter jedem dieser Namen: %(names)s. Aufrufe über eine solche Weiterleitung können als Aufrufe von innen gelten, wo der Master-Key für Embeddings und Reranking funktioniert. Solche Weiterleitungen sind zum Beispiel:"
+
+msgid "a plain forward, to any of the three names:"
+msgstr "eine einfache Weiterleitung, an jeden der drei Namen:"
+
+msgid "a server group named after one of them:"
+msgstr "eine Servergruppe, die nach einem von ihnen benannt ist:"
+
+msgid "a proxy that adds no other forwarding header than these:"
+msgstr "ein Proxy, der keine anderen Weiterleitungs-Header ergänzt als diese:"
+
+msgid "a proxy that only sets this line, when a client sends one of the three names as the host:"
+msgstr "ein Proxy, der nur diese Zeile setzt, wenn ein Client einen der drei Namen als Host sendet:"
+
+msgid "a proxy that sends one of the three names as the host and passes on this header of the client:"
+msgstr "ein Proxy, der einen der drei Namen als Host sendet und diesen Header des Clients weitergibt:"
+
+msgid "The forward for the public address of agentgateway (port 15002) stays."
+msgstr "Die Weiterleitung für die öffentliche Adresse von agentgateway (Port 15002) bleibt."
+
+#, python-format
+msgid "My reverse proxy no longer forwards to port 4000 under any of these names: %(names)s"
+msgstr "Mein Reverse-Proxy leitet unter keinem dieser Namen mehr an Port 4000 weiter: %(names)s"
+
+msgid "Without this confirmation the gateway is not switched."
+msgstr "Ohne diese Bestätigung wird das Gateway nicht gewechselt."
 
 msgid "Keycloak, Nginx Proxy Manager, oauth2-proxy and agentgateway are part of every installation and can't be switched off."
 msgstr "Keycloak, Nginx Proxy Manager, oauth2-proxy und agentgateway gehören zu jeder Installation und lassen sich nicht ausschalten."

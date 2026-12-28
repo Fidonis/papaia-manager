@@ -444,6 +444,12 @@ the Services page does, so the module keys are issued for the chosen gateway and
 key changes are restarted; chat and other services are briefly interrupted. LiteLLM can be
 chosen only while it is on, and it can't be switched off while it is the active gateway. A core
 without agentgateway shows none of this.
+Behind a reverse proxy of your own (`REVERSE_PROXY_PROVIDER=external_proxy`) a change to
+agentgateway asks one thing first: a box, empty until ticked, confirms that the proxy no longer
+forwards to port 4000 of `litellm`, `model-gateway` or `agentgateway` (the page gives examples
+of such forwards; the forward for the public address of agentgateway stays). Without it the
+gateway is not switched; with it the job passes `setup --gateway-forwards-removed`. The box is
+left out once the core has the confirmation stored, and with a core that does not ask for it.
 A change of the active gateway reaches the consumers only with the start of the stack, so until
 then LiteLLM stays on as well. The manager keeps the open change in
 `manager/gateway-switch.json` of the configuration directory and closes it once a start or

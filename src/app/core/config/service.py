@@ -620,6 +620,7 @@ def gateway_callback(
     workspace_dir: str,
     config_dir: str,
     others_waiting: Callable[[], bool] = lambda: False,
+    forwards_removed: bool = False,
 ) -> JobCallback:
     """The job that makes `name` the active model gateway.
 
@@ -628,7 +629,11 @@ def gateway_callback(
     issued for it and add-ons with a new key are started again. That start runs as a detached
     stack action, because it may recreate the manager; the job ends once it is under way, and
     the Services page shows how it goes. It is not started while `others_waiting`: a job queued
-    behind this one would run next to it."""
+    behind this one would run next to it.
+
+    `forwards_removed` is the operator's confirmation about their own reverse proxy. `setup`
+    gets it only where the installation needs it (`modules.forwards_confirmation_needed`), and
+    without it nothing is changed there."""
     title = gateway.title(name)
     params: dict[str, Any] = {"gateway": name}
 
@@ -636,6 +641,14 @@ def gateway_callback(
         # Recorded before anything changes: once `setup` has stored the choice, LiteLLM must
         # not be switched off until the stack has been started with it.
         source = gateway.active_gateway(config_dir)
+        # Asked again: the installation may have changed since the job was queued.
+        needed = name == gateway.AGENTGATEWAY and modules.forwards_confirmation_needed(
+            config_dir, workspace_dir
+        )
+        if needed and not forwards_removed:
+            raise SetupRefusedError(modules.forwards_refusal())
+        if needed:
+            params["forwards_removed"] = True
         previous = gateway_switch.recorded(config_dir)
         try:
             gateway_switch.record(
@@ -648,7 +661,9 @@ def gateway_callback(
             ) from exc
         ctx.log("[ctl] papaia-ctl setup (the model gateway only)")
         code, out, err = await run_gateway_setup(
-            GatewaySetup(name), workspace_dir=workspace_dir, config_dir=config_dir
+            GatewaySetup(name, forwards_removed=needed),
+            workspace_dir=workspace_dir,
+            config_dir=config_dir,
         )
         for line in (*out.splitlines(), *err.splitlines()):
             if line.strip():

@@ -169,7 +169,7 @@ groups:
       - W1 src/app/templates/partials/models_body.html:297 LLM
       - W1 src/app/templates/partials/models_body.html:328 LLM
       - W1 src/app/templates/partials/models_body.html:397 LLM
-      - W1 src/app/templates/settings_modules.html:216 LLM
+      - W1 src/app/templates/settings_modules.html:240 LLM
   - ticket: MGR-014
     reason: login in operator texts (sign-in names for Keycloak, the mail relay and SSH); reworded
       to Anmelden / Sign in where the person's sign-in is meant.

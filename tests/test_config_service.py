@@ -1466,6 +1466,59 @@ def test_a_stack_that_cannot_be_started_is_said(
     assert entry["result"] == "partial"
 
 
+def _own_proxy(tmp_path: Path, provider: str = "external_proxy") -> tuple[str, str]:
+    """An installation behind the reverse proxy `provider` with a core that has the option for
+    the operator's word: (configuration directory, workspace)."""
+    config = _config(tmp_path)
+    with (Path(config) / ".env").open("a", encoding="utf-8") as env:
+        env.write(f"REVERSE_PROXY_PROVIDER={provider}\n")
+    lib = tmp_path / "workspace" / "papaia" / "tools" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "gateway_address.py").write_text(
+        'FORWARDS_FLAG = "--gateway-forwards-removed"\n', encoding="utf-8"
+    )
+    return config, str(tmp_path / "workspace")
+
+
+def _confirmed(config: str, workspace: str, forwards_removed: bool) -> Any:
+    return svc.gateway_callback(
+        name="agentgateway", user="admin", workspace_dir=workspace, config_dir=config,
+        forwards_removed=forwards_removed,
+    )
+
+
+def test_the_confirmation_about_the_proxy_reaches_setup_and_the_audit_log(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config, workspace = _own_proxy(tmp_path)
+    _go(_confirmed(config, workspace, True), _context(tmp_path))
+    assert run.steps == [("setup", GatewaySetup("agentgateway", forwards_removed=True))]
+    assert stack.started == ["start"]
+    [entry] = _audit(config)
+    assert entry["params"] == {"gateway": "agentgateway", "forwards_removed": True}
+
+
+def test_without_the_confirmation_behind_an_own_proxy_nothing_is_changed(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    """The installation may have changed since the job was queued."""
+    config, workspace = _own_proxy(tmp_path)
+    with pytest.raises(svc.SetupRefusedError, match="was not changed"):
+        _go(_confirmed(config, workspace, False), _context(tmp_path))
+    assert run.steps == [] and stack.started == [] and _audit(config) == []
+    assert gateway_switch.recorded(config) is None
+
+
+def test_a_confirmation_nobody_needs_is_not_passed_on(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config, workspace = _own_proxy(tmp_path, provider="internal_nginx")
+    _go(_confirmed(config, workspace, True), _context(tmp_path))
+    assert run.steps == [("setup", GatewaySetup("agentgateway"))]
+    [entry] = _audit(config)
+    assert entry["params"] == {"gateway": "agentgateway"}
+
+
 def test_switching_litellm_off_recreates_agentgateway(
     tmp_path: Path, run: _Run, health: dict[str, Any]
 ) -> None:
