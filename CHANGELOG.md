@@ -154,6 +154,9 @@ older core they are missing or disabled, and the manager works with LiteLLM as b
   command for the host, and the API answers 409 `restore_point_encrypted` before a runner or job
   starts, also for the data rollback of an add-on. The way back shown after an interrupted
   upgrade reads the key from standard input for such a point.
+- The way back shown after an interrupted upgrade names the step that builds the runtime
+  environment of the earlier release after the checkout. Without it that release's `papaia-ctl`
+  refused the `restore` or `start` that follows.
 - The AI map's **Usage & quality** tab no longer says that learning mode `off` records nothing:
   only question texts are left out. The note to the list of unanswered questions says that
   questions recorded before can still show until their retention period ends, instead of calling
