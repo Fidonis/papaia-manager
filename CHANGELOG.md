@@ -12,7 +12,31 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.14.0] - 2026-12-29
+
+Manager 1.14.0 supports agentgateway as a second model gateway next to LiteLLM, brings the pages
+of the shared memory, switches the memory module and the web search of papAIa core 1.16.0,
+attaches add-on catalogs through `papaia-ctl` and adds the review of ingested documents. It
+follows 1.13.0.
+
+agentgateway, the memory and the web search without the chat need papAIa core 1.16.0. With an
+older core they are missing or disabled, and the manager works with LiteLLM as before.
+
 ### Added
+- With a core that has agentgateway next to LiteLLM, Settings > Modules lists agentgateway as a
+  mandatory component and LiteLLM as a module of its own, and an administrator chooses under
+  *Active model gateway* which of the two takes the model calls. The job stores the choice with
+  the core's `setup --model-gateway` and starts the stack. LiteLLM stays on until a start of the
+  whole stack has succeeded after the change, and cannot be switched off while it is the active
+  gateway. Needs papAIa core 1.16.0 (#358, Fidonis/papaia#1009).
+- The page *Models & Usage*, the overlay editor, the restore selection, the tiles, the services
+  page and the AI map follow the active gateway. agentgateway is read through its read-only
+  manager listener, which names no prices: the price column is missing there, and without a
+  request log database the page lists the models without usage figures (#358).
+- The notification *service is unhealthy* also covers an active agentgateway that does not answer
+  the manager or has not applied its configuration, and names a guard that is down (#358).
+- The dialog that switches LiteLLM off links to a CSV file of the usage LiteLLM recorded, one row
+  per UTC day and model; agentgateway takes over no history (#358).
 - **Memory** pages for the realm role `memory-editor`: the entries of the company and of teams,
   the suggestions of members, the changes that wait for a second person and who may edit a team.
   Settings > Installation switches what counts of the memory and, with a core that has these
@@ -84,6 +108,17 @@ based on merged pull requests; this file mirrors the published releases.
 - A box, never ticked by itself, accepts images the signed bill of materials does not list, which an
   add-on of another publisher needs (#338).
 
+### Changed
+- The catalog declaration names `rag.uploads` at `https://manager-tls:8443`, the TLS
+  bridge the core runs in front of the manager, so that a caller can send a person's token
+  (Fidonis/papaia#952). The manager's own pages keep their address.
+- The manager runs papaia-kit 0.6.0 in place of 0.4.0.
+  Where the sidebar scrolls in a low window, a band at its edge shows that more
+  entries lie beyond it.
+  Kit 0.6.0 is a visual release: the modules of a suite that render kit UI move to it
+  together.
+- Development only: `soupsieve` 4.1.6 (#367).
+
 ### Fixed
 - Saving a job, a location or the catalog defaults no longer removes a setting of a newer ingester
   that the manager does not know. The save is refused and names the setting; the file stays as it is.
@@ -132,16 +167,31 @@ based on merged pull requests; this file mirrors the published releases.
 ### Upgrade notes
 - A catalog the manager already lists keeps working as before until it is attached (**Attach** on the
   Catalogs page). With core 1.15.0 a catalog added from now on is attached.
+- Check on the **Collections** page that the data class stored for each existing collection fits its
+  content, and change it there where it does not. The dialog for a new collection preselects
+  `internal`.
 
-### Changed
-- The catalog declaration names `rag.uploads` at `https://manager-tls:8443`, the TLS
-  bridge the core runs in front of the manager, so that a caller can send a person's token
-  (Fidonis/papaia#952). The manager's own pages keep their address.
-- The manager runs papaia-kit 0.6.0 in place of 0.4.0.
-  Where the sidebar scrolls in a low window, a band at its edge shows that more
-  entries lie beyond it.
-  Kit 0.6.0 is a visual release: the modules of a suite that render kit UI move to it
-  together.
+### Notes
+- New settings, all optional: `PAPAIA_MODEL_GATEWAY`, `PAPAIA_MODEL_GATEWAY_URL`,
+  `AGENTGATEWAY_ADMIN_URL`, `AGENTGATEWAY_MANAGER_READ_KEY` and `MEMORY_URL`. The core sets them;
+  without the first one in the root `.env` the manager works with LiteLLM, as before.
+- A change of the model gateway has no check in advance: a refusal of the core's `setup` shows in
+  the job log and nothing is changed. After a `papaia-ctl start` on the host the record
+  `manager/gateway-switch.json` of an open change has to be deleted by hand.
+- Not offered in the manager yet, to be set with `papaia-ctl`: the core settings
+  `work.web_search_default`, `memory.modules` and `memory.modules_off`, and the `setup` options
+  `--rag-docling` and `--reranker-model`.
+- The restore selection shows the volumes of the memory's database (`memory-pgdata`) and of the
+  web search's log (`papaia-websearch-audit`) under a name made from the volume's, without a
+  description.
+- **Roll back** of an add-on passes no confirmation of names. Where the core asks for one, the job
+  ends with the core's message and changes nothing.
+- **Known issue:** the image still contains the Docker Compose plugin 5.8.1 from Docker's APT
+  repository, the newest there for both platforms. It is built with Go 1.27.4 and
+  `golang.org/x/net` 0.60.0, which have high-severity advisories: CVE-2026-78661 (fixed in
+  `golang.org/x/net` 0.62.0), CVE-2026-97044 (fixed in `golang.org/x/net` 0.64.0 and Go 1.27.5),
+  and CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053 (fixed in Go 1.27.5). The
+  plugin runs only the `papaia-ctl` calls of the operator inside the manager.
 
 ## [1.13.0] - 2026-12-23
 
