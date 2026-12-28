@@ -19,6 +19,11 @@ names the one in use. The tab offers the choice (`gateway_selection`), which `se
 `start` then moves every consumer. LiteLLM is not switched off while it is the active one. A
 core without agentgateway gets neither the two rows nor the choice.
 
+Behind a reverse proxy of the operator's own (`REVERSE_PROXY_PROVIDER=external_proxy`) the
+core moves to agentgateway only with the operator's word that no forward to the gateway inside
+the installation is left (`forwards_confirmation_needed`). The tab asks for it, and the change
+is refused without it.
+
 The web search serves the chat and the workplace (core 1.16.0). It has a profile of its own,
 `web-search`, and the core keeps further profiles on next to it (`parts`): its server for the
 workplace and its part for the chat. Switching the chat off takes only the chat's part with it
@@ -112,6 +117,13 @@ SCOPES = (SCOPE_KEEP, SCOPE_DATA, SCOPE_ALL)
 # Add-ons whose services clash with the RAG system's (the core refuses to switch it on while
 # one of them is active; asking first gives the operator the sentence before a job is queued).
 RAG_CONFLICTING_ADDONS = ("qdrant", "qdrant-connect", "qdrant-ingest")
+
+# Where the core keeps the operator's word that no forward of an own reverse proxy to the
+# gateway inside the installation is left, and the core file that names the option for it.
+FORWARDS_SETTING = "PAPAIA_GATEWAY_FORWARDS_REMOVED"
+_CORE_GATEWAY_FILE = ("tools", "lib", "gateway_address.py")
+# The names under which the gateway answers inside the installation, on port 4000.
+FORWARDS_NAMES = "litellm, model-gateway, agentgateway"
 
 # The core file that ships the module operations (`module-info`, `module-purge`, `stop
 # --volumes` and mail settings that are kept while the relay is off). Asked as the existence
@@ -695,6 +707,43 @@ def refuse_active_gateway(name: str, config_dir: str) -> None:
         raise ModuleError(note)
 
 
+def _unquoted(value: str) -> str:
+    """`value` without the quotes the core's parser of `.env` files takes off."""
+    if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def forwards_confirmation_needed(config_dir: str, workspace_dir: str) -> bool:
+    """Whether a change to agentgateway needs the operator's word that their own reverse proxy
+    no longer forwards to the gateway inside the installation.
+
+    So it is behind an own reverse proxy while the core has no such word stored. A core that
+    has no option for it asks nothing."""
+    if gateway.active_gateway(config_dir) == gateway.AGENTGATEWAY:
+        return False
+    source = Path(workspace_dir).joinpath("papaia", *_CORE_GATEWAY_FILE)
+    try:
+        if f'"{ctl.GATEWAY_FORWARDS_FLAG}"' not in source.read_text(encoding="utf-8"):
+            return False
+    except OSError:
+        return False
+    env = load_env_file(Path(config_dir) / ".env")
+    return (
+        _unquoted(env.get("REVERSE_PROXY_PROVIDER", "")) == "external_proxy"
+        and not _unquoted(env.get(FORWARDS_SETTING, ""))
+    )
+
+
+def forwards_refusal() -> str:
+    """Why the change to agentgateway is not made without that confirmation."""
+    return gettext(
+        "The model gateway was not changed: your reverse proxy may still forward to the gateway "
+        "inside the installation. Remove every forward to port 4000 under any of these names: "
+        "%(names)s. Then confirm it under Active model gateway."
+    ) % {"names": FORWARDS_NAMES}
+
+
 def gateway_selection(config_dir: str, workspace_dir: str) -> dict[str, object] | None:
     """The choice of the active model gateway as the tab shows it, or None for a core without
     one (no agentgateway module)."""
@@ -703,6 +752,8 @@ def gateway_selection(config_dir: str, workspace_dir: str) -> dict[str, object] 
     on = active(config_dir)
     return {
         "current": gateway.active_gateway(config_dir),
+        # Asked with the choice of agentgateway.
+        "confirm_forwards": forwards_confirmation_needed(config_dir, workspace_dir),
         "options": [
             {
                 "id": name,

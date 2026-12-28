@@ -1489,6 +1489,7 @@ def test_agentgateway_is_shown_as_mandatory_and_litellm_as_a_module(
     document = _admin(client).get(f"{_BASE}/modules").json()
     assert document["gateway"] == {
         "current": "agentgateway",
+        "confirm_forwards": False,
         "options": [
             {"id": "agentgateway", "title": "agentgateway", "available": True},
             {"id": "litellm", "title": "LiteLLM", "available": True},
@@ -1575,6 +1576,141 @@ def test_a_gateway_that_cannot_be_chosen_is_refused_before_a_job(
     )
     assert answer.status_code == 422 and words in answer.json()["detail"]
     assert queue.list_jobs() == []
+
+
+def _own_proxy(
+    workspace: Path,
+    config_dir: Path,
+    *,
+    provider: str = "external_proxy",
+    stored: str = "",
+    active: str = "litellm",
+    core_asks: bool = True,
+) -> None:
+    """A core with agentgateway (with or without the option for the operator's word), and an
+    installation behind the reverse proxy `provider`."""
+    _with_agentgateway(workspace)
+    flag = 'FORWARDS_FLAG = "--gateway-forwards-removed"\n' if core_asks else ""
+    (workspace / "papaia" / "tools" / "lib" / "gateway_address.py").write_text(
+        flag, encoding="utf-8"
+    )
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", active)
+    with (config_dir / ".env").open("a", encoding="utf-8") as env:
+        env.write(f"REVERSE_PROXY_PROVIDER={provider}\n")
+        env.write(f"PAPAIA_GATEWAY_FORWARDS_REMOVED={stored}\n")
+
+
+def _post_gateway(client: TestClient, **body: Any) -> Any:
+    body = {"revision": _modules_revision(client), "gateway": "agentgateway", **body}
+    return _admin(client).post(f"{_BASE}/gateway", json=body, headers=_CSRF_HEADER)
+
+
+def _asks(client: TestClient) -> bool:
+    return bool(_admin(client).get(f"{_BASE}/modules").json()["gateway"]["confirm_forwards"])
+
+
+@pytest.mark.parametrize("body", [{}, {"forwards_removed": False}])
+def test_behind_an_own_proxy_agentgateway_is_not_chosen_without_the_confirmation(
+    client: TestClient,
+    workspace: Path,
+    config_dir: Path,
+    queue: JobQueue,
+    body: dict[str, Any],
+) -> None:
+    _own_proxy(workspace, config_dir)
+    assert _asks(client)
+    answer = _post_gateway(client, **body)
+    assert answer.status_code == 422
+    detail = answer.json()["detail"]
+    assert "was not changed" in detail and "litellm, model-gateway, agentgateway" in detail
+    assert queue.list_jobs() == []
+
+
+def test_behind_an_own_proxy_the_confirmation_goes_with_the_job(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _own_proxy(workspace, config_dir)
+    answer = _post_gateway(client, forwards_removed=True)
+    assert answer.status_code == 202, answer.text
+    [job] = queue.list_jobs()
+    assert job.params == {"gateway": "agentgateway", "forwards_removed": True}
+
+
+@pytest.mark.parametrize(
+    "world",
+    [
+        {"provider": "internal_nginx"},
+        {"provider": "no_proxy"},
+        {"stored": "true"},
+        {"stored": '"true"'},
+        {"core_asks": False},
+    ],
+    ids=["bundled-proxy", "no-proxy", "stored", "stored-quoted", "older-core"],
+)
+@pytest.mark.parametrize("sent", [False, True], ids=["unticked", "sent-anyway"])
+def test_elsewhere_the_confirmation_is_neither_asked_nor_passed_on(
+    client: TestClient,
+    workspace: Path,
+    config_dir: Path,
+    queue: JobQueue,
+    world: dict[str, Any],
+    sent: bool,
+) -> None:
+    _own_proxy(workspace, config_dir, **world)
+    assert not _asks(client)
+    answer = _post_gateway(client, forwards_removed=sent)
+    assert answer.status_code == 202, answer.text
+    [job] = queue.list_jobs()
+    assert job.params == {"gateway": "agentgateway"}
+
+
+def test_a_core_without_the_address_file_is_asked_nothing(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _own_proxy(workspace, config_dir)
+    (workspace / "papaia" / "tools" / "lib" / "gateway_address.py").unlink()
+    assert not _asks(client)
+    assert _post_gateway(client).status_code == 202
+
+
+def test_a_quoted_proxy_provider_is_read_as_the_core_reads_it(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _own_proxy(workspace, config_dir, provider="'external_proxy'")
+    assert _asks(client)
+    assert _post_gateway(client).status_code == 422
+
+
+def test_the_page_asks_with_the_box_unticked(
+    client: TestClient, workspace: Path, config_dir: Path
+) -> None:
+    _own_proxy(workspace, config_dir)
+    page = _admin(client).get("/settings/modules").text
+    (box,) = re.findall(r'<input id="gateway-forwards-input"[^>]*>', page)
+    assert "checked" not in box and 'autocomplete="off"' in box
+    assert "under any of these names: litellm, model-gateway, agentgateway" in page
+    for line in ("proxy_pass http://litellm:4000;", "upstream litellm {}", "X-Forwarded-Server"):
+        assert line in page, line
+
+
+@pytest.mark.parametrize("world", [{"provider": "internal_nginx"}, {"core_asks": False}])
+def test_elsewhere_the_page_has_no_such_box(
+    client: TestClient, workspace: Path, config_dir: Path, world: dict[str, Any]
+) -> None:
+    _own_proxy(workspace, config_dir, **world)
+    page = _admin(client).get("/settings/modules").text
+    assert 'name="model-gateway"' in page and "gateway-forwards" not in page
+
+
+def test_the_way_back_to_litellm_needs_no_confirmation(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _own_proxy(workspace, config_dir, active="agentgateway")
+    assert not _asks(client)
+    answer = _post_gateway(client, gateway="litellm")
+    assert answer.status_code == 202, answer.text
+    [job] = queue.list_jobs()
+    assert job.params == {"gateway": "litellm"}
 
 
 def test_the_gateway_choice_waits_for_a_stack_action(

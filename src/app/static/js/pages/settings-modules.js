@@ -440,21 +440,38 @@ async function confirmOff() {
 }
 
 // The choice of the active model gateway, on a core that has two. The button is live once
-// another one than the current is picked.
+// another one than the current is picked, and for agentgateway behind an own reverse proxy
+// once the operator has confirmed what the page asks there.
 function chosenGateway() {
   const picked = document.querySelector('input[name="model-gateway"]:checked');
   return picked ? picked.value : "";
+}
+
+// The confirmation about the reverse proxy, where the page has it: shown with agentgateway
+// picked, and empty again whenever it is hidden.
+function syncGateway(button) {
+  const gateway = chosenGateway();
+  const block = offEl("gateway-forwards");
+  const asks = !!block && gateway === "agentgateway";
+  if (block) {
+    block.classList.toggle("hidden", !asks);
+    if (!asks) offEl("gateway-forwards-input").checked = false;
+  }
+  button.disabled = gateway === page.gateway.current
+    || (asks && !offEl("gateway-forwards-input").checked);
 }
 
 async function selectGateway(button) {
   const gateway = chosenGateway();
   const option = page.gateway.options.find((o) => o.id === gateway);
   button.disabled = true;
-  const reply = await actions.ragRequest("POST", "/api/v1/config/gateway",
-    { revision: modulesRevision, gateway: gateway });
+  const body = { revision: modulesRevision, gateway: gateway };
+  const word = offEl("gateway-forwards-input");
+  if (word && word.checked) body.forwards_removed = true;
+  const reply = await actions.ragRequest("POST", "/api/v1/config/gateway", body);
   if (!reply.ok) {
     if (!reply.handled) showToast("error", escapeHtml(reply.error));
-    button.disabled = false;
+    syncGateway(button);
     return;
   }
   startedModuleJob(reply.data.job_id, fmt(T.switchingGateway, { title: option.title }));
@@ -490,10 +507,15 @@ document.querySelectorAll("input[data-module]").forEach((box) => {
 const gatewayGo = document.querySelector("[data-gateway-go]");
 if (gatewayGo) {
   document.querySelectorAll('input[name="model-gateway"]').forEach((radio) => {
-    radio.addEventListener("change", () => {
-      gatewayGo.disabled = chosenGateway() === page.gateway.current;
-    });
+    radio.addEventListener("change", () => syncGateway(gatewayGo));
   });
+  const word = offEl("gateway-forwards-input");
+  if (word) {
+    // A browser may restore a tick across a reload; it is asked for each time.
+    word.checked = false;
+    word.addEventListener("change", () => syncGateway(gatewayGo));
+  }
+  syncGateway(gatewayGo);
   gatewayGo.addEventListener("click", () => selectGateway(gatewayGo));
 }
 

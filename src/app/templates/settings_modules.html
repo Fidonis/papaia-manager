@@ -202,6 +202,30 @@
         </label>
         {% endfor %}
       </fieldset>
+      {% if gateway_choice.confirm_forwards %}
+      {# Behind an own reverse proxy the core moves to agentgateway only with the operator's
+         word. Shown while agentgateway is picked, and never ticked to begin with. The names of
+         the proxy's settings stay outside the texts of the catalogue. #}
+      <fieldset id="gateway-forwards" class="hidden min-w-0 rounded-lg border border-base-300 p-3">
+        <legend class="px-1 text-sm font-medium">{% trans %}Your reverse proxy{% endtrans %}</legend>
+        <p class="text-xs text-pk-text-muted">{% trans names=forward_names %}Before the switch, remove every forward of your reverse proxy to port 4000 of the gateway inside the installation, under any of these names: {{ names }}. Calls through such a forward can count as calls from inside, where the master key works for embeddings and reranking. Such forwards are, for example:{% endtrans %}</p>
+        <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-pk-text-muted">
+          <li>{% trans %}a plain forward, to any of the three names:{% endtrans %} <code class="break-words">proxy_pass http://litellm:4000;</code></li>
+          <li>{% trans %}a server group named after one of them:{% endtrans %} <code class="break-words">upstream litellm {}</code></li>
+          <li>{% trans %}a proxy that adds no other forwarding header than these:{% endtrans %} <code class="break-words">Via</code>, <code class="break-words">X-Forwarded-Port</code>, <code class="break-words">X-Forwarded-Scheme</code>, <code class="break-words">X-Forwarded-Server</code></li>
+          <li>{% trans %}a proxy that only sets this line, when a client sends one of the three names as the host:{% endtrans %} <code class="break-words">proxy_set_header Host $host;</code></li>
+          <li>{% trans %}a proxy that sends one of the three names as the host and passes on this header of the client:{% endtrans %} <code class="break-words">Connection</code></li>
+        </ul>
+        <p class="mt-2 text-xs text-pk-text-muted">{% trans %}The forward for the public address of agentgateway (port 15002) stays.{% endtrans %}</p>
+        <label class="mt-3 flex cursor-pointer items-start gap-3">
+          <input id="gateway-forwards-input" type="checkbox" class="checkbox checkbox-sm mt-0.5" autocomplete="off">
+          <span class="min-w-0 text-sm">
+            <span class="block font-medium">{% trans names=forward_names %}My reverse proxy no longer forwards to port 4000 under any of these names: {{ names }}{% endtrans %}</span>
+            <span class="block text-xs text-pk-text-muted">{% trans %}Without this confirmation the gateway is not switched.{% endtrans %}</span>
+          </span>
+        </label>
+      </fieldset>
+      {% endif %}
       <div>
         <button type="button" class="btn btn-primary btn-sm" data-gateway-go disabled>{% trans %}Switch gateway{% endtrans %}</button>
       </div>

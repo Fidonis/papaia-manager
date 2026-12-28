@@ -65,12 +65,14 @@ for _key, _value in {
 }.items():
     os.environ.setdefault(_key, _value)
 
-from app.core import ctl  # noqa: E402
+from app.core import ctl, gateway  # noqa: E402
 from app.core import knowledge_map as km  # noqa: E402
 from app.core.config import modules, overlay, preview, service  # noqa: E402
 from app.core.ctl import (  # noqa: E402
+    GatewaySetup,
     ModuleSetup,
     SmtpSetup,
+    run_gateway_setup,
     run_module_info,
     run_module_purge,
     run_module_setup,
@@ -285,6 +287,31 @@ def test_the_flags_the_manager_passes_are_options_the_core_knows(
     assert '"render-preview"' in text
     assert '"module-info"' in text and '"module-purge"' in text
     assert preview.COMMAND == "render-preview"
+
+
+def _core_asks_about_forwards() -> bool:
+    source = Path(_SRC) / "tools" / "lib" / "gateway_address.py"
+    return source.is_file() and ctl.GATEWAY_FORWARDS_FLAG in source.read_text(encoding="utf-8")
+
+
+_needs_forwards = pytest.mark.skipif(
+    not _core_asks_about_forwards(),
+    reason="this core does not ask about forwards of an own reverse proxy",
+)
+
+
+@_needs_forwards
+def test_the_confirmation_about_an_own_proxy_is_named_as_the_core_names_it(
+    core: dict[str, ModuleType],
+) -> None:
+    address = importlib.import_module("lib.gateway_address")
+    assert ctl.GATEWAY_FORWARDS_FLAG == address.FORWARDS_FLAG
+    assert modules.FORWARDS_SETTING == address.FORWARDS_KEY
+    assert modules.FORWARDS_NAMES.split(", ") == [
+        address.LITELLM,
+        address.NAME,
+        address.AGENTGATEWAY,
+    ]
 
 
 def test_the_modules_the_manager_can_delete_are_the_modules_the_core_knows(
@@ -569,6 +596,34 @@ async def test_web_search_adds_its_profile_and_its_parts_and_touches_no_other(
     code, _, err = await _apply(deployment, ModuleSetup("web-search", False))
     assert code == 0, err
     assert deployment.profiles() == before
+
+
+@_needs_forwards
+async def test_behind_an_own_proxy_the_core_moves_to_agentgateway_with_the_operators_word_only(
+    deployment: _Deployment,
+) -> None:
+    deployment.setup("--reverse-proxy-provider=external_proxy", "--model-gateway=litellm")
+    config, workspace = str(deployment.config), str(deployment.workspace)
+
+    async def choose(spec: GatewaySetup) -> tuple[int, str, str]:
+        return await run_gateway_setup(
+            spec, workspace_dir=workspace, config_dir=config, limit=120
+        )
+
+    assert modules.forwards_confirmation_needed(config, workspace)
+    code, _, err = await choose(GatewaySetup("agentgateway"))
+    assert code == 3 and ctl.GATEWAY_FORWARDS_FLAG in err, err
+    assert gateway.active_gateway(config) == "litellm"
+
+    code, _, err = await choose(GatewaySetup("agentgateway", forwards_removed=True))
+    assert code == 0, err
+    assert gateway.active_gateway(config) == "agentgateway"
+    assert deployment.env(".env")[modules.FORWARDS_SETTING] == "true"
+
+    # On the way back the core drops the word, so it is asked for again.
+    code, _, err = await choose(GatewaySetup("litellm"))
+    assert code == 0, err
+    assert modules.forwards_confirmation_needed(config, workspace)
 
 
 async def test_the_revision_follows_what_setup_stored(deployment: _Deployment) -> None:

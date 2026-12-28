@@ -249,6 +249,11 @@ MAX_URL_LENGTH = 253
 # The values of `setup --model-gateway`.
 MODEL_GATEWAYS: tuple[str, ...] = ("agentgateway", "litellm")
 
+# `setup`'s option for the operator's word that no forward of an own reverse proxy to the
+# gateway inside the installation is left. A core that does not know it refuses the whole
+# command, so it is only passed where `app.core.config.modules` found that the core asks.
+GATEWAY_FORWARDS_FLAG = "--gateway-forwards-removed"
+
 # The modules `module-info` and `module-purge` know, by the core's names, without the
 # mandatory components (My area), whose data and settings the core never deletes.
 PURGE_MODULES: frozenset[str] = frozenset(
@@ -862,6 +867,8 @@ class GatewaySetup:
     """Which model gateway `setup` stores as the active one."""
 
     gateway: str
+    # The operator's confirmation for `GATEWAY_FORWARDS_FLAG`; with agentgateway only.
+    forwards_removed: bool = False
 
 
 @dataclass(frozen=True)
@@ -944,12 +951,18 @@ def module_setup_flags(spec: ModuleSetup) -> list[str]:
 
 
 def gateway_setup_flags(spec: GatewaySetup) -> list[str]:
-    """The `setup` option for `spec`. Raises ValueError for a gateway the core does not know."""
+    """The `setup` options for `spec`. Raises ValueError for a gateway the core does not know,
+    or for a confirmation that goes with no change to agentgateway."""
     if spec.gateway not in MODEL_GATEWAYS:
         raise ValueError(_(
             "model gateway must be one of %(value)s"
         ) % {"value": ', '.join(MODEL_GATEWAYS)})
-    return [f"--model-gateway={spec.gateway}"]
+    flags = [f"--model-gateway={spec.gateway}"]
+    if spec.forwards_removed:
+        if spec.gateway != "agentgateway":
+            raise ValueError(_("the confirmation goes with a change to agentgateway only"))
+        flags.append(GATEWAY_FORWARDS_FLAG)
+    return flags
 
 
 async def run_gateway_setup(

@@ -161,6 +161,28 @@ def add_mail_relay(config: Path, workspace: Path) -> None:
     )
 
 
+def add_own_proxy_gateway(config: Path, workspace: Path) -> None:
+    """A core with agentgateway beside LiteLLM, on an installation behind a reverse proxy of
+    the operator's own that still runs on LiteLLM, so the Modules tab asks for the
+    confirmation with the choice of agentgateway (tests/test_settings_scripts.py)."""
+    lib = workspace / "papaia" / "tools" / "lib"
+    lib.mkdir(parents=True, exist_ok=True)
+    (lib / "modules.py").write_text(
+        'MODULES = {"litellm": ModuleSpec(), "agentgateway": ModuleSpec()}\n', encoding="utf-8"
+    )
+    (lib / "gateway_address.py").write_text(
+        'FORWARDS_FLAG = "--gateway-forwards-removed"\n', encoding="utf-8"
+    )
+    env = config / ".env"
+    text = env.read_text(encoding="utf-8").replace(
+        "COMPOSE_PROFILES=rag,", "COMPOSE_PROFILES=rag,litellm,agentgateway,"
+    )
+    env.write_text(
+        text + "PAPAIA_MODEL_GATEWAY=litellm\nREVERSE_PROXY_PROVIDER=external_proxy\n",
+        encoding="utf-8",
+    )
+
+
 # Restore points of the stand-in world with backups (design_serve.py --with-backups): one of
 # the whole stack with a manifest, one that holds a single add-on only, one that is encrypted.
 BACKUPS = (

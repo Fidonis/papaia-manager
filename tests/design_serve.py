@@ -28,11 +28,14 @@ Usage (from the repository root):
   uv run --project src python tests/design_serve.py --port PORT \
       --storage-state [PERSON=]FILE [--storage-state PERSON=FILE ...] [--rag-catalog]
   uv run --project src python tests/design_serve.py --port PORT --storage-state FILE \
-      [--mail-relay] [--with-backups]
+      [--mail-relay] [--with-backups] [--own-proxy]
   uv run --project src python tests/design_serve.py --list-persons
   uv run --project src python tests/design_serve.py --list-pages [--person PERSON]
 A FILE without a person is Anna's. --mail-relay serves a core with the mail relay switched on
 and set up (design_world.add_mail_relay), for the browser check of the Mail page.
+--own-proxy serves a core with agentgateway behind a reverse proxy of the operator's own
+(design_world.add_own_proxy_gateway), for the browser path of that confirmation
+(tests/gateway_browser.mjs).
 --with-backups adds the restore points of design_world.BACKUPS (the browser path of the
 backup page, tests/backup_browser.mjs).
 --with-ingest puts the fake ingester of tests/design_ingest.py behind the manager (the browser
@@ -187,6 +190,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--person", type=_person, help="with --list-pages: only this person's")
     parser.add_argument("--mail-relay", action="store_true", help="a core with the mail relay on")
     parser.add_argument(
+        "--own-proxy", action="store_true",
+        help="a core with agentgateway behind a reverse proxy of the operator's own",
+    )
+    parser.add_argument(
         "--with-backups", action="store_true", help="give the world restore points to list"
     )
     parser.add_argument(
@@ -219,6 +226,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     design_world.add_core_compose(workspace)
     if args.mail_relay:
         design_world.add_mail_relay(config, workspace)
+    if args.own_proxy:
+        design_world.add_own_proxy_gateway(config, workspace)
     if args.with_backups:
         design_world.seed_backups(config, root)
     secret = secrets.token_urlsafe(32)

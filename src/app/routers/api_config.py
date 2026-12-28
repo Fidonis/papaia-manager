@@ -25,7 +25,7 @@ from app.auth.csrf import verify_csrf
 from app.auth.deps import AdminUser
 from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
-from app.core import gateway_switch, nodes
+from app.core import gateway, gateway_switch, nodes
 from app.core.config import history, modules, overlay, preview, service
 from app.core.config.overlay import OverlayError
 from app.core.jobs import JobQueue, JobStatus
@@ -77,6 +77,9 @@ class DisableBody(BaseModel):
 class GatewayBody(BaseModel):
     revision: str
     gateway: str
+    # The operator's word that their own reverse proxy no longer forwards to the gateway
+    # inside the installation. Only looked at where the change needs it.
+    forwards_removed: bool = False
 
 
 class DraftBody(BaseModel):
@@ -365,6 +368,11 @@ async def select_gateway(
         )
     except modules.ModuleError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    needs_word = body.gateway == gateway.AGENTGATEWAY and modules.forwards_confirmation_needed(
+        settings.papaia_config_dir, settings.papaia_workspace_dir
+    )
+    if needs_word and not body.forwards_removed:
+        raise HTTPException(status_code=422, detail=modules.forwards_refusal())
     await require_idle_stack()
     # The job ends in a stack action, which would run next to any job still waiting.
     if _queue().active_job() is not None:
@@ -377,9 +385,10 @@ async def select_gateway(
         action=service.GATEWAY_ACTION,
         target=f"gateway:{body.gateway}",
         user=username,
-        params={"gateway": body.gateway},
+        params={"gateway": body.gateway, **({"forwards_removed": True} if needs_word else {})},
         callback=service.gateway_callback(
             name=body.gateway,
+            forwards_removed=needs_word,
             user=username,
             workspace_dir=settings.papaia_workspace_dir,
             config_dir=settings.papaia_config_dir,

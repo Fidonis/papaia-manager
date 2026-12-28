@@ -82,6 +82,10 @@ based on merged pull requests; this file mirrors the published releases.
   add-on of another publisher needs (#338).
 
 ### Fixed
+- Changing the active model gateway to agentgateway works behind a reverse proxy of your own.
+  Settings > Modules asks to confirm that the proxy no longer forwards to port 4000 of
+  `litellm`, `model-gateway` or `agentgateway`, and hands that to the core's `setup`; without
+  the confirmation the gateway is not switched (Fidonis/papaia#1042).
 - Web search on Settings > Modules follows the core 1.16.0, where it has the profile
   `web-search` and works without the chat: the switch no longer asks for LibreChat, an
   installation that still lists `librechat-websearch` shows it as on, switching it off stops the

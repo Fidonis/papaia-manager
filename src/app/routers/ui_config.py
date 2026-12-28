@@ -181,6 +181,7 @@ async def modules_page(
                 gateway_choice=modules.gateway_selection(
                     settings.papaia_config_dir, settings.papaia_workspace_dir
                 ),
+                forward_names=modules.FORWARDS_NAMES,
                 variants=modules.variant_options(),
                 voice_variants=modules.variant_options("voice"),
                 host_only_variants=list(modules.HOST_ONLY_VARIANTS),

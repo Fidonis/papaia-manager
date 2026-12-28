@@ -823,6 +823,12 @@ def test_the_rag_url_is_glued_to_the_option_the_core_names() -> None:
 
 def test_the_gateway_setup_names_the_chosen_gateway_and_nothing_else() -> None:
     assert gateway_setup_flags(GatewaySetup("agentgateway")) == ["--model-gateway=agentgateway"]
+    assert gateway_setup_flags(GatewaySetup("agentgateway", forwards_removed=True)) == [
+        "--model-gateway=agentgateway",
+        "--gateway-forwards-removed",
+    ]
+    with pytest.raises(ValueError, match="agentgateway only"):
+        gateway_setup_flags(GatewaySetup("litellm", forwards_removed=True))
     with pytest.raises(ValueError, match="model gateway must be one of"):
         gateway_setup_flags(GatewaySetup("nginx"))
 
