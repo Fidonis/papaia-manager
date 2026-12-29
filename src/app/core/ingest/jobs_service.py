@@ -109,6 +109,9 @@ FEATURE_SANDBOX_READERS = "sandbox_readers"
 # qdrant-ingest 1.3: keyword search per collection, and tables and document properties.
 FEATURE_HYBRID = "hybrid"
 FEATURE_TABLES = "tables"
+# qdrant-ingest 1.5: files inside ZIP archives, and the full-text index of a collection.
+FEATURE_ARCHIVES = "archives"
+FEATURE_TEXT_INDEX = "text_index"
 
 
 # ---------------------------------------------------------------------------
@@ -776,6 +779,10 @@ class JobsService:
         jobs = document.setdefault("jobs", [])
         for index, existing in enumerate(jobs):
             if isinstance(existing, dict) and existing.get("id") == job_id:
+                # The file decides, not what the page sent back: it may have changed since.
+                named = {issue.field for issue in issues}
+                lost = [f for f in jobspec.unknown_job_fields(existing) if f not in named]
+                issues.extend(jobspec.lost_job_fields(job_id, lost))
                 jobs[index] = entry
                 break
         else:
@@ -1359,6 +1366,10 @@ class JobsService:
                 ]
             )
         document = copy.deepcopy(self._repo.snapshot().document)
+        kept = set(jobspec.unknown_defaults(clean))
+        lost = [f for f in jobspec.unknown_defaults(self._defaults(document)) if f not in kept]
+        if lost:
+            raise InvalidJob(jobspec.lost_job_fields(None, [f"defaults.{f}" for f in lost]))
         if clean:
             document["defaults"] = clean
         else:

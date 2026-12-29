@@ -15,6 +15,7 @@ import re
 import tempfile
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +40,7 @@ from itsdangerous import TimestampSigner  # noqa: E402
 
 import app.main as app_main  # noqa: E402
 from app.config import get_settings  # noqa: E402
-from app.core import runner  # noqa: E402
+from app.core import gateway_switch, runner  # noqa: E402
 from app.core.config import history, modules, overlay, preview, service  # noqa: E402
 from app.core.jobs import JobQueue  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -212,6 +213,7 @@ _WRITES = [
     ("put", f"{_BASE}/overlay/librechat", {"content": "", "revision": "x"}),
     ("delete", f"{_BASE}/overlay/librechat?revision=x", None),
     ("post", f"{_BASE}/overlay/librechat/rollback", {"version": "v", "revision": "x"}),
+    ("post", f"{_BASE}/gateway", {"revision": "x", "gateway": "agentgateway"}),
 ]
 
 
@@ -327,6 +329,33 @@ def test_switching_web_search_off_queues_a_job(
     )
     assert response.status_code == 202
     assert [j.action for j in queue.list_jobs()] == [service.DISABLE_ACTION]
+
+
+def test_the_web_search_of_an_installation_that_still_uses_the_old_name_is_on(
+    client: TestClient, queue: JobQueue, config_dir: Path, workspace: Path
+) -> None:
+    # A core with the web search's own profile, and an `.env` its `setup` has not renamed yet.
+    compose = workspace / "papaia" / "src" / "svc" / "docker-compose.yml"
+    compose.write_text(
+        _COMPOSE
+        + "  searxng-own:\n    profiles: [web-search]\n"
+        + "    labels:\n      de.fidonis.module: papaia-searxng\n",
+        encoding="utf-8",
+    )
+    (config_dir / ".env").write_text(
+        "COMPOSE_PROFILES=nginx,librechat-websearch\n", encoding="utf-8"
+    )
+    response = _admin(client).post(
+        f"{_BASE}/modules/web-search/enable",
+        json={"revision": _modules_revision(client)},
+        headers=_CSRF_HEADER,
+    )
+    assert response.status_code == 409
+    assert "already" in response.json()["detail"]
+    targets = {t["key"]: t for t in _admin(client).get(f"{_BASE}/overlay").json()["targets"]}
+    assert targets["searxng"]["profile"] == "web-search"
+    assert targets["searxng"]["group_active"] is True
+    assert queue.list_jobs() == []
 
 
 @pytest.mark.parametrize(
@@ -1238,13 +1267,17 @@ def _csp_page() -> Any:
     return csp_page
 
 
-def test_the_overlay_page_runs_on_the_csp_build_with_its_module(client: TestClient) -> None:
+def test_the_overlay_page_runs_on_the_csp_build_with_its_module(
+    client: TestClient, workspace: Path
+) -> None:
     csp_page = _csp_page()
     html = _admin(client).get("/settings/overlay?target=searxng").text
     csp_page.assert_converted_page(html, "settings-overlay.js")
     init = csp_page.island(html, "overlay-init")
     assert init["selected"] == "searxng"
-    assert {t["key"] for t in init["targets"]} == {t.key for t in overlay.TARGETS}
+    assert {t["key"] for t in init["targets"]} == {
+        t.key for t in overlay.offered(str(workspace))
+    }
     texts = csp_page.island(html, "overlay-texts")
     assert texts["applyTitle"] == "Apply overlay to {label}?"
     assert texts["cannotMerge"] == "The draft can't be merged."
@@ -1252,12 +1285,15 @@ def test_the_overlay_page_runs_on_the_csp_build_with_its_module(client: TestClie
     assert "x-html" not in html
 
 
-def test_the_effective_result_names_the_path_of_each_target_as_text(client: TestClient) -> None:
+def test_the_effective_result_names_the_path_of_each_target_as_text(
+    client: TestClient, workspace: Path
+) -> None:
     html = _admin(client).get("/settings/overlay").text
-    for target in overlay.TARGETS:
+    offered = overlay.offered(str(workspace))
+    for target in offered:
         assert f'x-show="key === &#34;{target.key}&#34;"' in html, target.key
     # The sentence keeps its markup; the path inside it is escaped text.
-    assert html.count('What <span class="font-mono">') == len(overlay.TARGETS)
+    assert html.count('What <span class="font-mono">') == len(offered)
     assert "{path}" not in html
 
 
@@ -1376,3 +1412,396 @@ def test_my_area_cannot_be_switched_off(client: TestClient, queue: JobQueue) -> 
     )
     assert response.status_code in (404, 422)
     assert queue.list_jobs() == []
+
+
+# -- the model gateway -----------------------------------------------------------------------
+
+_GATEWAY_COMPOSE = """\
+services:
+  litellm:
+    profiles: [litellm]
+    labels:
+      de.fidonis.module: papaia-litellm
+  agentgateway:
+    profiles: [agentgateway]
+    labels:
+      de.fidonis.module: papaia-agentgateway
+"""
+
+
+def _with_agentgateway(workspace: Path) -> None:
+    """A core that has agentgateway: LiteLLM is a module of its own, and there is a choice."""
+    root = workspace / "papaia"
+    (root / "src" / "gw").mkdir()
+    (root / "src" / "gw" / "docker-compose.yml").write_text(_GATEWAY_COMPOSE, encoding="utf-8")
+    (root / "src" / "docker-compose.yml").write_text(
+        "include:\n  - svc/docker-compose.yml\n  - gw/docker-compose.yml\n", encoding="utf-8"
+    )
+    (root / "tools" / "lib" / "modules.py").write_text(
+        '''MODULES = {"librechat": ModuleSpec(), "litellm": ModuleSpec(),
+                      "agentgateway": ModuleSpec()}\n''',
+        encoding="utf-8",
+    )
+
+
+def _gateway_env(config_dir: Path, profiles: str, active: str | None = None) -> None:
+    line = f"PAPAIA_MODEL_GATEWAY={active}\n" if active else ""
+    (config_dir / ".env").write_text(f"COMPOSE_PROFILES={profiles}\n{line}", encoding="utf-8")
+
+
+def _rows(client: TestClient) -> dict[str, Any]:
+    body = _admin(client).get(f"{_BASE}/modules").json()
+    return {row["name"]: row for row in body["modules"]}
+
+
+def test_a_core_that_knows_litellm_only_offers_neither_row_nor_choice(
+    client: TestClient, config_dir: Path, queue: JobQueue
+) -> None:
+    _gateway_env(config_dir, "nginx,librechat,litellm")
+    assert not {"litellm", "agentgateway"} & set(_rows(client))
+    assert _admin(client).get(f"{_BASE}/modules").json()["gateway"] is None
+    page = _admin(client).get("/settings/modules").text
+    assert "Active model gateway" not in page
+    assert "oauth2-proxy and LiteLLM are part of every installation" in page
+    answer = _admin(client).post(
+        f"{_BASE}/modules/litellm/disable",
+        json={"revision": _modules_revision(client), "scope": "keep"},
+        headers=_CSRF_HEADER,
+    )
+    assert answer.status_code == 422 and "no switch for LiteLLM" in answer.json()["detail"]
+    answer = _admin(client).post(
+        f"{_BASE}/gateway",
+        json={"revision": _modules_revision(client), "gateway": "agentgateway"},
+        headers=_CSRF_HEADER,
+    )
+    assert answer.status_code == 422 and queue.list_jobs() == []
+
+
+def test_agentgateway_is_shown_as_mandatory_and_litellm_as_a_module(
+    client: TestClient, workspace: Path, config_dir: Path
+) -> None:
+    _with_agentgateway(workspace)
+    _gateway_env(config_dir, "nginx,librechat,litellm,agentgateway", "agentgateway")
+    rows = _rows(client)
+    assert rows["agentgateway"]["mandatory"] is True
+    assert rows["agentgateway"]["switchable"] is False
+    assert rows["litellm"]["switchable"] is True and rows["litellm"]["can_delete"] is True
+    document = _admin(client).get(f"{_BASE}/modules").json()
+    assert document["gateway"] == {
+        "current": "agentgateway",
+        "confirm_forwards": False,
+        "options": [
+            {"id": "agentgateway", "title": "agentgateway", "available": True},
+            {"id": "litellm", "title": "LiteLLM", "available": True},
+        ],
+    }
+    page = _admin(client).get("/settings/modules").text
+    assert "Active model gateway" in page
+    assert "oauth2-proxy and agentgateway are part of every installation" in page
+
+
+def test_litellm_is_switched_off_with_its_data_and_on_again(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _with_agentgateway(workspace)
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", "agentgateway")
+    answer = _admin(client).post(
+        f"{_BASE}/modules/litellm/disable",
+        json={"revision": _modules_revision(client), "scope": "all", "confirm": "litellm"},
+        headers=_CSRF_HEADER,
+    )
+    assert answer.status_code == 202, answer.text
+    _gateway_env(config_dir, "nginx,agentgateway", "agentgateway")
+    assert _enable(client, "litellm").status_code == 202
+    assert [job.target for job in queue.list_jobs()].count("module:litellm") == 2
+
+
+def test_litellm_stays_on_while_it_is_the_active_gateway(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _with_agentgateway(workspace)
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", "litellm")
+    row = _rows(client)["litellm"]
+    assert row["enabled"] is True and row["switchable"] is False
+    assert "active model gateway" in row["note"]
+    for scope in ("keep", "all"):
+        answer = _admin(client).post(
+            f"{_BASE}/modules/litellm/disable",
+            json={"revision": _modules_revision(client), "scope": scope, "confirm": "litellm"},
+            headers=_CSRF_HEADER,
+        )
+        assert answer.status_code == 422, answer.text
+        assert "active model gateway" in answer.json()["detail"]
+    assert queue.list_jobs() == []
+
+
+def test_the_gateway_choice_queues_one_job(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _with_agentgateway(workspace)
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", "litellm")
+    revision = _modules_revision(client)
+    body = {"revision": revision, "gateway": "agentgateway"}
+    answer = _admin(client).post(f"{_BASE}/gateway", json=body, headers=_CSRF_HEADER)
+    assert answer.status_code == 202, answer.text
+    [job] = queue.list_jobs()
+    assert (job.action, job.target) == (service.GATEWAY_ACTION, "gateway:agentgateway")
+    again = _admin(client).post(f"{_BASE}/gateway", json=body, headers=_CSRF_HEADER)
+    assert again.status_code == 409 and "a job is running" in again.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("chosen", "profiles", "words"),
+    [
+        ("litellm", "nginx,agentgateway", "Switch LiteLLM on first."),
+        ("agentgateway", "nginx,agentgateway", "is the active model gateway already"),
+        ("other", "nginx,agentgateway", "Choose the model gateway."),
+    ],
+)
+def test_a_gateway_that_cannot_be_chosen_is_refused_before_a_job(
+    client: TestClient,
+    workspace: Path,
+    config_dir: Path,
+    queue: JobQueue,
+    chosen: str,
+    profiles: str,
+    words: str,
+) -> None:
+    _with_agentgateway(workspace)
+    _gateway_env(config_dir, profiles, "agentgateway")
+    answer = _admin(client).post(
+        f"{_BASE}/gateway",
+        json={"revision": _modules_revision(client), "gateway": chosen},
+        headers=_CSRF_HEADER,
+    )
+    assert answer.status_code == 422 and words in answer.json()["detail"]
+    assert queue.list_jobs() == []
+
+
+def _own_proxy(
+    workspace: Path,
+    config_dir: Path,
+    *,
+    provider: str = "external_proxy",
+    stored: str = "",
+    active: str = "litellm",
+    core_asks: bool = True,
+) -> None:
+    """A core with agentgateway (with or without the option for the operator's word), and an
+    installation behind the reverse proxy `provider`."""
+    _with_agentgateway(workspace)
+    flag = 'FORWARDS_FLAG = "--gateway-forwards-removed"\n' if core_asks else ""
+    (workspace / "papaia" / "tools" / "lib" / "gateway_address.py").write_text(
+        flag, encoding="utf-8"
+    )
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", active)
+    with (config_dir / ".env").open("a", encoding="utf-8") as env:
+        env.write(f"REVERSE_PROXY_PROVIDER={provider}\n")
+        env.write(f"PAPAIA_GATEWAY_FORWARDS_REMOVED={stored}\n")
+
+
+def _post_gateway(client: TestClient, **body: Any) -> Any:
+    body = {"revision": _modules_revision(client), "gateway": "agentgateway", **body}
+    return _admin(client).post(f"{_BASE}/gateway", json=body, headers=_CSRF_HEADER)
+
+
+def _asks(client: TestClient) -> bool:
+    return bool(_admin(client).get(f"{_BASE}/modules").json()["gateway"]["confirm_forwards"])
+
+
+@pytest.mark.parametrize("body", [{}, {"forwards_removed": False}])
+def test_behind_an_own_proxy_agentgateway_is_not_chosen_without_the_confirmation(
+    client: TestClient,
+    workspace: Path,
+    config_dir: Path,
+    queue: JobQueue,
+    body: dict[str, Any],
+) -> None:
+    _own_proxy(workspace, config_dir)
+    assert _asks(client)
+    answer = _post_gateway(client, **body)
+    assert answer.status_code == 422
+    detail = answer.json()["detail"]
+    assert "was not changed" in detail and "litellm, model-gateway, agentgateway" in detail
+    assert queue.list_jobs() == []
+
+
+def test_behind_an_own_proxy_the_confirmation_goes_with_the_job(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _own_proxy(workspace, config_dir)
+    answer = _post_gateway(client, forwards_removed=True)
+    assert answer.status_code == 202, answer.text
+    [job] = queue.list_jobs()
+    assert job.params == {"gateway": "agentgateway", "forwards_removed": True}
+
+
+@pytest.mark.parametrize(
+    "world",
+    [
+        {"provider": "internal_nginx"},
+        {"provider": "no_proxy"},
+        {"stored": "true"},
+        {"stored": '"true"'},
+        {"core_asks": False},
+    ],
+    ids=["bundled-proxy", "no-proxy", "stored", "stored-quoted", "older-core"],
+)
+@pytest.mark.parametrize("sent", [False, True], ids=["unticked", "sent-anyway"])
+def test_elsewhere_the_confirmation_is_neither_asked_nor_passed_on(
+    client: TestClient,
+    workspace: Path,
+    config_dir: Path,
+    queue: JobQueue,
+    world: dict[str, Any],
+    sent: bool,
+) -> None:
+    _own_proxy(workspace, config_dir, **world)
+    assert not _asks(client)
+    answer = _post_gateway(client, forwards_removed=sent)
+    assert answer.status_code == 202, answer.text
+    [job] = queue.list_jobs()
+    assert job.params == {"gateway": "agentgateway"}
+
+
+def test_a_core_without_the_address_file_is_asked_nothing(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _own_proxy(workspace, config_dir)
+    (workspace / "papaia" / "tools" / "lib" / "gateway_address.py").unlink()
+    assert not _asks(client)
+    assert _post_gateway(client).status_code == 202
+
+
+def test_a_quoted_proxy_provider_is_read_as_the_core_reads_it(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _own_proxy(workspace, config_dir, provider="'external_proxy'")
+    assert _asks(client)
+    assert _post_gateway(client).status_code == 422
+
+
+def test_the_page_asks_with_the_box_unticked(
+    client: TestClient, workspace: Path, config_dir: Path
+) -> None:
+    _own_proxy(workspace, config_dir)
+    page = _admin(client).get("/settings/modules").text
+    (box,) = re.findall(r'<input id="gateway-forwards-input"[^>]*>', page)
+    assert "checked" not in box and 'autocomplete="off"' in box
+    assert "under any of these names: litellm, model-gateway, agentgateway" in page
+    for line in ("proxy_pass http://litellm:4000;", "upstream litellm {}", "X-Forwarded-Server"):
+        assert line in page, line
+
+
+@pytest.mark.parametrize("world", [{"provider": "internal_nginx"}, {"core_asks": False}])
+def test_elsewhere_the_page_has_no_such_box(
+    client: TestClient, workspace: Path, config_dir: Path, world: dict[str, Any]
+) -> None:
+    _own_proxy(workspace, config_dir, **world)
+    page = _admin(client).get("/settings/modules").text
+    assert 'name="model-gateway"' in page and "gateway-forwards" not in page
+
+
+def test_the_way_back_to_litellm_needs_no_confirmation(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _own_proxy(workspace, config_dir, active="agentgateway")
+    assert not _asks(client)
+    answer = _post_gateway(client, gateway="litellm")
+    assert answer.status_code == 202, answer.text
+    [job] = queue.list_jobs()
+    assert job.params == {"gateway": "litellm"}
+
+
+def test_the_gateway_choice_waits_for_a_stack_action(
+    client: TestClient,
+    workspace: Path,
+    config_dir: Path,
+    queue: JobQueue,
+    runners: _Runners,
+) -> None:
+    _with_agentgateway(workspace)
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", "litellm")
+    revision = _modules_revision(client)
+    runners.running.add("stack")
+    answer = _admin(client).post(
+        f"{_BASE}/gateway",
+        json={"revision": revision, "gateway": "agentgateway"},
+        headers=_CSRF_HEADER,
+    )
+    assert answer.status_code == 409 and queue.list_jobs() == []
+
+
+def test_the_agentgateway_overlay_is_offered_only_when_the_core_renders_it(
+    client: TestClient, workspace: Path
+) -> None:
+    def keys() -> list[str]:
+        body = _admin(client).get(f"{_BASE}/overlay").json()
+        return [t["key"] for t in body["targets"]]
+
+    assert "agentgateway" not in keys()
+    assert _admin(client).get(f"{_BASE}/overlay/agentgateway").status_code == 404
+    (workspace / "papaia" / "tools" / "lib" / "render_core.py").write_text(
+        'BASE_RENDER_TARGETS = ["ai/agentgateway/config.yaml"]\n', encoding="utf-8"
+    )
+    assert "agentgateway" in keys()
+    assert _admin(client).get(f"{_BASE}/overlay/agentgateway").status_code == 200
+
+
+def test_nothing_is_queued_behind_a_change_of_the_gateway(
+    client: TestClient, workspace: Path, config_dir: Path, queue: JobQueue
+) -> None:
+    _with_agentgateway(workspace)
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", "litellm")
+    body = {"revision": _modules_revision(client), "gateway": "agentgateway"}
+    answer = _admin(client).post(f"{_BASE}/gateway", json=body, headers=_CSRF_HEADER)
+    assert answer.status_code == 202, answer.text
+    # `setup` has stored the choice and the job still runs: LiteLLM is not the active one now.
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", "agentgateway")
+    off = _admin(client).post(
+        f"{_BASE}/modules/litellm/disable",
+        json={"revision": _modules_revision(client), "scope": "keep"},
+        headers=_CSRF_HEADER,
+    )
+    assert off.status_code == 409 and "a job is running" in off.json()["detail"]
+    assert len(queue.list_jobs()) == 1
+
+
+def test_litellm_stays_on_until_the_change_of_the_gateway_has_arrived(
+    client: TestClient,
+    workspace: Path,
+    config_dir: Path,
+    queue: JobQueue,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """agentgateway is stored as active, but no stack start has read it yet."""
+    _with_agentgateway(workspace)
+    _gateway_env(config_dir, "nginx,litellm,agentgateway", "agentgateway")
+    gateway_switch.record(
+        str(config_dir),
+        gateway_switch.Switch("litellm", "agentgateway", datetime(2026, 1, 1, tzinfo=UTC)),
+    )
+    row = _rows(client)["litellm"]
+    assert row["switchable"] is False and "stays on until the change" in row["note"]
+    answer = _admin(client).post(
+        f"{_BASE}/modules/litellm/disable",
+        json={"revision": _modules_revision(client), "scope": "all", "confirm": "litellm"},
+        headers=_CSRF_HEADER,
+    )
+    assert answer.status_code == 422 and "stays on until" in answer.json()["detail"]
+    assert queue.list_jobs() == []
+
+    async def started(kind: Any = None) -> Any:
+        if kind is not runner.STACK_KIND:
+            return None
+        return runner.RunnerStatus(
+            name="papaia-stack-start",
+            target="start",
+            status="exited",
+            exit_code=0,
+            started_at="2026-01-02T00:00:00.000000001Z",
+            finished_at="",
+        )
+
+    monkeypatch.setattr(runner, "find_runner", started)
+    assert _rows(client)["litellm"]["switchable"] is True

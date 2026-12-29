@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from fake_ingest import TOKEN, FakeIngest
+from fake_ingest import CURATION_FEATURES, TOKEN, FakeIngest
 from fake_qdrant import API_KEY, FakeQdrant, Fleet
 from fastapi import FastAPI
 
@@ -33,6 +33,25 @@ JOBS: tuple[dict[str, Any], ...] = tuple(
         ("handbook", "The staff handbook", {}),
         ("archive", "Old minutes", {}),
         ("drafts", "Unfinished texts", {"enabled": False}),
+    )
+)
+# What the handbook job tracks: a good file, a damaged one and two that wait for a decision.
+DOCUMENTS: tuple[dict[str, Any], ...] = tuple(
+    {
+        "source": f"local://handbook/{name}",
+        "rel_path": name,
+        "status": status,
+        "chunk_count": int(status == "indexed"),
+        "indexed_at": "2026-10-04T09:00:00+00:00",
+        "quality": {"flags": [flag], "detail": "", "flagged_at": "2026-10-04T09:00:00+00:00"}
+        if flag
+        else None,
+    }
+    for name, status, flag in (
+        ("rules.md", "indexed", ""),
+        ("damaged.pdf", "indexed", "garbled"),
+        ("draft-a.pdf", "pending_review", "partial"),
+        ("draft-b.pdf", "pending_review", ""),
     )
 )
 LEFTOVER = {"job_id": "retired", "collection": "kb", "state_rows": 2, "points": 1200}
@@ -72,6 +91,8 @@ def stand_ins(app: FastAPI, config: Path) -> FakeIngest:
     finished = ingest.seed_run("handbook", "2026-10-04T09:00:00+00:00", log_lines=3)
     ingest.finish(finished, files_seen=12, docs_indexed=10, docs_unchanged=2)
     ingest.orphans = [dict(LEFTOVER)]
+    ingest.features = [*ingest.features, *CURATION_FEATURES]
+    ingest.documents["handbook"] = [dict(row) for row in DOCUMENTS]
     qdrant = FakeQdrant(API_KEY)
     qdrant.add("kb", size=4)
     fleet = Fleet()

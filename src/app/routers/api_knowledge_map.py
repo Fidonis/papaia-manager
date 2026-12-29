@@ -10,9 +10,10 @@ or by accepting a suggestion, is a queued job (202 with the job id), see
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
 from app.auth.csrf import verify_csrf
@@ -21,6 +22,7 @@ from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
 from app.core import knowledge_map as km
 from app.core import knowledge_map_entries as entries
+from app.core import knowledge_map_unmatched as unmatched
 from app.core.audit import write_audit_entry
 from app.core.jobs import JobQueue
 from app.core.knowledge_map_client import MapServerClient, MapServerError
@@ -154,6 +156,54 @@ async def stats(
         raise _unavailable(exc) from exc
 
 
+@router.get("/unmatched.csv")
+async def unmatched_export(
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+    transport: KnowledgeMapTransport,
+    days: int = 14,
+    confirm_no_personal_data: bool = False,
+) -> Response:
+    """The questions the map could not answer, for 14 or 30 days, as the map server aggregates
+    them. The server masks contact details and long numbers, not names, and the file leaves its
+    retention, so the administrator confirms that the list names no person, as for a suggestion
+    that carries text. Audited like the fact export."""
+    if days not in unmatched.PERIODS:
+        raise HTTPException(status_code=422, detail=gettext("The period is 14 or 30 days."))
+    if not confirm_no_personal_data:
+        raise HTTPException(
+            status_code=422,
+            detail=gettext(
+                "Confirm that the text contains no names of persons before downloading it."
+            ),
+        )
+    try:
+        stats_ = await _client(settings, transport).stats(days)
+        content = unmatched.to_csv(stats_, days)
+    except MapServerError as exc:
+        raise _unavailable(exc) from exc
+    except unmatched.UnexpectedAnswerError as exc:
+        raise HTTPException(
+            status_code=502, detail=gettext("The AI map server sent an unexpected answer.")
+        ) from exc
+    write_audit_entry(
+        settings.papaia_config_dir,
+        user=_user_id(user),
+        action="knowledge-map.export",
+        target=f"knowledge-map:unmatched-{days}d",
+        params={"days": days, "rows": len(unmatched.rows(stats_)), "confirmed": True},
+    )
+    name = f"knowledge-map-unmatched-{days}d-{datetime.now(tz=UTC):%Y%m%d}.csv"
+    return Response(
+        content=content.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.get("/eval/history")
 async def eval_history(
     user: AdminUser,
@@ -236,7 +286,15 @@ async def decide(
         raise _unavailable(exc) from exc
     suggestion = next((s for s in offered if s.get("id") == suggestion_id), None)
     if suggestion is None:
-        raise HTTPException(status_code=404, detail=gettext("Unknown suggestion."))
+        # Ids are hashes of the content: one that is not offered any more is one that changed
+        # (accepting a first suggestion of an entry changes the second's patch) or is gone.
+        raise HTTPException(
+            status_code=409,
+            detail=gettext(
+                "The suggestion changed after you opened the list, so it was not accepted. "
+                "The list is reloaded; decide again on what it shows."
+            ),
+        )
     if suggestion.get("kind") in TEXT_SUGGESTIONS and not body.confirm_no_personal_data:
         raise HTTPException(
             status_code=400,
@@ -442,7 +500,10 @@ async def update_entry(
         )
     except km.KnowledgeMapError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    _guard(settings, key, content, revision, body.revision, problems)
+    sent = entries.revision_to_check(
+        settings.papaia_config_dir, entry_id, revision, body.revision
+    )
+    _guard(settings, key, content, revision, sent, problems)
     return await _enqueue_entry(
         settings, user, key, content, revision, entry_id=entry_id, change="updated"
     )
@@ -462,9 +523,36 @@ async def remove_entry(
         key, content, revision = entries.remove(settings.papaia_config_dir, entry_id)
     except km.KnowledgeMapError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    _guard(settings, key, content, revision, body.revision, [])
+    sent = entries.revision_to_check(
+        settings.papaia_config_dir, entry_id, revision, body.revision
+    )
+    _guard(settings, key, content, revision, sent, [])
     return await _enqueue_entry(
         settings, user, key, content, revision, entry_id=entry_id, change="removed"
+    )
+
+
+@router.delete("/entries/{entry_id}/adjustment", status_code=status.HTTP_202_ACCEPTED)
+async def remove_adjustment(
+    entry_id: str,
+    request: Request,
+    user: AdminUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """Take the whole override of an entry of the operator's own out of overrides.yaml, the
+    fields the form does not show included."""
+    verify_csrf(request)
+    body = await _body(request, RemoveBody)
+    try:
+        key, content, revision = entries.reset_adjustment(settings.papaia_config_dir, entry_id)
+    except km.KnowledgeMapError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    sent = entries.revision_to_check(
+        settings.papaia_config_dir, entry_id, revision, body.revision
+    )
+    _guard(settings, key, content, revision, sent, [])
+    return await _enqueue_entry(
+        settings, user, key, content, revision, entry_id=entry_id, change="adjustment removed"
     )
 
 

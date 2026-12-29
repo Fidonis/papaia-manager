@@ -62,6 +62,10 @@ HISTORY_KEEP = 20
 KINDS = ("source", "reference", "mcp", "agent")
 VIAS = ("mcp", "rag", "a2a", "none")
 GOLD_KINDS = ("single", "multi", "abstention")
+# What the core's render writes for a `required_roles` that names no role (the core's
+# tools/lib/knowledge_map.py). A text of the rendered map, not a realm role: the editor never
+# saves it.
+NO_ROLE = "nobody (required_roles is not a list of role names)"
 
 
 @dataclass(frozen=True)
@@ -160,6 +164,21 @@ def _load(path: Path) -> Any:
         return None
 
 
+TELEMETRY_SOURCES = ("explicit", "professional_secrecy", "default")
+
+
+def _telemetry_view(value: Any) -> dict[str, Any] | None:
+    """What the render says about the map's routing telemetry (`telemetry` in `lints.yaml`:
+    `retention_days`, null where the set value is no number, and `source`), or None where
+    a core does not write it or the block is not in that shape, so the page shows nothing."""
+    if not isinstance(value, dict) or value.get("source") not in TELEMETRY_SOURCES:
+        return None
+    days = value.get("retention_days", False)
+    if days is not None and (isinstance(days, bool) or not isinstance(days, int) or days < 0):
+        return None
+    return {"retention_days": days, "source": value["source"]}
+
+
 def rendered(config_dir: str) -> dict[str, Any]:
     """Every rendered entry, the render's findings and when it ran. An entry that cannot be
     read is skipped: the page shows what is there, the core's render reports the rest."""
@@ -197,6 +216,7 @@ def rendered(config_dir: str) -> dict[str, Any]:
         "policy": _mapping_of(lints.get("policy")),
         "exceptable": [str(c) for c in lints.get("exceptable") or [] if isinstance(c, str)],
         "agents": agents,
+        "telemetry": _telemetry_view(lints.get("telemetry")),
     }
 
 
@@ -205,11 +225,34 @@ def _newest(entries: list[dict[str, Any]]) -> str | None:
     return max(stamps) if stamps else None
 
 
+def read_roles(value: Any) -> list[str]:
+    """The role names a `required_roles` value stands for, read as the core's render reads it: a
+    list gives the names in it, one name written as text is that one role, and any other value is
+    `NO_ROLE`. Only an empty list gives an empty list."""
+    if isinstance(value, str) and value.strip():
+        return [value]
+    items = value if isinstance(value, list) else []
+    names = [item for item in items if isinstance(item, str) and item.strip()]
+    return names if names or value == [] else [NO_ROLE]
+
+
+def _shown_roles(value: Any) -> list[str]:
+    """The roles of a rendered entry; one without the key, or with the key left empty, shows
+    none."""
+    return [] if value is None else read_roles(value)
+
+
 def _access(data: dict[str, Any]) -> list[dict[str, Any]]:
     """The access paths of an entry in the list form, whichever form it was declared in."""
     raw = data.get("access")
     if isinstance(raw, list):
-        return [p for p in raw if isinstance(p, dict)]
+        return [
+            {**p, "required_roles": _shown_roles(p["required_roles"])}
+            if "required_roles" in p
+            else p
+            for p in raw
+            if isinstance(p, dict)
+        ]
     legacy = raw if isinstance(raw, dict) else data
     server = legacy.get("mcp_server")
     if server:
@@ -238,7 +281,7 @@ def _entry_view(data: dict[str, Any]) -> dict[str, Any]:
         ],
         "not_covered": [n for n in data.get("not_covered") or [] if isinstance(n, dict)],
         "example_queries": [str(q) for q in data.get("example_queries") or []],
-        "required_roles": [str(r) for r in data.get("required_roles") or []],
+        "required_roles": _shown_roles(data.get("required_roles")),
         "on_denied": data.get("on_denied") or "hidden",
         "source_of_truth_for": [str(t) for t in data.get("source_of_truth_for") or []],
         "access": _access(data),
@@ -251,6 +294,8 @@ def _entry_view(data: dict[str, Any]) -> dict[str, Any]:
         # The effective handling label the render writes into a manifest; the add-on's
         # proposal and an agent's model come from lints.yaml (see `rendered`).
         "handling": _mapping_of(data.get("handling")),
+        # The class of a RAG collection on the platform's scale (not the governance class).
+        "data_class": data.get("data_class"),
         "governance_proposal": _mapping_of(data.get("governance_proposal")),
         "model": _mapping_of(data.get("model")),
         "generated_at": data.get("generated_at"),
@@ -514,12 +559,32 @@ def _parsed(state: FileState) -> dict[str, Any]:
     return document
 
 
+def _own_entry(
+    config_dir: str, entry_id: str
+) -> tuple[FileState, dict[str, Any], dict[str, Any]] | None:
+    """(file state, parsed document, the entry) of an entry of the operator's own in
+    `sources.yaml`, else None."""
+    state = read_file(config_dir, "sources")
+    document = copy.deepcopy(_parsed(state))
+    items = document.get("sources")
+    if not isinstance(items, list):
+        return None
+    for item in items:
+        if isinstance(item, dict) and str(item.get("id")) == entry_id:
+            return state, document, item
+    return None
+
+
 def suggestion_change(config_dir: str, suggestion: dict[str, Any]) -> tuple[str, bytes, str]:
     """(file key, new bytes, expected revision) that accepting `suggestion` writes.
 
     A suggestion carries its change ready-made (the map server built and counter-checked it):
     a patch for one entry goes into the overrides, merged key-wise over what is already
-    overridden for that entry; a declaration goes into the own entries unless an entry with
+    overridden for that entry; for an entry of the operator's own it goes into `sources.yaml`,
+    where the entry editor keeps the entry, unless the entry's override already holds one of the
+    changed fields (an override of an earlier accepted suggestion, which wins over the entry at
+    render): then it goes there, or the accepted change would be shadowed; a declaration goes
+    into the own entries unless an entry with
     its id exists; a gold question is appended to the gold set. The written file is plain
     YAML; comments in it are not kept, the previous version is in the history."""
     if suggestion.get("patch") and suggestion.get("target"):
@@ -529,6 +594,12 @@ def suggestion_change(config_dir: str, suggestion: dict[str, Any]) -> tuple[str,
         if not isinstance(sources, dict):
             raise KnowledgeMapError(_("overrides can't be parsed; fix it first."))
         current = sources.get(suggestion["target"])
+        own = _own_entry(config_dir, str(suggestion["target"]))
+        held = isinstance(current, dict) and any(k in current for k in suggestion["patch"])
+        if own is not None and not held:
+            own_state, own_document, item = own
+            item.update(suggestion["patch"])
+            return "sources", _dump(own_document), own_state.revision
         merged = dict(current) if isinstance(current, dict) else {}
         merged.update(suggestion["patch"])
         sources[suggestion["target"]] = merged

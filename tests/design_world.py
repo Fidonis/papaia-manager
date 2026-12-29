@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import fake_audit
+import fake_memory
 import yaml
 from fake_keycloak import TOKEN, FakeKeycloak
 from fastapi import FastAPI
@@ -34,10 +35,13 @@ ROLES = ("admin", "user", "papaia-admin")
 # permission report are his pages.
 # Erika holds `papaia-confirm` and nothing of the administration: she is the second person who
 # confirms requests for information and erasure, so the page "Data subject requests" is hers.
+# Mira edits the memory of the company and of teams (`memory-editor`) and may look persons up
+# (`papaia-admin`), but is no administrator of the manager.
 PERSONS: dict[str, tuple[str, ...]] = {
     "anna": ROLES,
     "emil": ("user", "papaia-auditor"),
     "erika": ("user", "papaia-confirm"),
+    "mira": ("user", "papaia-admin", "memory-editor"),
 }
 CSRF = "design-check-csrf-token-0001"
 # Values for the placeholders of ui/pages.yaml. The pages behind them render the state of
@@ -55,6 +59,10 @@ SAMPLES = {
     "module": "work",
     "name": "papaia-sample",
     "run_id": "0b5c4a1e-run",
+    "scope": fake_memory.SALES,
+    # The rule of the team that has a change waiting, and the idea of one of its members.
+    "entry_id": fake_memory.ident(8),
+    "suggestion_id": fake_memory.ident(13),
 }
 
 
@@ -72,7 +80,7 @@ def make_world(root: Path, *, rag_catalog: bool = False) -> tuple[Path, Path]:
     # The core's own file: the profile switch the RAG pages hang off, and the host the
     # dashboard's tiles link to (a reserved name that resolves nowhere).
     (config / ".env").write_text(
-        "COMPOSE_PROFILES=rag\nPAPAIA_HOST=https://papaia.example.test\n", encoding="utf-8"
+        "COMPOSE_PROFILES=rag,memory\nPAPAIA_HOST=https://papaia.example.test\n", encoding="utf-8"
     )
     # A distributed installation of one node, the controller on this host, so the Nodes pages
     # exist; its state is read from a core that is not there.
@@ -92,6 +100,26 @@ def make_world(root: Path, *, rag_catalog: bool = False) -> tuple[Path, Path]:
     (config / "manager").mkdir(exist_ok=True)
     (config / "manager" / "settings.yaml").write_text(
         "catalogs:\n  auto_refresh: false\n", encoding="utf-8"
+    )
+    # The allow lists of the exit, so the page Outside access has its tables.
+    (config / "infra" / "egress").mkdir(parents=True, exist_ok=True)
+    (config / "infra" / "egress" / "egress.json").write_text(
+        json.dumps(
+            {
+                "format": "papaia.egress/1",
+                "sources": [
+                    {
+                        "name": "papaia-rag",
+                        "alias": "egress-papaia-rag",
+                        "allow": [{"host": "cloud.example.test", "ports": [443]}],
+                        "internal": ["10.20.30.0/24"],
+                    }
+                ],
+                "protected": [{"name": "erp", "hosts": ["erp-sql.example.test"], "ports": []}],
+                "upstream": None,
+            }
+        ),
+        encoding="utf-8",
     )
     if rag_catalog:
         (config / "ai" / "rag" / "catalog").mkdir(parents=True, exist_ok=True)
@@ -118,7 +146,7 @@ def add_mail_relay(config: Path, workspace: Path) -> None:
     (lib / "smtp.py").write_text("", encoding="utf-8")
     env = config / ".env"
     profiles = env.read_text(encoding="utf-8")
-    profiles = profiles.replace("COMPOSE_PROFILES=rag\n", "COMPOSE_PROFILES=rag,smtp\n")
+    profiles = profiles.replace("COMPOSE_PROFILES=rag,", "COMPOSE_PROFILES=rag,smtp,")
     env.write_text(profiles, encoding="utf-8")
     module = config / "infra" / "smtp-relay"
     module.mkdir(parents=True, exist_ok=True)
@@ -133,8 +161,30 @@ def add_mail_relay(config: Path, workspace: Path) -> None:
     )
 
 
+def add_own_proxy_gateway(config: Path, workspace: Path) -> None:
+    """A core with agentgateway beside LiteLLM, on an installation behind a reverse proxy of
+    the operator's own that still runs on LiteLLM, so the Modules tab asks for the
+    confirmation with the choice of agentgateway (tests/test_settings_scripts.py)."""
+    lib = workspace / "papaia" / "tools" / "lib"
+    lib.mkdir(parents=True, exist_ok=True)
+    (lib / "modules.py").write_text(
+        'MODULES = {"litellm": ModuleSpec(), "agentgateway": ModuleSpec()}\n', encoding="utf-8"
+    )
+    (lib / "gateway_address.py").write_text(
+        'FORWARDS_FLAG = "--gateway-forwards-removed"\n', encoding="utf-8"
+    )
+    env = config / ".env"
+    text = env.read_text(encoding="utf-8").replace(
+        "COMPOSE_PROFILES=rag,", "COMPOSE_PROFILES=rag,litellm,agentgateway,"
+    )
+    env.write_text(
+        text + "PAPAIA_MODEL_GATEWAY=litellm\nREVERSE_PROXY_PROVIDER=external_proxy\n",
+        encoding="utf-8",
+    )
+
+
 # Restore points of the stand-in world with backups (design_serve.py --with-backups): one of
-# the whole stack with a manifest, one that holds a single add-on only.
+# the whole stack with a manifest, one that holds a single add-on only, one that is encrypted.
 BACKUPS = (
     {
         "id": "2026-07-30_10-19-38",
@@ -152,6 +202,15 @@ BACKUPS = (
         "artifacts": 1,
         "addons": ["papaia-sample"],
         "scope": ["addon:papaia-sample"],
+    },
+    {
+        "id": "2026-08-01_12-30-00",
+        "created_at": "2026-08-01T12:30:00Z",
+        "size_mb": 12.0,
+        "result": "ok",
+        "artifacts": 2,
+        "addons": [],
+        "recipients": [{"name": "operations", "key": "age1design"}],
     },
 )
 
@@ -267,13 +326,15 @@ def _audit_send(method: str, url: str, headers: Any) -> tuple[int, bytes]:
 def stand_ins(app: FastAPI) -> FakeKeycloak:
     """Answer the Users and Roles pages from the simulated Keycloak, with synthetic accounts,
     the page "Data subject requests" from the simulated papaia-audit and the permission report
-    and a module's audit entries from a stand-in papaia-audit (tests/fake_audit.py)."""
+    and a module's audit entries from a stand-in papaia-audit (tests/fake_audit.py), and the
+    pages under "Memory" from a stand-in papaia-memory (tests/fake_memory.py)."""
     from papaia_kit.exchange import ClientSecret, ExchangeClient
 
-    from app.core import person_requests
+    from app.core import person_requests, shared_memory
     from app.core.access_report import ReportService
     from app.core.module_audit import ModuleAuditService
     from app.routers.ui_access_report import get_report_service, get_subject_token
+    from app.routers.ui_memory import memory_token
     from app.routers.ui_module_audit import get_module_audit_service, get_module_audit_subject
     from app.routers.ui_person_requests import person_token
     from app.routers.users_deps import get_keycloak_transport, get_user_token
@@ -288,11 +349,22 @@ def stand_ins(app: FastAPI) -> FakeKeycloak:
     app.dependency_overrides[person_token] = lambda: TOKEN
 
     keycloak = FakeKeycloak(smtp=True)
-    keycloak.add_user("anna", email="anna@example.test", first="Anna", roles=("papaia-admin",))
-    keycloak.add_user("ben", email="ben@example.test", first="Ben", roles=("user",))
-    keycloak.add_user("carla", first="Carla", roles=("user",), enabled=False)
+    keycloak.add_user("anna", user_id="kc-anna", email="anna@example.test", first="Anna",
+                      roles=("papaia-admin",))  # fmt: skip
+    keycloak.add_user("ben", user_id="kc-ben", email="ben@example.test", first="Ben",
+                      roles=("user",))  # fmt: skip
+    keycloak.add_user("carla", user_id="kc-carla", first="Carla", roles=("user",), enabled=False)
+    keycloak.groups = {"kc-anna": ["/Baustelle"], "kc-ben": ["/Vertrieb/Außendienst"]}
     app.dependency_overrides[get_keycloak_transport] = keycloak.transport
     app.dependency_overrides[get_user_token] = lambda: TOKEN
+
+    memory = fake_memory.organisation()
+    shared_memory.use(
+        shared_memory.Wiring(
+            base_url=fake_memory.BASE, send=memory.send, exchange=memory.exchange
+        )
+    )
+    app.dependency_overrides[memory_token] = lambda: TOKEN
 
     audit = fake_audit.FakeAudit()
     report = ReportService(

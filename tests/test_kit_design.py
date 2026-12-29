@@ -1,4 +1,4 @@
-"""Kit 0.4.0 in the manager: version stamp, specimen, brand label, kit files and design gate.
+"""Kit 0.6.0 in the manager: version stamp, specimen, brand label, kit files and design gate.
 
 PLT-83 (A5: meta `papaia-kit` on every page; the design check of the kit), PLT-24-A2 (no own
 value for a kit variable, stamp equal to the bill of materials), PLT-25 (brand, Ä-30),
@@ -63,7 +63,7 @@ from app.core.settings_store import (  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.templating import templates  # noqa: E402
 
-VERSION = "0.4.0"
+VERSION = "0.6.0"
 STYLESHEET = f"/_kit/{VERSION}/css/papaia-kit.css"
 PAGES_FILE = REPO / "ui" / "pages.yaml"
 KNOWN_FILE = REPO / "ui" / "design-known.yaml"
@@ -141,7 +141,8 @@ def test_the_page_list_names_every_full_page_template() -> None:
     full = {p.name for p in templates_dir.glob("*.html")} - {"base.html", "error.html"}
     # One row per full-page template: the templates the routes of the list render.
     rendered = {
-        "dashboard.html", "services.html", "host.html", "models.html", "jobs.html",
+        "dashboard.html", "services.html", "host.html", "outgoing.html", "models.html",
+        "jobs.html",
         "job_log.html", "addons.html", "addon_detail.html", "addon_upgrade.html",
         "modules.html", "catalogs.html", "connections.html", "collections.html",
         "embedding.html", "ingest_jobs.html", "ingest_job_edit.html", "ingest_job.html",
@@ -154,6 +155,8 @@ def test_the_page_list_names_every_full_page_template() -> None:
         "settings_modules.html", "settings_overlay.html", "help.html", "me.html",
         "kit_specimen.html", "inventory.html", "person_requests.html",
         "access_report.html", "audit_module.html", "rag_overview.html", "rag_search.html",
+        "memory.html", "memory_inbox.html", "memory_scope.html", "memory_entry.html",
+        "memory_history.html", "memory_confirm.html", "memory_editors.html",
     }  # fmt: skip
     assert full == rendered
 
@@ -393,7 +396,7 @@ def test_the_design_check_covers_every_page_of_the_list() -> None:
         for page in design_serve.design_pages(person=person)
     ]  # fmt: skip
     assert sorted(by_person) == sorted(design_serve.design_pages())
-    assert design_serve.design_persons() == ["anna", "emil", "erika"]
+    assert design_serve.design_persons() == ["anna", "emil", "erika", "mira"]
     assert design_serve.design_pages(person="emil") == [
         "/audit/modules/work", "/inventory", "/access-report",
     ]  # fmt: skip

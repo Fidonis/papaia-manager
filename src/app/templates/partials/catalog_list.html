@@ -22,6 +22,9 @@
             <span class="badge badge-neutral badge-sm">{% trans %}disabled{% endtrans %}</span>
           {% endif %}
           <span class="badge badge-outline badge-sm">{{ c.type }}</span>
+          {% if c.core %}
+            <span class="badge badge-info badge-sm">{% trans %}attached{% endtrans %}</span>
+          {% endif %}
           {% set n = addon_counts.get(c.name, 0) %}
           <span class="badge badge-ghost badge-sm">{% trans n=n %}{{ n }} add-on{% pluralize n %}{{ n }} add-ons{% endtrans %}</span>
           {% set hidden = shadowed_counts.get(c.name, 0) %}
@@ -39,7 +42,7 @@
            dropping a catalogue. One shared `busy` for the whole cluster, so a
            refresh in flight also locks the menu. #}
         {% call row_actions("catalogRow") %}
-          {% if c.type == "git" %}
+          {% if c.type == "git" or c.core %}
           <button class="btn btn-outline btn-xs" :disabled="busy"
                   @click="refresh('{{ c.name }}')">
             <span x-show="busy" class="loading loading-spinner loading-xs"></span>
@@ -59,7 +62,13 @@
                    data-name="{{ c.name }}" data-type="{{ c.type }}"
                    data-url="{{ c.url or '' }}" data-ref="{{ c.ref or '' }}"
                    data-path="{{ c.path or '' }}" data-enabled="{{ 'true' if c.enabled else 'false' }}"
-                   data-auto-refresh="{{ 'false' if c.auto_refresh is sameas false else 'true' }}">{% trans %}Edit{% endtrans %}</a></li>
+                   data-auto-refresh="{{ 'false' if c.auto_refresh is sameas false else 'true' }}"
+                   data-attached="{{ 'true' if c.core else 'false' }}">{% trans %}Edit{% endtrans %}</a></li>
+            {% if core_catalogs and c.core %}
+            <li><a @click="review('{{ c.name }}')">{% trans %}Review changes{% endtrans %}</a></li>
+            {% elif core_catalogs and c.name != module_catalog %}
+            <li><a @click="attach('{{ c.name }}')">{% trans %}Attach{% endtrans %}</a></li>
+            {% endif %}
             <li><a class="text-error"
                    @click="remove('{{ c.name }}', {{ _('Delete catalog {{ c.name }}?')|tojson|forceescape }})">{% trans %}Delete{% endtrans %}</a></li>
           {% endcall %}
@@ -75,6 +84,24 @@
           <span class="font-mono">{{ c.path }}</span>
         {% endif %}
       </div>
+
+      {% if c.core %}
+      <dl class="mt-1 text-xs text-pk-text-muted flex flex-wrap gap-x-4 gap-y-1">
+        <div class="flex gap-1"><dt>{% trans %}Publisher:{% endtrans %}</dt>
+          <dd>{{ c.core.publisher or _('not named') }}</dd></div>
+        <div class="flex gap-1"><dt>{% trans %}Namespaces:{% endtrans %}</dt>
+          <dd class="font-mono">{{ c.core.namespaces|join(', ') or _('none') }}</dd></div>
+        <div class="flex gap-1 min-w-0"><dt>{% trans %}Key:{% endtrans %}</dt>
+          <dd class="font-mono break-all">{{ c.core.key or _('not signed') }}</dd></div>
+      </dl>
+      {% endif %}
+      {% set pending = refresh_states.get(c.name).pending if refresh_states.get(c.name) else none %}
+      {% if c.core and pending %}
+      <div class="mt-1 text-xs text-warning" role="status">
+        {% trans %}The catalog changed and waits for a confirmation; nothing of it was taken over:{% endtrans %}
+        <span class="break-words">{{ pending }}</span>
+      </div>
+      {% endif %}
 
       {# When this catalog was last fetched, by the button or the background refresh
          (app.core.catalog_refresh). Local catalogs are read from disk and have no such time. #}

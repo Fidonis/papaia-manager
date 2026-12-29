@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{#
+  The form for an entry (routers/ui_memory.py): new, change, or take over the idea of a member
+  with changes. It works without script; static/js/pages/memory.js adds the counter, the
+  preview while typing and the guard against sending twice.
+#}
+{% set scope_name = (place.team.name if place.team else _("Company")) if place else _("Entries") %}
+{% set scope_href = "/memory/scopes/" ~ scope %}
+{% set breadcrumb = [{"label": _("Memory"), "href": "/memory"}, {"label": scope_name, "href": scope_href}, {"label": _("Entry")}] %}
+{% import "pk/components.html" as kit with context %}
+{% import "partials/_memory.html" as memory with context %}
+
+{% block page_title %}{% if draft.mode == "edit" %}{% trans %}Change entry{% endtrans %}{% elif draft.mode == "accept" %}{% trans %}Take over a suggestion{% endtrans %}{% else %}{% trans %}New entry{% endtrans %}{% endif %}{% endblock %}
+{% block page_subtitle %}{% if place %}{{ kit.lead(_("For the team %(name)s", name=place.team.name) if place.team else _("For the company")) }}{% endif %}{% endblock %}
+{% block page_modules %}{{ memory.memory_module() }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl">
+{% call kit.stack(gap="lg") %}
+{% if errors %}
+<div id="memory-errors" data-memory-focus-inside>{{ kit.error_summary(error_links) }}</div>
+{% if problem and problem.reason not in ("text", "topic", "invalid") %}{{ kit.alert(problem.text, tone=problem.tone) }}{% endif %}
+{% else %}
+{{ memory.messages() }}
+{% endif %}
+
+{% if current %}
+<section id="memory-current" class="space-y-3 rounded-box border border-solid border-pk-border bg-pk-surface-raised p-5" aria-labelledby="memory-current-title">
+  <h2 id="memory-current-title" class="text-base font-semibold">{% trans %}The entry as it is now{% endtrans %}</h2>
+  {{ memory.words(current.text) }}
+  <div class="flex flex-wrap items-center gap-2">{{ memory.group_badge(current.group) }}{{ memory.class_badge(current.data_class) }}</div>
+  <p class="text-sm">{% trans %}What you typed is still in the form below. Saving replaces the entry shown here with it.{% endtrans %}</p>
+</section>
+{% endif %}
+
+{% if also_waiting %}
+{{ kit.alert(_("Another change of this entry already waits. Once one of the two is confirmed, the other can no longer be."), tone="warning") }}
+{% endif %}
+
+{# The lines of a choice stand under its text, not under its button. #}
+<div id="memory-form" class="[&_label:has(input)]:pl-[30px] [&_label:has(input)]:-indent-[30px] [&_textarea]:min-h-32" data-limit="{{ limit }}"
+     {% if source %}data-source="{{ source }}"{% endif %}
+     data-left="{{ _('{count} characters left') }}"
+     data-over="{{ _('{count} characters too many') }}"
+     data-saving="{{ _('Saving. The text is checked first; this can take a few seconds.') }}">
+{% call kit.form(action=(scope_href ~ "/new") if draft.mode == "new" else (scope_href ~ "/entries/" ~ draft.item ~ "/edit") if draft.mode == "edit" else (scope_href ~ "/suggestions/" ~ draft.item ~ "/accept")) %}
+<input type="hidden" name="key" value="{{ draft.key }}">
+{% if draft.etag %}<input type="hidden" name="etag" value="{{ draft.etag }}">{% endif %}
+{% if draft.seen %}
+<input type="hidden" name="seen_text" value="{{ draft.seen.text }}">
+<input type="hidden" name="seen_group" value="{{ draft.seen.group }}">
+<input type="hidden" name="seen_class" value="{{ draft.seen.data_class }}">
+{% endif %}
+{{ kit.field("textarea", "text", _("Text"), value=draft.text, required=true, error=errors.get("text"),
+             hint=_("One statement per entry, at most %(limit)s characters. Line breaks become spaces.", limit=limit)) }}
+<p id="memory-count" class="-mt-2 mb-4 text-sm tabular-nums text-pk-text-muted" hidden></p>
+<p id="memory-count-spoken" class="pk-sr-only" role="status"></p>
+{{ kit.field("radio_group", "group", _("Kind"), value=draft.group, options=group_choices, error=errors.get("group")) }}
+{{ kit.field("radio_group", "data_class", _("Data class: where may it go?"), value=draft.data_class, options=class_choices, error=errors.get("data_class")) }}
+{% if source %}
+<div id="memory-preview" class="mb-6"{% if not model_line %} hidden{% endif %}>{{ memory.model_line(model_line) }}</div>
+{% endif %}
+{% if place and place.data.four_eyes %}
+<p class="mb-4 text-sm">{% trans %}Your change waits until another person with this right confirms it.{% endtrans %}</p>
+{% endif %}
+{{ kit.form_actions(_("Save") if draft.mode != "accept" else _("Take over"), cancel_href=scope_href) }}
+<p id="memory-saving" class="mt-4 text-sm" role="status"></p>
+{% endcall %}
+</div>
+{% if place %}
+<p class="text-sm text-pk-text-muted">{% trans entries=kit.number([place.data.max_entries - place.data.entries | length, 0] | max), characters=kit.number([place.data.max_characters - place.data.characters, 0] | max) %}Room left: {{ entries }} entries and {{ characters }} characters.{% endtrans %}</p>
+{% endif %}
+{% endcall %}
+</div>
+{% endblock %}

@@ -27,11 +27,38 @@ from app.core.jobs import JobCallback, JobContext
 from app.i18n import gettext as _
 
 ACTION = "knowledge-map-write"
+# A render alone, after the manager rewrote a file of its own that the map is rendered from
+# (app.core.rag_collections_file).
+RENDER_ACTION = "knowledge-map-render"
 _FLAG = f"--profiles={km.PROFILE}"
 
 
 class RenderRefusedError(Exception):
     """The core did not render with the new file; the previous one is back."""
+
+
+def render_callback(*, user: str, workspace_dir: str, config_dir: str) -> JobCallback:
+    async def _callback(ctx: JobContext) -> None:
+        def _audit(result: str) -> None:
+            write_audit_entry(
+                config_dir,
+                user=user,
+                action="knowledge-map.render",
+                target="knowledge-map:collections",
+                params={},
+                job_id=ctx.job.id,
+                result=result,
+            )
+
+        try:
+            await _verb(ctx, "start", _FLAG, workspace_dir=workspace_dir, config_dir=config_dir)
+        except StepFailedError:
+            _audit("error")
+            raise
+        _audit("ok")
+        ctx.log("[info] done")
+
+    return _callback
 
 
 def write_callback(

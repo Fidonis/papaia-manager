@@ -15,9 +15,9 @@ The core's render validates the file and evaluates every rule: its findings go i
 `lints.yaml` (`category: governance`, each with a `fix` and structured `params`), next to the
 add-on proposals, the effective `policy`, the codes an exception may name (`exceptable`) and
 its evaluation of every agent (`agents`). The manager displays that and adds only what it alone
-can see, the models LiteLLM actually serves (`origin: manager`).
+can see, the models the model gateway actually serves (`origin: manager`).
 Neither the map nor the manager restricts data access or model use: the target systems,
-LiteLLM's teams and keys and the chat's agent bindings do. These are wiring checks.
+the model gateway's keys and the chat's agent bindings do. These are wiring checks.
 """
 
 from __future__ import annotations
@@ -36,11 +36,11 @@ from typing import Any
 import httpx
 
 from app.config import Settings
+from app.core import gateway as gateway_names
 from app.core import knowledge_map as km
+from app.core.gateway import GatewayError, ModelEntry
 from app.core.knowledge_map import _ID_RE
-from app.core.litellm import NO_KEY, LitellmClient, LitellmError, Problem, litellm_secrets
-from app.core.model_usage import ModelEntry, parse_deployments
-from app.core.qdrant import tls_verify
+from app.core.model_usage import backend_for
 from app.i18n import N_, ngettext
 from app.i18n import gettext as _
 
@@ -66,7 +66,7 @@ TEXT_SUGGESTIONS = frozenset({"example_query", "gold_question", "not_covered"})
 
 EXPORTS = ("facts.json", "facts.csv")
 
-# Providers whose LiteLLM default address is on the same host (no api_base needed).
+# Providers whose default address in LiteLLM is on the same host (no api_base needed).
 _LOCAL_PROVIDERS = frozenset({"ollama", "ollama_chat"})
 _INTERNAL_SUFFIXES = (
     ".local", ".internal", ".lan", ".home.arpa", ".localdomain", ".localhost"
@@ -249,20 +249,28 @@ def host_is_internal(host: str, provider: str = "") -> bool:
     return "." not in host
 
 
+def _internal(deployment: ModelEntry) -> bool:
+    """A deployment whose address the gateway does not tell counts as not internal."""
+    return not deployment.address_unknown and host_is_internal(
+        deployment.host, deployment.provider
+    )
+
+
 def suggested_tier(deployments: Iterable[ModelEntry]) -> str | None:
     """`local` when every deployment is internal; otherwise the host says nothing reliable."""
     found = list(deployments)
-    if found and all(host_is_internal(d.host, d.provider) for d in found):
+    if found and all(_internal(d) for d in found):
         return "local"
     return None
 
 
 @dataclass(frozen=True)
 class LiveModels:
-    """What LiteLLM serves, per deployment; `problem` when it could not be asked."""
+    """What the gateway serves, per deployment; `problem` when it could not be asked."""
 
     deployments: tuple[ModelEntry, ...] | None
     problem: str = ""
+    gateway: str = gateway_names.LITELLM
 
     @property
     def available(self) -> bool:
@@ -272,23 +280,14 @@ class LiveModels:
 async def read_live_models(
     settings: Settings, transport: httpx.AsyncBaseTransport | None = None
 ) -> LiveModels:
-    """The deployments LiteLLM serves, or why they can't be read. Never raises."""
-    secrets = litellm_secrets(settings.papaia_config_dir)
-    if not secrets.master_key:
-        return LiveModels(None, Problem(NO_KEY).text())
-    client = LitellmClient(
-        settings.litellm_url,
-        secrets.master_key,
-        verify=tls_verify(settings.ssl_cert_file),
-        transport=transport,
-    )
+    """The deployments the active gateway serves, or why they can't be read. Never raises for a
+    gateway that cannot be read."""
+    name = gateway_names.active(settings)
     try:
-        data = await client.model_info()
-    except LitellmError as exc:
-        return LiveModels(None, str(exc))
-    finally:
-        await client.aclose()
-    return LiveModels(parse_deployments(data))
+        deployments = await backend_for(settings, name, transport).deployments()
+    except GatewayError as exc:
+        return LiveModels(None, str(exc), name)
+    return LiveModels(deployments, gateway=name)
 
 
 def read_document(config_dir: str) -> tuple[dict[str, Any], km.FileState, str]:
@@ -314,7 +313,7 @@ def exceptable(rendered: dict[str, Any]) -> list[str]:
 def live_findings(
     config_dir: str, live: LiveModels, today: date
 ) -> list[dict[str, Any]]:
-    """The manager's own findings (models against LiteLLM), with active exceptions marked."""
+    """The manager's own findings (models against the gateway), with active exceptions marked."""
     document, _state, _problem = read_document(config_dir)
     rendered = km.rendered(config_dir)
     _models, findings, _tiers = model_view(document, live, rendered)
@@ -338,7 +337,7 @@ def model_view(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
     """(the model inventory, the manager's model findings, the tier each model is evaluated
     with). Which agent uses which model and the embedding model come from the render; without
-    LiteLLM only those names and the ones in governance.yaml are known."""
+    a readable gateway only those names and the ones in governance.yaml are known."""
     # YAML reads a bare `1.5:` as a number; the render accepts it, so the view must too.
     declared = {str(k): v for k, v in _mapping(document.get("models")).items()}
     embedding = str(lints_policy(rendered).get("embedding_model") or "")
@@ -364,7 +363,7 @@ def model_view(
         own = _mapping(declared.get(name))
         tier = str(own["tier"]) if own.get("tier") in TIERS else None
         deployments = per_name.get(name, [])
-        internal = [host_is_internal(d.host, d.provider) for d in deployments]
+        internal = [_internal(d) for d in deployments]
         contradiction = tier == "local" and not all(internal)
         # Several deployments under one name: a request may land on any of them, so a name
         # listed as local but also served from a public host counts as the worst tier.
@@ -381,7 +380,9 @@ def model_view(
             "providers": sorted({d.provider for d in deployments if d.provider}),
             "mode": next((d.mode for d in deployments if d.mode), ""),
             "deployments": len(deployments),
+            # `in_litellm` is what version 1 of the export calls it, whichever gateway runs.
             "in_litellm": bool(deployments),
+            "in_gateway": bool(deployments),
             "mixed": len(set(internal)) > 1,
             "suggested_tier": suggestion,
             "used_by": used_by.get(name, []),
@@ -597,8 +598,8 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "agent_model_policy": (
         N_("%(agent)s uses the model %(model)s (tier %(tier)s), which the policy does not "
            "allow for %(entries)s."),
-        N_("Switch %(agent)s to a model of tier %(allowed_tiers)s and restrict its LiteLLM "
-           "team or key to such models."),
+        N_("Switch %(agent)s to a model of tier %(allowed_tiers)s and restrict the key it "
+           "uses at the model gateway to such models."),
     ),
     "unclassified_model_in_use": (
         N_("The model %(model)s has no tier and is evaluated as third_country."),
@@ -640,9 +641,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
         N_("Governance → Models → Tier: set the tier of %(model)s."),
     ),
     "model_tier_contradiction": (
-        N_("The model %(model)s is listed as local, but LiteLLM serves it from %(hosts)s."),
-        N_("Either point every LiteLLM deployment of %(model)s at an internal host, or set its "
-           "tier under Governance → Models → Tier to the one of %(hosts)s."),
+        N_("The model %(model)s is listed as local, but the model gateway serves it from "
+           "%(hosts)s."),
+        N_("Either point every deployment of %(model)s at the model gateway to an internal "
+           "host, or set its tier under Governance → Models → Tier to the one of %(hosts)s."),
     ),
 }
 # Variants a parameter selects; the message or fix replaces the one above.
@@ -885,7 +887,10 @@ def facts(view: dict[str, Any], now: datetime, generator: str) -> dict[str, Any]
         "version": 1,
         "generated_at": now.isoformat(timespec="seconds"),
         "generator": generator,
+        # Version 1 names the gateway's state after LiteLLM; `model_gateway` says which it was.
         "litellm_available": view["litellm"]["available"],
+        "model_gateway": view["gateway"],
+        "gateway_available": view["litellm"]["available"],
         "classification_open": sorted(open_ids),
         "entries": [{
             "id": r["id"], "name": r["system"], "kind": r["kind"],

@@ -82,3 +82,53 @@ def test_core_version_reads_the_version_file(tmp_path: Path) -> None:
     assert core_version(str(tmp_path)) == (1, 11, 0)
     (tmp_path / "papaia" / "VERSION").write_text("1.11.0-rc1\n", encoding="utf-8")
     assert core_version(str(tmp_path)) is None
+
+
+def _menu() -> str:
+    template = templates.env.from_string(
+        '{% from "partials/_addon_controls.html" import overflow_actions %}'
+        "{{ overflow_actions(addon, 'running', 'detail') }}"
+    )
+    return template.render(
+        addon={"name": "wiki", "status": "running", "installed_version": "1.0.0"}
+    )
+
+
+def _script(workspace: Path, text: str) -> None:
+    path = workspace / "papaia" / "tools" / "lib" / "sh" / "addon.sh"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_a_core_without_the_review_step_leaves_the_dialog_as_it_was(workspace: Path) -> None:
+    _script(workspace, "cmd_addon_uninstall() {\n}\n")
+
+    html = _dialog()
+
+    assert "confirmRun('uninstallModal', 'detail', 'wiki', 'uninstall')" in html
+    assert "deleteRoles" not in html
+    assert "roleOffer" not in html
+    assert "$refs.uninstallModal.showModal()" in _menu()
+
+
+def test_with_the_review_step_the_dialog_asks_about_the_realm_roles(workspace: Path) -> None:
+    _script(workspace, "_addon_review_roles() {\n}\n")
+
+    html = _dialog()
+
+    assert "openUninstall('wiki')" in _menu()
+    assert "uninstall('detail', 'wiki')" in html
+    assert "confirmRun('uninstallModal'" not in html
+    # Never ticked by the page: only the checkbox itself sets the property.
+    assert 'x-model="deleteRoles"' in html
+    assert "checked" not in html
+
+
+def test_an_external_identity_provider_is_offered_no_roles(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _script(workspace, "_addon_review_roles() {\n}\n")
+    monkeypatch.setenv("AUTH_PROVIDER", "external_oidc")
+    get_settings.cache_clear()
+
+    assert "deleteRoles" not in _dialog()

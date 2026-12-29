@@ -1,0 +1,20 @@
+access:
+- key_tools:
+  - search_collection_by_text
+  required_roles:
+  - staff
+  target: qdrant.collections
+  via: rag
+coverage: personnel files
+id: hr.files
+required_roles:
+- hr
+system: HR files
+provenance:
+  declared_by: operator
+handling:
+  classification: confidential
+  personal_data: special
+content_hash: sha256:3d9ce1322992de83e9d3763bfa7f263a0bbd43a60bda28abdc221829929ec4f5
+generated_at: '2026-12-26T12:00:00+00:00'
+valid_until: '2027-01-02T12:00:00+00:00'

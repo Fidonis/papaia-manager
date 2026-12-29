@@ -5,19 +5,37 @@ acts on and what `papaia-ctl setup --enable-...` edits (`deployment.yaml` only m
 so the state is read from there and a change is asked of `setup`
 (`app.core.ctl.run_module_setup`, `run_smtp_setup`). The manager does not write the file.
 
-Eight modules are switched here, and this tab is the only place that switches them: the chat
+The modules switched here, and this tab is the only place that switches them: the chat
 (LibreChat, on by default), LocalAI, web search, the RAG system, voice, the mail relay, the
-knowledge map (the AI map page) and the connection registry (off by default). The RAG and Mail
-pages hold their settings and work with the module off as well. The connection registry has no
-page. Three rows have no switch: My area and the workplace, mandatory components of the core
-(1.11.0), which are served outside this panel (each row links to the address the platform
-catalog names for it), and the manager, which runs this page and can't switch itself off.
+knowledge map (the AI map page), the memory (the Memory pages), the connection registry (off by
+default) and, on a core that has agentgateway, LiteLLM. The RAG and Mail pages hold their
+settings and work with the module off as well. The connection registry has no page. The rows
+without a switch are the mandatory components of the core: My area and the workplace (1.11.0),
+which are served outside this panel (each row links to the address the platform catalog names
+for it), and agentgateway; and the manager, which runs this page and can't switch itself off.
 
-The web search runs in the chat: the core refuses it without the chat, and switching the chat
-off takes the web search with it (`takes_along`). The chat's sign-in addresses and its relay
-are in the realm while it is on, so switching it off ends with a realm sync, as the mail relay's
-does (`sync_realm`). Before 1.11.0 the chat was part of every installation; a core that does not
-list it among its modules (`core_lists_module`) gets the row without a switch.
+A core with agentgateway has two model gateways, and `PAPAIA_MODEL_GATEWAY` in the root `.env`
+names the one in use. The tab offers the choice (`gateway_selection`), which `setup` stores;
+`start` then moves every consumer. LiteLLM is not switched off while it is the active one. A
+core without agentgateway gets neither the two rows nor the choice.
+
+Behind a reverse proxy of the operator's own (`REVERSE_PROXY_PROVIDER=external_proxy`) the
+core moves to agentgateway only with the operator's word that no forward to the gateway inside
+the installation is left (`forwards_confirmation_needed`). The tab asks for it, and the change
+is refused without it.
+
+The web search serves the chat and the workplace (core 1.16.0). It has a profile of its own,
+`web-search`, and the core keeps further profiles on next to it (`parts`): its server for the
+workplace and its part for the chat. Switching the chat off takes only the chat's part with it
+(`takes_along`). Before 1.16.0 the web search was the chat's: it had the profile
+`librechat-websearch` and the core refused it without the chat (`installed` gives that
+definition for such a core). A configuration can still list an earlier name until the core's
+`setup` renames it (`former_profiles`).
+
+The chat's sign-in addresses and its relay are in the realm while it is on, so switching it off
+ends with a realm sync, as the mail relay's does (`sync_realm`). Before 1.11.0 the chat was part
+of every installation; a core that does not list it among its modules (`core_lists_module`) gets
+the row without a switch.
 
 Switching a module off can also delete what it leaves behind. The core knows what that is
 (`module-info`): the named volumes the module owns and the settings it keeps. Three results
@@ -43,11 +61,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from app.core import ctl, localai_runtime, nodes
+from app.core import ctl, gateway, gateway_switch, localai_runtime, nodes
 from app.core import knowledge_map as km
 from app.core.ctl import (
     MODULE_URL_FLAGS,
@@ -100,6 +118,13 @@ SCOPES = (SCOPE_KEEP, SCOPE_DATA, SCOPE_ALL)
 # one of them is active; asking first gives the operator the sentence before a job is queued).
 RAG_CONFLICTING_ADDONS = ("qdrant", "qdrant-connect", "qdrant-ingest")
 
+# Where the core keeps the operator's word that no forward of an own reverse proxy to the
+# gateway inside the installation is left, and the core file that names the option for it.
+FORWARDS_SETTING = "PAPAIA_GATEWAY_FORWARDS_REMOVED"
+_CORE_GATEWAY_FILE = ("tools", "lib", "gateway_address.py")
+# The names under which the gateway answers inside the installation, on port 4000.
+FORWARDS_NAMES = "litellm, model-gateway, agentgateway"
+
 # The core file that ships the module operations (`module-info`, `module-purge`, `stop
 # --volumes` and mail settings that are kept while the relay is off). Asked as the existence
 # of the file, like `host_health.is_supported` asks for `doctor`, not as a version.
@@ -146,12 +171,22 @@ class ModuleDef:
     # Profiles the core's `setup` takes out together with this one: stopped with it, while
     # Compose still knows them.
     takes_along: tuple[str, ...] = ()
+    # Profiles that hold further containers of this module, which the core switches on by
+    # itself next to `profile`: counted, waited for and stopped with it. `start` of `profile`
+    # takes them along on a single host.
+    parts: tuple[str, ...] = ()
+    # Names an earlier core listed the module under in `COMPOSE_PROFILES`; it is on while one
+    # of them is listed, until the core's `setup` renames it.
+    former_profiles: tuple[str, ...] = ()
     # The profile of another module this one needs on (the core refuses it otherwise).
     needs_profile: str = ""
     # The realm names the module while it is on: switching it off ends with a realm sync.
     sync_realm: bool = False
     # A mandatory component of the core: always on, shown without a switch.
     mandatory: bool = False
+    # Not shown at all unless the core's module table lists it: on an older core the module
+    # does not exist, or is not a module of its own.
+    only_with_core_entry: bool = False
 
 
 MODULES: tuple[ModuleDef, ...] = (
@@ -161,7 +196,8 @@ MODULES: tuple[ModuleDef, ...] = (
         title=N_("Chat (LibreChat)"),
         description=N_(
             "Conversations with the models of the gateway and the functions of the modules, with "
-            "the chat's stores and its relay. On by default; the web search goes off with it."
+            "the chat's stores and its relay. On by default; the chat's web search goes off with "
+            "it."
         ),
         switchable=True,
         needs_core_modules=True,
@@ -170,6 +206,20 @@ MODULES: tuple[ModuleDef, ...] = (
         # The client `librechat` keeps its sign-in addresses only while the chat is on, and
         # the relay's policy and mappers go with it (core 1.11.0).
         sync_realm=True,
+    ),
+    ModuleDef(
+        name="litellm",
+        profile="litellm",
+        title="LiteLLM",
+        description=N_(
+            "The second model gateway, with its own database of keys, budgets and usage."
+        ),
+        switchable=True,
+        needs_core_modules=True,
+        needs_core_entry=True,
+        only_with_core_entry=True,
+        # agentgateway also answers under LiteLLM's name while LiteLLM is off.
+        recreate=("agentgateway",),
     ),
     ModuleDef(
         name="localai",
@@ -182,18 +232,28 @@ MODULES: tuple[ModuleDef, ...] = (
             )
         ),
         switchable=True,
-        # The core (1.9.0 and newer) renders LocalAI's models into LiteLLM's model_list while
-        # the profile is on and copies their key into its env file. A start of the localai
-        # profile does not touch LiteLLM, which reads both once at start.
-        recreate=("litellm",),
+        # The core (1.9.0 and newer) renders LocalAI's models into the gateway's model list
+        # while the profile is on and copies their key into its env file. A start of the
+        # localai profile does not touch the gateways, which read both once at start. Those
+        # that are not switched on are left alone.
+        recreate=("litellm", "agentgateway"),
     ),
     ModuleDef(
         name="web-search",
-        profile="librechat-websearch",
+        profile="web-search",
         title=N_("Web Search"),
-        description=N_("Lets LibreChat search the web and read pages."),
+        description=N_("Lets the chat and the workplace search the web, and the chat read pages."),
         switchable=True,
-        needs_profile="librechat",
+        note=N_(
+            "Switching it recreates the workplace and its database container, so the workplace "
+            "is briefly unavailable. The workplace offers it once the pairing of papaia-work "
+            "with mcp-websearch is approved on the host (papaia-ctl pairing approve, then "
+            "papaia-ctl start) and a workplace administrator has approved its server."
+        ),
+        parts=("web-search-mcp", "librechat-websearch"),
+        former_profiles=("librechat-websearch", "searxng", "firecrawl", "jinaai"),
+        # The workplace reads once at start whether the search is on in a new conversation.
+        recreate=("work",),
     ),
     ModuleDef(
         name="rag",
@@ -220,10 +280,11 @@ MODULES: tuple[ModuleDef, ...] = (
             )
         ),
         switchable=True,
-        # LiteLLM reads the routes of the engines from its rendered configuration and their
-        # key from its env file; LibreChat reads the speech panel from librechat.yaml. All
-        # three files change with the switch, and the containers read them once at start.
-        recreate=("litellm", "librechat"),
+        # The gateways read the routes of the engines from their rendered configuration and
+        # the engines' key from their env files; LibreChat reads the speech panel from
+        # librechat.yaml. The files change with the switch, and the containers read them once
+        # at start.
+        recreate=("litellm", "agentgateway", "librechat"),
         needs_core_modules=True,
         # The first start downloads several GB of models inside the containers; the core's
         # healthcheck gives the speech synthesis a start period of 5 minutes and a budget of
@@ -268,6 +329,25 @@ MODULES: tuple[ModuleDef, ...] = (
         operator_files=True,
     ),
     ModuleDef(
+        name="memory",
+        profile="memory",
+        title=N_("Memory"),
+        description=N_(
+            "Rules and facts of the company and of teams that every model of the installation "
+            "knows, and a memory of their own for persons. Off by default."
+        ),
+        switchable=True,
+        link="/settings/installation#installation-memory",
+        link_label=N_("Memory settings"),
+        link_needs_module=True,
+        note=N_("Persons with the role memory-editor write the entries under “Memory”."),
+        # The chat reads once at start whether it uses the memory.
+        recreate=("librechat",),
+        needs_core_modules=True,
+        # The realm holds the chat's token mappers for the memory only while it is on.
+        sync_realm=True,
+    ),
+    ModuleDef(
         name="me",
         profile="me",
         title=N_("My area"),
@@ -291,6 +371,16 @@ MODULES: tuple[ModuleDef, ...] = (
         link_surface="work",
         link_label=N_("Open the workplace"),
         note=N_("A mandatory component: always on, and nothing of it is deleted from here."),
+        mandatory=True,
+    ),
+    ModuleDef(
+        name="agentgateway",
+        profile="agentgateway",
+        title="agentgateway",
+        description=N_("The model gateway of the core, with its own keys and request log."),
+        note=N_("A mandatory component: always on, and nothing of it is deleted from here."),
+        needs_core_entry=True,
+        only_with_core_entry=True,
         mandatory=True,
     ),
     ModuleDef(
@@ -318,6 +408,18 @@ MODULES: tuple[ModuleDef, ...] = (
 
 SWITCHABLE: dict[str, ModuleDef] = {m.name: m for m in MODULES if m.switchable}
 
+# The web search as a core before 1.16.0 ships it: the chat's, under the chat's name.
+_CHAT_WEB_SEARCH = replace(
+    SWITCHABLE["web-search"],
+    profile="librechat-websearch",
+    description=N_("Lets LibreChat search the web and read pages."),
+    note="",
+    needs_profile="librechat",
+    parts=(),
+    former_profiles=("searxng", "firecrawl", "jinaai"),
+    recreate=(),
+)
+
 # Every module the core can purge is switchable here, and the other way round.
 assert set(SWITCHABLE) == set(PURGE_MODULES)  # noqa: S101 - a constant, checked at import
 # The same for the modules with operator files.
@@ -333,6 +435,33 @@ class ModuleError(Exception):
 def active(config_dir: str) -> set[str]:
     """The Compose profiles that are switched on."""
     return profiles_in(load_env_file(Path(config_dir) / ".env"))
+
+
+def installed(module: ModuleDef, workspace_dir: str) -> ModuleDef:
+    """`module` as the core of this installation ships it."""
+    if (
+        module.name != _CHAT_WEB_SEARCH.name
+        or service_count(workspace_dir, module.profile)[0]
+        or not service_count(workspace_dir, _CHAT_WEB_SEARCH.profile)[0]
+    ):
+        return module
+    return _CHAT_WEB_SEARCH
+
+
+def is_on(module: ModuleDef, on: set[str]) -> bool:
+    """Whether `module` is among the profiles `on`, under its own name or an earlier one."""
+    return module.profile in on or not on.isdisjoint(module.former_profiles)
+
+
+def installed_group(profile: str, config_dir: str, workspace_dir: str) -> tuple[str, bool]:
+    """(profile, on) for `profile` as this list names it: the profile the installed core holds
+    those services under, and whether they are switched on."""
+    on = active(config_dir)
+    module = next((m for m in SWITCHABLE.values() if m.profile == profile), None)
+    if module is None:
+        return profile, profile in on
+    module = installed(module, workspace_dir)
+    return module.profile, is_on(module, on)
 
 
 def stored_variant(config_dir: str, name: str = "localai") -> str:
@@ -356,6 +485,11 @@ def revision(config_dir: str) -> str:
     profiles = ",".join(sorted(profiles_in(env)))
     variants = "\n".join(env.get(VARIANT_KEYS[name], "") for name in sorted(VARIANT_KEYS))
     material = f"{profiles}\n{variants}"
+    # Appended only when the core wrote it, so the revision of an installation without the
+    # choice stays what it was.
+    chosen = env.get(gateway.SETTING, "").strip()
+    if chosen:
+        material += f"\n{chosen}"
     # Appended only for `native`, so the revision of a container installation stays what it
     # was and a page loaded before an upgrade of the manager is not called stale.
     if localai_runtime.runtime(env) == localai_runtime.NATIVE:
@@ -364,11 +498,18 @@ def revision(config_dir: str) -> str:
 
 
 def service_count(
-    workspace_dir: str, profile: str, skip: frozenset[str] = frozenset()
+    workspace_dir: str,
+    profile: str,
+    skip: frozenset[str] = frozenset(),
+    parts: tuple[str, ...] = (),
 ) -> tuple[int, int]:
-    """(services, modules) the profile brings up, read from the shipped Compose fragments.
-    `skip` names services that run no container here (see `inventory.core_inventory`)."""
-    items = [i for i in core_inventory(workspace_dir, {profile}, skip) if profile in i.profiles]
+    """(services, modules) the profile brings up, read from the shipped Compose fragments,
+    together with those of the profiles in `parts`. `skip` names services that run no container
+    here (see `inventory.core_inventory`)."""
+    wanted = {profile, *parts}
+    items = [
+        i for i in core_inventory(workspace_dir, wanted, skip) if not wanted.isdisjoint(i.profiles)
+    ]
     return len(items), len({i.module for i in items})
 
 
@@ -390,6 +531,15 @@ def core_lists_module(workspace_dir: str, name: str) -> bool:
 def _core_switches(module: ModuleDef, workspace_dir: str) -> bool:
     """Whether the core can switch `module` at all (see `ModuleDef.needs_core_entry`)."""
     return not module.needs_core_entry or core_lists_module(workspace_dir, module.name)
+
+
+def _no_switch(module: ModuleDef) -> str:
+    """Why a module the core's table does not list can't be switched."""
+    if module.only_with_core_entry:
+        return gettext("This papAIa core has no switch for %(title)s.") % {
+            "title": gettext(module.title)
+        }
+    return gettext("This papAIa core is too old to switch it from here (it needs 1.11.0).")
 
 
 def conflicting_addons(config_dir: str) -> list[str]:
@@ -432,9 +582,15 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
     manages = core_manages_modules(workspace_dir)
     distributed = nodes.is_distributed(config_dir)
     rows: list[dict[str, object]] = []
-    for module in MODULES:
-        services, modules = service_count(workspace_dir, module.profile)
-        enabled = module.profile in on
+    for listed in MODULES:
+        if listed.only_with_core_entry and not core_lists_module(workspace_dir, listed.name):
+            continue
+        module = installed(listed, workspace_dir)
+        # The switch-off dialog names what stops, so the parts that are on count too.
+        services, modules = service_count(
+            workspace_dir, module.profile, parts=tuple(p for p in module.parts if p in on)
+        )
+        enabled = is_on(module, on)
         if native and module.name == "localai":
             containers, _ = service_count(
                 workspace_dir, module.profile, localai_runtime.NATIVE_SKIPPED_SERVICES
@@ -454,6 +610,8 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
             if module.switchable and not supported
             else ""
         )
+        # LiteLLM stays on while consumers are, or may still be, pointed at it.
+        held = _held_note(module.name, config_dir) if enabled else ""
         rows.append(
             {
                 "name": module.name,
@@ -464,12 +622,13 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
                 # A module that is on can always be switched off, unless the core has no
                 # switch for it at all (the chat before 1.11.0).
                 "switchable": module.switchable
+                and not held
                 and (supported or (enabled and _core_switches(module, workspace_dir))),
                 "supported": supported,
                 "problem": problem,
                 "link": _link(module, config_dir, enabled=enabled),
                 "link_label": gettext(module.link_label) if module.link_label else "",
-                "note": gettext(module.note) if module.note else "",
+                "note": held or (gettext(module.note) if module.note else ""),
                 "mandatory": module.mandatory,
                 "services": services,
                 "modules": modules,
@@ -507,6 +666,122 @@ def _link(module: ModuleDef, config_dir: str, *, enabled: bool) -> str:
         address = surface_address(platform_catalog(config_dir), module.link_surface, config_dir)
         return address or ""
     return module.link if (enabled or not module.link_needs_module) else ""
+
+
+# The note of a module's row while it is the active gateway, and the refusal to switch it off.
+ACTIVE_GATEWAY_NOTE = N_(
+    "%(title)s is the active model gateway. Select the other one as the active gateway before "
+    "switching it off."
+)
+
+
+# The same, while a change away from it has not reached the stack.
+PENDING_SWITCH_NOTE = N_(
+    "%(title)s stays on until the change of the model gateway is complete. Start the stack on "
+    "the Services page."
+)
+# Only the record can be removed by hand.
+PENDING_SWITCH_HINT = N_("If it was started on the host with papaia-ctl, delete %(path)s.")
+
+
+def _held_note(name: str, config_dir: str) -> str:
+    """Why LiteLLM cannot be switched off now, or nothing."""
+    if name != gateway.LITELLM:
+        return ""
+    title = gateway.title(name)
+    if gateway.active_gateway(config_dir) == gateway.LITELLM:
+        return gettext(ACTIVE_GATEWAY_NOTE) % {"title": title}
+    if not gateway_switch.pending(config_dir):
+        return ""
+    note = gettext(PENDING_SWITCH_NOTE) % {"title": title}
+    if gateway_switch.recorded(config_dir) is not None:
+        path = gateway_switch.marker_path(config_dir).as_posix()
+        note = f"{note} {gettext(PENDING_SWITCH_HINT) % {'path': path}}"
+    return note
+
+
+def refuse_active_gateway(name: str, config_dir: str) -> None:
+    """Raises ModuleError for switching off a module consumers are or may be pointed at."""
+    note = _held_note(name, config_dir)
+    if note:
+        raise ModuleError(note)
+
+
+def _unquoted(value: str) -> str:
+    """`value` without the quotes the core's parser of `.env` files takes off."""
+    if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def forwards_confirmation_needed(config_dir: str, workspace_dir: str) -> bool:
+    """Whether a change to agentgateway needs the operator's word that their own reverse proxy
+    no longer forwards to the gateway inside the installation.
+
+    So it is behind an own reverse proxy while the core has no such word stored. A core that
+    has no option for it asks nothing."""
+    if gateway.active_gateway(config_dir) == gateway.AGENTGATEWAY:
+        return False
+    source = Path(workspace_dir).joinpath("papaia", *_CORE_GATEWAY_FILE)
+    try:
+        if f'"{ctl.GATEWAY_FORWARDS_FLAG}"' not in source.read_text(encoding="utf-8"):
+            return False
+    except OSError:
+        return False
+    env = load_env_file(Path(config_dir) / ".env")
+    return (
+        _unquoted(env.get("REVERSE_PROXY_PROVIDER", "")) == "external_proxy"
+        and not _unquoted(env.get(FORWARDS_SETTING, ""))
+    )
+
+
+def forwards_refusal() -> str:
+    """Why the change to agentgateway is not made without that confirmation."""
+    return gettext(
+        "The model gateway was not changed: your reverse proxy may still forward to the gateway "
+        "inside the installation. Remove every forward to port 4000 under any of these names: "
+        "%(names)s. Then confirm it under Active model gateway."
+    ) % {"names": FORWARDS_NAMES}
+
+
+def gateway_selection(config_dir: str, workspace_dir: str) -> dict[str, object] | None:
+    """The choice of the active model gateway as the tab shows it, or None for a core without
+    one (no agentgateway module)."""
+    if not core_lists_module(workspace_dir, gateway.AGENTGATEWAY):
+        return None
+    on = active(config_dir)
+    return {
+        "current": gateway.active_gateway(config_dir),
+        # Asked with the choice of agentgateway.
+        "confirm_forwards": forwards_confirmation_needed(config_dir, workspace_dir),
+        "options": [
+            {
+                "id": name,
+                "title": gateway.title(name),
+                # LiteLLM can be chosen only while its module is on.
+                "available": name != gateway.LITELLM or gateway.LITELLM in on,
+            }
+            for name in (gateway.AGENTGATEWAY, gateway.LITELLM)
+        ],
+    }
+
+
+def validate_gateway(name: str, config_dir: str, workspace_dir: str) -> None:
+    """Raises ModuleError for a gateway that can't be made the active one. The core checks
+    again and knows more (an installed add-on that still needs LiteLLM, for one)."""
+    if not core_lists_module(workspace_dir, gateway.AGENTGATEWAY):
+        raise ModuleError(gettext("This papAIa core has no choice of model gateway."))
+    if name not in gateway.TITLES:
+        raise ModuleError(gettext("Choose the model gateway."))
+    if name == gateway.active_gateway(config_dir):
+        raise ModuleError(
+            gettext("%(title)s is the active model gateway already.")
+            % {"title": gateway.title(name)}
+        )
+    if name == gateway.LITELLM and gateway.LITELLM not in active(config_dir):
+        raise ModuleError(
+            gettext("Switch %(title)s on first.") % {"title": gateway.title(name)}
+        )
 
 
 def operator_file_labels() -> dict[str, dict[str, str]]:
@@ -646,15 +921,13 @@ def check_enable(
 
     `mail_given` says the request carries the mail server (the dialog asks for it when none is
     stored), so the relay is not refused for lacking one."""
-    module = SWITCHABLE[name]
+    module = installed(SWITCHABLE[name], workspace_dir)
     if module.needs_core_modules and not core_manages_modules(workspace_dir):
         raise ModuleError(gettext(
             "This papAIa core is too old to switch it from here (it needs 1.6.0)."
         ))
     if not _core_switches(module, workspace_dir):
-        raise ModuleError(gettext(
-            "This papAIa core is too old to switch it from here (it needs 1.11.0)."
-        ))
+        raise ModuleError(_no_switch(module))
     services, _ = service_count(workspace_dir, module.profile)
     if services == 0:
         raise ModuleError(gettext(
@@ -702,9 +975,8 @@ def validate_scope(
     refuse_native(name, stored_runtime(config_dir))
     module = SWITCHABLE.get(name)
     if module is not None and not _core_switches(module, workspace_dir):
-        raise ModuleError(gettext(
-            "This papAIa core is too old to switch it from here (it needs 1.11.0)."
-        ))
+        raise ModuleError(_no_switch(module))
+    refuse_active_gateway(name, config_dir)
     if scope not in SCOPES:
         raise ModuleError(gettext("Choose what to do with the data and the settings."))
     if scope == SCOPE_KEEP:

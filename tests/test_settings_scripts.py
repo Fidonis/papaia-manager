@@ -10,7 +10,8 @@ converted and run on the CSP build of Alpine.
 
 The browser part serves the manager in the stand-in world (tests/design_serve.py): the
 policy check of MGR-003 (tests/csp_browser.mjs) over both pages, and the paths of the group
-(tests/settings_browser.mjs) in light and dark. It needs the tools of scripts/design-tools.sh.
+(tests/settings_browser.mjs) in light and dark, and the confirmation about an own reverse proxy
+on the Modules tab (tests/gateway_browser.mjs). It needs the tools of scripts/design-tools.sh.
 """
 
 from __future__ import annotations
@@ -63,6 +64,7 @@ STRICT = '<meta name="papaia-csp" content="strict">'
 NODE = shutil.which("node")
 CSP_CHECK = REPO / "tests" / "csp_browser.mjs"
 PATH_CHECK = REPO / "tests" / "settings_browser.mjs"
+GATEWAY_CHECK = REPO / "tests" / "gateway_browser.mjs"
 TOOLS = REPO / ".pk" / "node_modules" / "playwright-core" / "index.mjs"
 ALPINE_CSP = SRC / "app" / "static" / "alpine-csp.min.js"
 
@@ -205,7 +207,9 @@ def test_the_modules_tab_hands_its_values_over_in_an_island(client: TestClient) 
     assert page["revision"] == listed["revision"]
     assert [r["name"] for r in page["rows"]] == [m["name"] for m in listed["modules"]]
     assert page["defaultPorts"] == {"starttls": 587, "tls": 465, "none": 25}
-    assert set(page["offNotes"]) == {"librechat", "rag", "mail", "knowledge-map"}
+    assert set(page["offNotes"]) == {
+        "librechat", "rag", "mail", "knowledge-map", "memory", "litellm"
+    }
     for key in ("offTitle", "confirmDeletion", "switchingOn", "switchingOff", "done", "failed"):
         assert key in page["texts"], key
     # Every switchable toggle is bound by the module; the locked ones stay disabled.
@@ -251,10 +255,8 @@ def _free_port() -> int:
     return port
 
 
-@pytest.fixture(scope="module")
-def served(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
+def _serve(folder: Path, *options: str) -> Iterator[tuple[str, Path]]:
     """The manager of the stand-in world on 127.0.0.1, with Anna's storage state."""
-    folder = tmp_path_factory.mktemp("settings-browser")
     state, log = folder / "storage-state.json", folder / "server.log"
     port = _free_port()
     log_file = log.open("wb")
@@ -266,6 +268,7 @@ def served(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path
             str(port),
             "--storage-state",
             str(state),
+            *options,
         ],
         cwd=SRC,
         stdout=log_file,
@@ -295,6 +298,16 @@ def served(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path
             server.kill()
             server.wait()
         log_file.close()
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
+    yield from _serve(tmp_path_factory.mktemp("settings-browser"))
+
+
+@pytest.fixture(scope="module")
+def served_own_proxy(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[str, Path]]:
+    yield from _serve(tmp_path_factory.mktemp("gateway-browser"), "--own-proxy")
 
 
 _browser = pytest.mark.skipif(
@@ -349,6 +362,29 @@ def test_the_paths_of_the_group_work_in_a_browser(served: tuple[str, Path]) -> N
         text=True,
         check=False,
         timeout=300,
+    )
+    assert done.returncode in (0, 1), done.stdout + done.stderr
+    report = json.loads(done.stdout)
+    failed = [c for c in report["checks"] if not c["ok"]]
+    assert failed == [], json.dumps(failed, indent=2)
+    assert report["errors"] == [], report["errors"]
+    assert report["violations"] == [], report["violations"]
+    assert done.returncode == 0
+
+
+@_browser
+def test_the_confirmation_about_an_own_proxy_works_in_a_browser(
+    served_own_proxy: tuple[str, Path],
+) -> None:
+    base, state = served_own_proxy
+    assert NODE is not None
+    done = subprocess.run(  # noqa: S603 -- fixed argv
+        [NODE, str(GATEWAY_CHECK), "--base-url", base, "--storage-state", str(state)],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=180,
     )
     assert done.returncode in (0, 1), done.stdout + done.stderr
     report = json.loads(done.stdout)

@@ -12,6 +12,190 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.14.0] - 2026-12-29
+
+Manager 1.14.0 supports agentgateway as a second model gateway next to LiteLLM, brings the pages
+of the shared memory, switches the memory module and the web search of papAIa core 1.16.0,
+attaches add-on catalogs through `papaia-ctl` and adds the review of ingested documents. It
+follows 1.13.0.
+
+agentgateway, the memory and the web search without the chat need papAIa core 1.16.0. With an
+older core they are missing or disabled, and the manager works with LiteLLM as before.
+
+### Added
+- With a core that has agentgateway next to LiteLLM, Settings > Modules lists agentgateway as a
+  mandatory component and LiteLLM as a module of its own, and an administrator chooses under
+  *Active model gateway* which of the two takes the model calls. The job stores the choice with
+  the core's `setup --model-gateway` and starts the stack. LiteLLM stays on until a start of the
+  whole stack has succeeded after the change, and cannot be switched off while it is the active
+  gateway. Needs papAIa core 1.16.0 (#358, Fidonis/papaia#1009).
+- The page *Models & Usage*, the overlay editor, the restore selection, the tiles, the services
+  page and the AI map follow the active gateway. agentgateway is read through its read-only
+  manager listener, which names no prices: the price column is missing there, and without a
+  request log database the page lists the models without usage figures (#358).
+- The notification *service is unhealthy* also covers an active agentgateway that does not answer
+  the manager or has not applied its configuration, and names a guard that is down (#358).
+- The dialog that switches LiteLLM off links to a CSV file of the usage LiteLLM recorded, one row
+  per UTC day and model; agentgateway takes over no history (#358).
+- **Memory** pages for the realm role `memory-editor`: the entries of the company and of teams,
+  the suggestions of members, the changes that wait for a second person and who may edit a team.
+  Settings > Installation switches what counts of the memory and, with a core that has these
+  settings, how knowledge comes about by itself. Needs the core profile `memory`
+  (Fidonis/papaia#913).
+- Settings > Modules switches the core module `memory` on and off, with the choice to delete its
+  data and settings when it goes off. Switching it recreates the chat, and switching it off ends
+  with a realm sync. Needs papAIa core 1.16.0 (Fidonis/papaia#913).
+- The *Usage & quality* tab of the AI map says in one line how many days question texts are kept
+  or that none are recorded, and why: set by the operator, professional secrecy, or the standard
+  setting. The map server's own value is the one shown; where the render's settings name another,
+  the line says that it applies after a restart. It needs a core that writes `telemetry` into
+  `knowledge-map/lints.yaml` (Fidonis/papaia#1007); with an older core the tab is unchanged. The
+  learning mode *off* is described as recording no question texts instead of nothing, because the
+  map server still records results without text.
+- The AI map's **Usage & quality** tab can show the last 30 days besides the last 14, says when the
+  map server records nothing or keeps fewer days than chosen, and offers the questions that got no
+  source as a CSV download (`GET /api/v1/knowledge-map/unmatched.csv?days=14|30&confirm_no_personal_data=true`,
+  audited as `knowledge-map.export`). The list is the map server's own aggregate: it masks contact
+  details and long numbers but not names, so the download needs the confirmation that the list names no
+  person. Floor, profile minimum, limit and covered days are columns of the file.
+- The AI map's governance export offers a reachability report as `reachability.json` and
+  `reachability.csv`: per role, source and access path the class, personal data, record-of-processing
+  reference and exceptions, and a separate table of the model routes with class and tier. What the
+  inputs do not state reads `not determined`, missing inputs are named, and the report says that it
+  documents configuration and is no proof of enforcement. Its content hash is written to the audit
+  log, and posting an earlier report adds a `changes` section. What it does not show (roles
+  recorded in the map and not the rights in the target systems, servers set up only in the
+  workplace, access through agents, the chat not bound to the map) is stated first in both files
+  and next to the export buttons.
+- An ingest job has a tab *Quality* with the documents waiting for a decision, the ones with a
+  quality flag and the block list. An administrator approves or rejects documents, removes them
+  from the index for good and allows them again; the job editor offers *Approval before
+  indexing*. Needs an ingester that reports `quality`, `review` and `blocks` (#334).
+- A run of a gold set also reports Recall@k and nDCG@k, records what it was measured under
+  (embedding model, number of chunks and, as far as the search server reports them, kind of
+  search and reranking) and says how many questions came better or worse than in the run before
+  with the same questions. With k above 10 a run asks for
+  k hits; before, Hit@k was counted over ten.
+- The job editor knows two settings of qdrant-ingest 1.5.0: indexing the files inside ZIP archives
+  (`expand_archives`) and adding the full-text index to an existing collection
+  (`target.text_index`). They are offered when the ingester announces them.
+- The page **Outside access** (Monitor) shows which service may reach what outside the
+  installation: the allow lists of papaia-egress, and the services that have a way out of their
+  own, which no list limits.
+- While the RAG system is on, the manager writes `platform/rag-collections.json` for the
+  knowledge map of the core: data class, read roles and last successful ingest run of each
+  collection that an ingest job fills (Fidonis/papaia#951). While the map runs, a change of
+  classes, of roles or of the day of a last run queues a render of it
+  (`papaia-ctl start --profiles=knowledge-map`), without anyone asking for it; a stopped map is
+  not started.
+- The uninstall dialog, the rollback dialog and the upgrade review offer to delete the realm roles
+  an add-on leaves behind. They show the roles `papaia-ctl` would delete, each with its users,
+  groups and the composite roles that contain it. The box is never ticked by itself,
+  `--delete-roles` is passed only for a confirmation of exactly that list, and giving it needs
+  `MANAGER_IDENTITY_ADMIN_ROLE`. The uninstall needs papAIa core 1.15.0 or newer, upgrade and
+  rollback a core that lists the roles a version drops; with an older core everything behaves as
+  before (Fidonis/papaia#903).
+- The install notes of an add-on (`install_notes`, the steps to do by hand) are listed on the
+  page of the installed add-on; an install started from a gallery card links to them, and the
+  review of an upgrade lists the ones the new version adds (Fidonis/papaia#243).
+- With papAIa core 1.15.0, catalogs are attached, confirmed, refreshed and detached through
+  `papaia-ctl catalog`. The dialog shows publisher, claimed namespaces, signing key and warnings
+  before anything is accepted (#338).
+- The install dialog and the upgrade review show the names an add-on brings (realm roles, service
+  accounts, audiences, images, source and content, and on an upgrade what changes). The confirmation
+  passes the hash of exactly what was shown to `papaia-ctl`; a namespace or name that is refused is
+  shown with the reason (#338).
+- A box, never ticked by itself, accepts images the signed bill of materials does not list, which an
+  add-on of another publisher needs (#338).
+
+### Changed
+- The catalog declaration names `rag.uploads` at `https://manager-tls:8443`, the TLS
+  bridge the core runs in front of the manager, so that a caller can send a person's token
+  (Fidonis/papaia#952). The manager's own pages keep their address.
+- The manager runs papaia-kit 0.6.0 in place of 0.4.0.
+  Where the sidebar scrolls in a low window, a band at its edge shows that more
+  entries lie beyond it.
+  Kit 0.6.0 is a visual release: the modules of a suite that render kit UI move to it
+  together.
+- Development only: `soupsieve` 4.1.6 (#367).
+
+### Fixed
+- Saving a job, a location or the catalog defaults no longer removes a setting of a newer ingester
+  that the manager does not know. The save is refused and names the setting; the file stays as it is.
+- Changing the active model gateway to agentgateway works behind a reverse proxy of your own.
+  Settings > Modules asks to confirm that the proxy no longer forwards to port 4000 of
+  `litellm`, `model-gateway` or `agentgateway`, and hands that to the core's `setup`; without
+  the confirmation the gateway is not switched (Fidonis/papaia#1042).
+- Web search on Settings > Modules follows the core 1.16.0, where it has the profile
+  `web-search` and works without the chat: the switch no longer asks for LibreChat, an
+  installation that still lists `librechat-websearch` shows it as on, switching it off stops the
+  chat's and the workplace's parts too and switching it recreates the workplace and its
+  database container, which the row says. The SearXNG
+  overlay restarts the new profile. With an older core the web search stays the chat's
+  (Fidonis/papaia#925).
+- Accepting a suggestion of the map server (example question, "not here", authoritative source) for
+  an entry of your own now writes the change into `sources.yaml`, where the entry editor keeps the
+  entry. Before, it went into `overrides.yaml`, whose lists win over the entry at render, so a
+  later change of the same field in the editor was saved ("Saved") but never reached the map.
+  Entries an add-on, a module or the inventory declares are still changed by an override.
+- An own entry that already has such an override (from a suggestion accepted with an earlier
+  release) shows in the editor what applies, is saved into that override like a declared entry
+  (changed fields marked, "reset" removes one from it), and a suggestion for a field the override
+  holds is accepted into it, so nothing is lost and what the page confirms is what the map renders.
+  **Remove adjustment** takes the whole override away, fields the form does not show included; the
+  entry itself can be removed after that. A change of either file by someone else while the form is
+  open is refused as a conflict.
+- Accepting a suggestion that changed after the list was read (the map server offers the second
+  suggestion of an entry under a new id once the first was accepted) answers 409 with a text and
+  the page reloads the list, instead of "Unknown suggestion".
+- Install and upgrade requests are checked for the format of the add-on name and of the
+  reviewed revision; other values are refused with 422.
+- An encrypted restore point is no longer offered for restore in the browser: the page shows the
+  command for the host, and the API answers 409 `restore_point_encrypted` before a runner or job
+  starts, also for the data rollback of an add-on. The way back shown after an interrupted
+  upgrade reads the key from standard input for such a point.
+- The way back shown after an interrupted upgrade names the step that builds the runtime
+  environment of the earlier release after the checkout. Without it that release's `papaia-ctl`
+  refused the `restore` or `start` that follows.
+- The AI map's **Usage & quality** tab no longer says that learning mode `off` records nothing:
+  only question texts are left out. The note to the list of unanswered questions says that
+  questions recorded before can still show until their retention period ends, instead of calling
+  the list empty (Fidonis/papaia#1007).
+- The AI map editor reads `required_roles` written as one text as that one role, also on an access
+  path, and refuses to save an entry whose value holds no role name. The marker the core's map
+  shows for such a value is not offered as a role. Role names are saved as written, a role typed
+  but not confirmed with Enter is saved with the entry, and a save that does not send the roles
+  or access paths of an entry keeps them. Saving a reference keeps its access paths.
+
+### Upgrade notes
+- A catalog the manager already lists keeps working as before until it is attached (**Attach** on the
+  Catalogs page). With core 1.15.0 a catalog added from now on is attached.
+- Check on the **Collections** page that the data class stored for each existing collection fits its
+  content, and change it there where it does not. The dialog for a new collection preselects
+  `internal`.
+
+### Notes
+- New settings, all optional: `PAPAIA_MODEL_GATEWAY`, `PAPAIA_MODEL_GATEWAY_URL`,
+  `AGENTGATEWAY_ADMIN_URL`, `AGENTGATEWAY_MANAGER_READ_KEY` and `MEMORY_URL`. The core sets them;
+  without the first one in the root `.env` the manager works with LiteLLM, as before.
+- A change of the model gateway has no check in advance: a refusal of the core's `setup` shows in
+  the job log and nothing is changed. After a `papaia-ctl start` on the host the record
+  `manager/gateway-switch.json` of an open change has to be deleted by hand.
+- Not offered in the manager yet, to be set with `papaia-ctl`: the core settings
+  `work.web_search_default`, `memory.modules` and `memory.modules_off`, and the `setup` options
+  `--rag-docling` and `--reranker-model`.
+- The restore selection shows the volumes of the memory's database (`memory-pgdata`) and of the
+  web search's log (`papaia-websearch-audit`) under a name made from the volume's, without a
+  description.
+- **Roll back** of an add-on passes no confirmation of names. Where the core asks for one, the job
+  ends with the core's message and changes nothing.
+- **Known issue:** the image still contains the Docker Compose plugin 5.8.1 from Docker's APT
+  repository, the newest there for both platforms. It is built with Go 1.27.4 and
+  `golang.org/x/net` 0.60.0, which have high-severity advisories: CVE-2026-78661 (fixed in
+  `golang.org/x/net` 0.62.0), CVE-2026-97044 (fixed in `golang.org/x/net` 0.64.0 and Go 1.27.5),
+  and CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053 (fixed in Go 1.27.5). The
+  plugin runs only the `papaia-ctl` calls of the operator inside the manager.
+
 ## [1.13.0] - 2026-12-23
 
 Manager 1.13.0 brings the RAG administration, refreshes the add-on catalogs in the background and

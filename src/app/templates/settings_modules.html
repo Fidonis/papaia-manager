@@ -66,7 +66,7 @@
           {% endif %}
 
           {# A native LocalAI asks nothing here: it is switched on the Mac (the row's note). #}
-          {% if row.name in ("localai", "rag", "voice", "mail") and row.runtime != "native" %}
+          {% if row.name in ("localai", "rag", "voice", "mail", "litellm") and row.runtime != "native" %}
           {# What `setup` asks when the module is switched on and its settings are missing. Inline
              under the row, not in a dialog: it reads the same on a phone as on a desktop. #}
           <div id="panel-{{ row.name }}" class="mt-3 hidden space-y-3 border-t border-dashed border-base-300 pt-3">
@@ -183,9 +183,63 @@
     </div>
   </section>
 
+  {% if gateway_choice %}
+  <section id="model-gateway" class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-3 px-6 py-5">
+      <h2 class="font-brand text-lg font-bold">{% trans %}Active model gateway{% endtrans %}</h2>
+      <p class="text-sm text-pk-text-muted">
+        {% trans %}The gateway that takes every model call. Changing it starts the stack again, issues the module keys for the other gateway and restarts add-ons whose key changes; chat and other services are briefly interrupted.{% endtrans %}
+      </p>
+      <fieldset class="flex flex-col gap-2">
+        <legend class="sr-only">{% trans %}Active model gateway{% endtrans %}</legend>
+        {% for option in gateway_choice.options %}
+        <label class="flex cursor-pointer items-center gap-3 text-sm">
+          <input type="radio" name="model-gateway" class="radio radio-sm" value="{{ option.id }}"
+                 {% if option.id == gateway_choice.current %}checked{% endif %}
+                 {% if not option.available %}disabled{% endif %}>
+          <span class="font-semibold">{{ option.title }}</span>
+          {% if not option.available %}<span class="text-xs text-pk-text-muted">{% trans %}switch it on first{% endtrans %}</span>{% endif %}
+        </label>
+        {% endfor %}
+      </fieldset>
+      {% if gateway_choice.confirm_forwards %}
+      {# Behind an own reverse proxy the core moves to agentgateway only with the operator's
+         word. Shown while agentgateway is picked, and never ticked to begin with. The names of
+         the proxy's settings stay outside the texts of the catalogue. #}
+      <fieldset id="gateway-forwards" class="hidden min-w-0 rounded-lg border border-base-300 p-3">
+        <legend class="px-1 text-sm font-medium">{% trans %}Your reverse proxy{% endtrans %}</legend>
+        <p class="text-xs text-pk-text-muted">{% trans names=forward_names %}Before the switch, remove every forward of your reverse proxy to port 4000 of the gateway inside the installation, under any of these names: {{ names }}. Calls through such a forward can count as calls from inside, where the master key works for embeddings and reranking. Such forwards are, for example:{% endtrans %}</p>
+        <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-pk-text-muted">
+          <li>{% trans %}a plain forward, to any of the three names:{% endtrans %} <code class="break-words">proxy_pass http://litellm:4000;</code></li>
+          <li>{% trans %}a server group named after one of them:{% endtrans %} <code class="break-words">upstream litellm {}</code></li>
+          <li>{% trans %}a proxy that adds no other forwarding header than these:{% endtrans %} <code class="break-words">Via</code>, <code class="break-words">X-Forwarded-Port</code>, <code class="break-words">X-Forwarded-Scheme</code>, <code class="break-words">X-Forwarded-Server</code></li>
+          <li>{% trans %}a proxy that only sets this line, when a client sends one of the three names as the host:{% endtrans %} <code class="break-words">proxy_set_header Host $host;</code></li>
+          <li>{% trans %}a proxy that sends one of the three names as the host and passes on this header of the client:{% endtrans %} <code class="break-words">Connection</code></li>
+        </ul>
+        <p class="mt-2 text-xs text-pk-text-muted">{% trans %}The forward for the public address of agentgateway (port 15002) stays.{% endtrans %}</p>
+        <label class="mt-3 flex cursor-pointer items-start gap-3">
+          <input id="gateway-forwards-input" type="checkbox" class="checkbox checkbox-sm mt-0.5" autocomplete="off">
+          <span class="min-w-0 text-sm">
+            <span class="block font-medium">{% trans names=forward_names %}My reverse proxy no longer forwards to port 4000 under any of these names: {{ names }}{% endtrans %}</span>
+            <span class="block text-xs text-pk-text-muted">{% trans %}Without this confirmation the gateway is not switched.{% endtrans %}</span>
+          </span>
+        </label>
+      </fieldset>
+      {% endif %}
+      <div>
+        <button type="button" class="btn btn-primary btn-sm" data-gateway-go disabled>{% trans %}Switch gateway{% endtrans %}</button>
+      </div>
+    </div>
+  </section>
+
+  <p class="text-xs text-pk-text-muted">
+    {% trans %}Keycloak, Nginx Proxy Manager, oauth2-proxy and agentgateway are part of every installation and can't be switched off.{% endtrans %}
+  </p>
+  {% else %}
   <p class="text-xs text-pk-text-muted">
     {% trans %}Keycloak, Nginx Proxy Manager, oauth2-proxy and LiteLLM are part of every installation and can't be switched off.{% endtrans %}
   </p>
+  {% endif %}
 </div>
 
 <dialog id="module-off-dialog" class="modal">
@@ -221,6 +275,11 @@
 
     <p id="module-off-note" class="mt-3 hidden text-xs text-pk-text-muted"></p>
 
+    <p id="module-off-export" class="mt-3 hidden text-xs">
+      <a class="link" href="/api/v1/models/usage/litellm.csv" target="_blank" rel="noopener">{% trans title="LiteLLM" %}Download the usage recorded by {{ title }} (CSV){% endtrans %}</a>
+      <span class="block text-pk-text-muted">{% trans %}Figures per day and model, not per user or key. Deleting the data removes them.{% endtrans %}</span>
+    </p>
+
     <div class="modal-action">
       <button id="module-off-cancel" type="button" class="btn btn-ghost btn-sm">{% trans %}Cancel{% endtrans %}</button>
       <button type="button" id="module-off-go" class="btn btn-primary btn-sm">{% trans %}Switch off{% endtrans %}</button>
@@ -235,12 +294,15 @@
 {{ data_island("mgr-settings-modules", {
   "revision": revision,
   "rows": module_rows,
+  "gateway": gateway_choice,
   "defaultPorts": default_ports,
   "offNotes": {
-    "librechat": _('The web search goes off with it, and nobody can sign in to the chat until it is switched on again. The realm is synced.'),
+    "librechat": _('The chat’s web search goes off with it, and nobody can sign in to the chat until it is switched on again. The realm is synced.'),
+    "litellm": _('agentgateway is recreated and then also answers under the host name of this gateway, for add-ons that still use it.'),
     "rag": _('LibreChat is recreated without the RAG tools. The documents folder is never deleted.'),
     "mail": _('Keycloak loses the mail server it was given, so password mails and “email a link” stop working. The server settings can stay for later.'),
     "knowledge-map": _('LibreChat is recreated without the tools of the map, and the AI map page is hidden while the module is off.'),
+    "memory": _('Models stop receiving the entries, and nobody can edit them until the memory is switched on again.'),
   },
   "texts": {
     "questionHint": _('The same question as papaia-ctl setup. The default is derived from this stack\'s address; change it if the service is reached under another one.'),
@@ -270,6 +332,7 @@
     "switchOff": _('Switch off'),
     "switchingOn": _('Switching {module} on …'),
     "switchingOff": _('Switching {module} off …'),
+    "switchingGateway": _('Making {title} the active model gateway …'),
     "done": _('Done'),
     "failed": _('The change failed. The log is above.'),
   },

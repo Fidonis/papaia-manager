@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.core import backups
 from app.core.state import load_deployment_yaml
 from app.i18n import N_, current_locale, gettext
 
@@ -981,6 +982,21 @@ def recovery_from_log(log: str) -> str:
     return ""
 
 
+def _restore_step(ctl: Path, config_dir: str, restore_point: str) -> list[str]:
+    """The restore line of the way back. papaia-ctl restores an encrypted point only with the
+    private key, so that line reads it from standard input."""
+    backup_dir = backups.resolve_backup_dir(config_dir)
+    point = backups.find_restore_point(backup_dir, restore_point)
+    if point is not None and backups.is_encrypted(
+        point, backups.snapshot_manifest(backup_dir, restore_point)
+    ):
+        return [
+            "    # encrypted restore point: paste the private key, then press Ctrl-D",
+            f"    bash {backups.host_restore_command(ctl, config_dir, point)}",
+        ]
+    return [f"    bash {ctl} restore --restore-point={restore_point} --config-dir={config_dir}"]
+
+
 def synthetic_recovery(
     version: VersionState,
     *,
@@ -1025,11 +1041,12 @@ def synthetic_recovery(
         "",
         gettext("To go back to %(frm)s:") % {"frm": frm},
         f"    git -C {repo} checkout v{frm}",
+        # The older papaia-ctl refuses `restore` and `start` on the runtime environment of the
+        # target release. `setup --help` builds its own and changes nothing else.
+        f"    bash {ctl} setup --help >/dev/null  # builds the runtime environment of {frm}",
     ]
     if restore_point:
-        lines.append(
-            f"    bash {ctl} restore --restore-point={restore_point} --config-dir={config_dir}"
-        )
+        lines += _restore_step(ctl, config_dir, restore_point)
     else:
         lines.append(f"    bash {ctl} start --addons --config-dir={config_dir}")
     lines += [

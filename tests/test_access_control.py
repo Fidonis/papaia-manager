@@ -75,6 +75,7 @@ ADMIN_PAGES = [
     "/mail",
     "/mail/server",
     "/models",
+    "/outgoing",
     "/rag/overview",
     "/rag/search",
     "/services",
@@ -131,6 +132,8 @@ ADMIN_PARTIALS = [
 ]
 ADMIN_APIS = [
     "/api/v1/addons",
+    "/api/v1/addons/paperless/rollback-roles",
+    "/api/v1/addons/paperless/uninstall-roles",
     "/api/v1/addons/upgrades",
     "/api/v1/audit",
     "/api/v1/audit/export",
@@ -191,9 +194,11 @@ ADMIN_WRITE_APIS = [
     "/api/v1/addons/paperless/upgrade",
     "/api/v1/addons/paperless/upgrade-plan",
     "/api/v1/addons/paperless/rollback",
+    "/api/v1/addons/paperless/uninstall",
     "/api/v1/audit/prune",
     "/api/v1/config/modules/localai/enable",
     "/api/v1/config/modules/localai/disable",
+    "/api/v1/config/gateway",
     "/api/v1/config/overlay/librechat/check",
     "/api/v1/config/overlay/librechat/preview",
     "/api/v1/config/overlay/librechat/rollback",

@@ -28,11 +28,14 @@ Usage (from the repository root):
   uv run --project src python tests/design_serve.py --port PORT \
       --storage-state [PERSON=]FILE [--storage-state PERSON=FILE ...] [--rag-catalog]
   uv run --project src python tests/design_serve.py --port PORT --storage-state FILE \
-      [--mail-relay] [--with-backups]
+      [--mail-relay] [--with-backups] [--own-proxy]
   uv run --project src python tests/design_serve.py --list-persons
   uv run --project src python tests/design_serve.py --list-pages [--person PERSON]
 A FILE without a person is Anna's. --mail-relay serves a core with the mail relay switched on
 and set up (design_world.add_mail_relay), for the browser check of the Mail page.
+--own-proxy serves a core with agentgateway behind a reverse proxy of the operator's own
+(design_world.add_own_proxy_gateway), for the browser path of that confirmation
+(tests/gateway_browser.mjs).
 --with-backups adds the restore points of design_world.BACKUPS (the browser path of the
 backup page, tests/backup_browser.mjs).
 --with-ingest puts the fake ingester of tests/design_ingest.py behind the manager (the browser
@@ -40,6 +43,8 @@ path of the ingest lists, tests/ingest_browser.mjs).
 --docker-delay SECONDS makes the stand-in wait that long before each answer (a slow host);
 --docker-images COUNT serves a synthetic set of that many images (a host with many images).
 Both default to the small, fast set.
+--fresh-sign-in signs the persons in as if they had just confirmed their sign-in (the browser
+path of the memory pages, tests/memory_browser.mjs).
 """
 
 from __future__ import annotations
@@ -50,6 +55,7 @@ import os
 import secrets
 import sys
 import tempfile
+import time
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
@@ -87,14 +93,17 @@ def design_persons(pages_file: Path = PAGES_FILE) -> list[str]:
 
 
 def write_storage_state(
-    path: Path, *, port: int, secret: str, person: str = "anna", username: str | None = None
+    path: Path, *, port: int, secret: str, person: str = "anna", username: str | None = None,
+    **session: object,
 ) -> None:
     """A Playwright storage state with the session cookie of `person` for 127.0.0.1:<port>;
-    `username` is the name the frame shows (design_world.session_cookie)."""
+    `username` is the name the frame shows (design_world.session_cookie), `session` holds
+    further values of the session."""
     cookie = {
         "name": design_world.SESSION_COOKIE,
         "value": design_world.session_cookie(
-            secret, roles=design_world.PERSONS[person], person=person, username=username
+            secret, roles=design_world.PERSONS[person], person=person, username=username,
+            **session,
         ),
         "domain": "127.0.0.1",
         "path": "/",
@@ -181,6 +190,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--person", type=_person, help="with --list-pages: only this person's")
     parser.add_argument("--mail-relay", action="store_true", help="a core with the mail relay on")
     parser.add_argument(
+        "--own-proxy", action="store_true",
+        help="a core with agentgateway behind a reverse proxy of the operator's own",
+    )
+    parser.add_argument(
         "--with-backups", action="store_true", help="give the world restore points to list"
     )
     parser.add_argument(
@@ -194,6 +207,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--docker-images", type=_count, default=0, help="images of a large synthetic set"
+    )
+    parser.add_argument(
+        "--fresh-sign-in", action="store_true", help="the persons confirmed their sign-in just now"
     )
     args = parser.parse_args(argv)
     if args.list_persons:
@@ -210,6 +226,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     design_world.add_core_compose(workspace)
     if args.mail_relay:
         design_world.add_mail_relay(config, workspace)
+    if args.own_proxy:
+        design_world.add_own_proxy_gateway(config, workspace)
     if args.with_backups:
         design_world.seed_backups(config, root)
     secret = secrets.token_urlsafe(32)
@@ -241,7 +259,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         design_ingest.seed(config)
         design_ingest.stand_ins(app, config)
     for person, state in args.storage_state:
-        write_storage_state(state, port=args.port, secret=secret, person=person)
+        fresh = {"step_up_at": int(time.time())} if args.fresh_sign_in else {}
+        write_storage_state(state, port=args.port, secret=secret, person=person, **fresh)
     # The asyncio loop: uvloop resolves and connects past Python's socket layer and the guard.
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", loop="asyncio")
     return 0

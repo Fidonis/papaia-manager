@@ -42,7 +42,7 @@ import yaml
 from papaia_kit.correlation import new_correlation_id
 
 from app.config import Settings
-from app.core import kit_audit, nodes
+from app.core import core_catalogs, kit_audit, nodes
 from app.core.addon_upgrades import invalidate_outdated_count
 from app.core.audit import redact_params, write_audit_entry
 from app.core.backup_run import blocking_runner
@@ -78,6 +78,8 @@ class CatalogState:
     error: str | None = None
     error_at: datetime | None = None
     trigger: str | None = None
+    # What an attached catalog wants confirmed; nothing of it was taken over.
+    pending: str | None = None
 
     @property
     def failing(self) -> bool:
@@ -126,12 +128,14 @@ def load_state(config_dir: str) -> dict[str, CatalogState]:
             continue
         error = entry.get("error")
         trigger = entry.get("trigger")
+        pending = entry.get("pending")
         states[name] = CatalogState(
             last_attempt=_parse_time(entry.get("last_attempt")),
             last_ok=_parse_time(entry.get("last_ok")),
             error=error if isinstance(error, str) else None,
             error_at=_parse_time(entry.get("error_at")),
             trigger=trigger if isinstance(trigger, str) else None,
+            pending=pending if isinstance(pending, str) else None,
         )
     return states
 
@@ -149,6 +153,7 @@ def _save_state(config_dir: str, states: dict[str, CatalogState]) -> None:
                     "error": state.error,
                     "error_at": _iso(state.error_at),
                     "trigger": state.trigger,
+                    "pending": state.pending,
                 }.items()
                 if value is not None
             }
@@ -178,6 +183,7 @@ def record_result(
     trigger: str,
     at: datetime,
     error: str | None = None,
+    pending: str | None = None,
 ) -> None:
     """Write one attempt into the record: a success when `error` is None, a failure else.
 
@@ -188,7 +194,9 @@ def record_result(
         states = load_state(config_dir)
         previous = states.get(name, CatalogState())
         if error is None:
-            states[name] = CatalogState(last_attempt=at, last_ok=at, trigger=trigger)
+            states[name] = CatalogState(
+                last_attempt=at, last_ok=at, trigger=trigger, pending=pending
+            )
         else:
             states[name] = CatalogState(
                 last_attempt=at,
@@ -196,6 +204,7 @@ def record_result(
                 error=error,
                 error_at=at,
                 trigger=trigger,
+                pending=previous.pending,
             )
         _save_state(config_dir, states)
     except OSError:
@@ -434,6 +443,23 @@ class CatalogRefresher:
         return _refresh
 
 
+async def _refresh_attached(
+    settings: Settings, catalog: Catalog, log: Callable[[str], None]
+) -> str | None:
+    """`papaia-ctl catalog refresh`, which takes over only what needs no confirmation; what
+    else there is, or None. Nothing here confirms."""
+    outcome = await core_catalogs.refresh(
+        catalog.name,
+        workspace_dir=settings.papaia_workspace_dir,
+        config_dir=settings.papaia_config_dir,
+    )
+    if outcome.status != "confirmation_required":
+        return None
+    pending = ", ".join(str(r) for r in outcome.document.get("reasons") or [])
+    log(f"[warn] catalog {catalog.name!r}: nothing was changed, it wants a confirmation: {pending}")
+    return pending or outcome.status
+
+
 async def refresh_catalogs(
     settings: Settings,
     catalogs: list[Catalog],
@@ -460,18 +486,24 @@ async def refresh_catalogs(
             continue
         log(f"[info] refreshing catalog {catalog.name!r} from {catalog.url} ({trigger})")
         error: str | None = None
+        pending: str | None = None
         try:
-            for line in await refresh_catalog_clone(
-                catalog, settings.papaia_workspace_dir, git_timeout=git_timeout
-            ):
-                log(line)
+            if catalog.core is not None:
+                pending = await _refresh_attached(settings, catalog, log)
+            else:
+                for line in await refresh_catalog_clone(
+                    catalog, settings.papaia_workspace_dir, git_timeout=git_timeout
+                ):
+                    log(line)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             error = short_error(exc)
             failed += 1
             log(f"[warn] catalog {catalog.name!r} not refreshed: {error}")
-        record_result(config_dir, catalog.name, trigger=trigger, at=clock(), error=error)
+        record_result(
+            config_dir, catalog.name, trigger=trigger, at=clock(), error=error, pending=pending
+        )
         params: dict[str, Any] = {"trigger": trigger}
         if catalog.url:
             params["url"] = catalog.url
@@ -486,6 +518,7 @@ async def refresh_catalogs(
             job_id=job_id,
             result="ok" if error is None else "error",
         )
+    await core_catalogs.sync_attached(config_dir, settings.papaia_workspace_dir)
     invalidate_outdated_count()
     log("[info] done" if not failed else f"[info] done, {failed} catalog(s) not refreshed")
     return failed

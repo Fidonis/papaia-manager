@@ -354,7 +354,10 @@ def test_the_add_on_upgrade_hands_its_values_over_in_an_island(client: TestClien
     page = json.loads(_markup(body).islands["mgr-addon-upgrade"])
     assert page["name"] == ADDON
     assert isinstance(page["supported"], bool)
-    assert page["texts"] == {"upgradeTo": "Upgrade to {version}"}
+    assert page["texts"] == {
+        "upgradeTo": "Upgrade to {version}",
+        "confirmUpgradeTo": "Confirm and upgrade to {version}",
+    }
     assert 'x-data="addonUpgrade"' in body
     assert 'x-init="load()"' in body
     assert 'x-text="applyLabel"' in body

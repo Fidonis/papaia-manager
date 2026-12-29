@@ -40,17 +40,22 @@ content is never written to the job log or the audit log.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
+from app.core import gateway, gateway_switch, nodes, runner, services
 from app.core import knowledge_map as km
-from app.core import nodes, services
 from app.core.audit import write_audit_entry
 from app.core.config import history, modules, overlay
 from app.core.ctl import (
     CtlError,
+    GatewaySetup,
     ModuleSetup,
     SmtpSetup,
     run_core_verb,
+    run_gateway_setup,
     run_module_purge,
     run_module_setup,
     run_smtp_setup,
@@ -69,10 +74,11 @@ APPLY_ACTION = "config-overlay-apply"
 DISCARD_ACTION = "config-overlay-discard"
 ROLLBACK_ACTION = "config-overlay-rollback"
 CHAT_TOOLS_ACTION = "config-chat-tools-apply"
+GATEWAY_ACTION = "config-gateway-select"
 
 CONFIG_ACTIONS = (
     ENABLE_ACTION, DISABLE_ACTION, APPLY_ACTION, DISCARD_ACTION, ROLLBACK_ACTION,
-    CHAT_TOOLS_ACTION,
+    CHAT_TOOLS_ACTION, GATEWAY_ACTION,
 )
 
 # How long a recreated group gets to report healthy, and how often it is looked at.
@@ -282,7 +288,10 @@ async def _recreate(
     active = modules.active(config_dir)
     for profile in profiles:
         if profile not in active:
-            ctx.log(f"[info] {profile} is not switched on; not recreated")
+            # agentgateway is mandatory where the core has it, so off means an older core,
+            # which the job log should not name it on.
+            if profile != gateway.AGENTGATEWAY:
+                ctx.log(f"[info] {profile} is not switched on; not recreated")
             continue
         flag = f"--profiles={profile}"
         await _verb(
@@ -296,6 +305,31 @@ async def _recreate(
             config_dir=config_dir,
             skipped=skipped,
         )
+
+
+async def _start_parts(
+    ctx: JobContext,
+    definition: modules.ModuleDef,
+    *,
+    workspace_dir: str,
+    config_dir: str,
+    skipped: list[str],
+) -> None:
+    """In a distributed installation a part of the module can be placed away from it (the web
+    search's server for the workplace runs on the controller), while the `start` of the module
+    runs on the module's own node. Such a part gets a `start` of its own."""
+    active = modules.active(config_dir)
+    home = nodes.profile_node(config_dir, definition.profile)
+    for part in definition.parts:
+        if part in active and nodes.profile_node(config_dir, part) != home:
+            await _verb(
+                ctx,
+                "start",
+                f"--profiles={part}",
+                workspace_dir=workspace_dir,
+                config_dir=config_dir,
+                skipped=skipped,
+            )
 
 
 async def _start(
@@ -351,7 +385,7 @@ def enable_callback(
 
     `public_url` and `mail` are the answers to what `setup` asks for the module (its public
     URL, the mail server); they are only given when the settings were missing."""
-    definition = modules.SWITCHABLE[module]
+    definition = modules.installed(modules.SWITCHABLE[module], workspace_dir)
     spec = _setup_spec(
         module, enable=True, variant=variant, public_url=public_url, mail=mail
     )
@@ -380,6 +414,13 @@ def enable_callback(
                 ctx,
                 module,
                 flag,
+                workspace_dir=workspace_dir,
+                config_dir=config_dir,
+                skipped=skipped,
+            )
+            await _start_parts(
+                ctx,
+                definition,
                 workspace_dir=workspace_dir,
                 config_dir=config_dir,
                 skipped=skipped,
@@ -415,6 +456,11 @@ def enable_callback(
             workspace_dir=workspace_dir,
             slow_start=definition.slow_start,
         )
+        for part in definition.parts:
+            if problem is None and part in modules.active(config_dir):
+                problem = await wait_healthy(
+                    ctx, part, config_dir=config_dir, workspace_dir=workspace_dir
+                )
         write_audit_entry(
             config_dir,
             user=user,
@@ -461,7 +507,7 @@ def disable_callback(
     `keep` leaves the data and the settings, `data` deletes the module's volumes, `all` the
     volumes and the settings too. `operator_files` also deletes the files an administrator
     wrote for the module, whatever the scope, and this manager's history of them."""
-    definition = modules.SWITCHABLE[module]
+    definition = modules.installed(modules.SWITCHABLE[module], workspace_dir)
     delete_data = scope in (modules.SCOPE_DATA, modules.SCOPE_ALL)
     delete_config = scope == modules.SCOPE_ALL
     params: dict[str, Any] = {"module": module, "scope": scope}
@@ -470,13 +516,22 @@ def disable_callback(
 
     async def _callback(ctx: JobContext) -> None:
         skipped: list[str] = []
+        # Before anything is stopped: the gateway may have been switched on the host since the
+        # job was queued, and `setup` would only refuse after the containers are gone.
+        await gateway_switch.settle(config_dir)
+        try:
+            modules.refuse_active_gateway(module, config_dir)
+        except modules.ModuleError as exc:
+            raise SetupRefusedError(str(exc)) from exc
         # Stopped while the profile is still active: once `setup` has removed it, Compose no
         # longer knows what to stop. `--volumes` takes the anonymous volumes of the containers
         # with them, which only the `down` that removes the containers can do.
-        # The profiles `setup` takes out with this one (the chat's web search) go the same way.
+        # The profiles `setup` takes out with this one (the chat's web search, the web search's
+        # own parts) go the same way.
         on = modules.active(config_dir)
-        if definition.profile in on:
-            profiles = [definition.profile, *(p for p in definition.takes_along if p in on)]
+        if modules.is_on(definition, on):
+            others = (*definition.takes_along, *definition.parts)
+            profiles = [definition.profile, *(p for p in others if p in on)]
             flags = [
                 "--clean-up",
                 *(["--volumes"] if delete_data else []),
@@ -534,6 +589,126 @@ def disable_callback(
         if skipped:
             raise hook_nodes_failed(skipped)
         ctx.log("[info] done")
+
+    return _callback
+
+
+# ---------------------------------------------------------------------------
+# The active model gateway
+# ---------------------------------------------------------------------------
+
+
+async def _start_stack(*, workspace_dir: str, config_dir: str) -> None:
+    """`papaia-ctl start` of the whole stack, detached: it can recreate this container."""
+    existing = await runner.find_runner(runner.STACK_KIND)
+    if existing is not None:
+        if existing.is_running:
+            raise runner.RunnerError(
+                _("a stack %(target)s is still running") % {"target": existing.target}
+            )
+        await gateway_switch.settle(config_dir)
+        await runner.clear_runner(existing.name, runner.STACK_KIND)
+    await runner.start_stack_action(
+        action="start", workspace_dir=workspace_dir, config_dir=config_dir
+    )
+
+
+def gateway_callback(
+    *,
+    name: str,
+    user: str,
+    workspace_dir: str,
+    config_dir: str,
+    others_waiting: Callable[[], bool] = lambda: False,
+    forwards_removed: bool = False,
+) -> JobCallback:
+    """The job that makes `name` the active model gateway.
+
+    `setup` stores the choice (or refuses it, and nothing has changed). Every consumer picks it
+    up with a `start` of the whole stack: the gateway's network name moves, module keys are
+    issued for it and add-ons with a new key are started again. That start runs as a detached
+    stack action, because it may recreate the manager; the job ends once it is under way, and
+    the Services page shows how it goes. It is not started while `others_waiting`: a job queued
+    behind this one would run next to it.
+
+    `forwards_removed` is the operator's confirmation about their own reverse proxy. `setup`
+    gets it only where the installation needs it (`modules.forwards_confirmation_needed`), and
+    without it nothing is changed there."""
+    title = gateway.title(name)
+    params: dict[str, Any] = {"gateway": name}
+
+    async def _callback(ctx: JobContext) -> None:
+        # Recorded before anything changes: once `setup` has stored the choice, LiteLLM must
+        # not be switched off until the stack has been started with it.
+        source = gateway.active_gateway(config_dir)
+        # Asked again: the installation may have changed since the job was queued.
+        needed = name == gateway.AGENTGATEWAY and modules.forwards_confirmation_needed(
+            config_dir, workspace_dir
+        )
+        if needed and not forwards_removed:
+            raise SetupRefusedError(modules.forwards_refusal())
+        if needed:
+            params["forwards_removed"] = True
+        previous = gateway_switch.recorded(config_dir)
+        try:
+            gateway_switch.record(
+                config_dir, gateway_switch.Switch(source, name, datetime.now(UTC))
+            )
+        except OSError as exc:
+            raise StepFailedError(
+                _("The change could not be recorded, so nothing was changed: %(error)s")
+                % {"error": exc.strerror or type(exc).__name__}
+            ) from exc
+        ctx.log("[ctl] papaia-ctl setup (the model gateway only)")
+        code, out, err = await run_gateway_setup(
+            GatewaySetup(name, forwards_removed=needed),
+            workspace_dir=workspace_dir,
+            config_dir=config_dir,
+        )
+        for line in (*out.splitlines(), *err.splitlines()):
+            if line.strip():
+                ctx.log(line.rstrip())
+        if code != 0:
+            if gateway.active_gateway(config_dir) == source:
+                # Refused: nothing changed, so what was open before is still what is open.
+                if previous is None:
+                    gateway_switch.remove(config_dir)
+                else:
+                    with contextlib.suppress(OSError):
+                        gateway_switch.record(config_dir, previous)
+            raise SetupRefusedError(refusal(code, out, err))
+        # Only a start from now on reads the new choice.
+        with contextlib.suppress(OSError):
+            gateway_switch.record(
+                config_dir, gateway_switch.Switch(source, name, datetime.now(UTC))
+            )
+        problem = ""
+        if others_waiting():
+            problem = _("a job is running; wait for it to finish")
+        else:
+            ctx.log("[ctl] papaia-ctl start (detached)")
+            try:
+                await _start_stack(workspace_dir=workspace_dir, config_dir=config_dir)
+            except runner.RunnerError as exc:
+                problem = str(exc)
+        write_audit_entry(
+            config_dir,
+            user=user,
+            action="config.gateway.select",
+            target=f"gateway:{name}",
+            params=params,
+            job_id=ctx.job.id,
+            result="partial" if problem else "ok",
+        )
+        if problem:
+            raise StepFailedError(
+                _(
+                    "%(title)s is stored as the active model gateway, but the stack was not "
+                    "started: %(error)s. Start the stack on the Services page."
+                )
+                % {"title": title, "error": problem}
+            )
+        ctx.log("[info] the stack is starting; the Services page shows its progress")
 
     return _callback
 
@@ -660,7 +835,8 @@ def overlay_callback(
     containers that read it. `event` is `apply`, `discard` or `rollback`; `version` is the id a
     roll back restores, for the audit entry."""
     target = overlay.target(key)
-    flag = f"--profiles={target.profile}"
+    profile, _on = modules.installed_group(target.profile, config_dir, workspace_dir)
+    flag = f"--profiles={profile}"
     action = _EVENT_ACTION[event]
     subject = f"overlay:{key}"
 
@@ -699,7 +875,7 @@ def overlay_callback(
         if version is not None:
             params["version_restored"] = version
 
-        if target.profile not in modules.active(config_dir):
+        if not modules.installed_group(target.profile, config_dir, workspace_dir)[1]:
             ctx.log(
                 f"[info] {target.label} is not switched on; "
                 "the file applies the next time it starts"
@@ -757,7 +933,7 @@ def overlay_callback(
 
         problem = await wait_healthy(
             ctx,
-            target.profile,
+            profile,
             config_dir=config_dir,
             workspace_dir=workspace_dir,
             slow_start=target.slow_start,

@@ -16,9 +16,7 @@ reading that is cached for every account can be worded in each account's languag
 """
 from __future__ import annotations
 
-import re
 import ssl
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -28,7 +26,8 @@ from typing import Any
 import httpx
 
 from app.core.envfile import load_env_file
-from app.i18n import N_, gettext
+from app.core.gateway import SAFE_URL, GatewayError
+from app.i18n import N_
 
 DEFAULT_TIMEOUT = 15.0
 
@@ -56,27 +55,8 @@ REJECTED = N_("LiteLLM answered with an error: %(detail)s")
 UNREADABLE = N_("LiteLLM sent an answer the manager could not read.")
 
 
-@dataclass(frozen=True)
-class Problem:
-    """Why a reading is missing, as a msgid and its parameters. Never a secret, never a URL."""
-
-    msgid: str
-    params: Mapping[str, object] = field(default_factory=dict)
-
-    def text(self) -> str:
-        message = gettext(self.msgid)
-        return message % dict(self.params) if self.params else message
-
-
-class LitellmError(Exception):
+class LitellmError(GatewayError):
     """LiteLLM could not be read."""
-
-    def __init__(self, msgid: str, params: Mapping[str, object] | None = None) -> None:
-        super().__init__(msgid)
-        self.problem = Problem(msgid, dict(params or {}))
-
-    def __str__(self) -> str:
-        return self.problem.text()
 
 
 class LitellmUnavailable(LitellmError):  # noqa: N818 - a state, not a failure of one request
@@ -97,9 +77,6 @@ def litellm_secrets(config_dir: str) -> LitellmSecrets:
     return LitellmSecrets(master_key=env.get(_MASTER_KEY, "").strip())
 
 
-_SAFE_URL = re.compile(r"^https?://[^\s\"'<>]+$")
-
-
 def public_ui_url(config_dir: str) -> str:
     """The address of LiteLLM's own Admin UI in the browser, or "" when the stack names none.
 
@@ -107,7 +84,7 @@ def public_ui_url(config_dir: str) -> str:
     the same value the dashboard's tiles resolve `{{LITELLM_PUBLIC_URL}}` from.
     """
     value = load_env_file(Path(config_dir) / ".env").get("LITELLM_PUBLIC_URL", "").strip()
-    return value.rstrip("/") + "/ui" if _SAFE_URL.match(value) else ""
+    return value.rstrip("/") + "/ui" if SAFE_URL.match(value) else ""
 
 
 def _detail(response: httpx.Response) -> str:

@@ -326,6 +326,7 @@ _FAILED_LOG = _RUNNING_LOG + (
     "[error]\n"
     "[error] To go back to 1.0.0:\n"
     "[error]     git -C /srv/papaia/papaia checkout v1.0.0\n"
+    "[error]     papaia-ctl setup --help >/dev/null  # builds the runtime environment of 1.0.0\n"
     "[error]     papaia-ctl restore --restore-point=2026-09-02_14-03-19"
     " --config-dir=/srv/papaia/config\n"
 )
@@ -559,6 +560,15 @@ def test_the_recovery_block_is_taken_verbatim() -> None:
     assert "--restore-point=2026-09-02_14-03-19" in recovery
 
 
+def test_the_recovery_block_keeps_the_step_that_builds_the_runtime_environment() -> None:
+    lines = recovery_from_log(_FAILED_LOG).splitlines()
+    checkout = lines.index("    git -C /srv/papaia/papaia checkout v1.0.0")
+    assert lines[checkout + 1] == (
+        "    papaia-ctl setup --help >/dev/null  # builds the runtime environment of 1.0.0"
+    )
+    assert lines[checkout + 2].startswith("    papaia-ctl restore --restore-point=")
+
+
 def test_the_error_prefix_is_stripped_from_the_recovery_block() -> None:
     # It is a shell log prefix, not part of the command an operator pastes.
     assert "[error]" not in recovery_from_log(_FAILED_LOG)
@@ -602,6 +612,27 @@ def test_synthetic_recovery_rebuilds_a_way_back_from_the_versions() -> None:
     assert "restore --restore-point" not in text
 
 
+@pytest.mark.parametrize("restore_point", ["", "2026-09-01_10-59-12"])
+def test_synthetic_recovery_builds_the_runtime_environment_after_the_checkout(
+    restore_point: str,
+) -> None:
+    # Without this step the older papaia-ctl refuses the `restore` or `start` that follows.
+    config, workspace = _dirs("platform_version: 1.0.0\n", "1.1.0\n")
+    lines = synthetic_recovery(
+        current_version(config, workspace),
+        workspace_dir=workspace,
+        config_dir=config,
+        target="1.1.0",
+        restore_point=restore_point,
+    ).splitlines()
+    ctl = Path(workspace, "papaia", "tools", "papaia-ctl")
+    checkout = next(i for i, line in enumerate(lines) if line.endswith(" checkout v1.0.0"))
+    assert lines[checkout + 1] == (
+        f"    bash {ctl} setup --help >/dev/null  # builds the runtime environment of 1.0.0"
+    )
+    assert (" restore " if restore_point else " start ") in lines[checkout + 2]
+
+
 def test_synthetic_recovery_prefers_a_restore_point_when_one_exists() -> None:
     config, workspace = _dirs("platform_version: 1.0.0\n", "1.1.0\n")
     text = synthetic_recovery(
@@ -614,6 +645,31 @@ def test_synthetic_recovery_prefers_a_restore_point_when_one_exists() -> None:
     )
     assert "restore --restore-point=2026-09-01_10-59-12" in text
     assert "start --addons" not in text
+
+
+def test_synthetic_recovery_reads_the_key_for_an_encrypted_restore_point(tmp_path: Path) -> None:
+    config, workspace = _dirs("platform_version: 1.0.0\n", "1.1.0\n")
+    backup_dir = tmp_path / "backups"
+    backup_dir.mkdir()
+    (backup_dir / "backup.yaml").write_text(
+        "backups:\n  - id: '2026-09-01_10-59-12'\n    recipients: [age1example]\n",
+        encoding="utf-8",
+    )
+    Path(config, ".env").write_text(
+        f"PAPAIA_BACKUP_DIR={backup_dir.as_posix()}\n", encoding="utf-8"
+    )
+
+    text = synthetic_recovery(
+        current_version(config, workspace),
+        workspace_dir=workspace,
+        config_dir=config,
+        target="1.1.0",
+        restore_point="2026-09-01_10-59-12",
+    )
+
+    command = next(line for line in text.splitlines() if "--restore-point=" in line)
+    assert command.startswith("    bash ")
+    assert command.endswith(" --restore-point=2026-09-01_10-59-12 --identity=- -y")
 
 
 def test_synthetic_recovery_is_empty_once_the_versions_agree() -> None:

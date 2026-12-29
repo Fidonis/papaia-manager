@@ -24,9 +24,16 @@ from papaia_kit.ui.prefs import SIDEBAR_COOKIE
 from app import client_texts, csp, shell
 from app.auth.csrf import get_csrf_token
 from app.auth.oidc import OIDCClaims
-from app.auth.roles import is_admin, is_auditor, is_confirmer, is_identity_admin
+from app.auth.roles import (
+    is_admin,
+    is_auditor,
+    is_confirmer,
+    is_identity_admin,
+    is_memory_editor,
+)
 from app.config import Settings, get_settings
 from app.core import prefs
+from app.core.addon_roles import core_deletes_roles
 from app.core.ingest import display
 from app.core.knowledge_map import active as knowledge_map_active
 from app.core.module_catalog import platform_catalog
@@ -200,6 +207,25 @@ templates.env.globals["uninstall_keeps_settings"] = uninstall_keeps_settings
 
 
 @pass_context
+def addon_roles_offered(context: dict[str, object], action: str) -> bool:
+    """Whether the dialog of `action` (uninstall or rollback) asks which realm roles could go
+    with it (core ADR 0049). Without it the dialog is as before."""
+    request = context.get("request")
+    resolver = get_settings
+    if isinstance(request, Request):
+        resolver = request.app.dependency_overrides.get(get_settings, get_settings)
+    settings = resolver()
+    return settings.is_internal_keycloak and core_deletes_roles(
+        action,
+        workspace_dir=settings.papaia_workspace_dir,
+        config_dir=settings.papaia_config_dir,
+    )
+
+
+templates.env.globals["addon_roles_offered"] = addon_roles_offered
+
+
+@pass_context
 def nodes_lock(context: dict[str, object]) -> str:
     """Why the installation is locked between releases, for the banner on every admin page."""
     request = context.get("request")
@@ -259,6 +285,7 @@ def pk_shell(
         nodes=nodes_enabled(context),
         auditor=user is not None and is_auditor(user, settings),
         confirmer=user is not None and is_confirmer(user, settings),
+        memory=user is not None and is_memory_editor(user),
     )
     csrf = context.get("csrf_token")
     theme, sidebar, path = "system", "pinned", "/"

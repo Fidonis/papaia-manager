@@ -19,9 +19,9 @@ import { fmtPlural } from "../core/format.js";
 import { readIsland } from "../core/islands.js";
 import { pageCore } from "../core/page.js";
 
-// Profiles others depend on: Keycloak issues the tokens, nginx is the public ingress and
-// LiteLLM backs LibreChat. The dialog warns before they stop.
-const SHARED_PROFILES = ["keycloak", "nginx", "litellm"];
+// Profiles others depend on: Keycloak issues the tokens, nginx is the public ingress and the
+// model gateway backs LibreChat. The dialog warns before they stop.
+const SHARED_PROFILES = ["keycloak", "nginx", "litellm", "agentgateway"];
 
 export function stackControls({ texts, actions }) {
   return {

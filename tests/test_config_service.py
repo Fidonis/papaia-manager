@@ -15,12 +15,12 @@ from typing import Any
 
 import pytest
 
+from app.core import gateway_switch, runner, services
 from app.core import knowledge_map as km
-from app.core import services
 from app.core.audit import audit_path
 from app.core.config import history, modules, overlay
 from app.core.config import service as svc
-from app.core.ctl import CtlError, ModuleSetup, SmtpSetup
+from app.core.ctl import CtlError, GatewaySetup, ModuleSetup, SmtpSetup
 from app.core.jobs import Job, JobContext
 from app.core.mail import service as mail_service
 from app.core.mail.settings import MailInput, MailSettings
@@ -871,6 +871,216 @@ def test_the_mail_password_is_scrubbed_from_the_log_and_the_refusal(
     assert "***" in _log(ctx)
 
 
+# -- modules: the web search with its parts, and the memory ------------------------------------
+
+
+def _search_core(tmp_path: Path, *profiles: str) -> str:
+    """A workspace whose core ships one service per profile."""
+    src = tmp_path / "core" / "papaia" / "src"
+    (src / "m").mkdir(parents=True)
+    (src / "docker-compose.yml").write_text(
+        "include:\n  - m/docker-compose.yml\n", encoding="utf-8"
+    )
+    (src / "m" / "docker-compose.yml").write_text(
+        "services:\n"
+        + "".join(
+            f"  svc-{p}:\n    profiles: [{p}]\n    labels:\n      de.fidonis.module: papaia-{p}\n"
+            for p in profiles
+        ),
+        encoding="utf-8",
+    )
+    return str(tmp_path / "core")
+
+
+def _waits(monkeypatch: pytest.MonkeyPatch, unhealthy: str = "") -> list[str]:
+    """The groups the job waits for, in order; `unhealthy` names one that does not come up."""
+    waited: list[str] = []
+
+    async def wait(ctx: JobContext, profile: str, **kwargs: Any) -> str | None:
+        waited.append(profile)
+        return f"The {profile} containers are unhealthy." if profile == unhealthy else None
+
+    monkeypatch.setattr(svc, "wait_healthy", wait)
+    return waited
+
+
+def _enable_search(config: str, workspace_dir: str = "/w") -> Any:
+    return svc.enable_callback(
+        module="web-search",
+        variant=None,
+        user="admin",
+        workspace_dir=workspace_dir,
+        config_dir=config,
+    )
+
+
+_ALL_SEARCH = "nginx,librechat,work,web-search,web-search-mcp,librechat-websearch"
+_WORK_AGAIN = [
+    ("stop", ["--clean-up", "--profiles=work"]),
+    ("start", ["--profiles=work"]),
+]
+
+
+def test_switching_the_web_search_on_recreates_the_workplace_and_waits_for_every_part(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited = _waits(monkeypatch)
+    config = _config(tmp_path, _ALL_SEARCH)  # as `setup` leaves it
+    _go(_enable_search(config), _context(tmp_path))
+    assert run.steps == [
+        ("setup", ModuleSetup("web-search", True)),
+        ("start", ["--profiles=web-search"]),
+        *_WORK_AGAIN,
+    ]
+    assert waited == ["web-search", "web-search-mcp", "librechat-websearch"]
+
+
+def test_a_part_of_the_web_search_that_does_not_come_up_is_said_so(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _waits(monkeypatch, unhealthy="web-search-mcp")
+    config = _config(tmp_path, _ALL_SEARCH)
+    with pytest.raises(svc.NotHealthyError, match="web-search-mcp containers"):
+        _go(_enable_search(config), _context(tmp_path))
+    assert [e["result"] for e in _audit(config)] == ["partial"]
+
+
+def test_a_part_placed_on_another_node_gets_a_start_of_its_own(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _waits(monkeypatch)
+    monkeypatch.setattr(
+        svc.nodes,
+        "profile_node",
+        lambda config_dir, profile: "controller" if profile == "web-search-mcp" else "search",
+    )
+    config = _config(tmp_path, _ALL_SEARCH)
+    _go(_enable_search(config), _context(tmp_path))
+    assert run.steps == [
+        ("setup", ModuleSetup("web-search", True)),
+        ("start", ["--profiles=web-search"]),
+        ("start", ["--profiles=web-search-mcp"]),
+        *_WORK_AGAIN,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("profiles", "stopped"),
+    [
+        ("nginx,work,web-search,web-search-mcp", "web-search,web-search-mcp"),
+        (_ALL_SEARCH, "web-search,web-search-mcp,librechat-websearch"),
+        # Not renamed by the core's `setup` yet: still the name up to core 1.15.
+        ("nginx,librechat,work,librechat-websearch", "web-search,librechat-websearch"),
+    ],
+)
+def test_switching_the_web_search_off_stops_every_part_that_is_on(
+    tmp_path: Path, run: _Run, profiles: str, stopped: str
+) -> None:
+    config = _config(tmp_path, profiles)
+    _go(_off(config, "web-search"), _context(tmp_path))
+    assert run.steps == [
+        ("stop", ["--clean-up", f"--profiles={stopped}"]),
+        ("setup", ModuleSetup("web-search", False)),
+        *_WORK_AGAIN,
+    ]
+
+
+def test_the_web_search_of_a_core_before_1_16_is_switched_under_the_chats_name(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited = _waits(monkeypatch)
+    old = _search_core(tmp_path, "librechat", "librechat-websearch")
+    config = _config(tmp_path, "nginx,librechat,work,librechat-websearch")
+    _go(_enable_search(config, old), _context(tmp_path))
+    _go(
+        svc.disable_callback(
+            module="web-search",
+            scope="keep",
+            user="admin",
+            workspace_dir=old,
+            config_dir=config,
+        ),
+        _context(tmp_path),
+    )
+    assert run.steps == [
+        ("setup", ModuleSetup("web-search", True)),
+        ("start", ["--profiles=librechat-websearch"]),
+        ("stop", ["--clean-up", "--profiles=librechat-websearch"]),
+        ("setup", ModuleSetup("web-search", False)),
+    ]
+    assert waited == ["librechat-websearch"]
+
+
+@pytest.mark.parametrize(
+    ("core", "profile"),
+    [(("web-search", "librechat-websearch"), "web-search"),
+     (("librechat-websearch",), "librechat-websearch")],
+)
+def test_the_searxng_overlay_recreates_the_profile_of_the_installed_core(
+    tmp_path: Path,
+    run: _Run,
+    monkeypatch: pytest.MonkeyPatch,
+    core: tuple[str, ...],
+    profile: str,
+) -> None:
+    waited = _waits(monkeypatch)
+    workspace = _search_core(tmp_path, *core)
+    config = _config(tmp_path, "nginx,librechat,librechat-websearch")
+    revision = overlay.read(config, "searxng").revision
+    _go(
+        svc.overlay_callback(
+            key="searxng",
+            content=NEW,
+            expected_revision=revision,
+            event="apply",
+            user="admin",
+            workspace_dir=workspace,
+            config_dir=config,
+        ),
+        _context(tmp_path),
+    )
+    assert run.steps == [
+        ("stop", ["--clean-up", f"--profiles={profile}"]),
+        ("start", [f"--profiles={profile}"]),
+    ]
+    assert waited == [profile]
+
+
+def test_switching_the_memory_on_recreates_the_chat(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited = _waits(monkeypatch)
+    config = _config(tmp_path, "nginx,librechat,memory")
+    _go(
+        svc.enable_callback(
+            module="memory", variant=None, user="admin", workspace_dir="/w", config_dir=config
+        ),
+        _context(tmp_path),
+    )
+    assert run.steps == [
+        ("setup", ModuleSetup("memory", True)),
+        ("start", ["--profiles=memory"]),
+        ("stop", ["--clean-up", "--profiles=librechat"]),
+        ("start", ["--profiles=librechat"]),
+    ]
+    assert waited == ["memory"]
+
+
+def test_switching_the_memory_off_syncs_the_realm_and_deletes_what_was_asked(
+    tmp_path: Path, run: _Run
+) -> None:
+    config = _config(tmp_path, "nginx,librechat,memory")
+    _go(_off(config, "memory", scope="all"), _context(tmp_path))
+    assert run.steps == [
+        ("stop", ["--clean-up", "--volumes", "--profiles=memory"]),
+        ("setup", ModuleSetup("memory", False)),
+        ("keycloak-role-sync", []),
+        ("stop", ["--clean-up", "--profiles=librechat"]),
+        ("start", ["--profiles=librechat"]),
+        ("purge", ("memory", True, True)),
+    ]
+
+
 # -- overlay: apply ------------------------------------------------------------------------------
 
 
@@ -1181,3 +1391,252 @@ def test_switching_the_chat_off_without_the_web_search_stops_the_chat_alone(
         ("setup", ModuleSetup("librechat", False)),
         ("keycloak-role-sync", []),
     ]
+
+
+# -- the model gateway -------------------------------------------------------------------------
+
+
+class _Stack:
+    """The detached stack action the gateway job ends with."""
+
+    def __init__(self) -> None:
+        self.started: list[str] = []
+        self.refuse = ""
+
+
+@pytest.fixture
+def stack(monkeypatch: pytest.MonkeyPatch, run: _Run) -> _Stack:
+    state = _Stack()
+
+    async def find_runner(kind: Any = None) -> Any:
+        return None
+
+    async def start_stack_action(**kwargs: Any) -> None:
+        if state.refuse:
+            raise runner.RunnerError(state.refuse)
+        state.started.append(kwargs["action"])
+
+    monkeypatch.setattr(runner, "find_runner", find_runner)
+    monkeypatch.setattr(runner, "start_stack_action", start_stack_action)
+
+    async def gateway_setup(spec: Any, **kwargs: Any) -> tuple[int, str, str]:
+        return await run.setup(spec)
+
+    monkeypatch.setattr(svc, "run_gateway_setup", gateway_setup)
+    return state
+
+
+def _choose(config: str, name: str = "agentgateway") -> Any:
+    return svc.gateway_callback(name=name, user="admin", workspace_dir="/w", config_dir=config)
+
+
+def test_choosing_a_gateway_stores_it_and_starts_the_stack(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config = _config(tmp_path)
+    _go(_choose(config), _context(tmp_path))
+    assert run.steps == [("setup", GatewaySetup("agentgateway"))]
+    assert stack.started == ["start"]
+    [entry] = _audit(config)
+    assert (entry["action"], entry["target"], entry["result"]) == (
+        "config.gateway.select",
+        "gateway:agentgateway",
+        "ok",
+    )
+
+
+def test_a_gateway_the_core_refuses_starts_nothing(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config = _config(tmp_path)
+    run.setup_result = (3, "", "ERROR: update the add-on paperless first")
+    with pytest.raises(svc.SetupRefusedError, match="update the add-on paperless first"):
+        _go(_choose(config), _context(tmp_path))
+    assert stack.started == [] and _audit(config) == []
+
+
+def test_a_stack_that_cannot_be_started_is_said(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config = _config(tmp_path)
+    stack.refuse = "docker is not available"
+    with pytest.raises(svc.StepFailedError, match="Start the stack on the Services page"):
+        _go(_choose(config), _context(tmp_path))
+    [entry] = _audit(config)
+    assert entry["result"] == "partial"
+
+
+def _own_proxy(tmp_path: Path, provider: str = "external_proxy") -> tuple[str, str]:
+    """An installation behind the reverse proxy `provider` with a core that has the option for
+    the operator's word: (configuration directory, workspace)."""
+    config = _config(tmp_path)
+    with (Path(config) / ".env").open("a", encoding="utf-8") as env:
+        env.write(f"REVERSE_PROXY_PROVIDER={provider}\n")
+    lib = tmp_path / "workspace" / "papaia" / "tools" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "gateway_address.py").write_text(
+        'FORWARDS_FLAG = "--gateway-forwards-removed"\n', encoding="utf-8"
+    )
+    return config, str(tmp_path / "workspace")
+
+
+def _confirmed(config: str, workspace: str, forwards_removed: bool) -> Any:
+    return svc.gateway_callback(
+        name="agentgateway", user="admin", workspace_dir=workspace, config_dir=config,
+        forwards_removed=forwards_removed,
+    )
+
+
+def test_the_confirmation_about_the_proxy_reaches_setup_and_the_audit_log(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config, workspace = _own_proxy(tmp_path)
+    _go(_confirmed(config, workspace, True), _context(tmp_path))
+    assert run.steps == [("setup", GatewaySetup("agentgateway", forwards_removed=True))]
+    assert stack.started == ["start"]
+    [entry] = _audit(config)
+    assert entry["params"] == {"gateway": "agentgateway", "forwards_removed": True}
+
+
+def test_without_the_confirmation_behind_an_own_proxy_nothing_is_changed(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    """The installation may have changed since the job was queued."""
+    config, workspace = _own_proxy(tmp_path)
+    with pytest.raises(svc.SetupRefusedError, match="was not changed"):
+        _go(_confirmed(config, workspace, False), _context(tmp_path))
+    assert run.steps == [] and stack.started == [] and _audit(config) == []
+    assert gateway_switch.recorded(config) is None
+
+
+def test_a_confirmation_nobody_needs_is_not_passed_on(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config, workspace = _own_proxy(tmp_path, provider="internal_nginx")
+    _go(_confirmed(config, workspace, True), _context(tmp_path))
+    assert run.steps == [("setup", GatewaySetup("agentgateway"))]
+    [entry] = _audit(config)
+    assert entry["params"] == {"gateway": "agentgateway"}
+
+
+def test_switching_litellm_off_recreates_agentgateway(
+    tmp_path: Path, run: _Run, health: dict[str, Any]
+) -> None:
+    config = _config(tmp_path, "nginx,litellm,agentgateway")
+    (Path(config) / ".env").write_text(
+        "COMPOSE_PROFILES=nginx,litellm,agentgateway\nPAPAIA_MODEL_GATEWAY=agentgateway\n",
+        encoding="utf-8",
+    )
+    _go(
+        svc.disable_callback(
+            module="litellm", scope="keep", user="admin", workspace_dir="/w", config_dir=config
+        ),
+        _context(tmp_path),
+    )
+    assert run.steps == [
+        ("stop", ["--clean-up", "--profiles=litellm"]),
+        ("setup", ModuleSetup("litellm", False)),
+        ("stop", ["--clean-up", "--profiles=agentgateway"]),
+        ("start", ["--profiles=agentgateway"]),
+    ]
+
+
+def test_litellm_is_not_stopped_while_it_is_the_active_gateway(
+    tmp_path: Path, run: _Run, health: dict[str, Any]
+) -> None:
+    """The gateway can be switched back on the host after the job was queued."""
+    config = _config(tmp_path)
+    with pytest.raises(svc.SetupRefusedError, match="active model gateway"):
+        _go(
+            svc.disable_callback(
+                module="litellm",
+                scope="all",
+                user="admin",
+                workspace_dir="/w",
+                config_dir=config,
+            ),
+            _context(tmp_path),
+        )
+    assert run.steps == []
+
+
+def test_a_waiting_job_keeps_the_stack_from_starting_next_to_it(
+    tmp_path: Path, run: _Run, stack: _Stack
+) -> None:
+    config = _config(tmp_path)
+    callback = svc.gateway_callback(
+        name="agentgateway", user="admin", workspace_dir="/w", config_dir=config,
+        others_waiting=lambda: True,
+    )
+    with pytest.raises(svc.StepFailedError, match="a job is running"):
+        _go(callback, _context(tmp_path))
+    assert stack.started == []
+    [entry] = _audit(config)
+    assert entry["result"] == "partial"
+
+
+def _stores_the_choice(monkeypatch: pytest.MonkeyPatch, config: str, code: int = 0) -> None:
+    """`setup` as the core does it: it writes the choice, or refuses and leaves it."""
+
+    async def gateway_setup(spec: Any, **kwargs: Any) -> tuple[int, str, str]:
+        if code:
+            return code, "", "ERROR: refused"
+        (Path(config) / ".env").write_text(
+            "COMPOSE_PROFILES=nginx,litellm,agentgateway\n"
+            f"PAPAIA_MODEL_GATEWAY={spec.gateway}\n",
+            encoding="utf-8",
+        )
+        return 0, "", ""
+
+    monkeypatch.setattr(svc, "run_gateway_setup", gateway_setup)
+
+
+def _switch_litellm_off(config: str) -> Any:
+    return svc.disable_callback(
+        module="litellm", scope="all", user="admin", workspace_dir="/w", config_dir=config
+    )
+
+
+def test_litellm_stays_on_until_the_stack_was_started_with_the_other_gateway(
+    tmp_path: Path, run: _Run, stack: _Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The choice is stored, the start fails: consumers still run on LiteLLM."""
+    config = _config(tmp_path, "nginx,litellm,agentgateway")
+    _stores_the_choice(monkeypatch, config)
+    stack.refuse = "docker is not available"
+    with pytest.raises(svc.StepFailedError):
+        _go(_choose(config), _context(tmp_path))
+    with pytest.raises(svc.SetupRefusedError, match="stays on until the change"):
+        _go(_switch_litellm_off(config), _context(tmp_path))
+    assert run.steps == []
+
+    # A change back that the core refuses says nothing about the one that is still open.
+    open_change = gateway_switch.recorded(config)
+    _stores_the_choice(monkeypatch, config, code=3)
+    with pytest.raises(svc.SetupRefusedError):
+        _go(_choose(config, "litellm"), _context(tmp_path))
+    assert gateway_switch.recorded(config) == open_change
+
+
+def test_a_refused_change_leaves_nothing_open(
+    tmp_path: Path, run: _Run, stack: _Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    _stores_the_choice(monkeypatch, config, code=3)
+    with pytest.raises(svc.SetupRefusedError):
+        _go(_choose(config), _context(tmp_path))
+    assert gateway_switch.recorded(config) is None
+
+
+def test_a_change_that_cannot_be_recorded_is_not_made(
+    tmp_path: Path, run: _Run, stack: _Stack, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+
+    def full(*args: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(gateway_switch, "record", full)
+    with pytest.raises(svc.StepFailedError, match="nothing was changed"):
+        _go(_choose(config), _context(tmp_path))
+    assert run.steps == [] and stack.started == []

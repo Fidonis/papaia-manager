@@ -29,18 +29,30 @@ import asyncio
 import hashlib
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
+
 from app.config import Settings
-from app.core import backups, host_health, runner, schedule, services, upgrade
+from app.core import (
+    agentgateway,
+    backups,
+    gateway,
+    host_health,
+    runner,
+    schedule,
+    services,
+    upgrade,
+)
 from app.core import knowledge_map as km
 from app.core import knowledge_map_governance as km_gov
 from app.core.catalogs import load_registry
 from app.core.jobs import JobQueue
 from app.core.notifications.model import Event, EventSettings
 from app.core.notifications.store import NotifyState, Seen, load_state, update_state
+from app.core.qdrant import tls_verify
 from app.core.resolve import outdated_addons
 from app.core.snapshots import load_installed
 
@@ -251,6 +263,9 @@ def service_findings(
                 message = f"{label} is not running ({module.summary})."
         else:
             continue
+        guard = _guard_state(module)
+        if guard:
+            message += f" The guard of the model gateway ({_GUARD}) is {guard}."
         conditions.append(
             Condition(
                 Event.SERVICE_UNHEALTHY,
@@ -293,6 +308,76 @@ _DEPLOYED = (
     services.ServiceHealth.UNHEALTHY,
     services.ServiceHealth.STOPPED,
 )
+
+
+# The model gateway's module and the service in it that checks every request.
+_GATEWAY_MODULE = gateway.AGENTGATEWAY
+_GUARD = "model-guard"
+
+
+def _guard_state(module: services.ServiceModule) -> str:
+    """How the guard is down, or nothing. Its module's summary does not name containers."""
+    if module.name != _GATEWAY_MODULE:
+        return ""
+    for container in module.containers:
+        if container.service == _GUARD and container.health in (
+            services.ServiceHealth.UNHEALTHY,
+            services.ServiceHealth.STOPPED,
+            services.ServiceHealth.MISSING,
+        ):
+            return container.health.value
+    return ""
+
+
+async def gateway_conditions(
+    settings: Settings,
+    snapshot: services.StackSnapshot,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> tuple[Condition, ...]:
+    """What the containers of an active agentgateway do not show: it does not answer, or it has
+    not applied its configuration. LiteLLM has a health check of its own and needs neither.
+
+    Asked only while the module is reported healthy, so that one outage is one notification."""
+    if gateway.active(settings) != gateway.AGENTGATEWAY:
+        return ()
+    if not settings.agentgateway_manager_read_key:
+        return ()
+    healthy = services.ServiceHealth.HEALTHY
+    if not any(m.name == _GATEWAY_MODULE and m.health is healthy for m in snapshot.core):
+        return ()
+    problem = state = ""
+    async with agentgateway.AgentgatewayClient(
+        settings.agentgateway_admin_url,
+        settings.agentgateway_manager_read_key,
+        verify=tls_verify(settings.ssl_cert_file),
+        transport=transport,
+    ) as client:
+        try:
+            runtime = await client.runtime()
+        except gateway.GatewayError as exc:
+            # A refused key is a setting of the manager, not an outage of the gateway.
+            if exc.problem.msgid == agentgateway.KEY_REFUSED:
+                return ()
+            state = "unreachable"
+            problem = "does not answer the manager"
+        else:
+            reload = runtime.get("configReload")
+            if isinstance(reload, dict) and reload.get("synchronized") is False:
+                state = "not synchronized"
+                problem = "has not applied its current configuration"
+    if not problem:
+        return ()
+    return (
+        Condition(
+            Event.SERVICE_UNHEALTHY,
+            "model-gateway",
+            "",
+            _GATEWAY_MODULE,
+            f"The active model gateway ({_GATEWAY_MODULE}) {problem}.",
+            {"service": _GATEWAY_MODULE, "add_on": None, "state": state},
+        ),
+    )
 
 
 def _label(module: services.ServiceModule) -> str:
@@ -520,6 +605,15 @@ def build_detectors(settings: Settings, queue: JobQueue | None) -> dict[Event, D
             return []
         was_up = frozenset(load_state(config_dir).up)
         findings, up_now = service_findings(snapshot, was_up)
+        # In the same finding: one of its own would clear the other on every pass.
+        try:
+            extra = await gateway_conditions(settings, snapshot)
+        except Exception as exc:
+            # It must not cost the findings of every other service. The class name only: an
+            # exception text can carry the address.
+            logger.warning("the check of the model gateway failed: %s", type(exc).__name__)
+            extra = ()
+        findings = [replace(f, conditions=f.conditions + extra) for f in findings]
         if up_now != was_up:
 
             def remember(state: NotifyState) -> None:

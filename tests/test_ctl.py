@@ -23,10 +23,12 @@ from app.core.ctl import (
     SMTP_PASSWORD_ENV,
     TIMEOUT_EXIT_CODE,
     CtlError,
+    GatewaySetup,
     ModuleSetup,
     SmtpSetup,
     clear_chat_history,
     count_chat_history,
+    gateway_setup_flags,
     module_setup_flags,
     profiles_flag,
     run_addon_action,
@@ -703,10 +705,11 @@ def _spawn_recorder(monkeypatch: pytest.MonkeyPatch, seen: dict[str, Any]) -> No
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
 
 
-def test_the_purge_modules_are_the_eight_optional_ones() -> None:
+def test_the_purge_modules_are_the_nine_optional_ones() -> None:
     # My area is a mandatory component: the core never deletes its data or settings.
     assert {
-        "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "connect"
+        "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "memory",
+        "connect", "litellm",
     } == PURGE_MODULES
 
 
@@ -807,13 +810,27 @@ async def test_operator_files_of_a_module_without_any_are_refused_before_anythin
 # ---------------------------------------------------------------------------
 
 
-def test_only_localai_and_the_rag_system_take_a_public_url() -> None:
-    assert MODULE_URL_FLAGS == {"localai": "--localai-host", "rag": "--qdrant-host"}
+def test_the_modules_that_take_a_public_url_have_their_option() -> None:
+    assert MODULE_URL_FLAGS == {
+        "localai": "--localai-host", "rag": "--qdrant-host", "litellm": "--litellm-host"
+    }
 
 
 def test_the_rag_url_is_glued_to_the_option_the_core_names() -> None:
     flags = module_setup_flags(ModuleSetup("rag", True, public_url="https://q.example.org:6333"))
     assert flags == ["--enable-rag=true", "--qdrant-host=https://q.example.org:6333"]
+
+
+def test_the_gateway_setup_names_the_chosen_gateway_and_nothing_else() -> None:
+    assert gateway_setup_flags(GatewaySetup("agentgateway")) == ["--model-gateway=agentgateway"]
+    assert gateway_setup_flags(GatewaySetup("agentgateway", forwards_removed=True)) == [
+        "--model-gateway=agentgateway",
+        "--gateway-forwards-removed",
+    ]
+    with pytest.raises(ValueError, match="agentgateway only"):
+        gateway_setup_flags(GatewaySetup("litellm", forwards_removed=True))
+    with pytest.raises(ValueError, match="model gateway must be one of"):
+        gateway_setup_flags(GatewaySetup("nginx"))
 
 
 def test_the_localai_url_comes_with_the_variant() -> None:

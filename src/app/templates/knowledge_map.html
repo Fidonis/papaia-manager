@@ -54,10 +54,28 @@
   "action_needed": _("action needed"),
   "no_action": _("no action needed"),
   "not_assessable": _("not assessable"),
-  "learning": {"off": _("off: nothing is recorded"), "aggregate": _("aggregated: need texts are masked"),
+  "learning": {"off": _("off: question texts are not recorded"), "aggregate": _("aggregated: need texts are masked"),
                "full": _("full: need texts are kept verbatim")},
   "retention": _("kept for {days} days"),
-  "min_profiles": _("an unanswered need is listed once {n} different profiles asked it, {count} times or more"),
+  "telemetry_kept": _("Question texts are kept for {days} days."),
+  "telemetry_kept_off": _("No question texts are recorded, only results without text, for {days} days."),
+  "telemetry_kept_aggregate": _("Question texts are kept for {days} days with mail addresses, IBANs, phone numbers and long numbers masked; names can be included."),
+  "telemetry_kept_full": _("Question texts are kept for {days} days, word for word."),
+  "telemetry_none": _("No question texts are recorded."),
+  "telemetry_explicit": _("The operator has set this."),
+  "telemetry_professional_secrecy": _("The installation works under professional secrecy."),
+  "telemetry_default": _("This is the standard setting."),
+  "telemetry_not_a_number": _("The value in the settings is not a number."),
+  "telemetry_restart": _("The settings now say: {value}. That applies after the map server is restarted."),
+  "telemetry_days_short": _("{days} days"),
+  "telemetry_none_short": _("record nothing"),
+  "usage_title": _("Use in the last {days} days"),
+  "floor": _("Unanswered questions are listed only when they were asked at least 3 times by at least {n} different role profiles, and at most 20 are shown. The list is not complete. E-mail addresses, IBANs, phone numbers and long numbers in a question are masked; names are not."),
+  "cover_off": _("The map server records nothing at present (recording is switched off), so this list is empty."),
+  "cover_learning_off": _("The map server's learning mode is off, so it records no new question texts. This list can only show questions recorded before that, until their retention period ends."),
+  "cover_short": _("The list covers only the last {days} days: the map server keeps no older records."),
+  "cover_unknown": _("The map server keeps records for 30 days by default; a shorter setting there makes this list cover less."),
+  "min_profiles": _("a suggestion is offered once {n} different profiles asked about it, {count} times or more"),
   "not_set": _("not set"),
   "suggested": _("suggested by add-on:"),
   "until": _("accepted until {date}"),
@@ -78,6 +96,10 @@
   "ed_lands_at": _("lands at {name}"),
   "ed_close": _("close call"),
   "ed_abstains": _("the map abstains"),
+  "ed_adjust_fields": _("This entry has an adjustment that wins over the entry itself. It holds: {fields}. The form shows what applies of it and saves changes into it; fields it holds that the form does not show stay as they are."),
+  "ed_adjust_empty": _("This entry has an adjustment with nothing in it. It changes nothing and can be removed."),
+  "ed_adjust_ask": _("The whole adjustment goes: {fields}. The entry then applies as it is written; fields the form does not show go too. Remove it?"),
+  "ed_adjust_gone": _("The adjustment is removed. The map is rendered without it."),
   "ed_not_routable": _("Agents are found by their delegation text, not by questions; the probe does not apply."),
   "ed_degraded": _("The embedding model can't be reached; the probe used the word-based fallback."),
   "ed_unsaved": _("Unsaved changes"),
@@ -242,7 +264,7 @@
 
   {# ── entry editor ────────────────────────────────────────────────────────── #}
   {% macro mark(key) -%}
-  <span x-show="ed.origin !== 'own' && ed.mode === 'edit'" class="ml-1 inline-flex items-center gap-1 align-middle">
+  <span x-show="adjusts()" class="ml-1 inline-flex items-center gap-1 align-middle">
     <span x-show="!isChanged('{{ key }}')" class="badge badge-ghost badge-xs" x-text="T.ed_from_declaration.replace('{origin}', ed.declared_by)"></span>
     <span x-show="isChanged('{{ key }}')" class="badge badge-info badge-xs" x-text="T.ed_changed"></span>
     <button type="button" x-show="ed.overridden.includes('{{ key }}') && !ed.reset.includes('{{ key }}')" class="link text-xs" @click="resetField('{{ key }}')">{% trans %}reset{% endtrans %}</button>
@@ -278,6 +300,16 @@
             <h3 class="font-brand text-base font-bold" x-text="ed.f.system || ed.id || '…'"></h3>
             <span x-show="ed.mode === 'edit'" class="font-mono text-xs text-pk-text-muted" x-text="ed.id"></span>
             <span x-show="ed.origin !== 'own' && ed.mode === 'edit'" class="ml-auto text-xs text-pk-text-muted">{% trans %}Changes are saved as an adjustment in overrides.yaml; the add-on's declaration stays as it is.{% endtrans %}</span>
+          </div>
+
+          <div x-show="hasAdjustment()" class="alert alert-warning block text-sm" role="status">
+            <p x-text="adjustmentText()"></p>
+            <p class="mt-1 flex flex-wrap items-center gap-2">
+              <button type="button" x-show="!ed.confirmReset" class="btn btn-sm" :disabled="ed.busy" @click="ed.confirmReset = true">{% trans %}Remove the adjustment{% endtrans %}</button>
+              <span x-show="ed.confirmReset" x-text="resetAllText()"></span>
+              <button type="button" x-show="ed.confirmReset" class="btn btn-error btn-sm" :disabled="ed.busy" @click="resetAll()">{% trans %}Yes, remove the adjustment{% endtrans %}</button>
+              <button type="button" x-show="ed.confirmReset" class="btn btn-ghost btn-sm" @click="ed.confirmReset = false">{% trans %}Keep{% endtrans %}</button>
+            </p>
           </div>
 
           <div x-show="ed.drafted" class="alert alert-info text-sm"><span x-text="ed.draftNote"></span></div>
@@ -416,7 +448,7 @@
             </template>
           </div>
           <div x-show="ed.showYaml">
-            <p class="text-xs text-pk-text-muted" x-text="ed.origin === 'own' || ed.mode === 'new' ? 'overlay/knowledge-map/sources.yaml' : 'overlay/knowledge-map/overrides.yaml'"></p>
+            <p class="text-xs text-pk-text-muted" x-text="(ed.origin === 'own' && !ed.adjusted) || ed.mode === 'new' ? 'overlay/knowledge-map/sources.yaml' : 'overlay/knowledge-map/overrides.yaml'"></p>
             <pre class="max-h-80 overflow-auto rounded-box bg-base-200 p-3 text-xs" x-text="yamlPreview()"></pre>
           </div>
         </div>
@@ -509,7 +541,21 @@
   <section x-show="tab==='usage'" class="grid gap-4 lg:grid-cols-2">
     <div class="card border border-base-300 bg-base-100">
       <div class="card-body gap-2 p-4 text-sm">
-        <h2 class="font-brand text-base font-bold">{% trans %}Use in the last 14 days{% endtrans %}</h2>
+        <h2 class="font-brand text-base font-bold" x-text="usageTitle()"></h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="join" role="group" aria-label="{{ _('Period') }}">
+            <button type="button" class="btn btn-sm join-item" :class="days===14 && 'btn-active'" :aria-pressed="days===14" @click="setDays(14)">{% trans %}14 days{% endtrans %}</button>
+            <button type="button" class="btn btn-sm join-item" :class="days===30 && 'btn-active'" :aria-pressed="days===30" @click="setDays(30)">{% trans %}30 days{% endtrans %}</button>
+          </div>
+          <label class="label cursor-pointer gap-2 py-0 text-xs">
+            <input type="checkbox" class="checkbox checkbox-xs" x-model="csvConfirmed">
+            <span>{% trans %}Contains no names of persons{% endtrans %}</span>
+          </label>
+          <button type="button" class="btn btn-sm" :disabled="!csvConfirmed" @click="downloadCsv()">{% trans %}Download unanswered questions (CSV){% endtrans %}</button>
+        </div>
+        <p class="text-xs text-pk-text-muted">{% trans %}Check the list below for names before you tick the box: the file leaves the map server's retention.{% endtrans %}</p>
+        <p class="text-xs text-pk-text-muted" x-text="floorText()"></p>
+        <p class="text-xs text-warning" x-show="coverageNote()" x-text="coverageNote()"></p>
         <template x-if="usage">
           <div class="space-y-2">
             <p><span class="text-2xl font-bold" x-text="usage.totals.requests"></span> {% trans %}routing requests{% endtrans %},
@@ -523,7 +569,8 @@
               <div class="rounded-box bg-base-200 p-2 text-xs">
                 <p class="font-semibold">{% trans %}What the map server records{% endtrans %}</p>
                 <p><span>{% trans %}Learning mode:{% endtrans %}</span> <span x-text="lbl('learning', usage.telemetry.learning_mode)"></span></p>
-                <p x-show="usage.telemetry.retention_days" x-text="T.retention.replace('{days}', usage.telemetry.retention_days)"></p>
+                <p x-show="telemetryLine()" x-text="telemetryLine()"></p>
+                <p x-show="!telemetry && usage.telemetry.retention_days" x-text="T.retention.replace('{days}', usage.telemetry.retention_days)"></p>
                 <p x-show="usage.telemetry.min_profiles" x-text="T.min_profiles.replace('{n}', usage.telemetry.min_profiles).replace('{count}', usage.telemetry.min_occurrences || 1)"></p>
               </div>
             </template>
@@ -604,12 +651,12 @@
   {# ── governance ──────────────────────────────────────────────────────────── #}
   <section x-show="tab==='governance'" class="space-y-4">
     <div class="alert text-sm">
-      <span>{% trans %}Wiring checks: where the configuration and the documented handling of a source disagree. The map restricts no data access and no model use; that happens in the target systems, in LiteLLM's teams and keys, and in the agent bindings of the chat.{% endtrans %}</span>
+      <span>{% trans gateway=gateway_title %}Wiring checks: where the configuration and the documented handling of a source disagree. The map restricts no data access and no model use; that happens in the target systems, in the keys of {{ gateway }}, and in the agent bindings of the chat.{% endtrans %}</span>
     </div>
     <template x-if="gov.data">
       <div class="space-y-4">
         <div x-show="!gov.data.litellm.available" class="alert alert-warning text-sm">
-          <span>{% trans %}LiteLLM can't be read, so the model inventory is evaluated from governance.yaml and the agents' models only:{% endtrans %} <span x-text="gov.data.litellm.problem"></span></span>
+          <span>{% trans gateway=gateway_title %}{{ gateway }} can't be read, so the model inventory is evaluated from governance.yaml and the agents' models only:{% endtrans %} <span x-text="gov.data.litellm.problem"></span></span>
         </div>
         <div x-show="gov.data.parse_error" class="alert alert-error text-sm"><span x-text="gov.data.parse_error"></span></div>
 
@@ -623,7 +670,7 @@
         {# findings and exceptions #}
         <div x-show="gov.sub==='findings'" class="card border border-base-300 bg-base-100">
           <div class="card-body gap-3 p-4 text-sm">
-            <p class="text-pk-text-muted">{% trans %}Policy findings from the last render and from the live check against LiteLLM, each with what to change. An accepted finding always has an expiry; when it expires, the finding returns. New or changed findings with high action needed can be sent through Notifications.{% endtrans %}</p>
+            <p class="text-pk-text-muted">{% trans gateway=gateway_title %}Policy findings from the last render and from the live check against {{ gateway }}, each with what to change. An accepted finding always has an expiry; when it expires, the finding returns. New or changed findings with high action needed can be sent through Notifications.{% endtrans %}</p>
             <p x-show="!gov.data.findings.length">{% trans %}Nothing found.{% endtrans %}</p>
             <ul class="divide-y divide-base-300">
               <template x-for="f in gov.data.findings" :key="f.origin + f.code + f.target">
@@ -737,7 +784,7 @@
         {# models #}
         <div x-show="gov.sub==='models'" class="card border border-base-300 bg-base-100">
           <div class="card-body gap-3 p-4">
-            <p class="text-sm text-pk-text-muted">{% trans %}Every model LiteLLM serves, every model an agent names and the embedding model. A model without a tier is evaluated as third country.{% endtrans %}</p>
+            <p class="text-sm text-pk-text-muted">{% trans gateway=gateway_title %}Every model {{ gateway }} serves, every model an agent names and the embedding model. A model without a tier is evaluated as third country.{% endtrans %}</p>
             <div class="overflow-x-auto">
               <table class="table table-sm">
                 <thead><tr><th>{% trans %}Model{% endtrans %}</th><th>{% trans %}Hosts{% endtrans %}</th><th>{% trans %}Evaluated as{% endtrans %}</th><th>{% trans %}Used by{% endtrans %}</th><th>{% trans %}Tier{% endtrans %}</th></tr></thead>
@@ -745,7 +792,7 @@
                   <template x-for="m in gov.data.models" :key="m.name">
                     <tr class="align-top">
                       <td><div class="font-mono text-xs" x-text="m.name"></div>
-                        <span x-show="!m.in_litellm && gov.data.litellm.available" class="badge badge-ghost badge-sm">{% trans %}not in LiteLLM{% endtrans %}</span>
+                        <span x-show="!m.in_litellm && gov.data.litellm.available" class="badge badge-ghost badge-sm">{% trans gateway=gateway_title %}not in {{ gateway }}{% endtrans %}</span>
                         <span x-show="m.mixed" class="badge badge-warning badge-sm">{% trans %}mixed hosts{% endtrans %}</span></td>
                       <td class="font-mono text-xs" x-text="m.hosts.join(', ')"></td>
                       <td><span class="badge badge-sm" :class="m.tier ? '' : 'badge-warning'" x-text="lbl('tiers', m.effective_tier)"></span></td>
@@ -797,6 +844,16 @@
           <a class="btn btn-sm" href="/api/v1/knowledge-map/governance/export/facts.json" download>JSON</a>
           <a class="btn btn-sm" href="/api/v1/knowledge-map/governance/export/facts.csv" download>CSV</a>
         </div>
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <span class="text-pk-text-muted">{% trans %}Access paths and model routes for the data protection and information security officers (documents the configuration, no proof that it is effective):{% endtrans %}</span>
+          <a class="btn btn-sm" href="/api/v1/knowledge-map/governance/export/reachability.json" download>JSON</a>
+          <a class="btn btn-sm" href="/api/v1/knowledge-map/governance/export/reachability.csv" download>CSV</a>
+        </div>
+        <ul class="list-disc pl-5 text-xs text-pk-text-muted">
+          <li>{% trans %}The report shows the roles recorded in the map, not the actual access rights in the target systems.{% endtrans %}</li>
+          <li>{% trans %}Servers set up only in the workplace and access through agents are missing.{% endtrans %}</li>
+          <li>{% trans %}The chat (LibreChat) is not bound to the map; what the workplace enforces is not compared.{% endtrans %}</li>
+        </ul>
       </div>
     </template>
   </section>

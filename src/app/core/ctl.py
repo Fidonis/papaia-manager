@@ -179,6 +179,15 @@ INSTALLATION_KEYS: frozenset[str] = frozenset(
         "approvals.four_eyes",
         "chat.default_tools",
         "chat.default_mcp_servers",
+        "memory.company",
+        "memory.teams",
+        "memory.personal",
+        "memory.learning",
+        "memory.gather_company",
+        "memory.gather_teams",
+        "memory.gather_min_company",
+        "memory.gather_min_team",
+        "memory.gather_consent",
     }
 )
 INSTALLATION_UNSET_KEYS: frozenset[str] = frozenset(
@@ -220,9 +229,11 @@ MODULE_SETUP_FLAGS: dict[str, str] = {
     "localai": "--enable-local-ai",
     "web-search": "--enable-web-search",
     "rag": "--enable-rag",
+    "memory": "--enable-memory",
     "voice": "--enable-voice",
     "knowledge-map": "--enable-knowledge-map",
     "connect": "--enable-connect",
+    "litellm": "--enable-litellm",
 }
 
 # The module whose `setup` asks for a public URL when it is switched on, and the option that
@@ -230,14 +241,34 @@ MODULE_SETUP_FLAGS: dict[str, str] = {
 MODULE_URL_FLAGS: dict[str, str] = {
     "localai": "--localai-host",
     "rag": "--qdrant-host",
+    "litellm": "--litellm-host",
 }
 
 MAX_URL_LENGTH = 253
 
+# The values of `setup --model-gateway`.
+MODEL_GATEWAYS: tuple[str, ...] = ("agentgateway", "litellm")
+
+# `setup`'s option for the operator's word that no forward of an own reverse proxy to the
+# gateway inside the installation is left. A core that does not know it refuses the whole
+# command, so it is only passed where `app.core.config.modules` found that the core asks.
+GATEWAY_FORWARDS_FLAG = "--gateway-forwards-removed"
+
 # The modules `module-info` and `module-purge` know, by the core's names, without the
 # mandatory components (My area), whose data and settings the core never deletes.
 PURGE_MODULES: frozenset[str] = frozenset(
-    {"librechat", "localai", "web-search", "rag", "mail", "voice", "knowledge-map", "connect"}
+    {
+        "librechat",
+        "localai",
+        "web-search",
+        "rag",
+        "mail",
+        "voice",
+        "knowledge-map",
+        "memory",
+        "connect",
+        "litellm",
+    }
 )
 
 # The modules whose operator files (what the administrator wrote by hand for them) the core
@@ -301,7 +332,12 @@ TRUNCATION_MARKER = "... [truncated]"
 HISTORY_COUNT_TIMEOUT_SECONDS = 60.0
 MAX_HISTORY_EMAIL_LENGTH = 254
 
-_ADDON_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+ADDON_NAME_PATTERN = r"^[a-z0-9][a-z0-9-]{0,31}$"
+_ADDON_NAME_RE = re.compile(ADDON_NAME_PATTERN)
+
+# The review of the realm roles an add-on leaves behind asks Keycloak and reads the
+# configuration; it answers within seconds.
+ROLE_REVIEW_TIMEOUT_SECONDS = 60.0
 
 # Restore selectors, mirroring the grammar in the core's tools/lib/backup.py.
 # The prefix is mandatory there because `librechat` is at once a module, a
@@ -323,6 +359,15 @@ class CtlError(Exception):
     def __init__(self, message: str, exit_code: int) -> None:
         super().__init__(message)
         self.exit_code = exit_code
+
+
+# Compose takes the process environment over `--env-file`. A manager container created before
+# a change of the model gateway must not hand its old values on to what it runs.
+_NOT_HANDED_ON = ("PAPAIA_MODEL_GATEWAY", "PAPAIA_MODEL_GATEWAY_URL")
+
+
+def _child_env() -> dict[str, str]:
+    return {key: value for key, value in os.environ.items() if key not in _NOT_HANDED_ON}
 
 
 async def run_addon_action(
@@ -354,7 +399,7 @@ async def run_addon_action(
         action,
         f"--config-dir={config_dir}",
     ]
-    env = dict(os.environ)
+    env = _child_env()
     env["PAPAIA_CONFIG_DIR"] = config_dir
     return _stream_subprocess(cmd, env)
 
@@ -420,9 +465,45 @@ async def clear_chat_history(
         "-y",
         f"--config-dir={config_dir}",
     ]
-    env = dict(os.environ)
+    env = _child_env()
     env["PAPAIA_CONFIG_DIR"] = config_dir
     return _stream_subprocess(cmd, env)
+
+
+async def review_addon_roles(
+    *,
+    name: str,
+    workspace_dir: str,
+    config_dir: str,
+    plan_file: str,
+    new_path: str | None = None,
+    limit: float = ROLE_REVIEW_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
+    """Ask the core which realm roles `addon uninstall --delete-roles` would delete, or with
+    `new_path` which ones the version in that directory drops, so an upgrade or a rollback to it
+    would delete them; the names are written to `plan_file` (core ADR 0049).
+
+    The review steps papaia-ctl runs itself, never with `--delete-roles`, so nothing in the realm
+    changes.
+    Kept out of ALLOWED_PY_COMMANDS: the callers give no flags of their own, and the step that
+    can delete (`addon-roles-step`) is not reachable. A child that outlives `limit` is killed
+    (CtlError, exit code `TIMEOUT_EXIT_CODE`)."""
+    if not _ADDON_NAME_RE.fullmatch(name):
+        raise ValueError(
+            _("addon name %(name)r does not match ^[a-z0-9][a-z0-9-]{0,31}$") % {"name": name}
+        )
+    command = "addon-roles-review"
+    flags = [f"--name={name}", f"--plan-file={plan_file}"]
+    if new_path is not None:
+        command = "addon-dropped-roles-review"
+        flags.append(f"--path={new_path}")
+    return await _run_py(
+        command=command,
+        workspace_dir=workspace_dir,
+        config_dir=config_dir,
+        extra_flags=flags,
+        limit=limit,
+    )
 
 
 async def run_addon_verb(
@@ -461,12 +542,17 @@ async def run_addon_verb(
         *(extra_flags or []),
     ]
 
-    env = dict(os.environ)
+    env = _child_env()
     env["PAPAIA_CONFIG_DIR"] = config_dir
     if env_override:
         env.update(env_override)
 
     return _stream_subprocess(cmd, env)
+
+
+def is_addon_name(name: str) -> bool:
+    """Whether `name` has the form papaia-ctl takes for an add-on."""
+    return _ADDON_NAME_RE.fullmatch(name) is not None
 
 
 def papaia_ctl_path(workspace_dir: str) -> Path:
@@ -600,7 +686,7 @@ async def run_core_verb(
         *(extra_flags or []),
     ]
 
-    env = dict(os.environ)
+    env = _child_env()
     env["PAPAIA_CONFIG_DIR"] = config_dir
 
     return _stream_subprocess(cmd, env)
@@ -777,6 +863,15 @@ async def run_smtp_setup(
 
 
 @dataclass(frozen=True)
+class GatewaySetup:
+    """Which model gateway `setup` stores as the active one."""
+
+    gateway: str
+    # The operator's confirmation for `GATEWAY_FORWARDS_FLAG`; with agentgateway only.
+    forwards_removed: bool = False
+
+
+@dataclass(frozen=True)
 class ModuleSetup:
     """What the Modules tab asks the core's `setup` to do for one optional module.
 
@@ -853,6 +948,41 @@ def module_setup_flags(spec: ModuleSetup) -> list[str]:
         ) % {"value": ', '.join(variants)})
     flags.append(f"{MODULE_VARIANT_FLAGS[spec.module]}={spec.variant}")
     return flags
+
+
+def gateway_setup_flags(spec: GatewaySetup) -> list[str]:
+    """The `setup` options for `spec`. Raises ValueError for a gateway the core does not know,
+    or for a confirmation that goes with no change to agentgateway."""
+    if spec.gateway not in MODEL_GATEWAYS:
+        raise ValueError(_(
+            "model gateway must be one of %(value)s"
+        ) % {"value": ', '.join(MODEL_GATEWAYS)})
+    flags = [f"--model-gateway={spec.gateway}"]
+    if spec.forwards_removed:
+        if spec.gateway != "agentgateway":
+            raise ValueError(_("the confirmation goes with a change to agentgateway only"))
+        flags.append(GATEWAY_FORWARDS_FLAG)
+    return flags
+
+
+async def run_gateway_setup(
+    spec: GatewaySetup,
+    *,
+    workspace_dir: str,
+    config_dir: str,
+    limit: float | None = SETUP_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
+    """Run the core's `setup` for the choice of the model gateway only. Exit 3 with `ERROR: ...`
+    on stderr is the core refusing it; nothing is written then."""
+    if "setup" not in ALLOWED_PY_WRITE_COMMANDS:  # pragma: no cover - the set is a constant
+        raise ValueError(_("setup is not an allowed write command"))
+    return await _run_py(
+        command="setup",
+        workspace_dir=workspace_dir,
+        config_dir=config_dir,
+        extra_flags=gateway_setup_flags(spec),
+        limit=limit,
+    )
 
 
 async def run_module_setup(
@@ -1128,7 +1258,7 @@ def _node_exec_cmd(
 def _py_env(workspace_dir: str, config_dir: str) -> dict[str, str]:
     """The environment `lib.cli` runs in: importable from the checkout, no stray secret."""
     tools = Path(workspace_dir) / "papaia" / "tools"
-    env = dict(os.environ)
+    env = _child_env()
     # Never inherited: a password the manager's own environment happens to carry is
     # not the one the operator typed.
     env.pop(SMTP_PASSWORD_ENV, None)

@@ -254,6 +254,44 @@ one entry in the audit log and one `papaia.audit/1` row (`person_request.confirm
 `person_request.reject`, `object_ref` `person_request` with the request id) under the
 request's correlation id, which papaia-audit receives with the decision.
 
+**Memory.** While the core runs its profile `memory`, every model of the installation receives
+short rules and facts with each conversation: of the company, of the person's teams (groups of
+the identity provider) and of the person herself. The pages under **Memory** (`/memory`, German
+"Gedächtnis", navigation group Knowledge) edit the first two. Only the realm role
+`memory-editor` sees them; it signs in like the user role, reaches no administration page, and
+no administration role includes it. Without the role every route answers `403` before a token is
+asked for. The memory of a person is not part of any answer the manager can get: she keeps it
+in Mein Bereich, and the pages say so.
+
+- **Overview**: the company, the teams as the tree of their groups, how much waits, and whether
+  changes need a second person (`approvals.four_eyes` of the installation).
+- **Company and teams**: the entries as *Binding* (outranks teams and persons), *Rules* and
+  *Facts*, with create, change, withdraw and every version with its author and second person; how
+  much of the limit is used; per entry its data class, which decides the models it may reach.
+  The form shows the line exactly as the model reads it.
+- **To decide** (`/memory/inbox`): suggestions of members (take over, change and take over,
+  reject) and changes that wait for a second person, old and new side by side. Nobody confirms a
+  change of their own; the page says why.
+- **Who may edit** a team in Mein Bereich, besides the role: naming somebody uses the search of
+  the Users page, so it needs an account that may look persons up
+  (`MANAGER_IDENTITY_ADMIN_ROLE`), and a sign-in of at most five minutes ago; taking the right
+  away needs neither. The right ends with the membership of the team. An account without that role
+  sees neutral texts in place of names.
+
+The manager keeps nothing: each page asks the core's `papaia-memory` at `MEMORY_URL` (default
+`http://papaia-memory:8080`, on the network the two share) with the signed-in person's own token,
+exchanged for the audience `papaia-memory`; the realm has to allow that exchange for the client
+`papaia-manager` (optional scope `aud-papaia-memory`), and the service checks the role again.
+Every form carries the CSRF token, an `Idempotency-Key` that stays with it, so that sending it
+twice changes once, and the version the person saw (`If-Match`): after a change by somebody else
+the page shows the new state and keeps what was typed. A model of the installation checks each
+text before it is stored, which can take some seconds. Every attempt is one entry in the audit log (`memory.entry_create`,
+`memory.entry_update`, `memory.entry_withdraw`, `memory.suggestion_accept`,
+`memory.suggestion_reject`, `memory.editor_add`, `memory.editor_remove`) and one
+`papaia.audit/1` row with the entry's id; the text is in neither, and in no log. The profile
+`memory` is switched in Settings > Modules; with it off the pages say so. What counts at all
+(company, teams, persons, learning from conversations) is switched in Settings > Installation.
+
 **Permission report.** The page **Permission report** (`/access-report`, German
 "Berechtigungsbericht", navigation group Review) shows the platform's permission report
 (format `papaia.access-report/1`) by person or by connected system. Only
@@ -326,7 +364,11 @@ offer (set with `papaia-ctl settings set`) is kept when the card saves. Below th
 card lists the MCP servers of the chat, those of installed add-ons included, each with the data
 class of what it returns (`chat.default_mcp_servers`); a ticked server is switched on in new chats
 only for the models whose route may receive that class, which the core decides. A ticked server
-whose add-on is removed stays stored and is switched on again once the add-on is back. The manager stores none of these values: each card hands its values to the
+whose add-on is removed stays stored and is switched on again once the add-on is back. The card
+**Memory** switches what counts of the memory: company, teams, persons and learning from
+conversations (`memory.company`, `memory.teams`, `memory.personal`, `memory.learning`); only a
+switch that changed is handed to the core, and a core that does not show all four is never
+guessed at. Next to the last two stands a pointer to works councils and data protection. The manager stores none of these values: each card hands its values to the
 core's own commands (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`),
 which check them again, apply the security profile, write their own audit row and render the
 platform catalog. Every module reads the catalog at least once a minute and serves the logo
@@ -356,12 +398,13 @@ upgrade steps are in the [changelog](CHANGELOG.md).
 **Modules and overlay.** Settings has four tabs: **Manager** (the cards above),
 **Installation**, **Modules** and **Overlay**. **Modules** is the one place that switches the
 optional parts of the stack on and off: the chat (LibreChat, papAIa 1.11.0 and newer, on by
-default; switching it off takes the web search with it, and the web search can't be switched
-on without it), LocalAI, web search, the RAG system, voice
+default; switching it off takes the chat's web search with it), LocalAI, web search, the RAG
+system, voice
 (local speech-to-text and text-to-speech, papAIa 1.9.0 and newer), the mail relay,
 the AI map (the core's knowledge map, papAIa 1.9.0 and newer; switching it on also
 generates its secrets on an installation set up before the module existed, and shows
-the AI map page) and the connection registry (papAIa 1.10.0 and newer, off by default, no
+the AI map page), the memory (papAIa 1.16.0 and newer, off by default; its pages are under
+**Memory**) and the connection registry (papAIa 1.10.0 and newer, off by default, no
 page of its own). My area (Mein Bereich) and the workplace (papaia-work) are mandatory
 components of papAIa 1.11.0: their rows have no switch and link to the address the platform
 catalog names for each; where the catalog does not name one (My area before papAIa 1.12.0),
@@ -369,15 +412,18 @@ the row links to `ME_PUBLIC_URL` or `WORK_PUBLIC_URL` of the core's `.env`. With
 than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
 (`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
-`--enable-knowledge-map`, `--enable-smtp`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
+`--enable-knowledge-map`, `--enable-memory`, `--enable-smtp`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
 the page because GPU detection cannot see the host from inside the container; voice
 offers CPU, NVIDIA with a driver for CUDA 12.8 or newer, and AMD ROCm) and starts the
 module's profile. Switching on or off also recreates the services that read the change:
 LiteLLM for LocalAI, whose models it lists (papAIa 1.9.0 and newer), LibreChat for the RAG
-system and the AI map, whose tools its configuration lists, both for voice, as they route
-speech to its engines and offer it in the speech panel, and My area for the connection
-registry, whose client certificate My area reads once at start. The chat is unavailable for a short
-while during that; a service that is switched off is left alone. Voice downloads several
+system and the AI map, whose tools its configuration lists, and for the memory, both for voice,
+as they route speech to its engines and offer it in the speech panel, the workplace for web
+search (papAIa 1.16.0 and newer), which reads once at start whether the search is on in a new
+conversation, and My area for the connection registry, whose client certificate My area reads
+once at start. The chat is unavailable for a short
+while during that, and so is the workplace, database container included, when web search is
+switched; a service that is switched off is left alone. Voice downloads several
 GB of models on its first start, which takes longer than a switch waits: the switch
 finishes while they load, and the Services page shows when voice is ready. The
 RAG pages and the Mail page hold those modules' settings and no longer switch
@@ -388,10 +434,47 @@ core derives from the stack's address, and for the mail relay the mail server (h
 connection, port, login, password, sender address), which **Test mail server** tries before the
 relay is switched on without sending a mail or saving anything. A module whose settings exist switches on
 without a dialog. The mail server can also be saved on the Mail page with the relay off.
-Switching the mail relay or the chat off ends with a realm sync: the realm drops the relay as
-its mail server, and the chat's sign-in addresses and relay. While the chat is off, **Clear
+With a core that has agentgateway as a second model gateway, the tab lists **agentgateway** as
+a mandatory component and **LiteLLM** as a module of its own: it is switched off with the same
+choice about its data and settings as every module, switched on again, and agentgateway is
+recreated after either, since it also answers under the name `litellm` while LiteLLM is off.
+Under **Active model gateway** an administrator chooses which of the two takes the model calls.
+The job stores the choice with the core's `setup --model-gateway` and then starts the stack as
+the Services page does, so the module keys are issued for the chosen gateway and add-ons whose
+key changes are restarted; chat and other services are briefly interrupted. LiteLLM can be
+chosen only while it is on, and it can't be switched off while it is the active gateway. A core
+without agentgateway shows none of this.
+Behind a reverse proxy of your own (`REVERSE_PROXY_PROVIDER=external_proxy`) a change to
+agentgateway asks one thing first: a box, empty until ticked, confirms that the proxy no longer
+forwards to port 4000 of `litellm`, `model-gateway` or `agentgateway` (the page gives examples
+of such forwards; the forward for the public address of agentgateway stays). Without it the
+gateway is not switched; with it the job passes `setup --gateway-forwards-removed`. The box is
+left out once the core has the confirmation stored, and with a core that does not ask for it.
+A change of the active gateway reaches the consumers only with the start of the stack, so until
+then LiteLLM stays on as well. The manager keeps the open change in
+`manager/gateway-switch.json` of the configuration directory and closes it once a start or
+restart of the whole stack from the Services page has succeeded. After `papaia-ctl start` on
+the host it cannot tell: delete that file then. A manager whose own `PAPAIA_MODEL_GATEWAY`
+differs from the root `.env` holds LiteLLM on for the same reason.
+The dialog that switches LiteLLM off links to a CSV file of the usage LiteLLM recorded, one row
+per UTC day and model (not per user or key); agentgateway takes over no history, so this is the
+place to keep it before the data is deleted. It is offered only while LiteLLM is on.
+
+Switching the mail relay, the chat or the memory off ends with a realm sync: the realm drops the
+relay as its mail server, the chat's sign-in addresses and relay, and the chat's part of the
+memory. While the chat is off, **Clear
 chats** on the Users page is disabled with the reason. The manager itself cannot be switched
 off.
+
+**Web search** (papAIa 1.16.0 and newer) has the profile `web-search` and works with and without
+the chat. The core keeps `web-search-mcp` (its server for the workplace) and
+`librechat-websearch` (the chat's part) on next to it; the row counts, stops and waits for them
+with it. An installation whose configuration still lists an earlier name counts as on until the
+core's `setup` renames it. The workplace offers the search once the operator has approved its
+access (`papaia-ctl pairing approve --client=papaia-work --audience=mcp-websearch --effects=rx`,
+then `papaia-ctl start`) and a workplace administrator has approved the server. Up to papAIa
+1.15 the web search is the chat's alone: it has the profile `librechat-websearch` and can't be
+switched on without the chat.
 
 Switching a module off removes its containers and asks what happens to what it
 leaves behind: **keep the data and the settings** (switching it on again brings
@@ -424,7 +507,8 @@ machine, and the GPU check, which the core skips for the native runtime, has no 
 `localai-data` nor `localai-models`, which the native runtime does not use. The check
 needs a core that ships it; without it the process reads as *not checked yet*. **Overlay** edits the customer overlay, the files under
 `$PAPAIA_CONFIG_DIR/overlay/` that the core merges last into the LibreChat,
-LiteLLM, Chatterbox (the speech synthesis of voice) and SearXNG configuration. The editor checks the YAML while you type,
+LiteLLM, agentgateway (when the core renders its configuration from the overlay), Chatterbox
+(the speech synthesis of voice) and SearXNG configuration. The editor checks the YAML while you type,
 shows the effective result (the core merges the draft in memory and the page
 shows the difference to what the file renders to now; this needs a core with the
 `render-preview` command, otherwise only the syntax check is available), and
@@ -451,7 +535,9 @@ drop reordering, a live preview of each tile, and one **Save changes** that
 writes the whole file. Hand editing the file keeps working, but a save from the
 UI rewrites the document, so comments are not preserved; a concurrent change on
 the host is detected and refused rather than overwritten. The raw file is also
-editable from the editor's overflow menu. The default tiles (LibreChat, LiteLLM,
+editable from the editor's overflow menu. An existing `tiles.yaml` is never rewritten for a
+change of the model gateway: its **LiteLLM** tile stays until it is edited or removed, and a
+tile for agentgateway is added the same way. The default tiles (LibreChat, LiteLLM,
 Keycloak, NGINX Proxy Manager and Qdrant) show an icon that ships with the
 manager; a tile of an older `tiles.yaml` without an icon gets it by its name, and
 an `icon` set on the tile wins. An `icon` is a path on the manager's own site
@@ -506,11 +592,13 @@ administrators:
 
 **Users.** A third tier sits above the admin role: `MANAGER_IDENTITY_ADMIN_ROLE` (default `papaia-admin`, which already includes the admin role) opens **Users**, where accounts of the bundled Keycloak are managed without the Admin Console. The list shows each account's status and roles, with search and paging. From it an administrator creates an account (with the roles to start from, the dashboard role ticked, and a first password: a temporary one shown once, or a mailed link), enables or disables it (disabling also ends its sessions), changes its roles, resets its password, views and ends its sessions, and clears its LibreChat chats (with papAIa core 1.9.0 or newer): "Clear chats…" first shows what would be removed (conversations, messages, files, shared links), deletes only after that is confirmed, and keeps the account, its agents and its prompts. The **Roles** tab manages the roles themselves: it lists every realm role with what it contains, creates a role, changes its description and the roles it contains, and deletes it after showing which accounts hold it. The roles the stack ships (and the three the manager is configured with) are shown but not changed or deleted, because services refer to them by name; a role cannot be renamed, and cannot contain itself, directly or through another role. A temporary password makes Keycloak ask for a new one at the first sign-in. The mailed link needs a mail server on the realm and is offered only when there is one. Nobody can disable their own account, take the identity role from themselves or end all of their own sessions here, so the page cannot lock its last administrator out. There is no service account behind it: the manager calls Keycloak's Admin API with the access token of the signed-in account, obtained from the session's refresh token and kept in memory only, so Keycloak applies that account's own rights. The identity role therefore has to carry `manage-users`, `view-users`, `query-users`, `view-realm` and `manage-realm` of the realm's `realm-management` client (the last is what Keycloak asks for to create, change or delete a role); where it does not (yet), the page says so. A session ended in Keycloak stops working in the manager when its token is next renewed, within a few minutes. Every change is audited and no password is ever written to the log. The page does not exist where the accounts live in an external identity provider (`AUTH_PROVIDER=external_oidc`).
 
+**Outside access.** The page **Outside access** (`/outgoing`, German "Zugriff nach außen", group Monitor) shows administrators which service may reach what outside the installation. It is read only and has two halves. *Allowed targets per service* lists what papaia-egress lets each of its sources reach (`infra/egress/egress.json`, the file the proxy itself reads), with the addresses in the company network the operator opened, the protected systems and the company's proxy. *Services with a way out of their own* names the services no list limits: at least one of their networks is not `internal: true`. A service can stand in both halves, as the model gateway does while it has a model outside: its list then limits only what it sends through the exit. It is computed from the Compose files of the core and the active add-ons and from the override files in `overrides/`, including services that only such a file brings, and a network no file declares as internal counts as open. The page does not know what such a service really connects to, and it does not see networks attached by hand with `docker network connect` or services that run outside containers.
+
 **Administration console.** Behind the bundled proxy the edge answers Keycloak's own admin console (`/admin` on the Keycloak host) with 403. The **Administration console** tab of the Users page opens it for a short window when something can only be done there (realm settings, flows, identity providers), with papAIa core 1.12.0 or newer (core ADR 0038). The tab shows whether the console is open, until when, by whom and why, and links the console of the master realm and of the papaia realm. **Open the console** takes a length (up to the maximum the operator set with `KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES` in the root `.env`) and a reason in one line, and needs a fresh sign-in ("Confirm your sign-in", valid for five minutes) on top of the identity role and the CSRF token; opening again replaces the window. **Close now** ends it at once and needs no fresh sign-in. The manager runs the core's `keycloak-console` with the length, the reason and the signed-in account (its user name, or its subject where the name has other characters) and nothing else: the command is in no allowlist of `app/core/ctl.py` and reachable only through `run_idp_console`. The core checks the maximum, the security profile and the person again, writes the end time into the proxy host, which refuses the console again by itself when the window ends (also while the manager is stopped), and writes its own `papaia.audit/1` row; the manager writes one audit entry per request, a refused one too (`idp_console.open`, `idp_console.close`). Where the core allows no window (maximum 0, the security profile `kritis`, another identity provider or proxy, a distributed installation) the tab says why and offers no form. Signing in to the console is still Keycloak's.
 
 **Mail.** Administrators open **Mail** (System), which has two tabs: **Notifications** (the page the menu entry opens) and **Mail Server**.
 
-**Notifications.** The first tab is where the manager tells people when something needs attention. A recipient is one email address or one webhook URL, and each recipient ticks which events it receives, in a matrix of recipients and events that saves at once. The events: a **job failed** (a job in the manager's queue ended with an error, reported when it ends); the **backup is overdue** (the newest good backup is older than the backup schedule allows, so it needs a schedule); a **service is unhealthy** (a service a check saw brought up is now stopped, unhealthy or gone, also after you stopped it in the manager, with or without “Clean up”; a check runs right after every job in the manager ends; at most once per debounce window for each service); an **update is available** (a newer papAIa release, or a newer version of an installed add-on in a catalog on disk; the catalogs are refreshed in the background every few hours, so an add-on update shows up after the next refresh); a **certificate is expiring** (within the lead time, among the certificates the host check sees); an **AI map finding** (a new or changed high finding of the AI map that no exception covers, from the core's render or from the manager's check of the models against LiteLLM; only while the `knowledge-map` profile runs). The check interval (default 5 minutes), the debounce (30 minutes) and the lead time (14 days) are the same for every recipient. Each event is reported once per occurrence, and the manager remembers what it reported (`manager/notifications-state.json`), so a restart sends nothing twice. Email goes through the mail relay: while the Mail Server is not set up, the tab says so and email recipients wait, and webhooks keep working. A webhook gets a JSON `POST` of `{event, severity, message, timestamp, details}`; redirects are not followed and a network error or a 5xx answer is tried once more. Its URL is kept in `manager/notifications.yaml` (mode 0600, part of the configuration directory's backups) and is never shown again after it is saved, only its host. **Send test** checks a recipient, and the tab lists what was sent lately. A notification carries no job log and no error text, only what is needed to find the job. Restores, upgrades and whole-stack actions run outside the job queue and are not reported.
+**Notifications.** The first tab is where the manager tells people when something needs attention. A recipient is one email address or one webhook URL, and each recipient ticks which events it receives, in a matrix of recipients and events that saves at once. The events: a **job failed** (a job in the manager's queue ended with an error, reported when it ends); the **backup is overdue** (the newest good backup is older than the backup schedule allows, so it needs a schedule); a **service is unhealthy** (a service a check saw brought up is now stopped, unhealthy or gone, also after you stopped it in the manager, with or without “Clean up”; a check runs right after every job in the manager ends; at most once per debounce window for each service); an **update is available** (a newer papAIa release, or a newer version of an installed add-on in a catalog on disk; the catalogs are refreshed in the background every few hours, so an add-on update shows up after the next refresh); a **certificate is expiring** (within the lead time, among the certificates the host check sees); an **AI map finding** (a new or changed high finding of the AI map that no exception covers, from the core's render or from the manager's check of the models against the model gateway; only while the `knowledge-map` profile runs). The check interval (default 5 minutes), the debounce (30 minutes) and the lead time (14 days) are the same for every recipient. Each event is reported once per occurrence, and the manager remembers what it reported (`manager/notifications-state.json`), so a restart sends nothing twice. Email goes through the mail relay: while the Mail Server is not set up, the tab says so and email recipients wait, and webhooks keep working. A webhook gets a JSON `POST` of `{event, severity, message, timestamp, details}`; redirects are not followed and a network error or a 5xx answer is tried once more. Its URL is kept in `manager/notifications.yaml` (mode 0600, part of the configuration directory's backups) and is never shown again after it is saved, only its host. **Send test** checks a recipient, and the tab lists what was sent lately. A notification carries no job log and no error text, only what is needed to find the job. Restores, upgrades and whole-stack actions run outside the job queue and are not reported.
 
 **Mail Server.** The second tab sets up the stack's outbound mail relay, the optional `smtp` profile of papAIa 1.6.0 and newer. One internal relay holds the credentials of your mail server and forwards to it, and Keycloak, and add-ons that attach it, send through it. The page edits the mail server behind the relay, with the relay on or off: host, connection security (STARTTLS, TLS or none), port, login, password and sender address. The sender name is not a setting: papAIa core 1.10.0 sends every mail under the name of the installation (Settings > Installation), stores it as the relay's sender name with every `setup` and refuses any other, so the page shows that name and says when the relay still has a former one, which the next save replaces. The password is write-only: it is never shown, an empty field keeps the stored one, and a stored password is only used for the host, port and login it was stored with. **Save and apply** is a queued job: the core's own `setup` stores the values (so its validation, sticky values and password revision stay in one place), and while the relay is on `papaia-ctl start --profiles=smtp` recreates it and Keycloak's realm gets the relay as its mail server, so the Users page offers "email a link" from then on. With the relay off the button is **Save settings** and only stores the values. The relay is switched on and off in Settings > Modules. A job whose last step could not reach Keycloak fails with that reason instead of reporting success. **Test connection** talks to the mail server with the values in the form (greeting, STARTTLS or TLS, login) without sending a mail or saving anything, and **Send test mail** hands one message to the relay: "sent" means the relay took it, not that it arrived, because the relay queues and retries for a day. The page shows whether the relay runs and how many messages wait in its queue. Switching the relay off (in Settings > Modules) stops it, takes it out of the stack's profiles and removes the mail server it put into the realm; the settings and the password are kept unless you choose to delete them there. The page needs a core with the relay and tells you so otherwise.
 
@@ -616,6 +704,24 @@ Group and person grants and the identity filter need qdrant-mcp-rbac 0.7.0 or la
 server skips every grant that carries their markers, so switching the identity filter on there
 takes every role's access to the collection away.
 
+While the RAG system is on, the manager writes `platform/rag-collections.json` into the
+config directory (`papaia.rag-collections/1`, described in the core's `docs/knowledge-map.md`):
+for each collection of the integrated Qdrant that an ingest job fills, its data class, the realm
+roles that may read it and the end of the last successful ingest run. The core's knowledge map
+takes its entries `rag.<collection>` from it; group and person grants are not part of it. The
+file is written two minutes after the manager started, then every hour, and after a collection
+was created, deleted or changed in its roles or class on this page. If the file cannot be
+written after such a change, it is deleted: the map then does not keep a role that was taken
+away.
+
+The core records what its last render took from the file (`rag_collections` in
+`knowledge-map/lints.yaml`). Where that differs in classes, roles or the day of a last run, and
+a container of the knowledge map runs, the manager queues the job `knowledge-map-render`
+(`papaia-ctl start --profiles=knowledge-map`); the time of a later run on the same day reaches
+the map with its next render. A map that is stopped is not started; it reads the file at its
+next start. After a job that failed, a new day alone queues nothing for a day, while a change
+of classes or roles is rendered at once. With a core that records nothing, no render is queued.
+
 A data class above `internal` can only be recorded while the ingester runs as qdrant-ingest
 1.4.0 or later (recognised by its `named_sources` feature): an older one rewrites the
 collection's meta point at every run and drops the class.
@@ -638,8 +744,13 @@ exactly as in the chat. The page sends no route class by default, like the chat;
 can be chosen to see what a route of that class gets. Searching as another role or group is not
 offered: the manager cannot obtain a token of another identity without impersonating it. A
 **gold set** per collection (questions with the documents that answer them) is stored under
-`$PAPAIA_CONFIG_DIR/manager/rag-eval/<collection>.json`; a run reports Hit@k and MRR (over the
-first ten hits) and keeps the last 50 runs, ranks only, never a hit's text.
+`$PAPAIA_CONFIG_DIR/manager/rag-eval/<collection>.json`; a run reports Hit@k, Recall@k,
+nDCG@k and MRR (over the first ten hits) and keeps the last 50 runs, ranks only, never a hit's
+text. A run also records what it was measured under: a digest of the questions, the embedding
+model and the number of chunks of the collection, and, as far as the search server says so,
+hybrid or vector search and whether the hits were reranked (the manager does not ask for a kind
+of search, so a server that names it only when asked leaves it empty). A run with the same questions as the
+one before says how many of them came better or worse and what changed in between.
 
 **Tuning.** A tab of a job, shown when the ingester announces `chunk_preview` and `sandbox`
 (qdrant-ingest 1.3), for jobs on the default connection. It builds a temporary collection
@@ -786,6 +897,30 @@ job column of a run, which is how the runs of a job deleted earlier are cleaned 
 The time of a job's last run changes with it, so a job that is set to run when it was
 missed starts again at the next start of the ingester once no successful run is left.
 
+**Quality, approval and the block list.** With an ingester that announces `quality`, `review`
+and `blocks` (qdrant-ingest 1.3), a job has a tab *Quality* with three lists: the documents
+waiting for a decision, the documents with a quality flag (`empty`, `scanned`, `garbled`,
+`partial`; a flag the manager does not know is shown by its name) and the block list. The job
+editor then offers *Approval before indexing* (`review: off|new|flagged`); without all three
+features neither is offered, so no job is set to hold documents back that nobody could release,
+while a value already in `jobs.yaml` is kept. Approving starts no run: the next run indexes the
+document, and the ingester lists it as waiting until then (the page marks what was approved
+since it was opened). Rejecting puts a document on the block list. Blocking, also from the
+*Files* tab, asks first, removes the document from the index at once and keeps every later run
+from adding it; unblocking lets the next run index it as a new one. The ingester stores the
+signed-in person and the optional reason with each decision. The audit log records
+`rag.ingest.review`, `rag.ingest.block` and `rag.ingest.unblock` with the job, the decision and
+counts, never a document's name or the reason. An unknown job is a 404, a document that is not
+the job's a 422, an ingester without the features a 409.
+
+**Settings of a newer ingester.** The job editor offers *Index the files inside a ZIP archive*
+(`expand_archives`) and the full-text index for an existing collection (`target.text_index`) with
+an ingester that announces `archives` and `text_index` (qdrant-ingest 1.5); a value already in
+`jobs.yaml` is shown and kept either way. A job, a location or the catalog's `defaults:` may also
+carry a setting this version of the manager does not know. Saving it from a form would remove the
+setting, so the manager refuses to save, changes nothing and names each such setting; change that
+entry in `jobs.yaml` on the server instead. Copying such a job is refused the same way.
+
 **Credentials.** A source refers to a credential by name, `${env:QI_SECRET_<NAME>}`
 in `jobs.yaml`. The ingester answers it from its environment (`QI_SECRET_*` in
 `ai/rag/.env`, which needs a restart) or from `ai/rag/catalog/secrets.yaml`, which
@@ -861,13 +996,15 @@ job is checked by the manager's own rules and saved, and the page says it could 
 be confirmed. The previous file is kept as `jobs.yaml.bak`. Comments in `jobs.yaml`
 are lost when the editor or the defaults form saves; editing the file as text keeps them.
 Every change is audited (`rag.ingest.job.*`, `rag.ingest.run.abort`,
-`rag.ingest.run.delete`, `rag.ingest.orphan.delete`, `rag.ingest.secret.*`, `rag.ingest.defaults.update`,
+`rag.ingest.run.delete`, `rag.ingest.review`, `rag.ingest.block`, `rag.ingest.unblock`,
+`rag.ingest.orphan.delete`, `rag.ingest.secret.*`, `rag.ingest.defaults.update`,
 `rag.ingest.catalog.raw`); a credential's value is never part of an entry.
 
 These pages use what the ingester reports it can do (`features` in its `/health`):
 `run_progress` (phase and progress of a run, dry runs), `documents` (the files of a
 job), `validate` (its rules for a job that is not saved yet), `delete_runs` (deleting a
-job's history) and `secret_store` (the credentials file). An older ingester keeps
+job's history), `secret_store` (the credentials file) and `quality`, `review` and `blocks` (the
+*Quality* tab). An older ingester keeps
 working with each part missing and an explanation where it would be: no progress, a
 files tab that says so, the manager's own checks, no way to delete runs (deleting a
 job leaves them in its history), and no stored credentials. `qdrant-ingest` 1.0.0 reports
@@ -926,9 +1063,9 @@ green add-on module says only that its containers are running.
 unit is the Compose profile — a *service group* — because that is the only
 granularity `papaia-ctl` accepts; there is no per-container verb. Each module
 header carries its profile and a checkbox, and ticking one module ticks every
-module the same profile brings up: `librechat-websearch` alone covers Firecrawl,
-SearXNG, Jina and the Firecrawl MCP server, and stopping one without the others
-is not something Compose can do. Several groups can be selected and started,
+module the same profile brings up: `web-search` covers Firecrawl and SearXNG together
+(up to papAIa 1.15, `librechat-websearch` covers them with Jina and the Firecrawl MCP
+server), and stopping one without the other is not something Compose can do. Several groups can be selected and started,
 stopped or restarted in one run. On a single host this goes through
 `papaia-docker-gate`, one container at a time: a stop stops the group's running
 containers, a start starts its stopped ones, a restart does both. A service of the
@@ -995,7 +1132,8 @@ says "Host needs attention" while a check warns or has failed, and in the same w
 job is running, an add-on upgrade or a newer papAIa release is available.
 
 **Models & Usage.** An admin-only page at `/models`, in the *Monitor* group after Host, that
-shows which models LiteLLM serves and what they consumed. A window of days is chosen at the top:
+shows which models the model gateway serves and what they consumed. What follows describes it
+with LiteLLM, and the last paragraph what differs with agentgateway. A window of days is chosen at the top:
 the last 7 days (the default), 30 or 90 days, this month, or a custom range of up to a year. The
 **Overview** tab adds up all models: tokens (with input and output), spend in USD and requests,
 as a bar per day stacked by model, with a switch between the three, a tooltip per day (also with
@@ -1012,6 +1150,22 @@ logs or sends anywhere else; a LiteLLM that is down, or a key it refuses, is a m
 page and not an error. A reading is kept for a minute and shared between everyone who has the
 page open.
 
+The page shows the gateway the stack runs, `PAPAIA_MODEL_GATEWAY` of the root `.env`
+(`litellm` when it is not set). With `agentgateway` active the manager reads three routes of
+agentgateway's read-only manager listener at `AGENTGATEWAY_ADMIN_URL` (default
+`http://agentgateway:15001`) with the bearer `AGENTGATEWAY_MANAGER_READ_KEY`: whether the
+newest configuration is applied, the model list, and the usage summary of its request log. It
+never reads the request log database. Differences to LiteLLM: the listener names no prices, so
+the price column is missing and the spend is what agentgateway recorded per request; a model
+whose provider the listener does not name counts as not internal for the AI map; and without a
+request log database the page lists the models and says that there are no usage figures. The
+link to the gateway's UI is built from `AGENTGATEWAY_PUBLIC_URL`.
+
+With `agentgateway` active, the **service is unhealthy** notification also covers what its
+containers do not show: the gateway does not answer the manager, or it has not applied its
+current configuration. A guard (`model-guard`) that is down is named in the notification of the
+gateway's module.
+
 **AI map.** An admin-only page at `/knowledge-map` with its own sidebar entry, shown while the
 core runs its `knowledge-map` profile (without it, the page links to **Settings > Modules**, where the AI map is switched on). It shows which data the AI reaches, for whom, over which access path
 and with which model. The **Map** tab draws the rendered map as a layered graph (topics,
@@ -1020,16 +1174,24 @@ entry with all its access paths and their roles; **Findings** lists what the cor
 reports. **Test routing** asks the map server which source would answer a question for a set
 of roles, without recording the question. **Usage** shows what the map server records (its
 learning mode, how long it keeps records and how many distinct profiles a need must come from
-before it is listed) and the gold-set runs (the **Usage & quality** tab); **Suggestions** offers refinements the map server
+before it is listed; with a core that reports it in `lints.yaml` (`telemetry`), one line says how
+many days question texts are kept or that none are recorded, and why: set by the operator,
+professional secrecy or the standard setting. The map server's own value is the one in effect;
+where the settings name another, the line says that it applies after a restart) and the gold-set runs (the **Usage & quality** tab). That tab shows the last 14 days or, by choice, the last 30; the map server keeps records for 30 days by default, and when its answer says it keeps fewer, or does not say, the tab says that the list covers less. **Download unanswered questions (CSV)** exports the questions that got no source for the chosen period, for deciding which sources or entries to add: masked question text, occurrences, number of role profiles, abstention code, and on every row the floor, the profile minimum, the list limit, the days covered, a note when the list covers less than asked (recording off, learning mode off, retention shorter than the period or unknown), the period start and end and the export time. A list with no questions is a file with one row that has an empty question and these columns filled, so the note and the period are still there. The map server lists a question only when it was asked at least 3 times by at least its configured number of role profiles (3 by default) and returns at most 20, so the list is not complete; it sends no role set and no day per question. It masks e-mail addresses, IBANs, phone numbers and long numbers in a question, but not names, so the download needs the same confirmation as accepting a suggestion that carries text ("Contains no names of persons"; the API asks for `confirm_no_personal_data=true`) and is audited as `knowledge-map.export` with `confirmed: true`; **Suggestions** offers refinements the map server
 mined from use, to accept or reject: a suggestion that carries text people asked is only
 accepted with the confirmation that it names no person. **New entry** and **Edit** open an
 entry as a form (what it is, topics and which of them it is authoritative for, example
 questions, "not here, but there", access paths, who may know it exists) with a quality checklist
 and a probe that asks the map server where each example question would land with the entry as
 it stands in the form, each question tested without itself among the examples; nothing is
-saved or recorded by the probe. An entry of your own is saved in `sources.yaml` and can be
+saved or recorded by the probe. An entry of your own is saved in `sources.yaml` (where it already has an override, for instance from a suggestion accepted with an earlier release, into that override, which **Remove the adjustment** takes away as a whole) and can be
 removed; an entry an add-on, a module or the inventory declares is saved as an override of
-only the fields that differ, each changed field marked and resettable to the declaration. An
+only the fields that differ, each changed field marked and resettable to the declaration. The
+editor reads `required_roles` as the core's render does: one name written as text is that one
+role, and a list counts by the role names it holds, which are what a save writes. A value
+without any role name shows as `nobody (required_roles is not a list of role names)`, which is
+not a role: a save that would write it is refused. Removing it in the form and adding the roles
+that apply saves normally; without a role, every role sees the entry. An
 undescribed MCP server opens as a new entry for the source behind it. **Draft an AI map entry**,
 in the menu of a collection on the Collections page (default connection), opens the map with a
 draft for that collection: the manager lists its documents and reads up to two chunks of up to
@@ -1049,7 +1211,7 @@ each source and the tier of each model (`overlay/knowledge-map/governance.yaml`)
 add-on's proposal or a model's suggested tier with one click, lists the agents with their model
 tier and what they reach, and shows the findings with what to change, each acceptable until a
 date; the render evaluates the rules, the page shows its results in the reader's language and
-adds a live check of the model tiers against LiteLLM. The facts can be exported as
+adds a live check of the model tiers against the active model gateway. The facts can be exported as
 `facts.json` or `facts.csv` for a GRC tool, a CMDB or a wiki. Every change is a queued job that
 checks the file, writes it, renders the map and puts the previous file back when the render
 refuses it. The page reads the map from the configuration directory and the rest from the map
@@ -1058,6 +1220,36 @@ bearer `KM_ADMIN_TOKEN` from `ai/knowledge-map/.env`, which it never shows, logs
 anywhere else; a map server that can't be asked is a message on the page. Neither the map nor
 the page restricts data access or model use; the target systems, LiteLLM and the chat's agent
 bindings do.
+
+The **reachability export** (`reachability.json` and `reachability.csv`, next to the facts) is one
+static file for a data protection officer and an information security officer. Per role, source and
+access path (`mcp` and `rag`) it lists the source's class and whether the operator or an add-on
+proposed it, personal data, data subjects, the reference into the record of processing, the
+exceptions that apply (with expiry, flagged when expired, and risk reference), for a RAG path the
+class of the collection on the routes' scale (`route_scale_class`) and, only where a finding of the
+last render names the server and can be tied to the path, the credential type and whether free chat
+is possible. Everything else reads `not determined`. A role appears in a row only if it passes both
+checks of the map server, the entry's roles and the path's roles; where the two lists share no role
+the row says `one role of each list` and shows both lists. A separate table lists the model routes with their class
+(from `ai/litellm/model-routes.json`) and tier (from `governance.yaml`). Source classes and route
+classes are different scales and are not matched to each other: the export makes no statement that
+a source is checked against a route. What the report does not show stands first: the key `not_shown` of the JSON next to the report's
+identity, the rows `not_shown` right after the header row of the CSV, and next to the export buttons
+on the page (it shows the roles recorded in the map, not access rights in the target systems; servers
+set up only in the workplace and access through agents are missing; the chat is not bound to the map
+and what the workplace enforces is not compared). `not_shown` is not part of `content_sha256`, so an
+earlier report keeps its hash and still compares. The fixed sections `not_class_checked` (callers that use the
+gateway's master key, per platform design), `limits`, `rules` and `notes` are always present. A
+missing, unreadable, invalid or stale input (a `lints.yaml` of another render than the manifests) is named in `limits` and marks the affected section
+`not determined` or `partial`. The report holds no data about individual people (no members of a
+role, no usage, no owner). It documents configuration; it is **not proof that the configuration is
+effective**. The header carries the export time, the manager's version and the revision and
+timestamp of each input; `content_sha256` hashes what the report states (rows, routes, exceptions,
+statuses and the fixed sections) without that provenance, so two exports of the same state carry
+the same hash. The hash is also written to the audit log (`params.content_sha256`).
+`POST .../export/reachability.json` with `{"previous": <an earlier reachability.json>}` (at most
+4 MiB) adds a `changes` section: rows, routes and exceptions compared by stable keys (role, source,
+access path; alias), with the fields that changed and the exceptions that expired since.
 
 **Catalogs.** A catalog is a source of add-ons — a public or private Git
 repository, or a local directory — registered at runtime (not versioned in
@@ -1080,11 +1272,75 @@ with another or a changed file, one that cannot be read, and one without that
 list (written by a manager before 1.12.0) stays, and the job log names its path
 and the reason. What is in it is the operator's to move or delete.
 
+**Attached catalogs and the names an add-on brings.** From papAIa 1.15.0 a
+catalog is attached to the installation, and an add-on's names are confirmed
+before it is installed or upgraded (core ADR 0049). The manager runs
+`papaia-ctl catalog add`, `confirm`, `refresh` and `detach` and shows what they
+report; `catalogs.yaml` keeps what the manager displays.
+
+- *Catalogs of other publishers.* **Add catalog** first shows what would be
+  accepted: source, branch and content, the publisher, the claimed namespaces
+  with a warning for a short or broad claim, the signing key, the names of its
+  add-ons and, later, what changed. Nothing is attached until **Confirm**, which
+  accepts exactly what is shown. A catalog the manager already lists is attached
+  with **Attach**; the catalog `suite` of the modules is not attached. A catalog
+  attached on the host appears in the list as well.
+- *Catalog registers.* An attached catalog declares its namespaces and names in
+  its `names.yaml`. papaia-ctl refuses a namespace or name that collides with the
+  platform, another catalog or an installed add-on, and the refusal is shown with
+  its reason. A refresh takes over only what needs no confirmation; anything else
+  leaves the catalog as it was, its row says what is waiting, and **Review
+  changes** shows it. A changed branch goes the same way.
+- *Installation register.* What was confirmed is recorded by the core. The install
+  dialog and the upgrade review show the realm roles (and which are also added to
+  `papaia-admin`), the service accounts with their roles, audiences and effects,
+  the audiences with their tools, the images, the source and the content, and on
+  an upgrade what differs from the installed version. The confirmation passes the
+  hash of exactly that list to papaia-ctl (`--accept-names=`); the manager never
+  supplies or replaces a hash, and if the list changed meanwhile the request is
+  refused.
+- *Signing keys.* A signed catalog is checked against its publisher's public key,
+  which is pasted into the confirmation dialog. The core keeps the key: a catalog
+  once signed stays signed, and another key is confirmed like any other change.
+  The access token of a private Git repository is read from the variable that
+  `auth.token_env` in `catalogs.yaml` names; it has to be set in the manager's
+  environment.
+- *Images.* An image whose repository the signed bill of materials does not list
+  is refused. An add-on of another publisher is installed or upgraded only with
+  the box **Also accept images the signed bill of materials does not list**,
+  which is never ticked by itself (`--accept-unlisted-images`).
+
+Deleting an attached catalog detaches it first, which the core refuses while an
+add-on of it is installed. Adding, attaching, confirming, refreshing and deleting
+an attached catalog are refused while a restore, an upgrade or a stack action
+runs. With an older core the catalogs work as before.
+
+*Going back.* **Roll back** passes no confirmation of names. Where the core asks
+for one (an add-on with names of its own, or of an attached catalog of another
+publisher) the job fails with the core's message and changes nothing; run
+`papaia-ctl addon rollback --accept-names=`. An add-on that an upgrade moved from
+another source to an attached Git catalog cannot be rolled back at all: the core
+refuses the way back. The upgrade review says so before.
+
 The add-on's volumes stay on an uninstall, and on papAIa
 1.11.0 and newer so do its configuration files (`addons/<name>/` in the config
 directory, with its generated passwords), so installing it again uses both; older
 cores delete the configuration files with the add-on. The uninstall dialog names
 what the running core keeps.
+
+*Realm roles.* An uninstall, an upgrade and a rollback keep the realm roles an add-on
+leaves behind unless the deletion is confirmed. Where papAIa core lists them (uninstall
+from 1.15.0 on; upgrade and rollback with a core that lists the roles a version drops),
+the uninstall and rollback dialogs and the upgrade review show each role `papaia-ctl`
+would delete, with its users, its groups and the composite roles that contain it. The box
+to delete them is never ticked by itself. Only then is `--delete-roles` passed, and the
+job asks the core again first and changes nothing if the roles are no longer the
+confirmed ones. Ticking it needs `MANAGER_IDENTITY_ADMIN_ROLE`; who holds a role is read
+from Keycloak with that account's own token. Nothing is offered with an external identity
+provider, and in a distributed installation not for upgrade and rollback. papaia-ctl
+still keeps a role that another module needs, or that containers of the version before may
+still use, and the job log says so. Roles that stayed at an uninstall can be deleted on
+the host with `papaia-ctl addon uninstall <name> --delete-roles`.
 
 **Status model.** Each add-on resolves to one of five states, merged from
 the catalog scan, `deployment.yaml`, and live Docker container labels:
@@ -1105,6 +1361,13 @@ the catalog leaves floating and one for a tag the operator pinned in the
 add-on's `.env`. The pinned tags are read from that file, so the pages need no
 Docker. The list is also `components` in the JSON of an add-on. A catalog whose
 manifests have no `components` shows nothing new.
+
+**Install notes.** An add-on can name steps the operator has to do by hand (`install_notes`
+in its manifest, a list or one text; papaia-ctl prints them at the end of
+`addon install`). The page of an installed add-on lists the ones of the installed
+version, an install started from a gallery card says that there are some and links to
+them, and the review of an upgrade lists the ones the new version adds. They are text
+of the add-on and are only shown, never run.
 
 **Requirements.** An add-on can require other add-ons (`requires.addons` in its
 manifest, by name or with a version range; papAIa 1.9.0 and newer). The gallery card
@@ -1189,6 +1452,19 @@ construction). Docker keeps the state: the runner is started without `--rm`, so
 its status and log stay readable by the recreated manager container once the
 stack is back up. The page loses its connection while that happens, reconnects on
 its own, and reports the outcome.
+
+**Encrypted restore points.** With backup recipients configured in the core
+(`papaia-ctl backup recipients`), papaia-ctl encrypts every archive and restores the point only
+with the private key of one of them (`--identity`). The manager holds no such key and takes
+none, so it does not restore these points. It recognises them by the `recipients` of the
+catalogue entry or the `encryption` block of the manifest, marks them in the list, offers no
+restore and shows the command an administrator runs on the host instead
+(`papaia-ctl restore --restore-point=<id> --identity=- -y`, for a point of one add-on
+`restore-scoped` with its `--only`). Both restore routes refuse such a point with 409 and
+`detail.code: restore_point_encrypted` before a container or a job is started; `detail.command`
+is the command, and null in a distributed installation, where papaia-ctl takes no key. The
+rollback of an add-on refuses `restore_data` the same way; going back to the earlier code
+stays possible.
 
 **Core upgrades.** An admin-only `/upgrade` page that moves the whole deployment
 to a newer papAIa release. It is two halves. The check resolves the target tag,
@@ -1680,7 +1956,10 @@ GET    /audit?module=<id>                 # 303 to /audit/modules/<id> (kit admi
 GET    /audit/modules/<id>?page_token=    # a module's rows in papaia-audit, pseudonymous; auditor
 
 GET    /api/v1/catalogs
-POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?, auto_refresh?}
+POST   /api/v1/catalogs                   # {name, type, url|path, ref?, auth?, auto_refresh?, key?, accept?}
+                                          #   core 1.15.0: 409 with detail.proposal until accept is its confirmation
+POST   /api/v1/catalogs/{name}/attach     # {key?, accept?} attach a listed catalog, same 409
+POST   /api/v1/catalogs/{name}/confirm    # {ref?, key?, accept?} take over what an attached catalog changed, same 409
 PUT    /api/v1/catalogs/{name}             # changed fields, auto_refresh among them
 DELETE /api/v1/catalogs/{name}
 POST   /api/v1/catalogs/{name}/refresh     # → 202 {job_id}
@@ -1730,6 +2009,11 @@ DELETE /api/v1/rag/ingest/jobs/{id}        # ?etag=&purge= also remove what it e
 POST   /api/v1/rag/ingest/jobs/{id}/enable   # and /disable (enabled: false) and /resume (scheduling)
 POST   /api/v1/rag/ingest/jobs/{id}/run    # {mode?, full_scope?, dry_run?, skip_sync?, force?, delete_vanished?, confirm_*} → 202 {run_id}
 GET    /api/v1/rag/ingest/jobs/{id}/files  # ?status=&q=&run_id=&order=&limit=&offset= what happened to each file
+GET    /api/v1/rag/ingest/jobs/{id}/quality  # ?limit=&offset= the documents with a quality flag
+POST   /api/v1/rag/ingest/jobs/{id}/review   # {sources: [1..500], decision: "approve"|"reject", reason?} → {approved, rejected, removed}
+GET    /api/v1/rag/ingest/jobs/{id}/blocks   # the block list
+POST   /api/v1/rag/ingest/jobs/{id}/blocks   # {sources: [1..500], reason?} → {blocked, removed}; takes them out of the index at once
+DELETE /api/v1/rag/ingest/jobs/{id}/blocks   # ?source= take one document off the block list
 GET    /api/v1/rag/ingest/jobs/{id}/preview  # the files the saved filters match
 GET    /api/v1/rag/ingest/jobs/{id}/runs   # the runs of one job
 POST   /api/v1/rag/ingest/jobs/{id}/runs/delete  # {since?, until?, dry_run?} whole days, both included; counts or deletes the history
@@ -1753,7 +2037,7 @@ PUT    /api/v1/rag/ingest/catalog/defaults # {defaults}
 POST   /api/v1/rag/quality/search          # {collection, query, limit?, route_class?} → {hits} or {refusal}
 GET    /api/v1/rag/quality/gold/{collection}   # questions, expected documents, run history
 PUT    /api/v1/rag/quality/gold/{collection}   # {items: [{question, expected: [..]}]}
-POST   /api/v1/rag/quality/gold/{collection}/run  # {k?, route_class?} → Hit@k, MRR, rank per question
+POST   /api/v1/rag/quality/gold/{collection}/run  # {k?, route_class?} → Hit@k, Recall@k, nDCG@k, MRR, rank per question, setup, comparison
 
 # Tuning wizard of a job (ingester features chunk_preview and sandbox)
 GET    /api/v1/rag/tuning/jobs/{id}        # available?, chunking, model gate, gold set, last session
@@ -1773,18 +2057,25 @@ GET  /api/v1/addons                        # each add-on with its status, its bu
                                            #   (`requirements_met`, `requirements_enforced`) and `required_by`
 GET  /api/v1/addons/{name}
 GET  /api/v1/addons/{name}/env-form
-POST /api/v1/addons/{name}/install         # → 202
+POST /api/v1/addons/{name}/install-plan    # {catalog} → {supported, revision, names}; installs nothing
+POST /api/v1/addons/{name}/install         # {catalog, env?, start?, revision?, accept_names?, accept_unlisted_images?} → 202;
+                                           #   409 if a name is refused or the confirmation is missing or not that of the plan
+                                           #   422 for accept_unlisted_images without revision (the upgrade as well)
 POST /api/v1/addons/{name}/start           # → 202
 POST /api/v1/addons/{name}/stop            # {clean_up?} → 202
 POST /api/v1/addons/{name}/restart         # {clean_up?} stop then start → 202
 POST /api/v1/addons/{name}/remove          # stop and remove the containers, then deactivate → 202; 409 without its docker-compose.yml
                                            #   or while an active add-on requires it
-POST /api/v1/addons/{name}/uninstall       # → 202; 409 while an active add-on requires it
+GET  /api/v1/addons/{name}/uninstall-roles  # the realm roles an uninstall could delete too → {state: none|unlisted|forbidden|listed, roles?, confirm?}
+GET  /api/v1/addons/{name}/rollback-roles   # the same for the roles the earlier version does not declare
+POST /api/v1/addons/{name}/uninstall       # {clean_up?, confirm_delete_roles?} → 202; 409 while an active add-on requires it
+                                           #   confirm_delete_roles: the `confirm` of the list; 403 without the identity role,
+                                           #   409 if the list is no longer that one (upgrade and rollback the same)
 POST /api/v1/addons/{name}/actions/{action} # run an action the manifest declares → 202; 404 if undeclared or the add-on is not active, 409 in a distributed installation
 GET  /api/v1/addons/upgrades                # {supported, upgrades: [{name, installed, available, catalog}]}
-POST /api/v1/addons/{name}/upgrade-plan     # {revision?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, form}
-POST /api/v1/addons/{name}/upgrade          # {env?, revision?, backup?} → 202; 409 if the gate refuses, 422 for a missing value
-POST /api/v1/addons/{name}/rollback        # {restore_data?} → 202; 409 without an earlier version
+POST /api/v1/addons/{name}/upgrade-plan     # {revision?, accept_unlisted_images?} stage the catalog's version, ask papaia-ctl what upgrading would do → {revision, plan, name_changes, form, role_removal}
+POST /api/v1/addons/{name}/upgrade          # {env?, revision?, backup?, accept_names?, accept_unlisted_images?, confirm_delete_roles?} → 202; 409 if the gate refuses or the confirmation is missing, 422 for a missing value
+POST /api/v1/addons/{name}/rollback        # {restore_data?, confirm_delete_roles?} → 202; 409 without an earlier version
 POST /api/v1/addons/{name}/save-config     # → 202
 POST /api/v1/addons/{name}/check           # synchronous compatibility check
 
@@ -1809,7 +2100,7 @@ POST   /api/v1/maintenance/backup                 # {retention_days?, node?} →
 GET    /api/v1/maintenance/schedule               # the schedule, next run, last backup, overdue
 PUT    /api/v1/maintenance/schedule               # {cron, timezone?, retention_days?, enabled?, run_on_startup?}
 DELETE /api/v1/maintenance/schedule               # remove it (also clears an unreadable file)
-POST   /api/v1/maintenance/restore                # {restore_point, restart_clean?} → 202; 409 for a restore point of one add-on
+POST   /api/v1/maintenance/restore                # {restore_point, restart_clean?} → 202; 409 for a restore point of one add-on, 409 `restore_point_encrypted` for an encrypted one
 POST   /api/v1/maintenance/restore/scoped         # {restore_point, only} part of a snapshot → 202 {job_id}
 GET    /api/v1/maintenance/restore/status
 DELETE /api/v1/maintenance/restore                # acknowledge a finished restore
@@ -1841,10 +2132,12 @@ POST   /api/v1/settings/branding/reset       # {revision} back to the defaults, 
 PUT    /api/v1/settings/host                 # {revision, refresh_seconds} 10 to 3600
 PUT    /api/v1/settings/catalogs             # {revision, auto_refresh, interval_hours} 1 to 168
 
-GET    /api/v1/models                        # the models LiteLLM serves: type, host, price per million tokens
+GET    /api/v1/models                        # the models the active gateway serves: type, host, price per million tokens
 GET    /api/v1/models/usage                  # ?range=7d|30d|90d|month|custom&from=&to= (UTC days):
                                              #   totals, per day and per model; 422 for a window that
-                                             #   makes no sense, 503 when LiteLLM cannot be read
+                                             #   makes no sense, 503 when the gateway or its usage cannot be read
+GET    /api/v1/models/usage/litellm.csv      # everything LiteLLM recorded per day and model; 409 while
+                                             #   LiteLLM is off, 503 when it cannot be read in full
 GET    /api/v1/knowledge-map                 # the rendered map: entries, findings, warnings, operator files
 GET    /api/v1/knowledge-map/server          # the map server's own view; 503 when it can't be asked
 POST   /api/v1/knowledge-map/simulate        # {need, roles?} route a question as a role set (not recorded)
@@ -1856,8 +2149,9 @@ POST   /api/v1/knowledge-map/suggestions/{id}  # {decision: accepted|rejected, d
                                              #   accepted → 202 {job_id}; 422 when the merged file fails the check
 GET    /api/v1/knowledge-map/entries/{id}      # one entry as a form: fields, origin, changed fields, revision
 POST   /api/v1/knowledge-map/entries           # {fields, revision} a new own entry → 202 {job_id}
-PUT    /api/v1/knowledge-map/entries/{id}      # {fields, reset?, revision} own: sources.yaml, declared: override → 202
+PUT    /api/v1/knowledge-map/entries/{id}      # {fields, reset?, revision} own: sources.yaml (or its override), declared: override → 202
 DELETE /api/v1/knowledge-map/entries/{id}      # {revision} an own entry → 202 {job_id}
+DELETE /api/v1/knowledge-map/entries/{id}/adjustment  # {revision} the whole override of an own entry → 202 {job_id}
 POST   /api/v1/knowledge-map/entries/probe     # {fields, questions, replaces?} where the questions would land (not saved)
 POST   /api/v1/knowledge-map/drafts/collection # {collection} a drafted entry from a sample of the collection (not saved)
 POST   /api/v1/knowledge-map/files/{key}/check # {content} → {ok, problems}; key: sources|overrides|goldset|governance
@@ -1868,7 +2162,8 @@ PUT    /api/v1/knowledge-map/governance/entries/{id}   # {revision, owner?, clas
 POST   /api/v1/knowledge-map/governance/entries/{id}/confirm-proposal  # {revision} → 202 {job_id}
 PUT    /api/v1/knowledge-map/governance/models/{name}  # {revision, tier?, role?}; no tier removes it → 202
 PUT    /api/v1/knowledge-map/governance/exceptions     # {revision, exceptions} → 202 {job_id}
-GET    /api/v1/knowledge-map/governance/export/{name}  # facts.json or facts.csv
+GET    /api/v1/knowledge-map/governance/export/{name}  # facts.json, facts.csv, reachability.json or reachability.csv
+POST   /api/v1/knowledge-map/governance/export/reachability.json  # {previous?: an earlier reachability.json} adds `changes`
 GET    /brand/logo                           # the stored logo, for any signed-in user
 POST   /account/language                     # form fields locale (auto or a shipped language), csrf_token, next?: the
                                              #   signed-in account's own language, for every role; 303 back to the page
@@ -1905,16 +2200,18 @@ PUT    /api/v1/mail                          # {revision, host, port?, security,
 POST   /api/v1/mail/probe                    # {host?, port?, security?, user?, password?} try the mail server, send nothing
 POST   /api/v1/mail/test-message             # {to} hand one message to the relay
 
-GET    /api/v1/config/modules                # the optional modules, their state, the LocalAI and voice variants (variants, voice_variants), the revision
-GET    /api/v1/config/modules/{name}/info    # localai | web-search | rag | voice | mail | knowledge-map | me | connect: the volumes and settings a switch-off
+GET    /api/v1/config/modules                # the optional modules, their state, the LocalAI and voice variants (variants, voice_variants), the revision,
+                                             #   gateway: the active model gateway and the choices, null for a core with LiteLLM only
+POST   /api/v1/config/gateway                # {revision, gateway: agentgateway|litellm} 202 with a job, 409 if stale or busy
+GET    /api/v1/config/modules/{name}/info    # litellm | localai | web-search | rag | voice | mail | knowledge-map | memory | me | connect: the volumes and settings a switch-off
                                              #   could delete, the knowledge map's operator files and whether each exists, and the open setup questions (public URL)
                                              #   a switch-on asks
 POST   /api/v1/config/modules/{name}/enable  # {revision, variant?, public_url?, mail?} 202 with a job. variant: localai | voice; public_url: rag | localai; mail: the mail
                                              #   server when none is stored. The RAG system needs no clashing add-on
 POST   /api/v1/config/modules/{name}/disable # {revision, scope?: keep|data|all, operator_files?, confirm?}; 202 with a job. A deletion needs the module name in
                                              #   confirm, and a single host. operator_files: knowledge-map only, also deletes the files written on the AI map page
-GET    /api/v1/config/overlay                # the four editable overlay files and the other files under overlay/
-GET    /api/v1/config/overlay/{key}          # librechat | litellm | chatterbox | searxng: content, revision, versions
+GET    /api/v1/config/overlay                # the five editable overlay files and the other files under overlay/
+GET    /api/v1/config/overlay/{key}          # librechat | litellm | agentgateway | chatterbox | searxng: content, revision, versions
 POST   /api/v1/config/overlay/{key}/check    # {content} syntax check, nothing is written
 POST   /api/v1/config/overlay/{key}/preview  # {content} the effective result as a diff (needs the core's render-preview)
 PUT    /api/v1/config/overlay/{key}          # {content, revision} save, back up and recreate; 202 with a job, 409 if stale
@@ -1957,13 +2254,15 @@ papaia-manager/
 │       │                   # keycloak, keycloak_users + users_service + roles_service (the Users page),
 │       │                   # resolve (cross-catalog add-on dedup),
 │       │                   # services (container status), inventory (declared state),
+│       │                   # outgoing (the allow lists of the exit and the services past it),
 │       │                   # backups (restore-point catalogue), restore_scope (partial restore),
 │       │                   # runner (detached restore, stack and upgrade runs),
 │       │                   # upgrade + images (core upgrade check, outdated images),
 │       │                   # backup_run + schedule + scheduler (backup schedule),
 │       │                   # host_health + docker_usage (host readings from the core's doctor),
 │       │                   # nodes (a distributed installation: the registry, the executors, the lock),
-│       │                   # litellm + model_usage + usage_view + charts (Models & Usage),
+│       │                   # gateway + litellm + agentgateway + model_usage + usage_view + charts
+│       │                   # (Models & Usage),
 │       │                   # knowledge_map + knowledge_map_client + knowledge_map_jobs +
 │       │                   # knowledge_map_entries (the entry editor) +
 │       │                   # knowledge_map_governance (the AI map page),
@@ -2071,7 +2370,7 @@ by at [fidonis.de](https://fidonis.de).
   name "Fidonis" and the project name `papaia-manager`.
 - See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for the licenses
   of the third-party Python dependencies bundled with this project.
-- The platform kit `papaia-kit` 0.4.0 is vendored under `src/vendor/papaia-kit/`
+- The platform kit `papaia-kit` 0.6.0 is vendored under `src/vendor/papaia-kit/`
   (wheel, its `LICENSE` and the npm package of the design check, pinned by
   SHA-256 in `src/kit.lock` and `src/vendor/papaia-kit/js/kit-js.lock`). It is
   MIT-licensed and ships no `NOTICE`.

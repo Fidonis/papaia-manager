@@ -65,12 +65,14 @@ for _key, _value in {
 }.items():
     os.environ.setdefault(_key, _value)
 
-from app.core import ctl  # noqa: E402
+from app.core import ctl, gateway  # noqa: E402
 from app.core import knowledge_map as km  # noqa: E402
 from app.core.config import modules, overlay, preview, service  # noqa: E402
 from app.core.ctl import (  # noqa: E402
+    GatewaySetup,
     ModuleSetup,
     SmtpSetup,
+    run_gateway_setup,
     run_module_info,
     run_module_purge,
     run_module_setup,
@@ -98,7 +100,31 @@ def core() -> Iterator[dict[str, ModuleType]]:
             del sys.modules[name]
 
 
+def _installed(name: str) -> modules.ModuleDef:
+    """The module as the core under test ships it (`PAPAIA_SRC` need not be named `papaia`)."""
+    with tempfile.TemporaryDirectory(prefix="papaia-config-contract-ws-") as workspace:
+        shutil.copytree(
+            Path(_SRC) / "src",
+            Path(workspace) / "papaia" / "src",
+            ignore=shutil.ignore_patterns(".venv", "__pycache__", "node_modules", ".env"),
+        )
+        return modules.installed(modules.SWITCHABLE[name], workspace)
+
+
 # -- the tables the manager mirrors --------------------------------------------------------
+
+
+def _absent(core: dict[str, ModuleType]) -> set[str]:
+    """The modules of this list the core under test does not list: the two model gateways of a
+    core without agentgateway, and the memory of a core older than 1.16.0."""
+    newer = {m.name for m in modules.MODULES if m.only_with_core_entry} | {"memory"}
+    return newer - set(core["modules"].MODULES)
+
+
+def _targets(core: dict[str, ModuleType]) -> list[overlay.OverlayTarget]:
+    """The overlay targets the page offers on this core."""
+    rendered = set(core["render_core"].BASE_RENDER_TARGETS)
+    return [t for t in overlay.TARGETS if not t.needs_render_target or t.path in rendered]
 
 
 def test_the_variants_the_page_offers_are_variants_the_core_has(
@@ -129,7 +155,7 @@ def test_the_core_only_looks_at_the_devices_of_the_host_for_the_variant_left_out
 def test_the_overlay_targets_are_all_of_the_cores_render_targets(
     core: dict[str, ModuleType],
 ) -> None:
-    mine = {t.path for t in overlay.TARGETS} | set(overlay.OTHER_RENDER_TARGETS)
+    mine = {t.path for t in _targets(core)} | set(overlay.OTHER_RENDER_TARGETS)
     assert mine == set(core["render_core"].BASE_RENDER_TARGETS)
 
 
@@ -190,19 +216,36 @@ def test_a_file_below_a_directory_target_is_listed_as_used_exactly_when_the_core
 
 
 def test_the_profiles_of_the_overlay_targets_and_the_modules_exist_in_the_compose_files(
-    checkout_copy: Path, tmp_path: Path
+    core: dict[str, ModuleType], checkout_copy: Path, tmp_path: Path
 ) -> None:
     workspace = tmp_path / "workspace"
     shutil.copytree(checkout_copy, workspace / "papaia")
-    for profile in {t.profile for t in overlay.TARGETS} | {
-        m.profile for m in modules.MODULES if m.switchable
-    }:
+    absent = _absent(core)
+    wanted: set[str] = set()
+    for module in modules.SWITCHABLE.values():
+        if module.name in absent:
+            continue
+        definition = modules.installed(module, str(workspace))
+        wanted |= {definition.profile, *definition.parts}
+    for target in _targets(core):
+        module_of = next(
+            (m for m in modules.SWITCHABLE.values() if m.profile == target.profile), None
+        )
+        wanted.add(
+            modules.installed(module_of, str(workspace)).profile if module_of else target.profile
+        )
+    for profile in wanted:
         services, _ = modules.service_count(str(workspace), profile)
         assert services > 0, profile
 
 
-def test_the_flags_the_manager_passes_are_options_the_core_knows() -> None:
+def test_the_flags_the_manager_passes_are_options_the_core_knows(
+    core: dict[str, ModuleType],
+) -> None:
     text = (Path(_SRC) / "tools" / "lib" / "cli.py").read_text(encoding="utf-8")
+    if "memory" not in _absent(core):
+        for item in ctl.module_setup_flags(ModuleSetup("memory", True)):
+            assert f'"{item.split("=", 1)[0]}"' in text, item
     for flag in (
         "--enable-librechat",
         "--enable-local-ai",
@@ -234,47 +277,99 @@ def test_the_flags_the_manager_passes_are_options_the_core_knows() -> None:
             assert f'"{item.split("=", 1)[0]}"' in text, item
     for item in ctl.smtp_setup_flags(SmtpSetup(enable=True)):
         assert f'"{item.split("=", 1)[0]}"' in text, item
+    # A core with a choice of model gateway: the manager passes these only to such a core.
+    if '"--model-gateway"' in text:
+        specs = (ModuleSetup("litellm", True, public_url="https://llm.test"),)
+        for item in ctl.module_setup_flags(specs[0]):
+            assert f'"{item.split("=", 1)[0]}"' in text, item
+        for item in ctl.gateway_setup_flags(ctl.GatewaySetup("agentgateway")):
+            assert f'"{item.split("=", 1)[0]}"' in text, item
     assert '"render-preview"' in text
     assert '"module-info"' in text and '"module-purge"' in text
     assert preview.COMMAND == "render-preview"
+
+
+def _core_asks_about_forwards() -> bool:
+    source = Path(_SRC) / "tools" / "lib" / "gateway_address.py"
+    return source.is_file() and ctl.GATEWAY_FORWARDS_FLAG in source.read_text(encoding="utf-8")
+
+
+_needs_forwards = pytest.mark.skipif(
+    not _core_asks_about_forwards(),
+    reason="this core does not ask about forwards of an own reverse proxy",
+)
+
+
+@_needs_forwards
+def test_the_confirmation_about_an_own_proxy_is_named_as_the_core_names_it(
+    core: dict[str, ModuleType],
+) -> None:
+    address = importlib.import_module("lib.gateway_address")
+    assert ctl.GATEWAY_FORWARDS_FLAG == address.FORWARDS_FLAG
+    assert modules.FORWARDS_SETTING == address.FORWARDS_KEY
+    assert modules.FORWARDS_NAMES.split(", ") == [
+        address.LITELLM,
+        address.NAME,
+        address.AGENTGATEWAY,
+    ]
 
 
 def test_the_modules_the_manager_can_delete_are_the_modules_the_core_knows(
     core: dict[str, ModuleType],
 ) -> None:
     known = core["modules"].MODULES
-    assert {name for name, m in known.items() if not m.mandatory} == set(ctl.PURGE_MODULES)
-    for name, definition in modules.SWITCHABLE.items():
-        assert known[name].profile == definition.profile, name
+    absent = _absent(core)
+    assert {name for name, m in known.items() if not m.mandatory} == (
+        set(ctl.PURGE_MODULES) - absent
+    )
+    for name in set(modules.SWITCHABLE) - absent:
+        assert known[name].profile == _installed(name).profile, name
     # The mandatory components are the rows without a switch, and the chat is a module the
     # core lists (the row's own check for an older core).
     assert {name for name, m in known.items() if m.mandatory} == {
-        m.name for m in modules.MODULES if m.mandatory
+        m.name for m in modules.MODULES if m.mandatory and m.name not in absent
     }
-    assert {m.name for m in modules.MODULES if m.needs_core_entry} <= set(known)
+    assert {m.name for m in modules.MODULES if m.needs_core_entry} - absent <= set(known)
 
 
 def test_what_the_core_takes_out_with_the_chat_is_what_the_manager_stops_with_it(
     core: dict[str, ModuleType],
 ) -> None:
-    """`setup --enable-librechat=false` drops the web search too; the switch-off stops both
-    first, and the web search is refused without the chat as the core refuses it."""
+    """`setup --enable-librechat=false` drops the chat's web search too; the switch-off stops
+    both first. Up to core 1.15 that is the whole web search, refused without the chat; from
+    1.16 it is the chat's part of it."""
     resolve = core["resolve"]
     chat = modules.SWITCHABLE["librechat"]
+    search = _installed("web-search")
     assert chat.profile == resolve.CHAT_PROFILE
-    assert set(chat.takes_along) == {resolve._WEB_SEARCH_PROFILE}  # noqa: SLF001
-    assert modules.SWITCHABLE["web-search"].needs_profile == resolve.CHAT_PROFILE
+    if not hasattr(resolve, "WEB_SEARCH_NAMES"):
+        assert set(chat.takes_along) == {resolve._WEB_SEARCH_PROFILE}  # noqa: SLF001
+        assert search.needs_profile == resolve.CHAT_PROFILE
+        return
+    assert set(chat.takes_along) == {resolve.CHAT_WEB_SEARCH_PROFILE}
+    assert search.needs_profile == ""
+    assert search.profile == resolve.WEB_SEARCH_PROFILE
+    assert set(search.parts) == {
+        resolve.WEB_SEARCH_MCP_PROFILE,
+        resolve.CHAT_WEB_SEARCH_PROFILE,
+    }
+    # Every name an installation may still list for it.
+    assert {search.profile, *search.former_profiles} == set(resolve.WEB_SEARCH_NAMES)
 
 
-def test_every_module_whose_data_can_be_deleted_may_be_stopped_with_its_volumes() -> None:
+def test_every_module_whose_data_can_be_deleted_may_be_stopped_with_its_volumes(
+    core: dict[str, ModuleType],
+) -> None:
     """A switch-off that deletes the data starts with `stop --clean-up --volumes`, which the
     core limits to a list of profiles of its own; a module missing there fails at once."""
     text = (Path(_SRC) / "tools" / "lib" / "sh" / "lifecycle.sh").read_text(encoding="utf-8")
     match = re.search(r'^_VOLUME_DELETE_PROFILES="([^"]*)"', text, re.MULTILINE)
     assert match is not None
     deletable = set(match.group(1).split())
-    for name in ctl.PURGE_MODULES:
-        assert modules.SWITCHABLE[name].profile in deletable, name
+    for name in set(ctl.PURGE_MODULES) - _absent(core):
+        definition = _installed(name)
+        stopped = {definition.profile, *definition.parts, *definition.takes_along}
+        assert stopped <= deletable, name
 
 
 def test_the_operator_files_the_dialog_names_are_the_ones_the_core_deletes(
@@ -323,6 +418,9 @@ def test_what_may_still_be_loading_is_what_the_core_starts_for_longer_than_a_job
     for module in modules.MODULES:
         expected = periods.get(module.profile, 0.0) > service.HEALTH_TIMEOUT_SECONDS
         assert module.slow_start is expected, module.name
+        # A job waits for the parts of a module without that allowance.
+        for part in module.parts:
+            assert periods.get(part, 0.0) <= service.HEALTH_TIMEOUT_SECONDS, part
     for target in overlay.TARGETS:
         expected = periods.get(target.profile, 0.0) > service.HEALTH_TIMEOUT_SECONDS
         assert target.slow_start is expected, target.key
@@ -480,20 +578,53 @@ async def test_switching_localai_changes_what_litellm_reads(deployment: _Deploym
     assert code == 0, err
     assert model["name"] in await listed()
     assert deployment.env("ai/litellm/.env")["LOCALAI_API_KEY"]
-    assert modules.SWITCHABLE["localai"].recreate == ("litellm",)
+    assert modules.SWITCHABLE["localai"].recreate == ("litellm", "agentgateway")
     code, _, err = await _apply(deployment, ModuleSetup("localai", False))
     assert code == 0, err
     assert model["name"] not in await listed()
 
 
-async def test_web_search_is_one_profile_and_touches_no_other(deployment: _Deployment) -> None:
+async def test_web_search_adds_its_profile_and_its_parts_and_touches_no_other(
+    deployment: _Deployment,
+) -> None:
     before = deployment.profiles()
+    search = modules.installed(modules.SWITCHABLE["web-search"], str(deployment.workspace))
     code, _, err = await _apply(deployment, ModuleSetup("web-search", True))
     assert code == 0, err
-    assert deployment.profiles() == before | {"librechat-websearch"}
+    # The chat and the workplace are on in a fresh installation.
+    assert deployment.profiles() == before | {search.profile, *search.parts}
     code, _, err = await _apply(deployment, ModuleSetup("web-search", False))
     assert code == 0, err
     assert deployment.profiles() == before
+
+
+@_needs_forwards
+async def test_behind_an_own_proxy_the_core_moves_to_agentgateway_with_the_operators_word_only(
+    deployment: _Deployment,
+) -> None:
+    deployment.setup("--reverse-proxy-provider=external_proxy", "--model-gateway=litellm")
+    config, workspace = str(deployment.config), str(deployment.workspace)
+
+    async def choose(spec: GatewaySetup) -> tuple[int, str, str]:
+        return await run_gateway_setup(
+            spec, workspace_dir=workspace, config_dir=config, limit=120
+        )
+
+    assert modules.forwards_confirmation_needed(config, workspace)
+    code, _, err = await choose(GatewaySetup("agentgateway"))
+    # The core's status for a refused setup: nothing has been written.
+    assert code == 4 and ctl.GATEWAY_FORWARDS_FLAG in err, err
+    assert gateway.active_gateway(config) == "litellm"
+
+    code, _, err = await choose(GatewaySetup("agentgateway", forwards_removed=True))
+    assert code == 0, err
+    assert gateway.active_gateway(config) == "agentgateway"
+    assert deployment.env(".env")[modules.FORWARDS_SETTING] == "true"
+
+    # On the way back the core drops the word, so it is asked for again.
+    code, _, err = await choose(GatewaySetup("litellm"))
+    assert code == 0, err
+    assert modules.forwards_confirmation_needed(config, workspace)
 
 
 async def test_the_revision_follows_what_setup_stored(deployment: _Deployment) -> None:
@@ -555,7 +686,7 @@ async def test_a_draft_the_core_cannot_merge_comes_back_with_its_line(
 async def test_every_target_the_page_offers_can_be_previewed_and_what_it_shows_is_the_render(
     deployment: _Deployment,
 ) -> None:
-    for target in overlay.TARGETS:
+    for target in overlay.offered(str(deployment.workspace)):
         result = await preview.run(
             workspace_dir=str(deployment.workspace),
             config_dir=str(deployment.config),
@@ -760,8 +891,10 @@ async def test_the_info_names_the_volumes_the_dialog_lists(deployment: _Deployme
     assert info["settings"]["dirs"]
 
 
-async def test_every_module_answers_the_info_the_dialog_reads(deployment: _Deployment) -> None:
-    for name in modules.SWITCHABLE:
+async def test_every_module_answers_the_info_the_dialog_reads(
+    core: dict[str, ModuleType], deployment: _Deployment
+) -> None:
+    for name in set(modules.SWITCHABLE) - _absent(core):
         code, out, err = await run_module_info(
             name, workspace_dir=str(deployment.workspace), config_dir=str(deployment.config)
         )
@@ -771,6 +904,25 @@ async def test_every_module_answers_the_info_the_dialog_reads(deployment: _Deplo
             document
         )
         assert {"dirs", "root_keys", "files", "regenerates_secrets"} <= set(document["settings"])
+
+
+# -- the memory ----------------------------------------------------------------------------------
+
+
+async def test_switching_the_memory_on_and_off_stores_the_profile(
+    deployment: _Deployment, core: dict[str, ModuleType]
+) -> None:
+    if "memory" in _absent(core):
+        pytest.skip("this core has no memory")
+    before = deployment.profiles()
+    code, _, err = await _apply(deployment, ModuleSetup("memory", True))
+    assert code == 0, err
+    assert deployment.profiles() == before | {"memory"}
+    rows = {r["name"]: r for r in modules.state(str(deployment.config), str(deployment.workspace))}
+    assert rows["memory"]["enabled"] is True and rows["memory"]["switchable"] is True
+    code, _, err = await _apply(deployment, ModuleSetup("memory", False))
+    assert code == 0, err
+    assert deployment.profiles() == before
 
 
 # -- the knowledge map ---------------------------------------------------------------------------

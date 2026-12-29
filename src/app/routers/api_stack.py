@@ -43,7 +43,7 @@ from app.auth.csrf import verify_csrf
 from app.auth.deps import AdminUser
 from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
-from app.core import docker_gate, nodes, runner, services
+from app.core import docker_gate, gateway_switch, nodes, runner, services
 from app.core.audit import write_audit_entry
 from app.core.ctl import profiles_flag, run_core_verb
 from app.core.inventory import active_profiles, core_groups
@@ -385,6 +385,7 @@ async def stack_action(
         # A finished runner holds the name the next one needs. Clearing it here
         # rather than making the operator do it keeps a one-click action one
         # click, and its log has already been shown by then.
+        await gateway_switch.settle(settings.papaia_config_dir)
         await runner.clear_runner(existing.name, runner.STACK_KIND)
 
     try:
@@ -425,6 +426,7 @@ async def clear_stack_runner(
     active = await _find(runner.STACK_KIND)
     if active is None:
         return {"status": "nothing to clear"}
+    await gateway_switch.settle(settings.papaia_config_dir)
     try:
         await runner.clear_runner(active.name, runner.STACK_KIND)
     except runner.RunnerError as exc:

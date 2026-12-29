@@ -1,0 +1,53 @@
+{# The realm roles that could go with an uninstall, a rollback or an upgrade (core ADR 0049).
+   `offer` is the Alpine expression that holds what the API answered, `model` the property of the
+   checkbox, which nothing but the checkbox ever sets. Every value is filled in with x-text, so a
+   role, user or group name never becomes markup. `heading` is false where the surrounding card
+   has a title of its own. #}
+{% macro role_removal(offer, model, heading=true) %}
+<template x-if="{{ offer }} && {{ offer }}.state === 'listed'">
+  <div class="space-y-2 min-w-0" data-role-removal>
+    {% if heading %}
+    <p class="text-xs font-semibold uppercase tracking-wide text-pk-text-muted">{% trans %}Realm roles that can be deleted{% endtrans %}</p>
+    {% endif %}
+    <ul class="text-xs space-y-2 max-h-48 overflow-y-auto">
+      <template x-for="role in {{ offer }}.roles" :key="role.name">
+        <li class="break-words">
+          <span class="font-mono text-sm" x-text="role.name"></span>
+          <span class="block">
+            <span class="text-pk-text-muted">{% trans %}Users:{% endtrans %}</span>
+            <span x-show="role.users.length" x-text="role.users.join(', ')"></span>
+            <span x-show="role.more_users">{% trans %}and more{% endtrans %}</span>
+            <span x-show="!role.users.length">{% trans %}none{% endtrans %}</span>
+          </span>
+          <span class="block">
+            <span class="text-pk-text-muted">{% trans %}Groups:{% endtrans %}</span>
+            <span x-show="role.groups.length" x-text="role.groups.join(', ')"></span>
+            <span x-show="role.more_groups">{% trans %}and more{% endtrans %}</span>
+            <span x-show="!role.groups.length">{% trans %}none{% endtrans %}</span>
+          </span>
+          <span class="block text-warning" x-show="role.included_in.length">
+            <span>{% trans %}Also held through these roles:{% endtrans %}</span>
+            <span class="font-mono" x-text="role.included_in.join(', ')"></span>
+          </span>
+        </li>
+      </template>
+    </ul>
+    <label class="flex items-start gap-2 text-sm cursor-pointer">
+      <input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="{{ model }}">
+      <span>
+        {% trans %}Also delete these roles and every assignment of them{% endtrans %}
+        <span class="block text-xs text-pk-text-muted">{% trans %}This cannot be undone. Without it the roles stay.{% endtrans %}</span>
+      </span>
+    </label>
+  </div>
+</template>
+<p class="text-xs text-pk-text-muted" x-show="{{ offer }} && {{ offer }}.state === 'unlisted'">
+  {% trans %}The realm roles cannot be listed now, so they stay.{% endtrans %}
+</p>
+<template x-if="{{ offer }} && {{ offer }}.state === 'forbidden'">
+  <div class="text-xs text-pk-text-muted break-words">
+    <p><span>{% trans %}These realm roles stay:{% endtrans %}</span> <span class="font-mono" x-text="{{ offer }}.names.join(', ')"></span></p>
+    <p><span>{% trans %}Deleting them needs this role:{% endtrans %}</span> <span class="font-mono" x-text="{{ offer }}.required_role"></span></p>
+  </div>
+</template>
+{% endmacro %}

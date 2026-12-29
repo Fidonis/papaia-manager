@@ -394,6 +394,12 @@ class SourcesService:
         if index is None:
             sources.append(entry)
         else:
+            stored = {key: value for key, value in sources[index].items() if key != "name"}
+            issues.extend(
+                jobspec.lost_job_fields(
+                    None, [f"sources.{name}.{f}" for f in jobspec.unknown_source_fields(stored)]
+                )
+            )
             sources[index] = entry
         jobs = referencing_jobs(document, name)
         issues.extend(

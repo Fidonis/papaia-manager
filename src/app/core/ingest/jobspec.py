@@ -390,6 +390,8 @@ class TargetSpec(_Strict):
     # A second, sparse vector per chunk for keyword search (qdrant-ingest 1.3). A property
     # of the collection: every enabled job of a collection sets the same value.
     hybrid: bool = False
+    # Adds the full-text index to a collection that exists without one (qdrant-ingest 1.5).
+    text_index: bool = False
 
     @field_validator("acl_rules")
     @classmethod
@@ -504,6 +506,8 @@ class JobSpec(_Strict):
     safety: SafetySpec = Field(default_factory=SafetySpec)
     mcp_allow_full: bool = False
     expand_embedded: bool = False
+    # The files inside a ZIP archive as documents of their own (qdrant-ingest 1.5).
+    expand_archives: bool = False
     source_template: str = "{scheme}://{label}/{rel_path}"
     # Document properties written as payload fields (`document_date`, `document_author`).
     document_metadata: list[Literal["date", "author"]] = Field(default_factory=list)
@@ -738,6 +742,7 @@ TOP_DEFAULTS: dict[str, Any] = {
     "append_probe": "auto",
     "mcp_allow_full": False,
     "expand_embedded": False,
+    "expand_archives": False,
     "source_template": "{scheme}://{label}/{rel_path}",
     "document_metadata": [],
     "review": "off",
@@ -772,7 +777,7 @@ class Issue:
 
 _FRIENDLY: dict[str, str] = {
     "missing": N_("this is required"),
-    "extra_forbidden": N_("is not a setting the ingester knows"),
+    "extra_forbidden": N_("is not a setting this version of the manager knows"),
     "string_too_short": N_("this is required"),
     "string_pattern_mismatch": N_("has a format the ingester does not accept"),
     "int_parsing": N_("must be a whole number"),
@@ -867,6 +872,86 @@ def parse_job(
 
 
 # ---------------------------------------------------------------------------
+# Settings of a newer ingester
+# ---------------------------------------------------------------------------
+
+# A form holds only the settings it knows, so an entry written from it would lose the others.
+# Such an entry is refused before it is written, with every setting named.
+
+
+def _would_be_lost(job_id: str | None, field: str) -> Issue:
+    return Issue(
+        job_id,
+        field,
+        gettext(
+            "this version of the manager does not know this setting and would remove it on "
+            "saving; change the entry in the job file on the server instead"
+        ),
+    )
+
+
+def _extra_fields(exc: ValidationError) -> list[str]:
+    """The dotted fields a validation error reports as unknown, as `_issue_from` names them."""
+    return [
+        _issue_from(None, error).field
+        for error in exc.errors()
+        if error["type"] == "extra_forbidden"
+    ]
+
+
+def unknown_job_fields(raw: Mapping[str, Any]) -> list[str]:
+    """The settings of an authored job this mirror of the schema does not have."""
+    source = raw.get("source")
+    found: list[str] = []
+    probe = dict(raw)
+    if is_source_ref(source):
+        # The union of definitions cannot read a reference: check it by its own model and put
+        # a definition without unknown fields in its place.
+        assert isinstance(source, Mapping)
+        found += [f"source.{key}" for key in source if str(key) not in SourceRef.model_fields]
+        probe["source"] = {"type": "local", "label": "x", "path": "x"}
+    try:
+        JobSpec.model_validate(probe)
+    except ValidationError as exc:
+        found += _extra_fields(exc)
+    return sorted(found)
+
+
+def unknown_source_fields(definition: Mapping[str, Any]) -> list[str]:
+    """The settings of a named source (without its name) the mirror does not have."""
+    try:
+        _SOURCE_ADAPTER.validate_python({**definition, "label": "x"})
+    except ValidationError as exc:
+        return sorted(
+            _issue_from(None, {**error, "loc": ("source", *error["loc"])}).field.removeprefix(
+                "source."
+            )
+            for error in exc.errors()
+            if error["type"] == "extra_forbidden"
+        )
+    return []
+
+
+def unknown_defaults(defaults: Mapping[str, Any]) -> list[str]:
+    """The sections and settings of a catalog's `defaults:` the mirror does not have."""
+    found = [str(section) for section in defaults if section not in _SECTION_MODELS]
+    for section, model in _SECTION_MODELS.items():
+        value = defaults.get(section)
+        if not isinstance(value, Mapping):
+            continue
+        try:
+            model.model_validate(value)
+        except ValidationError as exc:
+            found += [f"{section}.{field}" for field in _extra_fields(exc)]
+    return sorted(found)
+
+
+def lost_job_fields(job_id: str | None, fields: Iterable[str]) -> list[Issue]:
+    """The problems that keep an entry with unknown settings from being written from a form."""
+    return [_would_be_lost(job_id, field) for field in fields]
+
+
+# ---------------------------------------------------------------------------
 # Writing a job back: only what differs from what it would inherit
 # ---------------------------------------------------------------------------
 
@@ -923,8 +1008,9 @@ def minimise(job: Mapping[str, Any], defaults: Mapping[str, Any] | None = None) 
         out_target["acl_rules"] = [_minimise_rule(rule) for rule in rules_in]
     if target.get("extra_payload"):
         out_target["extra_payload"] = copy.deepcopy(dict(target["extra_payload"]))
-    if target.get("hybrid") not in (None, False):
-        out_target["hybrid"] = target.get("hybrid")
+    for key in ("hybrid", "text_index"):
+        if target.get(key) not in (None, False):
+            out_target[key] = target.get(key)
     out["target"] = out_target
 
     out["mode"] = job.get("mode")

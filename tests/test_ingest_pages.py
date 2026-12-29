@@ -746,6 +746,26 @@ def test_the_settings_of_ingest_1_3_are_offered_only_by_an_ingester_that_reads_t
     assert older["state"]["target"]["hybrid"] is True and older["state"]["review"] == "new"
 
 
+def test_the_settings_of_ingest_1_5_are_offered_only_by_an_ingester_that_reads_them(
+    client: TestClient, deployment: Deployment
+) -> None:
+    deployment.write_catalog(
+        _job(
+            target={"collection": "kb", "connection": "default", "text_index": True},
+            expand_archives=True,
+        )
+    )
+
+    older = _boot(_body(client, "/ingest/jobs/handbook/edit"))
+    deployment.ingest.features = [*deployment.ingest.features, "archives", "text_index"]
+    newer = _boot(_body(client, "/ingest/jobs/handbook/edit"))
+
+    assert older["archives"] is False and older["textIndex"] is False
+    assert newer["archives"] is True and newer["textIndex"] is True
+    assert older["state"]["target"]["text_index"] is True
+    assert older["state"]["expand_archives"] is True
+
+
 def test_a_job_of_the_embedding_page_is_never_edited(
     client: TestClient, deployment: Deployment
 ) -> None:

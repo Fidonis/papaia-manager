@@ -48,6 +48,7 @@ def compute_status(
     catalog_version: str | None,
     running_projects: set[str],
     workspace_dir: str,
+    config_dir: str = "",
 ) -> AddonStatus:
     """Return the merged status for one addon.
 
@@ -65,14 +66,22 @@ def compute_status(
         return AddonStatus.INACTIVE
 
     deploy_path = str(deployment_entry.get("path", ""))
-    managed_prefix = str(Path(workspace_dir) / "addons" / "_managed")
-    if installed and not deploy_path.startswith(managed_prefix):
+    if installed and not _placed_by_manager(deploy_path, workspace_dir, config_dir):
         return AddonStatus.UNMANAGED
 
     if addon_project(deployment_entry, name) in running_projects:
         return AddonStatus.RUNNING
 
     return AddonStatus.INSTALLED
+
+
+def _placed_by_manager(path: str, workspace_dir: str, config_dir: str) -> bool:
+    """Whether an add-on runs from a directory the manager installs from: its own snapshots,
+    or the core's copy of an attached catalog (ADR 0049), which is the only place an add-on of
+    that catalog is installed from."""
+    if path.startswith(str(Path(workspace_dir) / "addons" / "_managed")):
+        return True
+    return bool(config_dir) and Path(path).is_relative_to(Path(config_dir) / "catalogs")
 
 
 def load_deployment_yaml(config_dir: str) -> dict[str, Any]:
