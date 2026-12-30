@@ -684,14 +684,18 @@ async def partial_secrets(
     request: Request, user: RagAdmin, service: JobsServiceDep
 ) -> HTMLResponse:
     view = await service.credentials()
+    registry = connect_registry.available(service.settings) and view.ingester.has(
+        FEATURE_CONNECT_REGISTRY
+    )
+    connected = registry and connect_registry.connected(service.settings)
     return _partial(
         request,
         user,
         "partials/ingest_secret_list.html",
         view=view,
         secrets_feature=FEATURE_SECRETS,
-        registry=connect_registry.available(service.settings)
-        and view.ingester.has(FEATURE_CONNECT_REGISTRY),
+        registry=connected,
+        registry_not_connected=registry and not connected,
         tz=service.timezone(),
     )
 

@@ -1,0 +1,113 @@
+name: Image
+
+# Builds the image of both platforms and scans it, on every pull request that changes what is in
+# it. Nothing is pushed. The "Docker" workflow scans again before a release is published.
+
+on:
+  pull_request:
+    branches: [main, "releases/**"]
+    paths:
+      - "docker/**"
+      - ".dockerignore"
+      - "src/pyproject.toml"
+      - "src/uv.lock"
+      - "src/vendor/**"
+      - "security/**"
+      - "scripts/image_scan.py"
+      - "scripts/scan-image.sh"
+      - ".github/workflows/image.yml"
+      - ".github/workflows/docker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-scan:
+    name: Build and scan (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the runner's sign-in to Docker Hub
+        run: .github/scripts/check-docker-hub-sign-in.sh
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Install uv
+        run: pip install --user uv==0.11.28
+      # No cache of an earlier build: apt loads the package lists of today.
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: ${{ matrix.platform }}
+          tags: papaia-manager:scan
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+      - name: Check the fixed Debian packages
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker load --input "${RUNNER_TEMP}/image.tar"
+          docker/check-fixed-packages.sh docker/Dockerfile papaia-manager:scan "${PLATFORM}"
+      - name: Scan the image
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: scripts/scan-image.sh "${RUNNER_TEMP}/image.tar" "${PLATFORM}" "${RUNNER_TEMP}/report.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: image-scan-${{ matrix.runner }}
+          path: ${{ runner.temp }}/report.json
+          retention-days: 30
+
+  # The scan has to fail when it should: on a published image with known findings that have a
+  # fix, and without the vulnerability database. A gate that stopped gating fails here.
+  self-test:
+    name: Scan self test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the runner's sign-in to Docker Hub
+        run: .github/scripts/check-docker-hub-sign-in.sh
+      - name: Install uv
+        run: pip install --user uv==0.11.28
+      # papaia-manager 1.14.0: its Compose plugin carries CVE-2026-97044 and others (#328).
+      - name: An image with a fixable HIGH finding fails
+        env:
+          SEEDED: ghcr.io/fidonis/papaia-manager@sha256:df5780070b157aaa36a7b616435e0711e761c8de256e6421486d97860fba010d
+        run: |
+          set -o pipefail
+          docker pull --quiet --platform linux/amd64 "${SEEDED}"
+          docker tag "${SEEDED}" papaia-manager:seeded
+          docker save --output "${RUNNER_TEMP}/seeded.tar" papaia-manager:seeded
+          status=0
+          scripts/scan-image.sh "${RUNNER_TEMP}/seeded.tar" linux/amd64 \
+            "${RUNNER_TEMP}/seeded.json" | tee "${RUNNER_TEMP}/seeded.txt" || status=$?
+          test "${status}" -eq 1
+          grep -q '^FAIL HIGH CVE-2026-97044 ' "${RUNNER_TEMP}/seeded.txt"
+      - name: A scan without the vulnerability database fails
+        env:
+          TRIVY_DB_REPOSITORY: localhost:1/none
+        run: |
+          status=0
+          scripts/scan-image.sh "${RUNNER_TEMP}/seeded.tar" linux/amd64 \
+            "${RUNNER_TEMP}/no-database.json" || status=$?
+          test "${status}" -eq 2

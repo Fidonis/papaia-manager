@@ -36,11 +36,25 @@ in [`docker/.env.example`](docker/.env.example).
 
 Debian security fixes that the base image does not carry yet are pinned in the runtime stage
 of `docker/Dockerfile` as `ARG FIXED_<PACKAGE>=<version>` (`-` and `.` in the name become `_`);
-only these packages are upgraded, to exactly that version from the Debian archive. `docker/check-fixed-packages.sh <Dockerfile>
+only these packages are upgraded from the Debian archive, and the build fails when one stays
+below that version. A newer version is fine. `docker/check-fixed-packages.sh <Dockerfile>
 <image> <linux/amd64|linux/arm64>` checks a built image for them, and the release workflow runs
 it on both platforms before the image is signed. A pin is dropped once the base image ships
 the fixed version. The base itself, `python:3.12-slim`, is pinned by digest; a new digest can
 need other pins, so change both together.
+
+The Docker CLI is pinned to one version of the Docker APT repository
+(`ARG DOCKER_CE_CLI_VERSION`). The Compose plugin is built from the source of its release
+(stage `compose`, `ARG COMPOSE_VERSION` and `COMPOSE_COMMIT`), because the package 5.8.1 is built
+with a Go and a `golang.org/x/net` that have known vulnerabilities; the build fails unless the
+binary carries the fixed versions. Once Docker publishes a package built with them, the package
+replaces that stage.
+
+`scripts/scan-image.sh IMAGE_TAR PLATFORM REPORT` scans an image for known vulnerabilities with a
+pinned scanner and the current database. A CRITICAL or HIGH finding that has a fix fails; a HIGH
+one can be accepted in `security/image-exceptions.yaml` with a reason, for at most 14 days, and an
+expired entry fails as well. The workflow "Image" builds and scans both platforms on every pull
+request that changes the image, and the release workflow scans them before it pushes.
 
 The manager mounts **no Docker socket**. It reaches Docker only through the
 core's `papaia-docker-gate` (see *Docker access* below). It mounts the papAIa
@@ -594,7 +608,7 @@ administrators:
 
 **Outside access.** The page **Outside access** (`/outgoing`, German "Zugriff nach außen", group Monitor) shows administrators which service may reach what outside the installation. It is read only and has two halves. *Allowed targets per service* lists what papaia-egress lets each of its sources reach (`infra/egress/egress.json`, the file the proxy itself reads), with the addresses in the company network the operator opened, the protected systems and the company's proxy. *Services with a way out of their own* names the services no list limits: at least one of their networks is not `internal: true`. A service can stand in both halves, as the model gateway does while it has a model outside: its list then limits only what it sends through the exit. It is computed from the Compose files of the core and the active add-ons and from the override files in `overrides/`, including services that only such a file brings, and a network no file declares as internal counts as open. The page does not know what such a service really connects to, and it does not see networks attached by hand with `docker network connect` or services that run outside containers.
 
-**Administration console.** Behind the bundled proxy the edge answers Keycloak's own admin console (`/admin` on the Keycloak host) with 403. The **Administration console** tab of the Users page opens it for a short window when something can only be done there (realm settings, flows, identity providers), with papAIa core 1.12.0 or newer (core ADR 0038). The tab shows whether the console is open, until when, by whom and why, and links the console of the master realm and of the papaia realm. **Open the console** takes a length (up to the maximum the operator set with `KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES` in the root `.env`) and a reason in one line, and needs a fresh sign-in ("Confirm your sign-in", valid for five minutes) on top of the identity role and the CSRF token; opening again replaces the window. **Close now** ends it at once and needs no fresh sign-in. The manager runs the core's `keycloak-console` with the length, the reason and the signed-in account (its user name, or its subject where the name has other characters) and nothing else: the command is in no allowlist of `app/core/ctl.py` and reachable only through `run_idp_console`. The core checks the maximum, the security profile and the person again, writes the end time into the proxy host, which refuses the console again by itself when the window ends (also while the manager is stopped), and writes its own `papaia.audit/1` row; the manager writes one audit entry per request, a refused one too (`idp_console.open`, `idp_console.close`). Where the core allows no window (maximum 0, the security profile `kritis`, another identity provider or proxy, a distributed installation) the tab says why and offers no form. Signing in to the console is still Keycloak's.
+**Administration console.** Behind the bundled proxy the edge answers Keycloak's own admin console (`/admin` on the Keycloak host) with 403. The **Administration console** tab of the Users page opens it for a short window when something can only be done there (realm settings, flows, identity providers), with papAIa core 1.12.0 or newer (core ADR 0038). The tab shows whether the console is open, until when, by whom and why, and links the console of the master realm and of the papaia realm. **Open the console** takes a length (up to the maximum the operator set with `KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES` in the root `.env`) and a reason in one line, and needs a fresh sign-in ("Confirm your sign-in", valid for five minutes) on top of the identity role and the CSRF token; opening again replaces the window. **Close now** ends it at once and needs no fresh sign-in. The manager runs the core's `keycloak-console` with the length, the reason and the signed-in account (its user name, or its subject where the name has other characters) and nothing else: the command is in no allowlist of `app/core/ctl.py` and reachable only through `run_idp_console`. The core checks the maximum, the security profile and the person again, writes the end time into the proxy host, which refuses the console again by itself when the window ends (also while the manager is stopped), and writes its own `papaia.audit/1` row; the manager writes one audit entry per request, a refused one too (`idp_console.open`, `idp_console.close`). Where the core allows no window (maximum 0, the security profile `kritis`, another identity provider or proxy, a distributed installation) the tab says why and offers no form. Where only the maximum is 0, it also shows the setting, the file and a command for the host that allows windows (60 minutes as an example); where windows are allowed, it shows the command that sets 0 again. The command changes that one setting, adds it where it is missing, and keeps the owner and mode of the file; the core reads the file on every request, so reloading the page is enough. For a configuration directory on a Windows drive the path is the one WSL has for it, and where the manager cannot tell the path it shows a marked placeholder. The manager neither writes the setting nor has a route for it: only a person with access to the host can allow the console, so a taken-over administrator account cannot. End an open window with **Close now** before setting 0, otherwise it stays open until it ends or the stack is started again. Signing in to the console is still Keycloak's.
 
 **Mail.** Administrators open **Mail** (System), which has two tabs: **Notifications** (the page the menu entry opens) and **Mail Server**.
 
@@ -971,9 +985,17 @@ memory for that one call), rewrites every reference in jobs and locations, check
 and removes the stored value only after the ingester took the change; a failure restores the
 file and removes the new account again. The manager calls `GET`, `POST` and `DELETE /api/v1/service-owned/accounts` and
 `GET /api/v1/targets` at `CONNECT_URL` (default `https://connect:8080`) over mutual TLS with the
-client certificate of `AUDIT_TLS_CERT_FILE`, with the person's token exchanged for the audience
-`papaia-connect`. Connect decides with the person's role `connect-admin`, and accepts the token
-only when the manager's client is on its `CONNECT_PERSON_CLIENTS`.
+client certificate of `CONNECT_TLS_CERT_FILE` / `CONNECT_TLS_KEY_FILE`, checked against
+`CONNECT_TLS_CA_FILE`, with the person's token exchanged for the audience
+`papaia-connect`. The certificate of papaia-audit (`AUDIT_TLS_*`) is of another CA and is never
+used here. Connect decides with the person's role `connect-admin`, and accepts the token
+only when the manager's client is on its `CONNECT_PERSON_CLIENTS`. The three files have no default:
+while one is not set or not there, the manager sends nothing to the registry, the source form and
+the credentials page say that this installation does not connect the two yet, *Move into the
+registry* is not offered, and credentials stay in `secrets.yaml`. A call that fails names its step,
+on the page and in the log: Keycloak refuses the exchange (the pairing `papaia-manager` ->
+`papaia-connect` is not active, see `papaia-ctl pairing list`), the registry cannot be reached, the
+TLS handshake fails, or the registry refuses the token.
 
 **Leftovers and the catalog file.** What a deleted or renamed job embedded stays in
 its collection with the ingester's records of it; *Leftovers* lists those and
@@ -2306,7 +2328,7 @@ papaia-manager/
 ├── tests/                  # pytest suite (sibling to src/); test_csp_zero.py keeps every
 │                           # template free of what the content security policy refuses
 └── docker/
-    ├── Dockerfile          # multi-stage build; installs Docker CLI + compose plugin and an SSH client
+    ├── Dockerfile          # multi-stage build; builds the Compose plugin, installs the Docker CLI and an SSH client
     ├── entrypoint.sh       # names the host's user id for OpenSSH, then runs the command
     ├── docker-compose.yml  # local development compose
     ├── git-askpass.sh      # GIT_ASKPASS helper for private catalog auth

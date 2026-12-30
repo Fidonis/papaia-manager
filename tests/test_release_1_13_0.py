@@ -3,7 +3,7 @@ qdrant-mcp-rbac 0.7.0 (#316 to #333), the background refresh of the add-on catal
 of new chats and the profiled add-on services.
 
 The version written in the package, the lock file and the German catalogue is the current
-release's, which `test_release_1_14_0.py` pins.
+release's, which `test_release_1_14_1.py` pins.
 """
 from __future__ import annotations
 

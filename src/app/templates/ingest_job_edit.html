@@ -179,6 +179,7 @@
       <p class="text-xs text-pk-text-muted" x-show="remote() && registry.accounts.length" x-cloak>
         {% trans %}Accounts of the connection registry are offered as well: the ingester reads their credential from there and nothing is kept locally.{% endtrans %}
       </p>
+      <p class="text-xs text-pk-text-muted" x-show="registryReason()" x-cloak x-text="registryReason()"></p>
       <p class="text-xs text-pk-text-muted" x-show="remote()" x-cloak>
         {% trans %}Credentials are chosen, not typed: a typed value would end up in <span class="font-mono">jobs.yaml</span>. <b>New…</b> stores one encrypted. Manage them on the <a class="link" href="/ingest/secrets" target="_blank" rel="noopener">Credentials</a> page.{% endtrans %}
       </p>

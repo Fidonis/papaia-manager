@@ -34,7 +34,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from itsdangerous import TimestampSigner  # noqa: E402
 
 from app.auth import user_token  # noqa: E402
-from app.auth.oidc import OIDCError  # noqa: E402
+from app.auth.oidc import OIDCClaims, OIDCError  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.main import create_app  # noqa: E402
 
@@ -174,7 +174,12 @@ def test_the_cached_access_token_of_the_session_is_dropped(
 ) -> None:
     _sign_in(client)
     expires_at = time.time() + 300
-    user_token._cache[user_token._key(_REFRESH)] = (expires_at, "access-1")
+    claims = OIDCClaims(
+        sub="u-1", preferred_username="tester", roles=["admin"], exp=int(expires_at)
+    )
+    user_token._cache[user_token._key(_REFRESH)] = user_token._Entry(
+        expires_at, "access-1", _REFRESH, claims
+    )
 
     client.post("/auth/logout", data={"csrf_token": _CSRF})
 

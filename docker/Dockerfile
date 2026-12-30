@@ -3,6 +3,9 @@
 # The Python base is pinned by the digest of its multi-platform index, the same in every
 # stage, so a release is built on the base it was tested with.
 
+# Version of the Docker Compose plugin (stage `compose` builds it, the runtime checks it).
+ARG COMPOSE_VERSION=5.8.1
+
 # ---- builder: resolve and install dependencies into an isolated venv ----
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
 
@@ -89,15 +92,59 @@ RUN cat tailwind.brand.css tailwind.app.css > tailwind.input.css \
         -o /static/app.css \
         --minify
 
+# ---- compose: build the Docker Compose plugin from its source ----
+# The package docker-compose-plugin 5.8.1 of the Docker APT repository is built with Go 1.27.4
+# and golang.org/x/net 0.60.0, which carry CVE-2026-78661, CVE-2026-97044, CVE-2026-97047,
+# CVE-2026-97048, CVE-2026-97049, CVE-2026-97050 and CVE-2026-97053. This stage builds the same
+# release with the fixed Go 1.27.5 and golang.org/x/net 0.64.0, otherwise as upstream does
+# (its Makefile, target `build`). Go back to the package once Docker publishes one that is
+# built with these versions or later.
+# It runs on the platform of the builder and cross-compiles, so no emulation is needed.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS compose
+
+ARG COMPOSE_VERSION
+# The commit of the tag v5.8.1: a tag that moved stops the build.
+ARG COMPOSE_COMMIT=60046ef6022f64924562cb01806aaee0353ea5a1
+ARG COMPOSE_X_NET_VERSION=0.64.0
+
+# GOTOOLCHAIN=local: the Go of this image, never another one that a go.mod asks for.
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+
+RUN git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v${COMPOSE_VERSION}" \
+        https://github.com/docker/compose.git /src \
+    && test "$(git -C /src rev-parse HEAD)" = "${COMPOSE_COMMIT}"
+
+WORKDIR /src
+
+# The module proxy's content is checked against the public checksum database.
+RUN go get "golang.org/x/net@v${COMPOSE_X_NET_VERSION}"
+
+ARG TARGETARCH
+RUN GOOS=linux GOARCH="${TARGETARCH}" go build -trimpath -tags e2e \
+        -ldflags "-w -X github.com/docker/compose/v5/internal.Version=v${COMPOSE_VERSION}" \
+        -o /out/docker-compose ./cmd \
+    && go version -m /out/docker-compose > /tmp/build-info \
+    && head -n 1 /tmp/build-info | grep -F ": $(go env GOVERSION)" \
+    && awk -v want="v${COMPOSE_X_NET_VERSION}" \
+        '$1 == "dep" && $2 == "golang.org/x/net" { print; found = ($3 == want) } \
+        END { exit !found }' /tmp/build-info \
+    && mkdir /out/doc \
+    && cp LICENSE NOTICE /out/doc/ \
+    && printf '%s\n' \
+        "Built from https://github.com/docker/compose v${COMPOSE_VERSION} (${COMPOSE_COMMIT})." \
+        "Changed: go.mod and go.sum require golang.org/x/net v${COMPOSE_X_NET_VERSION}." \
+        > /out/doc/CHANGES
+
 # ---- runtime: minimal image with Docker CLI, git, and the venv ----
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 
 # Version of the vendored platform kit in this image (src/kit.lock).
 LABEL de.fidonis.platform-kit="0.6.0"
 
-# Debian security fixes the base image does not carry yet: each package is upgraded to
-# exactly this version from the Debian archive (signatures checked by apt), and nothing
-# else is upgraded. docker/check-fixed-packages.sh asserts them in the built image.
+# Debian security fixes the base image does not carry yet: each package is upgraded from the
+# Debian archive (signatures checked by apt), and nothing else is upgraded. The version is a
+# minimum: a base image or an archive with a newer one builds as well, an older one stops the
+# build. docker/check-fixed-packages.sh asserts the same in the built image.
 # Drop a pin once the base image ships the fixed version.
 # libzstd1: CVE-2026-124851 (fixed in Debian 13 security update 1.5.7+dfsg-1+deb13u1).
 ARG FIXED_LIBZSTD1=1.5.7+dfsg-1+deb13u1
@@ -124,12 +171,25 @@ ARG FIXED_PASSWD=1:4.17.5-0+deb13u1
 # login.defs: CVE-2026-150246 (fixed in Debian 13 security update 1:4.17.5-0+deb13u1).
 ARG FIXED_LOGIN_DEFS=1:4.17.5-0+deb13u1
 
-# Install Docker CE CLI + Compose plugin and runtime system deps. `openssl` is
+# The Docker CLI, in exactly this version of the Docker APT repository: another one does not get
+# into a release unnoticed. It is built with Go 1.27.5 and golang.org/x/net 0.64.0.
+ARG DOCKER_CE_CLI_VERSION=5:29.10.2-1~debian.13~trixie
+
+# Install Docker CE CLI and runtime system deps. `openssl` is
 # for the core's `doctor`, which reads certificate expiry with the CLI; it is
 # listed rather than left to arrive with ca-certificates.
-# The Docker APT repo is the only source that provides docker-compose-plugin.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
+        libzstd1 \
+        zlib1g \
+        libssl3t64 \
+        openssl \
+        openssl-provider-legacy \
+        libc6 \
+        libc-bin \
+        passwd \
+        login.defs \
+    && for pin in \
         "libzstd1=${FIXED_LIBZSTD1}" \
         "zlib1g=${FIXED_ZLIB1G}" \
         "libssl3t64=${FIXED_LIBSSL3T64}" \
@@ -139,6 +199,11 @@ RUN apt-get update \
         "libc-bin=${FIXED_LIBC_BIN}" \
         "passwd=${FIXED_PASSWD}" \
         "login.defs=${FIXED_LOGIN_DEFS}" \
+    ; do \
+        installed="$(dpkg-query -W -f='${Version}' "${pin%%=*}")" \
+        && dpkg --compare-versions "${installed}" ge "${pin#*=}" \
+        || { echo "${pin%%=*} ${installed} is older than the fixed ${pin#*=}" >&2; exit 1; }; \
+    done \
     && apt-get install -y --no-install-recommends \
         bash \
         git \
@@ -159,10 +224,16 @@ RUN apt-get update \
         | tee /etc/apt/sources.list.d/docker.list > /dev/null \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-        docker-ce-cli \
-        docker-compose-plugin \
+        "docker-ce-cli=${DOCKER_CE_CLI_VERSION}" \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# The Compose plugin at the path of the Docker package. The CLI has to find it there and it has
+# to report the pinned version.
+ARG COMPOSE_VERSION
+COPY --from=compose /out/docker-compose /usr/libexec/docker/cli-plugins/docker-compose
+COPY --from=compose /out/doc/ /usr/share/doc/docker-compose/
+RUN test "$(docker compose version --short)" = "${COMPOSE_VERSION}"
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
