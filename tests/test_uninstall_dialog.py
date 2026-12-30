@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from app.config import get_settings
-from app.core.papaia_lib import core_version
+from app.core.papaia_lib import _check_core_version, core_version
 from app.templating import templates
 
 _KEPT = "Its configuration files and Docker volumes are kept, and installing it again uses them."
@@ -80,8 +80,27 @@ def test_core_version_reads_the_version_file(tmp_path: Path) -> None:
     (tmp_path / "papaia").mkdir()
     (tmp_path / "papaia" / "VERSION").write_text("1.11\n", encoding="utf-8")
     assert core_version(str(tmp_path)) == (1, 11, 0)
-    (tmp_path / "papaia" / "VERSION").write_text("1.11.0-rc1\n", encoding="utf-8")
-    assert core_version(str(tmp_path)) is None
+    for unreadable in ("next", "1.x.0", "1.11.0-", "1.11.0-rc 1"):
+        (tmp_path / "papaia" / "VERSION").write_text(unreadable + "\n", encoding="utf-8")
+        assert core_version(str(tmp_path)) is None, unreadable
+
+
+@pytest.mark.parametrize("version", ["1.12.0-rc.2", "v1.12.0-rc.2", "1.12.0-rc1", "1.12.0-0.a-b"])
+def test_a_pre_release_core_counts_as_the_release_it_is_a_candidate_of(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, version: str
+) -> None:
+    (tmp_path / "papaia" / "tools").mkdir(parents=True)
+    (tmp_path / "papaia" / "VERSION").write_text(version + "\n", encoding="utf-8")
+    assert core_version(str(tmp_path)) == (1, 12, 0)
+
+    # The check of the supported range runs for it as well.
+    with caplog.at_level("INFO", logger="app.core.papaia_lib"):
+        _check_core_version(str(tmp_path))
+        (tmp_path / "papaia" / "VERSION").write_text("1.9.0-rc.1\n", encoding="utf-8")
+        _check_core_version(str(tmp_path))
+    assert "cannot parse" not in caplog.text
+    assert f"papaia core version {version} is within supported range" in caplog.text
+    assert "papaia core version 1.9.0-rc.1 is outside supported range" in caplog.text
 
 
 def _menu() -> str:

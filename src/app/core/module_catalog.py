@@ -3,8 +3,10 @@
 Two sources, both read-only:
 
 * The suite bill of materials of the core checkout, `papaia/compat/suite-<VERSION>.yaml`
-  (schema `papaia.suite-bom/1`). Its repos with role `module` are the modules the suite ships,
-  in the version shown (PLT-31-A1). When the core pins a release key
+  (schema `papaia.suite-bom/1`). A core that is a pre-release (`1.12.0-rc.2`) has the list of
+  the suite it is a candidate of (`suite-1.12.0.yaml`), as the core itself reads it. Its repos
+  with role `module` are the modules the suite ships, in the version shown (PLT-31-A1). When
+  the core pins a release key
   (`compat/release-key.pub`) the file must carry a valid ECDSA P-256 signature
   (`suite-<VERSION>.yaml.sig`, as `cosign sign-blob` writes it) or it is refused; without a
   pinned key the versions are shown as not verified.
@@ -252,12 +254,20 @@ def _modules_of(raw: bytes, suite: str) -> tuple[BomModule, ...]:
     return tuple(modules.values())
 
 
+def suite_of(version: str) -> str | None:
+    """The suite a core version belongs to, as the core maps it (`suite_version` in its
+    `tools/lib/images.py`): the version itself, or for a pre-release the release it is a
+    candidate of. None for what is no version."""
+    return version.partition("-")[0] if _VERSION.fullmatch(version) else None
+
+
 def read_bom(workspace_dir: str) -> tuple[BomStatus, tuple[BomModule, ...]]:
     compat = Path(workspace_dir) / "papaia" / "compat"
+    suite: str | None = None
     try:
         version_file = _read_file(Path(workspace_dir) / "papaia" / "VERSION", 64)
-        suite = version_file.decode("ascii").strip() if version_file is not None else ""
-        if not _VERSION.fullmatch(suite):
+        suite = suite_of(version_file.decode("ascii").strip()) if version_file else None
+        if suite is None:
             return BomStatus(suite=None, verified=False, error="missing"), ()
         raw = _read_file(compat / f"suite-{suite}.yaml", MAX_BOM_BYTES)
         if raw is None:

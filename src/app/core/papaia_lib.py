@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -38,9 +39,14 @@ def bootstrap(workspace_dir: str) -> None:
     _check_core_version(workspace_dir)
 
 
+_PRE_RELEASE = re.compile(r"-[0-9A-Za-z.-]+\Z")
+
+
 def _parse_version(raw: str) -> tuple[int, int, int] | None:
+    """The three numbers of a version. A pre-release (`1.12.0-rc.2`) counts as the release it
+    is a candidate of: it already has what that release brings."""
     try:
-        parts = tuple(int(x) for x in raw.lstrip("v").split(".")[:3])
+        parts = tuple(int(x) for x in _PRE_RELEASE.sub("", raw).lstrip("v").split(".")[:3])
         while len(parts) < 3:
             parts = (*parts, 0)
         return (parts[0], parts[1], parts[2])
