@@ -7,7 +7,7 @@
 ARG COMPOSE_VERSION=5.8.1
 
 # ---- builder: resolve and install dependencies into an isolated venv ----
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS builder
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS builder
 
 # Pinned uv release so dependency resolution is reproducible across rebuilds.
 COPY --from=ghcr.io/astral-sh/uv:0.9.24 /uv /usr/local/bin/uv
@@ -28,7 +28,7 @@ COPY src/vendor ./vendor
 RUN uv sync --frozen --no-dev
 
 # ---- assets: download single-file frontend libraries ----
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS assets
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS assets
 
 # Versions are pinned; update deliberately (not via Dependabot, since these
 # are vendored into the image rather than declared as package dependencies),
@@ -136,7 +136,7 @@ RUN GOOS=linux GOARCH="${TARGETARCH}" go build -trimpath -tags e2e \
         > /out/doc/CHANGES
 
 # ---- runtime: minimal image with Docker CLI, git, and the venv ----
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 
 # Version of the vendored platform kit in this image (src/kit.lock).
 LABEL de.fidonis.platform-kit="0.6.0"
