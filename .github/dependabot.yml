@@ -19,6 +19,25 @@ updates:
           - "minor"
           - "patch"
 
+  # The base images of docker/Dockerfile, pinned by digest. A new Python or Node line is a change
+  # of its own. The versions in ARG lines (Debian packages, Docker CLI, Compose) stay manual.
+  - package-ecosystem: "docker"
+    directory: "/docker"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels:
+      - "type: chore"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
