@@ -36,11 +36,25 @@ in [`docker/.env.example`](docker/.env.example).
 
 Debian security fixes that the base image does not carry yet are pinned in the runtime stage
 of `docker/Dockerfile` as `ARG FIXED_<PACKAGE>=<version>` (`-` and `.` in the name become `_`);
-only these packages are upgraded, to exactly that version from the Debian archive. `docker/check-fixed-packages.sh <Dockerfile>
+only these packages are upgraded from the Debian archive, and the build fails when one stays
+below that version. A newer version is fine. `docker/check-fixed-packages.sh <Dockerfile>
 <image> <linux/amd64|linux/arm64>` checks a built image for them, and the release workflow runs
 it on both platforms before the image is signed. A pin is dropped once the base image ships
 the fixed version. The base itself, `python:3.12-slim`, is pinned by digest; a new digest can
 need other pins, so change both together.
+
+The Docker CLI is pinned to one version of the Docker APT repository
+(`ARG DOCKER_CE_CLI_VERSION`). The Compose plugin is built from the source of its release
+(stage `compose`, `ARG COMPOSE_VERSION` and `COMPOSE_COMMIT`), because the package 5.8.1 is built
+with a Go and a `golang.org/x/net` that have known vulnerabilities; the build fails unless the
+binary carries the fixed versions. Once Docker publishes a package built with them, the package
+replaces that stage.
+
+`scripts/scan-image.sh IMAGE_TAR PLATFORM REPORT` scans an image for known vulnerabilities with a
+pinned scanner and the current database. A CRITICAL or HIGH finding that has a fix fails; a HIGH
+one can be accepted in `security/image-exceptions.yaml` with a reason, for at most 14 days, and an
+expired entry fails as well. The workflow "Image" builds and scans both platforms on every pull
+request that changes the image, and the release workflow scans them before it pushes.
 
 The manager mounts **no Docker socket**. It reaches Docker only through the
 core's `papaia-docker-gate` (see *Docker access* below). It mounts the papAIa
@@ -2314,7 +2328,7 @@ papaia-manager/
 ├── tests/                  # pytest suite (sibling to src/); test_csp_zero.py keeps every
 │                           # template free of what the content security policy refuses
 └── docker/
-    ├── Dockerfile          # multi-stage build; installs Docker CLI + compose plugin and an SSH client
+    ├── Dockerfile          # multi-stage build; builds the Compose plugin, installs the Docker CLI and an SSH client
     ├── entrypoint.sh       # names the host's user id for OpenSSH, then runs the command
     ├── docker-compose.yml  # local development compose
     ├── git-askpass.sh      # GIT_ASKPASS helper for private catalog auth

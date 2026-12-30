@@ -13,11 +13,17 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- CI builds the image of both platforms on pull requests that change it and scans it for known
+  vulnerabilities; the release workflow scans it before the push. A CRITICAL or HIGH finding with
+  a fix fails; accepted HIGH findings are listed in `security/image-exceptions.yaml` with a reason
+  and an expiry date (#304).
+- Dependabot proposes new digests of the base images (#304).
 - `CONNECT_TLS_CA_FILE`, `CONNECT_TLS_CERT_FILE` and `CONNECT_TLS_KEY_FILE`: the CA and the client
   certificate for the connection registry papaia-connect. They have no default; a core that
   connects the two sets them (Fidonis/papaia#1067) (#372).
 
 ### Changed
+- The image installs the Docker CLI in one pinned version, 29.10.2 (#304).
 - The connection registry is no longer called with the certificate of papaia-audit
   (`AUDIT_TLS_*`), which is of another CA, so the TLS handshake could not succeed. While the new
   settings are not set or a file is missing, the manager sends nothing to the registry: the source
@@ -25,11 +31,23 @@ based on merged pull requests; this file mirrors the published releases.
   the registry* is not offered, and credentials stay in `secrets.yaml` (#372).
 
 ### Fixed
+- The image build no longer fails when the base image or the Debian archive has a newer version of
+  a package with a security fix. The pinned versions are a minimum now (#278).
+- With a core that is a pre-release (`VERSION` 1.12.0-rc.2), the Modules page reads the signed
+  bill of materials of the suite it is a candidate of (`compat/suite-1.12.0.yaml`), as the core
+  does. Before, it said that there was none and offered no module. The check of the supported core
+  range and the uninstall dialog read such a version as well (#277).
 - When the connection registry cannot be used, the page names the reason: the pairing
   `papaia-manager` -> `papaia-connect` is not active (`papaia-ctl pairing list`), Keycloak issued no
   token, the registry cannot be reached, the TLS handshake failed, or the registry refused the
   token. Only a sign-in that Keycloak no longer accepts asks to sign in again. The log names the
   step that failed, without a token or a credential (#372).
+
+### Security
+- The Docker Compose plugin 5.8.1 in the image is built from the source of its release with Go
+  1.27.5 and `golang.org/x/net` 0.64.0. The package Docker publishes is built with older versions
+  that carry CVE-2026-78661, CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049,
+  CVE-2026-97050 and CVE-2026-97053 (#328).
 
 ## [1.14.0] - 2026-12-29
 

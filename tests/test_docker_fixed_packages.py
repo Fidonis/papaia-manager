@@ -1,10 +1,10 @@
 """Debian packages of the runtime image that carry a security fix the base image lacks.
 
 docker/Dockerfile pins each such package as `ARG FIXED_<PACKAGE>=<version>` in the runtime
-stage and upgrades exactly these packages, and nothing else, to the pinned version in its
-`apt-get` step. docker/check-fixed-packages.sh reads the same pins and asks `dpkg` inside a
-built image, per platform, whether each package is installed in at least that version; the
-"Docker" workflow runs it on both platforms before the image is signed.
+stage and upgrades exactly these packages, and nothing else, in its `apt-get` step, which fails
+when one of them stays below the pinned version. docker/check-fixed-packages.sh reads the same
+pins and asks `dpkg` inside a built image, per platform, whether each package is installed in at
+least that version; the "Docker" workflow runs it on both platforms before the image is signed.
 
 The check itself is tested here with stand-ins for `docker`, `dpkg-query` and `dpkg`; the run
 against a real image is the workflow step.
@@ -97,21 +97,26 @@ def test_only_the_pinned_packages_are_upgraded() -> None:
     step = upgrades[0]
     assert step.index("apt-get update") < step.index("--only-upgrade")
     command = step.split("--only-upgrade", 1)[1].split("&&", 1)[0].split()
-    assert command == [
-        '"libzstd1=${FIXED_LIBZSTD1}"',
-        '"zlib1g=${FIXED_ZLIB1G}"',
-        '"libssl3t64=${FIXED_LIBSSL3T64}"',
-        '"openssl=${FIXED_OPENSSL}"',
-        '"openssl-provider-legacy=${FIXED_OPENSSL_PROVIDER_LEGACY}"',
-        '"libc6=${FIXED_LIBC6}"',
-        '"libc-bin=${FIXED_LIBC_BIN}"',
-        '"passwd=${FIXED_PASSWD}"',
-        '"login.defs=${FIXED_LOGIN_DEFS}"',
-    ]
+    # By name: apt refuses an exact version the archive has replaced, or one that is older than
+    # the version the base image carries.
+    assert command == list(FIXED)
     # The upgrade sits in the step that installs the runtime packages, so one apt-get
     # update serves both and the lists are removed at its end.
     assert "docker-ce-cli" in step
     assert step.rstrip().endswith("rm -rf /var/lib/apt/lists/*")
+
+
+def _minimum_check() -> str:
+    """The loop of the upgrade step that compares the installed versions, as shell code."""
+    step = next(step for step in _run_steps() if "--only-upgrade" in step)
+    found = re.search(r"&&\s+(for pin in .*?\sdone)\s+&&\s+apt-get install", step)
+    assert found is not None
+    return found.group(1)
+
+
+def test_the_build_compares_every_pinned_package() -> None:
+    pins = re.findall(r'"(\S+)=\$\{(FIXED_\w+)\}"', _minimum_check())
+    assert pins == [(name, _argument(name)) for name in FIXED]
 
 
 def test_no_other_package_is_upgraded_and_signatures_stay_checked() -> None:
@@ -228,6 +233,42 @@ def test_a_newer_version_passes(tmp_path: Path) -> None:
     _installed(tmp_path, libzstd1="installed 1.5.7+dfsg-1+deb13u2")
     (tmp_path / "newer").write_text("1.5.7+dfsg-1+deb13u2\n", encoding="utf-8")
     assert _check(tmp_path).returncode == 0
+
+
+def _build_check(tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    assert SH is not None
+    env = {
+        **os.environ,
+        **_pins(),
+        "PATH": f"{_stubs(tmp_path)}:{os.environ['PATH']}",
+        "STUB_DIR": str(tmp_path),
+    }
+    script = _minimum_check() + " && echo installs the rest"
+    return subprocess.run([SH, "-c", script], capture_output=True, text=True, env=env, check=False)
+
+
+@needs_sh
+def test_the_build_goes_on_with_the_fixed_or_a_newer_version(tmp_path: Path) -> None:
+    _installed(tmp_path, **{name: version for name, (version, _cve) in FIXED.items()})
+    _installed(tmp_path, libc6="2.41-12+deb13u7")
+    (tmp_path / "newer").write_text("2.41-12+deb13u7\n", encoding="utf-8")
+    done = _build_check(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "installs the rest\n"
+
+
+@needs_sh
+@pytest.mark.parametrize("installed", ["2.41-12+deb13u5", None])
+def test_the_build_stops_below_the_fixed_version(tmp_path: Path, installed: str | None) -> None:
+    _installed(
+        tmp_path, **{name: version for name, (version, _cve) in FIXED.items() if name != "libc6"}
+    )
+    if installed is not None:
+        _installed(tmp_path, libc6=installed)
+    done = _build_check(tmp_path)
+    assert done.returncode == 1
+    assert "is older than the fixed 2.41-12+deb13u6" in done.stderr
+    assert "installs the rest" not in done.stdout
 
 
 @needs_sh
