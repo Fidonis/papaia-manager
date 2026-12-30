@@ -57,10 +57,15 @@ def _jwt(claims: Mapping[str, Any]) -> str:
     return f"{part({'alg': 'RS256', 'typ': 'JWT'})}.{part(claims)}.c2lnbmF0dXJl"
 
 
+# When the person signed in. One value for the token of the person and the exchanged one, as
+# Keycloak keeps it: read twice from the clock, the two differ when a second ends in between.
+_SIGNED_IN = int(time.time()) - 60
+
+
 def _person_claims(**changes: Any) -> dict[str, Any]:
     now = int(time.time())
     return {
-        "sub": "2f1c1b0e-6a51-4c0e-9d5b-0a4d8f1f2c33", "sid": "session-1", "auth_time": now - 60,
+        "sub": "2f1c1b0e-6a51-4c0e-9d5b-0a4d8f1f2c33", "sid": "session-1", "auth_time": _SIGNED_IN,
         "iat": now - 30, "exp": now + 240, "azp": "papaia-manager", "aud": "papaia-manager",
         "iss": "https://kc.test/realms/papaia", **changes,
     }
