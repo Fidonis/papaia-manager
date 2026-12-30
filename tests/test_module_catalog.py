@@ -327,6 +327,33 @@ def test_a_version_file_cannot_point_outside_compat(dirs: tuple[Path, Path]) -> 
     assert view.modules == ()
 
 
+@pytest.mark.parametrize("version", [f"{_SUITE}-rc.2", f"{_SUITE}-rc1"])
+def test_a_pre_release_core_has_the_modules_of_the_suite_it_is_a_candidate_of(
+    dirs: tuple[Path, Path], version: str
+) -> None:
+    workspace, config = dirs
+    write_bom(workspace)
+    (workspace / "papaia" / "VERSION").write_text(version + "\n", encoding="utf-8")
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert view.bom == module_catalog.BomStatus(suite=_SUITE, verified=True, error=None)
+    assert {m.name: m.version for m in view.modules} == _MODULES
+    assert all(m.installable for m in view.modules)
+
+
+def test_the_list_of_a_pre_release_core_is_verified_like_any_other(
+    dirs: tuple[Path, Path],
+) -> None:
+    workspace, config = dirs
+    path = write_bom(workspace)
+    (workspace / "papaia" / "VERSION").write_text(f"{_SUITE}-rc.2\n", encoding="utf-8")
+    path.write_bytes(path.read_bytes() + b"\n")
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert (view.bom.error, view.modules) == ("signature", ())
+    path.unlink()
+    view = module_catalog.read_catalog(str(workspace), str(config))
+    assert (view.bom.suite, view.bom.error) == (_SUITE, "missing")
+
+
 # -- HTTP ------------------------------------------------------------------------------
 
 
