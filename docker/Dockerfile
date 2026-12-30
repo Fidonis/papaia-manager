@@ -141,9 +141,10 @@ FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0
 # Version of the vendored platform kit in this image (src/kit.lock).
 LABEL de.fidonis.platform-kit="0.6.0"
 
-# Debian security fixes the base image does not carry yet: each package is upgraded to
-# exactly this version from the Debian archive (signatures checked by apt), and nothing
-# else is upgraded. docker/check-fixed-packages.sh asserts them in the built image.
+# Debian security fixes the base image does not carry yet: each package is upgraded from the
+# Debian archive (signatures checked by apt), and nothing else is upgraded. The version is a
+# minimum: a base image or an archive with a newer one builds as well, an older one stops the
+# build. docker/check-fixed-packages.sh asserts the same in the built image.
 # Drop a pin once the base image ships the fixed version.
 # libzstd1: CVE-2026-124851 (fixed in Debian 13 security update 1.5.7+dfsg-1+deb13u1).
 ARG FIXED_LIBZSTD1=1.5.7+dfsg-1+deb13u1
@@ -179,6 +180,16 @@ ARG DOCKER_CE_CLI_VERSION=5:29.10.2-1~debian.13~trixie
 # listed rather than left to arrive with ca-certificates.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
+        libzstd1 \
+        zlib1g \
+        libssl3t64 \
+        openssl \
+        openssl-provider-legacy \
+        libc6 \
+        libc-bin \
+        passwd \
+        login.defs \
+    && for pin in \
         "libzstd1=${FIXED_LIBZSTD1}" \
         "zlib1g=${FIXED_ZLIB1G}" \
         "libssl3t64=${FIXED_LIBSSL3T64}" \
@@ -188,6 +199,11 @@ RUN apt-get update \
         "libc-bin=${FIXED_LIBC_BIN}" \
         "passwd=${FIXED_PASSWD}" \
         "login.defs=${FIXED_LOGIN_DEFS}" \
+    ; do \
+        installed="$(dpkg-query -W -f='${Version}' "${pin%%=*}")" \
+        && dpkg --compare-versions "${installed}" ge "${pin#*=}" \
+        || { echo "${pin%%=*} ${installed} is older than the fixed ${pin#*=}" >&2; exit 1; }; \
+    done \
     && apt-get install -y --no-install-recommends \
         bash \
         git \
