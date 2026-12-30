@@ -22,6 +22,10 @@ based on merged pull requests; this file mirrors the published releases.
 ### Changed
 - The image installs the Docker CLI in one pinned version, 29.10.2 (#304).
 
+### Fixed
+- The image build no longer fails when the base image or the Debian archive has a newer version of
+  a package with a security fix. The pinned versions are a minimum now (#278).
+
 ### Security
 - The Docker Compose plugin 5.8.1 in the image is built from the source of its release with Go
   1.27.5 and `golang.org/x/net` 0.64.0. The package Docker publishes is built with older versions
