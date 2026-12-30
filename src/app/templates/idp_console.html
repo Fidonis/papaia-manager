@@ -3,13 +3,37 @@
   The tab "Administration console" of the Users page (core ADR 0038), built from the kit's patterns
   (pk/components.html): alerts, a description list, forms. Nothing inline. The routes check
   the role, the CSRF token and, for opening, the fresh sign-in; the buttons here are
-  presentation only. The window is what the core records; this page keeps nothing.
+  presentation only. The window is what the core records; this page keeps nothing. Whether
+  windows are allowed is set on the host: the tab shows the command and has no switch for it.
 #}
 {% import "pk/components.html" as kit with context %}
 {% from "partials/_users_tabs.html" import tabs %}
 
 {% block page_title %}{% trans %}Administration console{% endtrans %}{% endblock %}
 {% block page_subtitle %}{{ kit.lead(_("Open Keycloak's administration console at the edge for a short time; it closes by itself at the end")) }}{% endblock %}
+
+{% macro host_command() %}
+{% call kit.cluster() %}
+<span>{% trans %}Setting{% endtrans %}</span> <code id="idp-console-setting" class="break-all">{{ host_setting.name }}</code>
+{{ kit.button(_("Copy the setting"), size="sm", symbol="copy", id="idp-console-copy-setting") }}
+{% endcall %}
+{% call kit.cluster() %}
+<span>{% trans %}File{% endtrans %}</span> <code id="idp-console-file" class="break-all">{{ host_setting.file.path }}</code>
+{{ kit.button(_("Copy the path"), size="sm", symbol="copy", id="idp-console-copy-file") }}
+{% endcall %}
+<pre id="idp-console-command" class="whitespace-pre-wrap break-all" data-copied="{{ _('Copied') }}"><code>{{ host_setting.command }}</code></pre>
+<div>{{ kit.button(_("Copy the command"), symbol="copy", id="idp-console-copy-command") }}</div>
+{% if not host_setting.file.known %}
+<p id="idp-console-placeholder">{% trans %}The manager does not know where the configuration directory is on the host. Put its path in place of this one first:{% endtrans %} <code>{{ host_setting.placeholder }}</code></p>
+{% elif host_setting.file.wsl %}
+<p id="idp-console-wsl">{% trans %}The directory is on a Windows drive: run the command in a WSL shell.{% endtrans %}</p>
+{% endif %}
+<p>{% trans %}Run the command on the host, with the account the file belongs to. It changes this one setting and prints it. Then reload this page; no restart is needed.{% endtrans %}</p>
+{% endmacro %}
+
+{% block page_modules %}
+<script type="module" src="{{ asset_url('js/pages/idp-console.js') }}"></script>
+{% endblock %}
 
 {% block content %}
 {{ tabs('console') }}
@@ -54,9 +78,18 @@
 {% call kit.section(_("No window on this installation"), "idp-console-unavailable-title") %}
 {% call kit.stack(gap="sm") %}
 <div id="idp-console-unavailable">{{ kit.alert(_("The core opens no window here: %(reason)s", reason=state.refusal or ""), tone="info") }}</div>
-<p>{% trans %}The operator sets the longest window in the settings of the installation (1 to 120 minutes); the core's documentation names the setting. The security profile kritis, another identity provider or proxy and a distributed installation allow none.{% endtrans %}</p>
+{% if not host_setting %}
+<p>{% trans %}The setting for the longest window does not change that.{% endtrans %}</p>
+{% endif %}
 {% endcall %}
 {% endcall %}
+{% if host_setting %}
+{% call kit.section(_("Allow the administration console"), "idp-console-allow-title", description=_("A setting on the host allows it: the longest window in minutes, from 1 to 120. This command sets %(minutes)s minutes.", minutes=host_setting.minutes)) %}
+{% call kit.stack(gap="sm") %}
+{{ host_command() }}
+{% endcall %}
+{% endcall %}
+{% endif %}
 {% else %}
 {% call kit.section(_("Open the administration console") if not window else _("Open a new window"), "idp-console-form-title", description=_("Accounts and roles are managed on the Users and Roles tabs. Open the console for what only it offers: realm settings, flows, identity providers. Signing in to it is still Keycloak's.")) %}
 {% if not stepped_up %}
@@ -71,6 +104,24 @@
 {{ kit.form_actions(_("Open the console") if not window else _("Replace the window")) }}
 {% endcall %}
 {% endif %}
+{% endcall %}
+{% call kit.section(_("Forbid the administration console again"), "idp-console-forbid-title", description=_("This command sets the longest window to 0. Nobody can open the console from here then.")) %}
+{% call kit.stack(gap="sm") %}
+{{ kit.alert(_("End an open window with Close now first. Otherwise the console stays open until the window ends or the stack is started again."), tone="warning") }}
+{{ host_command() }}
+{% endcall %}
+{% endcall %}
+{% endif %}
+
+{% if host_setting %}
+{% call kit.section(_("What to know about the console"), "idp-console-risk-title") %}
+<ul id="idp-console-risk">
+<li>{% trans %}In Keycloak's console the whole sign-in and all rights can be changed: realm settings, sign-in flows, identity providers and accounts. papAIa does not check these changes and does not record them one by one.{% endtrans %}</li>
+<li>{% trans %}While a window is open, everyone who reaches the edge sees the console's sign-in.{% endtrans %}</li>
+<li>{% trans %}For accounts and roles the tabs Users and Roles are enough.{% endtrans %}</li>
+<li>{% trans %}Allow the console only when it is needed, keep the longest window short, and forbid it again afterwards.{% endtrans %}</li>
+</ul>
+<p id="idp-console-no-switch">{% trans %}The manager has no switch for this on purpose. Only a person with access to the host can allow the console, so somebody who takes over an administrator account here cannot do it on their own.{% endtrans %}</p>
 {% endcall %}
 {% endif %}
 

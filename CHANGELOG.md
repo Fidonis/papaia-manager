@@ -18,6 +18,9 @@ based on merged pull requests; this file mirrors the published releases.
   a fix fails; accepted HIGH findings are listed in `security/image-exceptions.yaml` with a reason
   and an expiry date (#304).
 - Dependabot proposes new digests of the base images (#304).
+- The **Administration console** tab of the Users page shows the command that allows windows on the
+  host, or forbids them again, with buttons to copy it and a note on the risk. The manager itself
+  still cannot change the setting (#379).
 
 ### Changed
 - The image installs the Docker CLI in one pinned version, 29.10.2 (#304).

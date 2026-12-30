@@ -9,8 +9,13 @@ arguments only. The core is simulated here (`FakeCore`) with the answers of
 from __future__ import annotations
 
 import base64
+import html
 import json
 import os
+import re
+import shutil
+import stat
+import subprocess
 import tempfile
 import time
 from collections.abc import Iterator
@@ -41,6 +46,7 @@ from app.config import get_settings  # noqa: E402
 from app.core import ctl  # noqa: E402
 from app.core import idp_console as console  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.routers import ui_idp_console  # noqa: E402
 
 _CSRF = "test-csrf-token-value"
 _AUTH = "https://auth.example.org/realms/papaia/protocol/openid-connect/auth"
@@ -215,6 +221,187 @@ def test_an_installation_without_windows_says_why_and_offers_no_form(
     assert "windows are off" in body
     assert "KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES" in body
     assert 'action="/users/console/open"' not in body
+
+
+# -- the command for the host ----------------------------------------------------------------
+
+_OFF = "windows are off (KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES is 0)"
+
+
+def _command(body: str) -> str | None:
+    found = re.search(r'<pre id="idp-console-command"[^>]*><code>(.*?)</code></pre>', body, re.S)
+    return html.unescape(found[1]) if found else None
+
+
+def test_with_a_maximum_of_zero_the_tab_shows_how_to_allow_windows(
+    client: TestClient, core: FakeCore, config_dir: Path
+) -> None:
+    core.available, core.refusal = False, _OFF
+    body = _session(client).get("/users/console").text
+    file = console.settings_file(str(config_dir))
+    assert _command(body) == console.setting_command(file, 60)
+    assert f'<code id="idp-console-setting" class="break-all">{console.SETTING}</code>' in body
+    assert f'<code id="idp-console-file" class="break-all">{html.escape(file.path)}</code>' in body
+    assert "from 1 to 120. This command sets 60 minutes." in body
+    for part in ("setting", "file", "command"):
+        assert f'id="idp-console-copy-{part}"' in body
+    assert "js/pages/idp-console.js" in body
+    assert 'id="idp-console-risk"' in body and 'id="idp-console-no-switch"' in body
+    assert "no restart is needed" in body
+    assert "idp-console-forbid-title" not in body
+
+
+def test_a_value_the_core_does_not_take_gets_the_command_too(
+    client: TestClient, core: FakeCore
+) -> None:
+    core.available = False
+    core.refusal = "KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES='500': a whole number of minutes"
+    assert "-v v=60 " in (_command(_session(client).get("/users/console").text) or "")
+
+
+@pytest.mark.parametrize("opened", [False, True])
+def test_with_windows_allowed_the_tab_shows_how_to_forbid_them(
+    client: TestClient, core: FakeCore, config_dir: Path, opened: bool
+) -> None:
+    if opened:
+        _open(_session(client, fresh=True))
+    body = _session(client).get("/users/console").text
+    file = console.settings_file(str(config_dir))
+    assert _command(body) == console.setting_command(file, 0)
+    assert "End an open window with Close now first." in body
+    assert 'id="idp-console-risk"' in body and 'id="idp-console-no-switch"' in body
+    assert "idp-console-allow-title" not in body
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        "the security profile kritis refuses the window",
+        "the identity provider is not the bundled Keycloak",
+        "another proxy than the bundled one serves the edge; it must not route /admin",
+        "not available in a distributed installation yet",
+    ],
+)
+def test_another_refusal_is_named_and_gets_no_command(
+    client: TestClient, core: FakeCore, refusal: str
+) -> None:
+    core.available, core.refusal = False, refusal
+    body = _session(client, fresh=True).get("/users/console").text
+    assert refusal in body
+    assert "The setting for the longest window does not change that." in body
+    assert _command(body) is None
+    assert console.SETTING not in body
+    assert "idp-console-copy" not in body
+
+
+def test_the_tab_is_german_for_a_german_reader(client: TestClient, core: FakeCore) -> None:
+    core.available, core.refusal = False, _OFF
+    body = _session(client).get("/users/console", headers={"accept-language": "de"}).text
+    assert "Verwaltungskonsole erlauben" in body
+    assert "Dieser Befehl setzt 60 Minuten." in body
+    assert "Der Manager hat dafür bewusst keinen Schalter." in body
+
+
+def test_no_route_takes_the_setting(client: TestClient, core: FakeCore, config_dir: Path) -> None:
+    """The routes of the tab are the page, open and close, and none writes the file."""
+    paths = {
+        (method, route.path)
+        for route in ui_idp_console.router.routes
+        for method in route.methods  # type: ignore[attr-defined]
+    }
+    assert paths == {
+        ("GET", "/users/console"), ("POST", "/users/console/open"),
+        ("POST", "/users/console/close"),
+    }  # fmt: skip
+    env = config_dir / ".env"
+    env.write_bytes(b"KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=30\n")
+    _open(_session(client, fresh=True))
+    _session(client).post("/users/console/close", data={"pk_csrf": _CSRF})
+    assert env.read_bytes() == b"KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=30\n"
+
+
+@pytest.mark.parametrize(
+    ("config", "path", "known", "wsl"),
+    [
+        ("/srv/papaia/config", "/srv/papaia/config/.env", True, False),
+        ("/srv/papaia/config/", "/srv/papaia/config/.env", True, False),
+        ("C:\\papaia\\my config", "/mnt/c/papaia/my config/.env", True, True),
+        ("D:/papaia/config", "/mnt/d/papaia/config/.env", True, True),
+        ("/mnt/c/papaia/config", "/mnt/c/papaia/config/.env", True, True),
+        ("/run/desktop/mnt/host/c/papaia", "/mnt/c/papaia/.env", True, True),
+        ("/host_mnt/c/papaia", "/mnt/c/papaia/.env", True, True),
+        ("config", "/path/to/papaia-config/.env", False, False),
+        ("", "/path/to/papaia-config/.env", False, False),
+        ("/srv/a\nb", "/path/to/papaia-config/.env", False, False),
+    ],
+)
+def test_the_file_is_named_as_the_host_names_it(
+    config: str, path: str, known: bool, wsl: bool
+) -> None:
+    assert console.settings_file(config) == console.SettingsFile(path, known=known, wsl=wsl)
+
+
+@pytest.mark.parametrize(
+    ("config", "shown", "hidden"),
+    [
+        ("config", "idp-console-placeholder", "idp-console-wsl"),
+        ("/mnt/c/papaia/config", "idp-console-wsl", "idp-console-placeholder"),
+    ],
+)
+def test_the_tab_marks_a_placeholder_and_names_wsl(
+    client: TestClient, core: FakeCore, monkeypatch: pytest.MonkeyPatch,
+    config: str, shown: str, hidden: str,
+) -> None:  # fmt: skip
+    named = console.settings_file(config)
+    monkeypatch.setattr(console, "settings_file", lambda _directory: named)
+    body = _session(client).get("/users/console").text
+    assert f'id="{shown}"' in body
+    assert f'id="{hidden}"' not in body
+
+
+_SH = shutil.which("sh")
+
+
+@pytest.mark.skipif(_SH is None, reason="sh is not available")
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (b"A=1\nKEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=0\nB=$x\\n\n",
+         b"A=1\nKEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=60\nB=$x\\n\n"),
+        (b"# KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=0\nA=1\n",
+         b"# KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=0\nA=1\nKEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=60\n"),
+        (b"A=1", b"A=1\nKEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=60\n"),
+        (b"", b"KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=60\n"),
+        (b" KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES = 5\nXKEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=1\n",
+         b"KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=60\nXKEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES=1\n"),
+    ],
+)  # fmt: skip
+def test_the_command_changes_the_one_setting(tmp_path: Path, before: bytes, after: bytes) -> None:
+    folder = tmp_path / "it's a config"
+    folder.mkdir()
+    env = folder / ".env"
+    env.write_bytes(before)
+    env.chmod(0o640)
+    was = env.stat()
+    file = console.SettingsFile(env.as_posix(), known=True, wsl=False)
+    done = subprocess.run(
+        [str(_SH), "-c", console.setting_command(file, 60)], capture_output=True, check=True
+    )
+    assert env.read_bytes() == after
+    assert done.stdout.decode().split() == [f"{console.SETTING}=60"]
+    now = env.stat()
+    assert (now.st_ino, now.st_uid, now.st_gid) == (was.st_ino, was.st_uid, was.st_gid)
+    assert stat.S_IMODE(now.st_mode) == stat.S_IMODE(was.st_mode)
+
+
+@pytest.mark.skipif(_SH is None, reason="sh is not available")
+def test_the_command_creates_no_file(tmp_path: Path) -> None:
+    file = console.SettingsFile((tmp_path / ".env").as_posix(), known=True, wsl=False)
+    done = subprocess.run(
+        [str(_SH), "-c", console.setting_command(file, 60)], capture_output=True, check=False
+    )
+    assert done.returncode != 0
+    assert not (tmp_path / ".env").exists()
 
 
 def test_an_older_core_is_named(client: TestClient, workspace: Path, core: FakeCore) -> None:

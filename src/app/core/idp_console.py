@@ -6,10 +6,16 @@ records the window in its configuration directory, writes the end time into the 
 which refuses `/admin` again by itself once it has passed, and writes a `papaia.audit/1` row
 for every step. This module asks the core for the window and passes an identity
 administrator's request on; it keeps nothing of its own.
+
+Whether windows are allowed at all is a setting of the installation (`SETTING`) that only a
+person with access to the host changes. The manager neither writes it nor has a route for it;
+`setting_command` is the command it shows to that person.
 """
 from __future__ import annotations
 
 import json
+import re
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +24,16 @@ from app.core import ctl
 # The core release that has `keycloak-console`, and the file that tells it is there.
 MIN_CORE_VERSION = "1.12.0"
 _CORE_MODULE = Path("papaia") / "tools" / "lib" / "idp_console.py"
+
+# The longest window in minutes, in the `.env` of the configuration directory: 0 allows none.
+SETTING = "KEYCLOAK_CONSOLE_WINDOW_MAX_MINUTES"
+# What the command to allow windows sets, as an example.
+EXAMPLE_MINUTES = 60
+# Shown where the manager cannot tell the directory's path on the host.
+UNKNOWN_DIRECTORY = "/path/to/papaia-config"
+# A folder of a Windows drive: as Windows writes it, as WSL mounts it, and as Docker Desktop does.
+_DRIVE = re.compile(r"([A-Za-z]):[\\/](.*)")
+_MOUNTED_DRIVE = re.compile(r"(?:/mnt|/host_mnt|/run/desktop/mnt/host)/([a-z])/(.*)")
 
 
 class ConsoleError(Exception):
@@ -47,6 +63,52 @@ class ConsoleState:
     open: bool
     window: Window | None
     note: str | None = None
+
+    @property
+    def off_by_setting(self) -> bool:
+        """Whether only the setting stands in the way: it is 0, or no number the core takes. The
+        core names the setting in no other refusal, and gives the others before it."""
+        return not self.available and SETTING in (self.refusal or "")
+
+
+@dataclass(frozen=True)
+class SettingsFile:
+    """The `.env` that holds the setting, as the host names it."""
+
+    path: str
+    known: bool  # False: the path is a placeholder
+    wsl: bool  # a folder of a Windows drive, in the form WSL takes
+
+
+def settings_file(config_dir: str) -> SettingsFile:
+    """The file on the host. The core mounts the configuration directory under its host path, so
+    the manager's own path is the host's; a Windows drive becomes the path WSL has for it."""
+    text = config_dir.strip()
+    drive = _DRIVE.fullmatch(text) or _MOUNTED_DRIVE.fullmatch(text)
+    if drive is not None:
+        text = f"/mnt/{drive[1].lower()}/" + drive[2].replace("\\", "/")
+    known = text.startswith("/") and text.isprintable()
+    directory = text.rstrip("/") if known else UNKNOWN_DIRECTORY
+    return SettingsFile(f"{directory}/.env", known=known, wsl=known and drive is not None)
+
+
+def setting_command(file: SettingsFile, minutes: int) -> str:
+    """The command that sets the longest window, for a shell on the host.
+
+    It changes the lines of the setting only, adds one where there is none, and prints it. The
+    new text goes into the file that is there, so its owner and mode stay. The copy in between is
+    readable for the caller only, since the file holds secrets, and is removed only once the file
+    is written: a full disk loses nothing.
+    """
+    program = (
+        r'''$0 ~ "^[ \t]*" n "[ \t]*=" {$0 = n "=" v; d = 1} {print} '''
+        r'''END {if (!d) print n "=" v}'''
+    )
+    return (
+        f"f={shlex.quote(file.path)}; t=$(mktemp) && "
+        f"awk -v n={SETTING} -v v={minutes:d} '{program}' \"$f\" > \"$t\" && "
+        f"cat \"$t\" > \"$f\" && rm -f \"$t\"; grep '^{SETTING}=' \"$f\""
+    )
 
 
 def core_supports(workspace_dir: str) -> bool:
