@@ -11811,8 +11811,62 @@ msgstr "Kein Zeitfenster in dieser Installation"
 msgid "The core opens no window here: %(reason)s"
 msgstr "Der Core öffnet hier kein Zeitfenster: %(reason)s"
 
-msgid "The operator sets the longest window in the settings of the installation (1 to 120 minutes); the core's documentation names the setting. The security profile kritis, another identity provider or proxy and a distributed installation allow none."
-msgstr "Der Betrieb legt das längste Zeitfenster in den Einstellungen der Installation fest (1 bis 120 Minuten); die Dokumentation des Core nennt die Einstellung. Das Sicherheitsprofil kritis, ein anderer Identity Provider oder Proxy und eine verteilte Installation erlauben keines."
+msgid "The setting for the longest window does not change that."
+msgstr "Die Einstellung für das längste Zeitfenster ändert daran nichts."
+
+msgid "Allow the administration console"
+msgstr "Verwaltungskonsole erlauben"
+
+msgid "A setting on the host allows it: the longest window in minutes, from 1 to 120. This command sets %(minutes)s minutes."
+msgstr "Eine Einstellung auf dem Host erlaubt sie: das längste Zeitfenster in Minuten, von 1 bis 120. Dieser Befehl setzt %(minutes)s Minuten."
+
+msgid "Forbid the administration console again"
+msgstr "Verwaltungskonsole wieder verbieten"
+
+msgid "This command sets the longest window to 0. Nobody can open the console from here then."
+msgstr "Dieser Befehl setzt das längste Zeitfenster auf 0. Danach kann niemand die Konsole von hier aus öffnen."
+
+msgid "End an open window with Close now first. Otherwise the console stays open until the window ends or the stack is started again."
+msgstr "Beenden Sie ein offenes Zeitfenster zuerst mit „Jetzt schließen“. Sonst bleibt die Konsole offen, bis das Zeitfenster endet oder der Stack neu gestartet wird."
+
+msgid "Setting on the host"
+msgstr "Einstellung auf dem Host"
+
+msgid "The manager does not know where the configuration directory is on the host. Put its path in place of this one first:"
+msgstr "Der Manager kennt den Ort des Konfigurationsordners auf dem Host nicht. Setzen Sie zuerst dessen Pfad anstelle dieses Pfades ein:"
+
+msgid "The directory is on a Windows drive: run the command in a WSL shell."
+msgstr "Der Ordner liegt auf einem Windows-Laufwerk: Führen Sie den Befehl in einer WSL-Shell aus."
+
+msgid "Run the command on the host, with the account the file belongs to. It changes this one setting and prints it. Then reload this page; no restart is needed."
+msgstr "Führen Sie den Befehl auf dem Host aus, mit dem Konto, dem die Datei gehört. Er ändert nur diese eine Einstellung und gibt sie aus. Laden Sie danach diese Seite neu; ein Neustart ist nicht nötig."
+
+msgid "Risks of the administration console"
+msgstr "Risiken der Verwaltungskonsole"
+
+msgid "In Keycloak's console the whole sign-in and all rights can be changed: realm settings, sign-in flows, identity providers and accounts. papAIa does not check these changes and does not record them one by one."
+msgstr "In der Konsole von Keycloak lassen sich die gesamte Anmeldung und alle Rechte ändern: Realm-Einstellungen, Anmelde-Flows, Identity Provider und Konten. papAIa prüft diese Änderungen nicht und zeichnet sie nicht einzeln auf."
+
+msgid "While a window is open, everyone who reaches the edge sees the console's sign-in."
+msgstr "Solange ein Zeitfenster offen ist, sieht jede Person, die den Edge erreicht, die Anmeldung der Konsole."
+
+msgid "For accounts and roles the tabs Users and Roles are enough."
+msgstr "Für Konten und Rollen genügen die Reiter „Benutzer“ und „Rollen“."
+
+msgid "Allow the console only when it is needed, keep the longest window short, and forbid it again afterwards."
+msgstr "Erlauben Sie die Konsole nur bei Bedarf, halten Sie das längste Zeitfenster kurz und verbieten Sie sie danach wieder."
+
+msgid "The manager has no switch for this on purpose. Only a person with access to the host can allow the console, so somebody who takes over an administrator account here cannot do it on their own."
+msgstr "Der Manager hat dafür bewusst keinen Schalter. Nur wer Zugang zum Host hat, kann die Konsole erlauben. Wer hier ein Administratorkonto übernimmt, kann das also nicht allein."
+
+msgid "Copy the setting"
+msgstr "Einstellung kopieren"
+
+msgid "Copy the path"
+msgstr "Pfad kopieren"
+
+msgid "Copy the command"
+msgstr "Befehl kopieren"
 
 msgid "Open the administration console"
 msgstr "Verwaltungskonsole öffnen"

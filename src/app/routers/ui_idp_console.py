@@ -14,7 +14,9 @@ Rules, each checked on the server on every request:
 - the forms carry the session's CSRF token and their own fields, nothing else;
 - the core checks the installation's maximum, the security profile and the person again and
   writes its own `papaia.audit/1` row; every request, a refused one too, is one entry in the
-  manager's audit log as well.
+  manager's audit log as well;
+- whether the installation allows windows is no request of this page: the tab shows the command
+  that a person with access to the host runs, and nothing here runs it or writes the setting.
 """
 from __future__ import annotations
 
@@ -97,6 +99,22 @@ def _lengths(max_minutes: int) -> list[dict[str, str]]:
     ]
 
 
+def _host_setting(settings: Settings, state: console.ConsoleState | None) -> dict[str, Any] | None:
+    """The command that changes whether windows are allowed; None where the setting does not
+    decide it."""
+    if state is None or not (state.available or state.off_by_setting):
+        return None
+    file = console.settings_file(settings.papaia_config_dir)
+    minutes = 0 if state.available else console.EXAMPLE_MINUTES
+    return {
+        "name": console.SETTING,
+        "file": file,
+        "minutes": minutes,
+        "command": console.setting_command(file, minutes),
+        "placeholder": console.UNKNOWN_DIRECTORY,
+    }
+
+
 def _audit(
     settings: Settings,
     user: OIDCClaims,
@@ -145,6 +163,7 @@ async def _page(
         "until": _shown(window.until) if window else None,
         "opened": _shown(window.opened) if window else None,
         "load_error": load_error,
+        "host_setting": _host_setting(settings, state),
         "message": message,
         "message_tone": tone,
         "lengths": _lengths(state.max_minutes) if state and state.available else [],
