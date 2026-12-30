@@ -12,6 +12,15 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+## [1.14.1] - 2026-12-30
+
+Manager 1.14.1 closes seven known vulnerabilities in the Docker Compose plugin of the image, corrects
+the renewal of a sign-in, the module page of a pre-release core and the call of the connection
+registry, and shows how to allow Keycloak's administration console on the host. It follows 1.14.0.
+
+It runs with the same cores as 1.14.0. No migration runs and no setting has to be changed. The
+connection registry stays unused until a core sets `CONNECT_TLS_*`; the pages say so.
+
 ### Added
 - The **Administration console** tab of the Users page shows the command that allows windows on the
   host, or forbids them again, with buttons to copy it and a note on the risk. The manager itself
