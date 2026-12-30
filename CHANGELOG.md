@@ -29,6 +29,11 @@ based on merged pull requests; this file mirrors the published releases.
   bill of materials of the suite it is a candidate of (`compat/suite-1.12.0.yaml`), as the core
   does. Before, it said that there was none and offered no module. The check of the supported core
   range and the uninstall dialog read such a version as well (#277).
+- Two requests of one page that need the signed-in person's own token no longer end the session.
+  The request that was served from the token the other one had just fetched kept the used refresh
+  token in its session and could write it back into the cookie; Keycloak accepts it only once, so
+  the next refresh answered 401 "session expired". It now takes over the new refresh token and
+  the claims of that refresh (#276).
 
 ### Security
 - The Docker Compose plugin 5.8.1 in the image is built from the source of its release with Go
