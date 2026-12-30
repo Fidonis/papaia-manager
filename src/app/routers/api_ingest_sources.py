@@ -396,7 +396,37 @@ def _registry_reason(reason: str) -> str:
         "no_role": _(
             "You need the administrator role of the connection registry to see its accounts."
         ),
+        "not_connected": _(
+            "This installation does not connect the manager with the connection registry yet. "
+            "Credentials stay in the encrypted store of the RAG system."
+        ),
+        "certificate": _(
+            "The manager cannot use its certificate for the connection registry. Its log names "
+            "the cause."
+        ),
         "unauthenticated": _("Your sign-in could not be passed on. Sign in again and retry."),
+        "not_paired": _(
+            "The manager may not call the connection registry: the pairing papaia-manager → "
+            "papaia-connect is not active. An administrator checks it on the host with "
+            "papaia-ctl pairing list."
+        ),
+        "exchange": _(
+            "Keycloak could not pass the sign-in on to the connection registry. The log of the "
+            "manager names the cause."
+        ),
+        "unreachable": _("The manager cannot reach the connection registry at its address."),
+        "tls": _(
+            "The TLS connection to the connection registry failed: one side does not accept the "
+            "certificate of the other. The log of the manager names the cause."
+        ),
+        "closed": _(
+            "The connection registry closed the connection without an answer. If it is running, "
+            "it probably does not accept the certificate of the manager."
+        ),
+        "not_accepted": _(
+            "The connection registry did not accept the sign-in the manager passed on. An "
+            "administrator checks whether the registry admits papaia-manager."
+        ),
         "unsupported": _(
             "The connection registry does not offer accounts of services. It needs "
             "papaia-connect 0.2.0 or later."
@@ -433,6 +463,8 @@ async def registry_accounts(
                 "qdrant-ingest 1.3 or later with the address of the registry set."
             ),
         }
+    if not connect_registry.connected(settings):
+        return {**base, "available": False, "reason": _registry_reason("not_connected")}
     cid = _cid()
     try:
         owned = await anyio.to_thread.run_sync(
@@ -503,6 +535,8 @@ async def move_secret(
     verify_csrf(request)
     if not connect_registry.available(settings):
         raise HTTPException(status_code=409, detail=_("No connection registry runs here."))
+    if not connect_registry.connected(settings):
+        raise HTTPException(status_code=409, detail=_registry_reason("not_connected"))
     cid = _cid()
     try:
         with _translated(name):

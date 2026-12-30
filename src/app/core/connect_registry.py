@@ -15,11 +15,19 @@ administrator API:
 and `GET /api/v1/targets` for the approved targets an account can belong to.
 
 Every call carries the signed-in person's own token, exchanged for the audience
-`papaia-connect` with the manager's client (RFC 8693), over mutual TLS with the manager's
-platform client certificate (the one of the audit rows). Connect decides with the person's
-realm role `connect-admin`; the manager holds no right of its own there. Connect accepts a
-person token only from clients on its allow list (`CONNECT_PERSON_CLIENTS`), so the manager's
-client has to be on it.
+`papaia-connect` with the manager's client (RFC 8693), over mutual TLS with the files of
+`CONNECT_TLS_CA_FILE`, `CONNECT_TLS_CERT_FILE` and `CONNECT_TLS_KEY_FILE`. The registry's
+certificates come from the platform CA, those of the audit rows (`AUDIT_TLS_*`) from the
+separate ingest CA of papaia-audit, so neither can stand in for the other. While a file is
+missing the manager is not connected with the registry (`connected`) and sends nothing, not
+even the token exchange. Connect decides with the person's realm role `connect-admin`; the
+manager holds no right of its own there. Keycloak exchanges the token only while the pairing
+`papaia-manager` -> `papaia-connect` is active, and Connect accepts a person token only from
+clients on its allow list (`CONNECT_PERSON_CLIENTS`), so the manager's client has to be on it.
+
+A call that fails says at which step (`Reason`): the exchange, the connection, the TLS
+handshake or the registry's answer. The log names the step and its cause, never a token or a
+credential.
 
 No answer of these routes carries a credential, and the one call that sends one (adding an
 account) keeps it in memory for that call only: it is not logged, not audited and not part of
@@ -31,21 +39,26 @@ that does not know the routes (before 0.2.0) answers 404, which reads as "not su
 from __future__ import annotations
 
 import json
+import logging
 import re
 import ssl
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 from papaia_kit.correlation import CORRELATION_HEADER
+from papaia_kit.errors import ErrorClass
 from papaia_kit.exchange import ClientSecret, ExchangeClient, ExchangeError
 
 from app.core.module_catalog import platform_catalog
 
 if TYPE_CHECKING:
     from app.config import Settings
+
+log = logging.getLogger(__name__)
 
 AUDIENCE = "papaia-connect"
 ENTRY = "connect"
@@ -70,7 +83,19 @@ DEFAULT_SERVICE_ACCOUNT = "svc-rag-ingest"
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]{0,127}")
 _CODE = re.compile(r"[A-Z][A-Z0-9-]{0,63}")
 
-Reason = Literal["no_role", "not_found", "unsupported", "unauthenticated", "invalid", "unavailable"]
+Reason = Literal[
+    "not_connected",  # CONNECT_TLS_* not set, or a file is missing: nothing was sent
+    "certificate",  # the files are there and cannot be used
+    "unauthenticated",  # Keycloak no longer accepts the person's sign-in
+    "not_paired",  # Keycloak refuses the exchange for this client and audience
+    "exchange",  # the exchange failed for another reason (Keycloak down, client secret)
+    "unreachable",  # no connection to the registry's address
+    "tls",  # the TLS handshake failed
+    "closed",  # the registry closed the connection without an answer
+    "not_accepted",  # the registry refused the exchanged token
+    "no_role", "not_found", "unsupported", "invalid",  # the registry's own refusals
+    "unavailable",  # no answer in time, or one of another shape
+]  # fmt: skip
 _REASONS: dict[str, Reason] = {
     "CONNECT-FORBIDDEN": "no_role",
     "CONNECT-NOT-ALLOWED": "no_role",
@@ -132,6 +157,9 @@ class Wiring:
     base_url: str
     send: Send
     exchange: Exchange
+    # Whether the manager holds what the registry asks of a caller; read for every call, so
+    # files mounted later count without a restart.
+    connected: Callable[[], bool] = lambda: True
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Wiring:
@@ -145,25 +173,31 @@ class Wiring:
         def exchange(access_token: str, cid: str) -> str:
             return client.exchange(access_token, AUDIENCE, correlation_id=cid).access_token
 
+        files = (
+            settings.connect_tls_ca_file,
+            settings.connect_tls_cert_file,
+            settings.connect_tls_key_file,
+        )
         return cls(
             base_url=settings.connect_url.rstrip("/"),
-            send=mtls_send(
-                ca_file=settings.audit_tls_ca_file,
-                cert_file=settings.audit_tls_cert_file,
-                key_file=settings.audit_tls_key_file,
-            ),
+            send=mtls_send(ca_file=files[0], cert_file=files[1], key_file=files[2]),
             exchange=exchange,
+            connected=lambda: all(name and Path(name).is_file() for name in files),
         )
 
 
 def mtls_send(*, ca_file: str, cert_file: str, key_file: str) -> Send:
-    """A transport over mutual TLS with the manager's platform client certificate."""
+    """A transport over mutual TLS with the manager's client certificate for the registry."""
 
     def send(
         method: str, url: str, headers: Mapping[str, str], body: bytes | None
     ) -> tuple[int, bytes]:
-        context = ssl.create_default_context(cafile=ca_file)
-        context.load_cert_chain(cert_file, key_file)
+        try:
+            context = ssl.create_default_context(cafile=ca_file)
+            context.load_cert_chain(cert_file, key_file)
+        except OSError as exc:  # ssl.SSLError is one
+            log.warning("connection registry: certificate not usable (%s)", type(exc).__name__)
+            raise ConnectError("certificate") from None
         with httpx.Client(verify=context, timeout=TIMEOUT, follow_redirects=False) as client:
             response = client.request(method, url, headers=dict(headers), content=body)
             return response.status_code, response.content[: MAX_BODY + 1]
@@ -194,6 +228,11 @@ def available(settings: Settings) -> bool:
     """Whether the platform runs a connection registry (its catalog lists `connect`)."""
     catalog = platform_catalog(settings.papaia_config_dir)
     return catalog is not None and catalog.entry(ENTRY) is not None
+
+
+def connected(settings: Settings) -> bool:
+    """Whether this installation connects the manager with the registry (`CONNECT_TLS_*`)."""
+    return _clients(settings).connected()
 
 
 def protocol_of(source_type: str) -> str | None:
@@ -290,7 +329,8 @@ def _refusal(status: int, body: bytes) -> ConnectError:
     if code in _REASONS:
         return ConnectError(_REASONS[code], code)
     if status == 401:
-        return ConnectError("unauthenticated", code)
+        # The token was exchanged for this call, so another sign-in would not change it.
+        return ConnectError("not_accepted", code)
     if status == 403:
         return ConnectError("no_role", code)
     if status in (404, 405) and code is None:
@@ -306,6 +346,46 @@ def _refusal(status: int, body: bytes) -> ConnectError:
 # -- calls -----------------------------------------------------------------------------------
 
 
+def _causes(exc: BaseException) -> list[BaseException]:
+    """The exception and what it was raised from; httpx wraps the socket's or OpenSSL's own."""
+    found: list[BaseException] = []
+    current: BaseException | None = exc
+    while current is not None and current not in found:
+        found.append(current)
+        current = current.__cause__ or current.__context__
+    return found
+
+
+def _exchange_failed(exc: ExchangeError) -> Reason:
+    if exc.error_class in (ErrorClass.UNAUTHENTICATED, ErrorClass.IDENTITY_REVOKED):
+        return "unauthenticated"
+    return "not_paired" if exc.reason == "exchange_refused" else "exchange"
+
+
+def _send_failed(exc: Exception) -> tuple[Reason, str, str]:
+    """(reason, step, cause) of a request that brought no answer.
+
+    With TLS 1.3 the client's side of the handshake ends before the server has checked its
+    certificate: a refusal shows only when the answer is read, as an alert or as a connection
+    that is simply closed.
+    """
+    causes = _causes(exc)
+    for cause in causes:
+        if isinstance(cause, ssl.SSLError):
+            detail = getattr(cause, "verify_message", "") or getattr(cause, "reason", "")
+            return "tls", "TLS handshake", str(detail or type(cause).__name__)
+    cause = causes[-1]
+    dropped = any(isinstance(c, ConnectionResetError | ConnectionAbortedError | BrokenPipeError)
+                  for c in causes)
+    if dropped or (
+        isinstance(exc, httpx.RemoteProtocolError) and "disconnected" in str(exc)
+    ):
+        return "closed", "connection", type(cause).__name__
+    if isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
+        return "unreachable", "connection", type(cause).__name__
+    return "unavailable", "answer", type(cause).__name__
+
+
 def _call(
     settings: Settings,
     method: str,
@@ -317,10 +397,15 @@ def _call(
     expect: tuple[int, ...] = (200,),
 ) -> bytes:
     wiring = _clients(settings)
+    if not wiring.connected():
+        raise ConnectError("not_connected")
     try:
         token = wiring.exchange(access_token, cid)
-    except ExchangeError:
-        raise ConnectError("unauthenticated") from None
+    except ExchangeError as exc:
+        log.warning(
+            "connection registry: token exchange failed (%s), correlation id %s", exc.reason, cid
+        )
+        raise ConnectError(_exchange_failed(exc)) from None
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/json",
@@ -332,10 +417,19 @@ def _call(
         payload = json.dumps(dict(body)).encode("utf-8")
     try:
         status, answer = wiring.send(method, wiring.base_url + path, headers, payload)
-    except (httpx.HTTPError, OSError, ssl.SSLError):
-        raise ConnectError("unavailable") from None
+    except (httpx.HTTPError, OSError) as exc:
+        reason, step, cause = _send_failed(exc)
+        log.warning(
+            "connection registry: %s failed (%s), correlation id %s", step, cause, cid
+        )
+        raise ConnectError(reason) from None
     if status not in expect:
-        raise _refusal(status, answer)
+        refused = _refusal(status, answer)
+        log.info(
+            "connection registry: answered HTTP %d (%s), correlation id %s",
+            status, refused.code or refused.reason, cid,
+        )
+        raise refused
     return answer
 
 

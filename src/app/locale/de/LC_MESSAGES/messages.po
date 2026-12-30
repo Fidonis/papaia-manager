@@ -14902,3 +14902,27 @@ msgstr "Werte je Tag und Modell, nicht je Benutzer oder Schlüssel. Beim Lösche
 #, python-format
 msgid "If it was started on the host with papaia-ctl, delete %(path)s."
 msgstr "Wurde er auf dem Host mit papaia-ctl gestartet, löschen Sie %(path)s."
+
+msgid "This installation does not connect the manager with the connection registry yet. Credentials stay in the encrypted store of the RAG system."
+msgstr "Diese Installation verbindet den Manager noch nicht mit der Verbindungsverwaltung. Zugangsdaten bleiben im verschlüsselten Speicher des RAG-Systems."
+
+msgid "The manager cannot use its certificate for the connection registry. Its log names the cause."
+msgstr "Der Manager kann sein Zertifikat für die Verbindungsverwaltung nicht verwenden. Sein Log nennt die Ursache."
+
+msgid "The manager may not call the connection registry: the pairing papaia-manager → papaia-connect is not active. An administrator checks it on the host with papaia-ctl pairing list."
+msgstr "Der Manager darf die Verbindungsverwaltung nicht aufrufen: Die Kopplung papaia-manager → papaia-connect ist nicht aktiv. Ein Administrator prüft sie auf dem Host mit papaia-ctl pairing list."
+
+msgid "Keycloak could not pass the sign-in on to the connection registry. The log of the manager names the cause."
+msgstr "Keycloak konnte die Anmeldung nicht an die Verbindungsverwaltung weitergeben. Das Log des Managers nennt die Ursache."
+
+msgid "The manager cannot reach the connection registry at its address."
+msgstr "Der Manager erreicht die Verbindungsverwaltung unter seiner Adresse nicht."
+
+msgid "The TLS connection to the connection registry failed: one side does not accept the certificate of the other. The log of the manager names the cause."
+msgstr "Die TLS-Verbindung zur Verbindungsverwaltung ist fehlgeschlagen: Eine Seite akzeptiert das Zertifikat der anderen nicht. Das Log des Managers nennt die Ursache."
+
+msgid "The connection registry closed the connection without an answer. If it is running, it probably does not accept the certificate of the manager."
+msgstr "Die Verbindungsverwaltung hat die Verbindung ohne Antwort geschlossen. Falls sie läuft, akzeptiert sie wahrscheinlich das Zertifikat des Managers nicht."
+
+msgid "The connection registry did not accept the sign-in the manager passed on. An administrator checks whether the registry admits papaia-manager."
+msgstr "Die Verbindungsverwaltung hat die vom Manager weitergegebene Anmeldung nicht akzeptiert. Ein Administrator prüft, ob sie papaia-manager zulässt."

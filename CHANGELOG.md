@@ -12,6 +12,25 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+### Added
+- `CONNECT_TLS_CA_FILE`, `CONNECT_TLS_CERT_FILE` and `CONNECT_TLS_KEY_FILE`: the CA and the client
+  certificate for the connection registry papaia-connect. They have no default; a core that
+  connects the two sets them (Fidonis/papaia#1067) (#372).
+
+### Changed
+- The connection registry is no longer called with the certificate of papaia-audit
+  (`AUDIT_TLS_*`), which is of another CA, so the TLS handshake could not succeed. While the new
+  settings are not set or a file is missing, the manager sends nothing to the registry: the source
+  form and the credentials page say that this installation does not connect the two yet, *Move into
+  the registry* is not offered, and credentials stay in `secrets.yaml` (#372).
+
+### Fixed
+- When the connection registry cannot be used, the page names the reason: the pairing
+  `papaia-manager` -> `papaia-connect` is not active (`papaia-ctl pairing list`), Keycloak issued no
+  token, the registry cannot be reached, the TLS handshake failed, or the registry refused the
+  token. Only a sign-in that Keycloak no longer accepts asks to sign in again. The log names the
+  step that failed, without a token or a credential (#372).
+
 ## [1.14.0] - 2026-12-29
 
 Manager 1.14.0 supports agentgateway as a second model gateway next to LiteLLM, brings the pages

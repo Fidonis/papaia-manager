@@ -218,9 +218,14 @@ class Settings(BaseSettings):
     # The connection registry papaia Connect (core profile `connect`), base URL without a path;
     # only https. The ingest pages list and add the accounts the ingester owns there
     # (app/core/connect_registry.py), with the signed-in person's token exchanged for the
-    # audience `papaia-connect` and the client certificate configured above for papaia-audit.
-    # Asked only while the platform catalog lists `connect`.
+    # audience `papaia-connect`. Asked only while the platform catalog lists `connect` and the
+    # three files below are there: the CA of the registry's certificate and a client
+    # certificate of the CA the registry accepts. They are not the files of papaia-audit
+    # above, whose CA is a separate one on purpose, and those never stand in for them.
     connect_url: str = Field(default="https://connect:8080", min_length=1, max_length=2048)
+    connect_tls_ca_file: str = Field(default="", max_length=4096)
+    connect_tls_cert_file: str = Field(default="", max_length=4096)
+    connect_tls_key_file: str = Field(default="", max_length=4096)
 
     # The inventory of work objects (governance GV-17): where this process reaches each
     # module's `GET /internal/inventory`, as `module=https://host:port` pairs separated by

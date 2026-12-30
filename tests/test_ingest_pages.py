@@ -1037,6 +1037,86 @@ def test_the_credentials_page_explains_a_missing_key_and_an_old_ingester(
     assert "does not read stored credentials" in body
 
 
+_MOVE_MENU = "Move to the connection registry"
+_NOT_CONNECTED = "does not connect the manager with the connection registry yet"
+
+
+@pytest.fixture
+def registry(deployment: Deployment, monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """A platform with a connection registry and an ingester that reads from it; the requests
+    the manager sends there."""
+    from app.core import connect_registry
+    from app.core.ingest.secrets import SecretsRepository
+
+    sent: list[str] = []
+
+    def send(method: str, url: str, *_args: Any) -> tuple[int, bytes]:
+        sent.append(f"{method} {url}")
+        return 200, b'{"accounts": [], "service_accounts": [], "targets": []}'
+
+    monkeypatch.setattr(connect_registry, "available", lambda _settings: True)
+    connect_registry.use(connect_registry.Wiring("https://connect:8080", send, lambda _t, _c: "x"))
+    deployment.ingest.features = [*deployment.ingest.features, "connect_registry"]
+    SecretsRepository(deployment.config_dir, "s").set("QI_SECRET_DAV", "very-secret-value")
+    deployment.write_catalog(
+        _job(source={"type": "webdav", "label": "c", "url": "https://c.test",
+                     "pass": "${env:QI_SECRET_DAV}"})
+    )
+    yield sent
+    connect_registry.use(None)
+
+
+def test_with_a_connected_registry_a_stored_credential_can_move(
+    client: TestClient, registry: list[str]
+) -> None:
+    body = _body(client, "/partials/ingest/secrets")
+    assert _MOVE_MENU in body and 'id="ingest-credential-move"' in body
+    assert _NOT_CONNECTED not in body
+
+
+def test_while_the_manager_is_not_connected_with_the_registry_the_pages_say_so(
+    client: TestClient, deployment: Deployment, registry: list[str]
+) -> None:
+    from app.core import connect_registry
+    from app.routers.api_ingest_sources import person_token
+
+    connect_registry.use(None)  # the settings of the installation: no CONNECT_TLS_* files
+    client.app.dependency_overrides[person_token] = lambda: "person"  # type: ignore[attr-defined]
+
+    body = re.sub(r"\s+", " ", _body(client, "/partials/ingest/secrets"))
+    assert _MOVE_MENU not in body and "ingest-credential-move" not in body
+    assert _NOT_CONNECTED in body and "QI_SECRET_DAV" in body
+
+    # The source form asks the API and shows its reason.
+    answer = _admin(client).get("/api/v1/rag/ingest/registry/accounts?type=webdav").json()
+    assert answer["available"] is False and answer["accounts"] == []
+    assert _NOT_CONNECTED in answer["reason"] and "encrypted store" in answer["reason"]
+    assert 'x-text="registryReason()"' in _body(client, "/ingest/jobs/handbook/edit")
+
+    before = deployment.jobs_path.read_bytes()
+    refused = _admin(client).post(
+        "/api/v1/rag/ingest/secrets/QI_SECRET_DAV/move",
+        json={"target": "t1"}, headers={"X-CSRF-Token": _CSRF},
+    )
+    assert refused.status_code == 409 and _NOT_CONNECTED in refused.json()["detail"]
+    assert deployment.jobs_path.read_bytes() == before
+    assert registry == []
+
+
+def test_only_a_sign_in_keycloak_no_longer_accepts_asks_for_a_new_one(client: TestClient) -> None:
+    from typing import get_args
+
+    from app.core.connect_registry import Reason
+    from app.routers.api_ingest_sources import _registry_reason
+
+    texts = {reason: _registry_reason(reason) for reason in get_args(Reason)}
+    assert [reason for reason, text in texts.items() if "Sign in again" in text] == [
+        "unauthenticated"
+    ]
+    assert len(set(texts.values())) == len(texts), "every reason has a text of its own"
+    assert "papaia-ctl pairing list" in texts["not_paired"]
+
+
 def test_the_leftovers_page_never_offers_to_delete_a_job_that_is_in_the_file(
     client: TestClient, deployment: Deployment
 ) -> None:

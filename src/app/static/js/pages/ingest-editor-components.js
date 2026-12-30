@@ -140,6 +140,8 @@ export function createJobEditor(env, boot) {
       if (!res.ok || !res.data || this.registry.type !== type) return;
       this.registry = { type: type, available: !!res.data.available, reason: res.data.reason || "", accounts: res.data.accounts || [] };
     },
+    // Why the source offers no account although the platform runs a registry.
+    registryReason() { return this.remote() && !this.registry.available ? this.registry.reason : ""; },
     setType(type) {
       const form = this.sources.find((s) => s.type === type);
       const next = { type: type, label: this.job.source.label, rclone_flags: this.isRef() ? [] : this.job.source.rclone_flags };
