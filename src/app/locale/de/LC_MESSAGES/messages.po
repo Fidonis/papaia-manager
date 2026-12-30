@@ -11829,8 +11829,8 @@ msgstr "Dieser Befehl setzt das längste Zeitfenster auf 0. Danach kann niemand 
 msgid "End an open window with Close now first. Otherwise the console stays open until the window ends or the stack is started again."
 msgstr "Beenden Sie ein offenes Zeitfenster zuerst mit „Jetzt schließen“. Sonst bleibt die Konsole offen, bis das Zeitfenster endet oder der Stack neu gestartet wird."
 
-msgid "Setting"
-msgstr "Einstellung"
+msgid "Setting on the host"
+msgstr "Einstellung auf dem Host"
 
 msgid "The manager does not know where the configuration directory is on the host. Put its path in place of this one first:"
 msgstr "Der Manager kennt den Ort des Konfigurationsordners auf dem Host nicht. Setzen Sie zuerst dessen Pfad anstelle dieses Pfades ein:"
@@ -11841,8 +11841,8 @@ msgstr "Der Ordner liegt auf einem Windows-Laufwerk: Führen Sie den Befehl in e
 msgid "Run the command on the host, with the account the file belongs to. It changes this one setting and prints it. Then reload this page; no restart is needed."
 msgstr "Führen Sie den Befehl auf dem Host aus, mit dem Konto, dem die Datei gehört. Er ändert nur diese eine Einstellung und gibt sie aus. Laden Sie danach diese Seite neu; ein Neustart ist nicht nötig."
 
-msgid "What to know about the console"
-msgstr "Was Sie über die Konsole wissen sollten"
+msgid "Risks of the administration console"
+msgstr "Risiken der Verwaltungskonsole"
 
 msgid "In Keycloak's console the whole sign-in and all rights can be changed: realm settings, sign-in flows, identity providers and accounts. papAIa does not check these changes and does not record them one by one."
 msgstr "In der Konsole von Keycloak lassen sich die gesamte Anmeldung und alle Rechte ändern: Realm-Einstellungen, Anmelde-Flows, Identity Provider und Konten. papAIa prüft diese Änderungen nicht und zeichnet sie nicht einzeln auf."

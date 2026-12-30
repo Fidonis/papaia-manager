@@ -14,7 +14,7 @@
 
 {% macro host_command() %}
 {% call kit.cluster() %}
-<span>{% trans %}Setting{% endtrans %}</span> <code id="idp-console-setting" class="break-all">{{ host_setting.name }}</code>
+<span>{% trans %}Setting on the host{% endtrans %}</span> <code id="idp-console-setting" class="break-all">{{ host_setting.name }}</code>
 {{ kit.button(_("Copy the setting"), size="sm", symbol="copy", id="idp-console-copy-setting") }}
 {% endcall %}
 {% call kit.cluster() %}
@@ -114,7 +114,7 @@
 {% endif %}
 
 {% if host_setting %}
-{% call kit.section(_("What to know about the console"), "idp-console-risk-title") %}
+{% call kit.section(_("Risks of the administration console"), "idp-console-risk-title") %}
 <ul id="idp-console-risk">
 <li>{% trans %}In Keycloak's console the whole sign-in and all rights can be changed: realm settings, sign-in flows, identity providers and accounts. papAIa does not check these changes and does not record them one by one.{% endtrans %}</li>
 <li>{% trans %}While a window is open, everyone who reaches the edge sees the console's sign-in.{% endtrans %}</li>
