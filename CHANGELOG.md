@@ -13,9 +13,11 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
-- `scripts/scan-image.sh` scans the image of a platform for known vulnerabilities. A CRITICAL or
-  HIGH finding with a fix fails; accepted HIGH findings are listed in
-  `security/image-exceptions.yaml` with a reason and an expiry date (#304).
+- CI builds the image of both platforms on pull requests that change it and scans it for known
+  vulnerabilities; the release workflow scans it before the push. A CRITICAL or HIGH finding with
+  a fix fails; accepted HIGH findings are listed in `security/image-exceptions.yaml` with a reason
+  and an expiry date (#304).
+- Dependabot proposes new digests of the base images (#304).
 
 ### Changed
 - The image installs the Docker CLI in one pinned version, 29.10.2 (#304).

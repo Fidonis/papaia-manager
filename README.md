@@ -52,7 +52,8 @@ replaces that stage.
 `scripts/scan-image.sh IMAGE_TAR PLATFORM REPORT` scans an image for known vulnerabilities with a
 pinned scanner and the current database. A CRITICAL or HIGH finding that has a fix fails; a HIGH
 one can be accepted in `security/image-exceptions.yaml` with a reason, for at most 14 days, and an
-expired entry fails as well.
+expired entry fails as well. The workflow "Image" builds and scans both platforms on every pull
+request that changes the image, and the release workflow scans them before it pushes.
 
 The manager mounts **no Docker socket**. It reaches Docker only through the
 core's `papaia-docker-gate` (see *Docker access* below). It mounts the papAIa
