@@ -1,0 +1,11 @@
+# Findings of the image scan (scripts/image_scan.py) that are accepted for a limited time.
+# Each entry covers one HIGH finding that has a fix:
+#
+#   - id: CVE-2026-12345          # the id the scanner reports
+#     package: stdlib             # the package the scanner names
+#     reason: why the finding is no risk here and what removes it
+#     expires: 2026-12-31         # at most 14 days ahead; an expired entry fails the scan
+#     approved_by: who accepted it
+#
+# A CRITICAL finding with a fix is never accepted.
+exceptions: []
