@@ -314,6 +314,19 @@ def test_the_registry_is_not_connected_by_default() -> None:
     ] == ["", "", ""]
 
 
+def test_a_file_the_manager_may_not_look_at_counts_as_missing(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(*_args: Any, **_kwargs: Any) -> Any:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(os, "stat", refused)
+    monkeypatch.setattr(Path, "stat", refused)
+    connected = connect_registry.connected(world.settings)
+    monkeypatch.undo()
+    assert connected is False
+
+
 def test_files_that_are_mounted_later_count_without_a_restart(
     world: World, tmp_path: Path
 ) -> None:

@@ -182,8 +182,16 @@ class Wiring:
             base_url=settings.connect_url.rstrip("/"),
             send=mtls_send(ca_file=files[0], cert_file=files[1], key_file=files[2]),
             exchange=exchange,
-            connected=lambda: all(name and Path(name).is_file() for name in files),
+            connected=lambda: all(_is_there(name) for name in files),
         )
+
+
+def _is_there(name: str) -> bool:
+    """Whether the file exists; one in a folder the manager may not enter counts as missing."""
+    try:
+        return bool(name) and Path(name).is_file()
+    except OSError:
+        return False
 
 
 def mtls_send(*, ca_file: str, cert_file: str, key_file: str) -> Send:
