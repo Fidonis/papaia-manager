@@ -13,6 +13,9 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- The **Administration console** tab of the Users page shows the command that allows windows on the
+  host, or forbids them again, with buttons to copy it and a note on the risk. The manager itself
+  still cannot change the setting (#379).
 - CI builds the image of both platforms on pull requests that change it and scans it for known
   vulnerabilities; the release workflow scans it before the push. A CRITICAL or HIGH finding with
   a fix fails; accepted HIGH findings are listed in `security/image-exceptions.yaml` with a reason
@@ -21,9 +24,6 @@ based on merged pull requests; this file mirrors the published releases.
 - `CONNECT_TLS_CA_FILE`, `CONNECT_TLS_CERT_FILE` and `CONNECT_TLS_KEY_FILE`: the CA and the client
   certificate for the connection registry papaia-connect. They have no default; a core that
   connects the two sets them (Fidonis/papaia#1067) (#372).
-- The **Administration console** tab of the Users page shows the command that allows windows on the
-  host, or forbids them again, with buttons to copy it and a note on the risk. The manager itself
-  still cannot change the setting (#379).
 
 ### Changed
 - The image installs the Docker CLI in one pinned version, 29.10.2 (#304).
