@@ -130,6 +130,24 @@ test("the editor starts from the island's values and says what it needs to the p
   assert.equal(told[0][1], editor);
 });
 
+test("a source says why it offers no account of the connection registry", async () => {
+  const { env, sent } = setup({
+    "GET /api/v1/rag/ingest/registry/accounts?type=webdav": { ok: true, data: { available: false, reason: "not connected yet" } },
+  });
+  const editor = component(createJobEditor(env, boot({ registry: true })));
+  assert.equal(editor.registryReason(), "", "a local source needs no credential");
+  editor.setType("webdav");
+  await editor.loadRegistry();
+  assert.equal(sent.length, 1);
+  assert.equal(editor.registryReason(), "not connected yet");
+  assert.deepEqual(editor.credentialOptions("pass").map((o) => o.name), ["QI_SECRET_ENV"], "stored credentials stay");
+  editor.registry = { type: "webdav", available: true, reason: "", accounts: [] };
+  assert.equal(editor.registryReason(), "");
+  editor.registry = { type: "webdav", available: false, reason: "not connected yet", accounts: [] };
+  editor.setType("local");
+  assert.equal(editor.registryReason(), "");
+});
+
 test("the payload carries the text fields as lines and the size in bytes", () => {
   const { env } = setup();
   const editor = component(createJobEditor(env, boot()));

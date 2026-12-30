@@ -7,15 +7,20 @@ into the connection registry, whose order must never leave a job without a crede
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
+import ssl
 import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import yaml
+from papaia_kit.errors import ErrorClass
+from papaia_kit.exchange import ExchangeError
 
 _CONFIG_DIR = tempfile.mkdtemp(prefix="papaia-sources-config-")
 _WORKSPACE_DIR = tempfile.mkdtemp(prefix="papaia-sources-workspace-")
@@ -612,6 +617,52 @@ async def test_a_move_refused_for_a_job_that_references_the_location_is_rolled_b
     assert "QI_SECRET_DAV" in store.SecretsRepository(env.config_dir, KEY).snapshot().names
 
 
+def _refused_exchange(_token: str, cid: str) -> str:
+    raise ExchangeError(
+        ErrorClass.FORBIDDEN_OR_NOT_FOUND, "exchange_refused", audience="papaia-connect",
+        correlation_id=cid,
+    )
+
+
+def _not_reached(*_args: Any) -> tuple[int, bytes]:
+    raise httpx.ConnectError("refused")
+
+
+def _no_handshake(*_args: Any) -> tuple[int, bytes]:
+    raise ssl.SSLCertVerificationError(1, "certificate verify failed")
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"connected": lambda: False}, "not_connected"),
+        ({"exchange": _refused_exchange}, "not_paired"),
+        ({"send": _not_reached}, "unreachable"),
+        ({"send": _no_handshake}, "tls"),
+    ],
+)
+async def test_a_move_that_does_not_reach_the_registry_changes_nothing(
+    env: Env, registry: FakeRegistry, changes: dict[str, Any], reason: str
+) -> None:
+    env.write(_catalog([_nextcloud()], [_job("finance", {"ref": "cloud"})]))
+    jobs, stored = env.jobs_file.read_bytes(), env.config_dir / store.SECRETS_RELPATH
+    secrets = stored.read_bytes()
+    wiring = connect_registry.Wiring("https://connect:8080", registry.send, lambda _t, _c: "x")
+    connect_registry.use(dataclasses.replace(wiring, **changes))
+
+    with pytest.raises(connect_registry.ConnectError) as caught:
+        await registry_move.move(
+            env.jobs, env.jobs.settings, "QI_SECRET_DAV", target="t1", label="", username="",
+            path="", access_token="person", cid="cid-1", user="admin",
+        )
+
+    assert caught.value.reason == reason
+    assert registry.received == []
+    assert env.jobs_file.read_bytes() == jobs
+    assert stored.read_bytes() == secrets
+    assert VALUE not in env.audit_text()
+
+
 async def test_a_move_the_ingester_did_not_apply_keeps_the_stored_value(
     env: Env, registry: FakeRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -687,7 +738,7 @@ def test_only_accounts_of_the_ingester_and_of_the_protocol_are_offered() -> None
         (403, b'{"code": "CONNECT-FORBIDDEN", "message": "x"}', "no_role"),
         (404, b'{"detail": "Not Found"}', "unsupported"),
         (404, b'{"code": "CONNECT-NOT-FOUND"}', "not_found"),
-        (401, b"", "unauthenticated"),
+        (401, b"", "not_accepted"),
         (500, b"boom", "unavailable"),
     ],
 )
