@@ -25,6 +25,10 @@ based on merged pull requests; this file mirrors the published releases.
 ### Fixed
 - The image build no longer fails when the base image or the Debian archive has a newer version of
   a package with a security fix. The pinned versions are a minimum now (#278).
+- With a core that is a pre-release (`VERSION` 1.12.0-rc.2), the Modules page reads the signed
+  bill of materials of the suite it is a candidate of (`compat/suite-1.12.0.yaml`), as the core
+  does. Before, it said that there was none and offered no module. The check of the supported core
+  range and the uninstall dialog read such a version as well (#277).
 
 ### Security
 - The Docker Compose plugin 5.8.1 in the image is built from the source of its release with Go
