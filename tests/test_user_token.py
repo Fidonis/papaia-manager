@@ -164,8 +164,8 @@ async def test_a_token_about_to_expire_is_replaced(keycloak: _Keycloak) -> None:
 async def test_a_response_without_expiry_is_trusted_for_a_minute_only(keycloak: _Keycloak) -> None:
     keycloak.expires_at = 0.0
     await _token(_session())
-    (expires_at, _), *_rest = user_token._cache.values()
-    assert time.time() + 30 < expires_at <= time.time() + 61
+    entry, *_rest = user_token._cache.values()
+    assert time.time() + 30 < entry.expires_at <= time.time() + 61
 
 
 async def test_concurrent_calls_ask_keycloak_once(keycloak: _Keycloak) -> None:
@@ -175,6 +175,54 @@ async def test_concurrent_calls_ask_keycloak_once(keycloak: _Keycloak) -> None:
     tokens = await asyncio.gather(*(_token(session) for _ in range(8)))
     assert set(tokens) == {"access-1"}
     assert len(keycloak.refreshes) == 1
+
+
+async def test_every_parallel_request_with_the_old_cookie_ends_on_the_rotated_refresh_token(
+    keycloak: _Keycloak,
+) -> None:
+    # Two requests of one page carry the same cookie, each with a session of its own. Whichever
+    # response arrives last writes the cookie, so none may hand back the token that was used.
+    keycloak.expires_at = time.time() + 300
+    keycloak.delay = 0.05
+    sessions = [_session("refresh-1") for _ in range(2)]
+    tokens = await asyncio.gather(*(_token(session) for session in sessions))
+    assert tokens == ["access-1", "access-1"]
+    assert keycloak.refreshes == ["refresh-1"]
+    for session in sessions:
+        assert session["oidc"] == {"refresh_token": "refresh-2"}
+        assert session["user"] == _claims().to_dict()
+        assert "access-1" not in repr(session)
+
+    # So does one that arrives after the refresh and never waits for it.
+    late = _session("refresh-1")
+    assert await _token(late) == "access-1"
+    assert late["oidc"] == {"refresh_token": "refresh-2"}
+    assert late["user"] == _claims().to_dict()
+
+    # The next refresh presents the token Keycloak still accepts, whichever cookie won.
+    user_token.clear()
+    await _token(sessions[1])
+    assert keycloak.refreshes == ["refresh-1", "refresh-2"]
+
+
+async def test_a_session_on_the_current_refresh_token_keeps_its_claims(
+    keycloak: _Keycloak,
+) -> None:
+    # Its claims can be newer than the cached ones (renewed by `app.auth.deps`).
+    keycloak.expires_at = time.time() + 300
+    keycloak.rotate = False
+    await _token(_session("refresh-1"))
+    session = _session("refresh-1")
+    session["user"]["exp"] = 4_100_000_000
+    assert await _token(session) == "access-1"
+    assert session["user"]["exp"] == 4_100_000_000
+
+
+async def test_a_cached_entry_shows_no_token_in_its_repr(keycloak: _Keycloak) -> None:
+    keycloak.expires_at = time.time() + 300
+    await _token(_session("refresh-1"))
+    shown = repr(user_token._cache)
+    assert "access-1" not in shown and "refresh-2" not in shown
 
 
 async def test_a_session_without_a_refresh_token_has_no_token(keycloak: _Keycloak) -> None:

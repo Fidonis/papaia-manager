@@ -985,9 +985,17 @@ memory for that one call), rewrites every reference in jobs and locations, check
 and removes the stored value only after the ingester took the change; a failure restores the
 file and removes the new account again. The manager calls `GET`, `POST` and `DELETE /api/v1/service-owned/accounts` and
 `GET /api/v1/targets` at `CONNECT_URL` (default `https://connect:8080`) over mutual TLS with the
-client certificate of `AUDIT_TLS_CERT_FILE`, with the person's token exchanged for the audience
-`papaia-connect`. Connect decides with the person's role `connect-admin`, and accepts the token
-only when the manager's client is on its `CONNECT_PERSON_CLIENTS`.
+client certificate of `CONNECT_TLS_CERT_FILE` / `CONNECT_TLS_KEY_FILE`, checked against
+`CONNECT_TLS_CA_FILE`, with the person's token exchanged for the audience
+`papaia-connect`. The certificate of papaia-audit (`AUDIT_TLS_*`) is of another CA and is never
+used here. Connect decides with the person's role `connect-admin`, and accepts the token
+only when the manager's client is on its `CONNECT_PERSON_CLIENTS`. The three files have no default:
+while one is not set or not there, the manager sends nothing to the registry, the source form and
+the credentials page say that this installation does not connect the two yet, *Move into the
+registry* is not offered, and credentials stay in `secrets.yaml`. A call that fails names its step,
+on the page and in the log: Keycloak refuses the exchange (the pairing `papaia-manager` ->
+`papaia-connect` is not active, see `papaia-ctl pairing list`), the registry cannot be reached, the
+TLS handshake fails, or the registry refuses the token.
 
 **Leftovers and the catalog file.** What a deleted or renamed job embedded stays in
 its collection with the ingester's records of it; *Leftovers* lists those and
