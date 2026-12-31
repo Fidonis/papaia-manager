@@ -83,7 +83,12 @@ class FakeModelCore:
         """A workspace whose core has the commands."""
         cli = root / "papaia" / "tools" / "lib" / "cli.py"
         cli.parent.mkdir(parents=True, exist_ok=True)
-        cli.write_text('sub.add_parser("model-config-show")\n', encoding="utf-8")
+        # The manager looks for the name of the command. Whatever starts the file instead of
+        # the stand-in above gets a plain failure, as from a core that is not there.
+        cli.write_text(
+            'COMMANDS = ("model-config-show",)\nraise SystemExit("a stand-in core")\n',
+            encoding="utf-8",
+        )
         return root
 
     def commands(self) -> list[str]:

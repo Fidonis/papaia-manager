@@ -83,10 +83,12 @@
             </td>
             <td><span class="badge badge-sm {{ row.state_badge }}">{{ row.state }}</span></td>
             <td class="text-xs">{{ row.origin }}</td>
-            <td class="text-right whitespace-nowrap">
+            <td class="whitespace-nowrap">
               {% if row.editable %}
-              <a href="{{ row.edit_href }}" class="btn btn-ghost btn-xs" aria-label="{{ _('Edit %(name)s', name=row.name) }}">{% trans %}Edit{% endtrans %}</a>
-              <button type="button" class="btn btn-ghost btn-xs text-error model-remove" data-name="{{ row.name }}" aria-label="{{ _('Remove %(name)s', name=row.name) }}">{% trans %}Remove{% endtrans %}</button>
+              <div class="flex justify-end gap-2">
+                <a href="{{ row.edit_href }}" class="btn btn-ghost btn-xs" aria-label="{{ _('Edit %(name)s', name=row.name) }}">{% trans %}Edit{% endtrans %}</a>
+                <button type="button" class="btn btn-ghost btn-xs text-error model-remove" data-name="{{ row.name }}" aria-label="{{ _('Remove %(name)s', name=row.name) }}">{% trans %}Remove{% endtrans %}</button>
+              </div>
               {% endif %}
             </td>
           </tr>
