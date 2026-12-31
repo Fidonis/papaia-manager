@@ -1,6 +1,7 @@
 """The installation's name, suffix, logo and contact point, the four-eyes rule, the
-delegation lifetime, the tools of a new chat and the switches of the memory, kept by the
-core; all but the tools and the memory are published in the platform catalog.
+delegation lifetime, the tools of a new chat, the switches of the memory and the currency of
+the model prices, kept by the core; all but the tools, the memory and the currency are
+published in the platform catalog.
 
 The manager stores none of them. Every change goes through the core's own commands
 (`papaia-ctl settings set|unset`, `papaia-ctl delegations lifetime`), which check the value
@@ -51,6 +52,10 @@ CHAT_TOOLS = ("webSearch", "fileSearch")
 # The tool servers of a new chat (`chat.default_mcp_servers`): any server the chat defines; the
 # core preselects each only for the models whose route class covers what it returns.
 CHAT_SERVERS_KEY = "chat.default_mcp_servers"
+# The currency model prices are entered and shown in (`models.currency`, default USD): a
+# label, nothing is converted.
+CURRENCY_KEY = "models.currency"
+CURRENCY_RE = re.compile(r"[A-Z]{3}")
 # What counts of the memory (core profile `memory`), each `on` or `off`: the settings
 # `memory.<name>` of the core, shown in this order.
 MEMORY_SWITCHES = ("company", "teams", "personal", "learning")
@@ -132,6 +137,12 @@ def check_text(key: str, raw: str) -> str:
                 422,
             )
         return value
+    if key == CURRENCY_KEY:
+        if not CURRENCY_RE.fullmatch(value.upper()):
+            raise InstallationError(
+                _("Enter a currency code of three letters, such as EUR."), 422
+            )
+        return value.upper()
     raise InstallationError(_("Unknown setting."), 422)
 
 
@@ -232,6 +243,7 @@ async def show(paths: Paths) -> dict[str, Any]:
             **_chat_servers(chat),
         },
         "memory": _memory(shown.get("memory")),
+        "currency": _currency(shown.get("models")),
         "delegations": {
             "idle_days": lifetime.get("idle_days"),
             "max_days": lifetime.get("max_days"),
@@ -241,6 +253,13 @@ async def show(paths: Paths) -> dict[str, Any]:
             "max_limit": bound.get("max_days"),
         },
     }
+
+
+def _currency(raw: Any) -> dict[str, Any] | None:
+    """The currency of the model prices; None for a core that keeps none."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("currency"), str):
+        return None
+    return {"value": raw["currency"], "default": raw.get("default") is True}
 
 
 def _memory(raw: Any) -> dict[str, Any] | None:

@@ -85,6 +85,8 @@ class FakeCore:
         self.memory: dict[str, Any] | None = {
             "company": "on", "teams": "on", "personal": "on", "learning": "off",
         }  # fmt: skip
+        # models.currency: None is a core that keeps no such setting, "" the default (USD).
+        self.currency: str | None = ""
 
     # -- what the core keeps ----------------------------------------------------------------
 
@@ -150,11 +152,18 @@ class FakeCore:
                 }} if self.chat_tools else {}),
                 **({} if self.memory is None
                    else {"memory": {"installed": True, **self.memory}}),
+                **({} if self.currency is None
+                   else {"models": {"currency": self.currency or "USD",
+                                    "default": not self.currency}}),
             }), ""
         if command == "settings-set":
             return self._set(flags["key"], flags["value"])
         if command == "settings-unset":
             key = flags["key"]
+            if key == "models.currency":
+                self.currency = ""
+                self._row("config_changed", key, "allowed")
+                return 0, "", ""
             if key == "chat.default_tools":
                 self.tools = None
                 self._row("config_changed", key, "allowed")
@@ -200,6 +209,10 @@ class FakeCore:
         raise AssertionError(f"unexpected core command {command}")
 
     def _set(self, key: str, value: str) -> tuple[int, str, str]:
+        if key == "models.currency":
+            self.currency = value
+            self._row("config_changed", key, "allowed")
+            return 0, "", ""
         if key == "chat.default_mcp_servers":
             self.servers = [] if value == "none" else value.split(",")
             self._row("config_changed", key, "allowed")
@@ -1018,3 +1031,44 @@ def test_the_memory_switches_need_the_platform_s_role_and_the_csrf_token(
         assert response.status_code == 403, roles
     assert _dora(client).put(f"{_BASE}/memory", json=_SWITCHES).status_code == 403
     assert core.calls == []
+
+# -- the currency of the model prices ----------------------------------------------------------
+
+
+def test_the_currency_is_set_and_returned_to_the_default(
+    client: TestClient, core: FakeCore, config_dir: Path
+) -> None:
+    shown = _dora(client).get(_BASE).json()["currency"]
+    assert shown == {"value": "USD", "default": True}
+
+    response = _put(client, "/currency", {"currency": " eur "})
+    assert response.status_code == 200, response.text
+    assert response.json()["currency"] == {"value": "EUR", "default": False}
+    assert _sets(core)[-1] == ["settings-set", "--key=models.currency", "--value=EUR"]
+
+    response = _put(client, "/currency", {"currency": ""})
+    assert response.json()["currency"] == {"value": "USD", "default": True}
+    assert _sets(core)[-1] == ["settings-unset", "--key=models.currency"]
+    assert [(e["action"], e["params"], e["result"]) for e in _log(config_dir)] == [
+        ("settings.installation.currency", {"currency": "EUR"}, "ok"),
+        ("settings.installation.currency", {"currency": "default"}, "ok"),
+    ]
+
+
+@pytest.mark.parametrize("value", ["EURO", "E1R", "€", "a b"])
+def test_a_currency_that_is_no_code_is_refused(
+    client: TestClient, core: FakeCore, value: str
+) -> None:
+    response = _put(client, "/currency", {"currency": value})
+    assert response.status_code == 422, response.text
+    assert not _sets(core)
+
+
+def test_the_page_offers_the_currency_only_with_a_core_that_keeps_it(
+    client: TestClient, core: FakeCore
+) -> None:
+    assert 'id="currency-form"' in _dora(client).get("/settings/installation").text
+    core.currency = None
+    assert 'id="currency-form"' not in _dora(client).get("/settings/installation").text
+    assert _put(client, "/currency", {"currency": "EUR"}).status_code == 409
+    assert not _sets(core)

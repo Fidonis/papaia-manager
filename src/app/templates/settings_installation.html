@@ -26,6 +26,7 @@
      data-msg-lifetime="{{ _('Delegation lifetime saved') }}"
      data-msg-chat-tools="{{ _('Saved. The chat starts again with the new functions; new chats get them in about a minute.') }}"
      data-msg-chat-tools-later="{{ _('Saved. New chats get the functions once the chat is switched on.') }}"
+     data-msg-currency="{{ _('Currency saved') }}"
      data-msg-memory="{{ _('Memory saved. It counts from the next message on.') }}"
      data-msg-realm-later="{{ _('Saved. The sign-in service takes the new lifetime at the next start of the stack.') }}">
 
@@ -129,6 +130,26 @@
       {% endif %}
     </div>
   </section>
+
+  {% if shown.currency is not none %}
+  <section id="installation-currency" class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-4">
+      <div>
+        <h2 class="font-brand text-lg font-bold">{% trans %}Currency{% endtrans %}</h2>
+        <p class="text-sm text-pk-text-muted">{% trans %}The currency model prices are entered and shown in. It is a label: nothing is converted, and recorded costs keep their numbers.{% endtrans %}</p>
+      </div>
+      <form id="currency-form" class="space-y-3">
+        <label class="form-control w-48">
+          <span class="label-text mb-1 text-sm font-medium">{% trans %}Currency code{% endtrans %}</span>
+          <input id="currency" type="text" maxlength="3" autocomplete="off" spellcheck="false"
+                 class="input input-bordered w-full uppercase" value="{{ shown.currency.value }}">
+        </label>
+        <p class="label-text-alt text-pk-text-muted">{% trans %}Three letters, such as EUR. Leave empty to use USD.{% endtrans %}</p>
+        <div><button type="submit" class="btn btn-primary btn-sm">{% trans %}Save{% endtrans %}</button></div>
+      </form>
+    </div>
+  </section>
+  {% endif %}
 
   <section id="installation-chat-tools" class="card bg-base-100 border border-base-300">
     <div class="card-body gap-4">

@@ -189,11 +189,12 @@ INSTALLATION_KEYS: frozenset[str] = frozenset(
         "memory.gather_min_company",
         "memory.gather_min_team",
         "memory.gather_consent",
+        "models.currency",
     }
 )
 INSTALLATION_UNSET_KEYS: frozenset[str] = frozenset(
     {"branding.name", "branding.suffix", "branding.logo", "contact", "contact.mail",
-     "contact.phone", "chat.default_tools", "chat.default_mcp_servers"}
+     "contact.phone", "chat.default_tools", "chat.default_mcp_servers", "models.currency"}
 )
 # The bounds of a delegation lifetime in days, in every profile; the profile narrows them.
 LIFETIME_DAYS = (1, 365)

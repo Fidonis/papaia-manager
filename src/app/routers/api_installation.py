@@ -1,8 +1,8 @@
 """REST API -- the installation's settings, kept by the core (Settings -> Installation).
 
 Name, suffix, logo and contact point of the installation, the four-eyes rule
-(`approvals.four_eyes`), the switches of the memory (`memory.*`) and the delegation
-lifetime. The manager stores none of them: each route checks the request, then hands the
+(`approvals.four_eyes`), the switches of the memory (`memory.*`), the currency of the model
+prices (`models.currency`) and the delegation lifetime. The manager stores none of them: each route checks the request, then hands the
 values to the core's own command, which checks them again, applies the security profile,
 writes its own `papaia.audit/1` row and renders the platform catalog every module reads
 (`app.core.installation`).
@@ -65,6 +65,10 @@ class ChatToolsBody(_Strict):
         Field(default=None, max_length=64)
     )
     default: bool = False
+
+
+class CurrencyBody(_Strict):
+    currency: str = Field(max_length=_TEXT_MAX)
 
 
 class GatherBody(_Strict):
@@ -267,6 +271,30 @@ async def put_four_eyes(
         settings, user, "settings.installation.four_eyes", "approvals.four_eyes",
         {"four_eyes": body.four_eyes},
         installation.apply(_paths(settings), [("approvals.four_eyes", body.four_eyes)]),
+    )
+    return await _shown(settings)
+
+
+@router.put(f"{BASE}/currency")
+async def put_currency(
+    request: Request,
+    body: CurrencyBody,
+    user: PlatformAdmin,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    """The currency model prices are entered and shown in. It is a label: nothing is converted
+    and recorded costs keep their numbers. Empty returns to USD."""
+    verify_csrf(request)
+    if (await _shown(settings)).get("currency") is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=_("The core of this installation keeps no currency setting yet."),
+        )
+    value = _checked(installation.CURRENCY_KEY, body.currency)
+    await _run(
+        settings, user, "settings.installation.currency", installation.CURRENCY_KEY,
+        {"currency": value or "default"},
+        installation.apply(_paths(settings), [(installation.CURRENCY_KEY, value)]),
     )
     return await _shown(settings)
 
