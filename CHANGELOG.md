@@ -17,6 +17,12 @@ based on merged pull requests; this file mirrors the published releases.
   the upgrade replaces with the new version's, and those it removes so that the default of the new
   version applies. A core before 1.14.0 names none, and the review is as before (#305).
 
+### Changed
+- The ID token is checked with PyJWT instead of `python-jose`, which has a known weakness without a
+  fixed release (CVE-2026-85394); the manager was not exposed to it. The messages at sign-in stay
+  the same. `python-jose` and the four packages only it needed (`ecdsa`, `pyasn1`, `rsa`, `six`)
+  leave the image (#294).
+
 ## [1.14.1] - 2026-12-30
 
 Manager 1.14.1 closes seven known vulnerabilities in the Docker Compose plugin of the image, corrects
