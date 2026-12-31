@@ -33,6 +33,10 @@ based on merged pull requests; this file mirrors the published releases.
   A secret goes in and is never shown again; storing and deleting need a fresh sign-in. Needs
   papaia-connect 0.2.0 or newer.
 
+### Fixed
+- A form sent after the session has ended is no longer sent on to the sign-in with everything typed
+  into it, which ended in an error 405. A page says that nothing was saved and leads to the sign-in.
+
 ### Changed
 - The ID token is checked with PyJWT instead of `python-jose`, which has a known weakness without a
   fixed release (CVE-2026-85394); the manager was not exposed to it. The messages at sign-in stay

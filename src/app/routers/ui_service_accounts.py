@@ -56,7 +56,7 @@ PAGE = "/service-accounts"
 
 # Limits of Connect: 4096 characters a field, 16 KiB a request.
 _MAX_VALUE = 4096
-_MAX_FORM = 24 * 1024
+_MAX_FORM = 16 * 1024
 _MAX_LABEL = 80
 _MAX_USERNAME = 254
 _PATH = re.compile(r"(/[A-Za-z0-9._~%@+-]+)*/?")

@@ -312,6 +312,11 @@ def test_replacing_adds_a_second_account_and_reminds_of_the_old_one(
     assert connect.deleted == [] and len(connect.accounts) == 2
 
 
+def test_the_form_asks_not_to_save_the_password_in_the_browser(client: TestClient) -> None:
+    body = _session(client).get(f"{PAGE}/new?service_account={OWNER}&target=t-rest").text
+    assert body.index("offers to save the password, decline.") < body.index('type="password"')
+
+
 def test_a_private_key_comes_as_a_file(client: TestClient, connect: FakeConnect) -> None:
     data = {k: v for k, v in _data(target="t-sftp", password="").items() if k not in SECRETS}
     files: dict[str, Any] = {k: (None, v) for k, v in data.items()}
@@ -360,6 +365,24 @@ def test_a_form_that_is_too_large_is_refused_before_it_is_read(
     response = _add(_session(client), token="CANARY" * 6000)
     assert response.status_code == 413 and "CANARY" not in response.text
     assert connect.posted == []
+
+
+@pytest.mark.parametrize(("path", "back"), [
+    ("/new", f"{PAGE}/new"),
+    ("/acc-old/delete", f"{PAGE}/acc-old/delete"),
+])
+def test_a_form_sent_after_the_session_ended_goes_nowhere(
+    client: TestClient, connect: FakeConnect, path: str, back: str
+) -> None:
+    client.cookies.clear()
+    data = {k: (None, v) for k, v in _data().items()}
+    response = client.post(PAGE + path, files=data, follow_redirects=False)
+    # No redirect: a 307 would make the browser send the secrets again, to the login.
+    assert response.status_code == 401 and "location" not in response.headers
+    assert response.headers["cache-control"] == "no-store"
+    assert "Your session has ended. Nothing was saved." in response.text
+    assert f'href="/auth/login?next={back}"' in response.text
+    assert "CANARY" not in response.text and connect.posted == []
 
 
 def test_the_forms_need_the_session_token(client: TestClient, connect: FakeConnect) -> None:

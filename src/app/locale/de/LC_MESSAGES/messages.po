@@ -15562,3 +15562,15 @@ msgstr "Das Ziel steht nicht in der Liste"
 
 msgid "A target is a server papaia Connect may hand credentials out for. This page lists the approved ones only. A person who may use this page proposes a new target through the interface of papaia Connect. While the four-eyes principle is on, a second person approves it there: another one who may use this page, or one with the confirmation role. No page offers this yet; the operator does it with the documentation of papaia Connect."
 msgstr "Ein Ziel ist ein Server, für den papaia Connect Zugangsdaten herausgeben darf. Diese Seite zeigt nur freigegebene Ziele. Ein neues Ziel legt eine Person, die diese Seite nutzen darf, über die Schnittstelle von papaia Connect an. Solange das Vier-Augen-Prinzip eingeschaltet ist, gibt es dort eine zweite Person frei: eine weitere, die diese Seite nutzen darf, oder eine mit der Rolle Bestätigung. Eine Seite dafür gibt es noch nicht; der Betrieb erledigt es mit der Dokumentation von papaia Connect."
+
+msgid "Session ended"
+msgstr "Sitzung abgelaufen"
+
+msgid "Your session has ended. Nothing was saved. Sign in and enter the data again."
+msgstr "Ihre Sitzung ist abgelaufen. Es wurde nichts gespeichert. Melden Sie sich an und geben Sie die Daten neu ein."
+
+msgid "If the browser offers to save the password, decline."
+msgstr "Bietet der Browser an, das Passwort zu speichern, lehnen Sie ab."
+
+msgid "Sign in"
+msgstr "Anmelden"

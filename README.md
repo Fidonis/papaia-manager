@@ -1010,7 +1010,7 @@ fields that fit the target's protocol. **Replace** stores a second account and r
 the old one once the service uses the new id; a stored credential is never changed or shown.
 **Delete** asks first. Storing and deleting need a sign-in of at most five minutes ago. A secret
 is typed into password fields (a private key is chosen as a file), sent in the body of one request
-of at most 24 KiB and passed on in one call; it is not logged, audited, kept in the session or put
+of at most 16 KiB and passed on in one call; it is not logged, audited, kept in the session or put
 into a page or address, and a form that is refused comes back with these fields empty. Each
 attempt is an audit entry (`connect.service_account.add` or `.delete`) with the service account,
 the target, the names of the filled fields and the reason of a failure. The page does not set up

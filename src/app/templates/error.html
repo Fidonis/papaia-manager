@@ -10,6 +10,10 @@
   {% if show_contact %}
   {% include "partials/_contact_point.html" %}
   {% endif %}
+  {% if sign_in_href %}
+  <a href="{{ sign_in_href }}" class="btn btn-primary btn-sm mt-2">{% trans %}Sign in{% endtrans %}</a>
+  {% else %}
   <a href="/" class="btn btn-primary btn-sm mt-2">{% trans %}Back to overview{% endtrans %}</a>
+  {% endif %}
 </div>
 {% endblock %}
