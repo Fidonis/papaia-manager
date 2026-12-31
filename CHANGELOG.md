@@ -12,6 +12,11 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+### Added
+- The review of an add-on upgrade lists the image references of the add-on's configuration that
+  the upgrade replaces with the new version's, and those it removes so that the default of the new
+  version applies. A core before 1.14.0 names none, and the review is as before (#305).
+
 ## [1.14.1] - 2026-12-30
 
 Manager 1.14.1 closes seven known vulnerabilities in the Docker Compose plugin of the image, corrects
