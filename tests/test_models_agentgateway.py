@@ -192,12 +192,13 @@ def test_the_managers_own_model_calls_follow_the_gateway(
 # ── the client ──────────────────────────────────────────────────────────────────────────────
 
 
-async def test_the_client_sends_the_three_routes_and_no_other(fake: FakeAgentgateway) -> None:
+async def test_the_client_sends_the_read_routes_and_no_other(fake: FakeAgentgateway) -> None:
     async with agentgateway.AgentgatewayClient(
         "http://agentgateway:15001", READ_KEY, transport=fake.transport
     ) as client:
         await client.runtime()
         await client.models()
+        assert await client.prices() is None  # 404: no price, or a core before them
         await client.summary(START, TODAY)
         for method, path in (("GET", "/api/config"), ("POST", agentgateway.MODELS)):
             with pytest.raises(ValueError, match="not a read route"):
@@ -316,6 +317,80 @@ def test_switching_the_gateway_is_not_served_from_the_other_ones_cache(
     assert _read(settings, fake).gateway == "agentgateway"
     (config_dir / ".env").write_text("PAPAIA_MODEL_GATEWAY=litellm\n", encoding="utf-8")
     assert _read(settings, fake).gateway == "litellm"
+
+
+# ── prices ──────────────────────────────────────────────────────────────────────────────────
+
+
+def _priced(fake: FakeAgentgateway, currency: str = "USD") -> None:
+    """A price for one model, 0 for another; the rest have none."""
+    fake.prices = {
+        "gpt-4o-mini": {"input": "0.15", "output": "0.6"},
+        "qwen-local": {"input": "0", "output": "0"},
+    }
+    fake.currency = currency
+
+
+def test_a_model_has_the_price_the_core_lists_and_none_is_not_zero(
+    settings: Settings, fake: FakeAgentgateway
+) -> None:
+    _priced(fake)
+    reading = _read(settings, fake)
+    assert reading.report is not None and reading.prices_listed
+    models = {m.name: m.entry for m in reading.report.models if m.entry is not None}
+    assert (models["gpt-4o-mini"].input_per_million, models["gpt-4o-mini"].output_per_million) == (
+        0.15, 0.6,
+    )
+    assert models["qwen-local"].priced and models["qwen-local"].input_per_million == 0
+    assert not models["bge-m3"].priced and models["bge-m3"].input_per_million is None
+
+
+def test_the_spend_is_what_agentgateway_recorded_whatever_the_price_is_now(
+    settings: Settings, fake: FakeAgentgateway
+) -> None:
+    """A new price counts from the change on: nothing recorded is calculated again."""
+    fake.prices = {"gpt-4o-mini": {"input": "1000", "output": "1000"}}
+    reading = _read(settings, fake)
+    assert reading.report is not None
+    assert reading.report.totals.spend == pytest.approx(0.0021)
+
+
+def test_the_page_shows_prices_and_tells_no_price_from_free(
+    app: FastAPI, fake: FakeAgentgateway
+) -> None:
+    _priced(fake)
+    client = _browser(app)
+    text = _text(client, "/partials/models?view=models")
+    assert "Price per 1M tokens (in / out)" in text
+    assert "$0.15 / $0.60" in text and "$0 / $0" in text
+    assert "no price set" in text
+    free = _text(client, "/partials/models?model=qwen-local")
+    assert "Price per million tokens, input / output: $0 / $0" in free
+    none = _text(client, "/partials/models?model=bge-m3")
+    assert "This model has no price, so its calls are recorded without a cost." in none
+
+
+def test_amounts_are_named_after_the_currency_of_the_installation(
+    app: FastAPI, fake: FakeAgentgateway
+) -> None:
+    _priced(fake, currency="EUR")
+    client = _browser(app)
+    overview = _text(client, "/partials/models?metric=usd")
+    assert "EUR, as agentgateway records it" in overview  # both used models have a price
+    assert "0.0021 EUR" in overview
+    assert "$" not in overview
+    models = _text(client, "/partials/models?view=models")
+    assert "0.15 EUR / 0.60 EUR" in models
+    body = client.get("/api/v1/models").json()
+    assert body["currency"] == "EUR"
+
+
+def test_prices_the_manager_cannot_read_are_not_shown_as_none(
+    app: FastAPI, fake: FakeAgentgateway
+) -> None:
+    """A core before prices has no route: no price column, no "no price set"."""
+    text = _text(_browser(app), "/partials/models?view=models")
+    assert "Price per 1M tokens" not in text and "no price set" not in text
 
 
 # ── the page ────────────────────────────────────────────────────────────────────────────────

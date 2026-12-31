@@ -156,15 +156,21 @@ def format_count(value: float) -> str:
     return _decimal(value / 1_000_000_000, 1) + "B"
 
 
-def format_usd(value: float) -> str:
+def _money(amount: str, currency: str) -> str:
+    """`$1.20` for dollars, `1.20 EUR` for any other currency. The currency is a label of the
+    installation: nothing is converted."""
+    return f"${amount}" if currency == "USD" else f"{amount}\u00a0{currency}"
+
+
+def format_usd(value: float, currency: str = "USD") -> str:
     """`$0.00`, `$0.0013`, `$12.40`, `$1,234.50`. A sum too small for four places is `<$0.0001`."""
     if value == 0:
-        return "$0.00"
+        return _money(_fixed(0), currency)
     if abs(value) < 0.0001:
-        return "<$0.0001"
+        return "<" + _money(_decimal(0.0001, 4), currency)
     if abs(value) < 0.01:
-        return "$" + _decimal(value, 4, grouping=True)
-    return "$" + _fixed(value)
+        return _money(_decimal(value, 4, grouping=True), currency)
+    return _money(_fixed(value), currency)
 
 
 def _fixed(value: float) -> str:
@@ -175,18 +181,22 @@ def _fixed(value: float) -> str:
     return format_decimal(value, format="#,##0.00", locale=locale)
 
 
-def format_usd_axis(value: float) -> str:
-    """`$0.50`, `$2.50`, `$1,200`: an axis tick drops cents that are zero."""
+def format_usd_axis(value: float, currency: str = "USD") -> str:
+    """`$0.50`, `$2.50`, `$1,200`: an axis tick drops cents that are zero. Ticks in another
+    currency than dollars carry the number alone; the measure's name says which it is."""
+    prefix = "$" if currency == "USD" else ""
     if value == 0:
-        return "$0"
-    return "$" + _decimal(value, 2 if abs(value) >= 0.01 else 4, grouping=True)
+        return prefix + "0"
+    return prefix + _decimal(value, 2 if abs(value) >= 0.01 else 4, grouping=True)
 
 
-def format_price(value: float | None) -> str:
-    """A price per million tokens: `$0.60`, `$15`, `$0.1`."""
+def format_price(value: float | None, currency: str = "USD") -> str:
+    """A price per million tokens: `$0.60`, `$15`, `$0.075`: up to six decimal places, as
+    many as the price has."""
     if value is None:
         return "–"
-    return "$" + _decimal(value, 2 if value >= 0.01 else 4, grouping=True)
+    places = next((p for p in range(2, 7) if abs(round(value, p) - value) < 1e-9), 6)
+    return _money(_decimal(value, places, grouping=True), currency)
 
 
 # ── days ────────────────────────────────────────────────────────────────────────────────────

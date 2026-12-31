@@ -1,7 +1,8 @@
 """A read-only client for agentgateway's manager listener, and what the pages make of it.
 
-The listener offers three routes behind a read key of its own: the state of the gateway
-(`/api/runtime`), its models (`/api/config/resources/llm.model`) and the analytics of its
+The listener offers these routes behind a read key of its own: the state of the gateway
+(`/api/runtime`), its models (`/api/config/resources/llm.model`), the prices of those models
+(`/papaia/prices`, which the core adds while a model has a price) and the analytics of its
 request log (`/api/logs/analytics/summary`, a query that is sent as a POST and changes
 nothing). `ROUTES` is the whole list of what this client will send.
 
@@ -10,14 +11,15 @@ only the fields named in `_entry_of` are ever read from it, and no answer is log
 The read key goes into one header and nowhere else.
 
 The request log needs a database. Without one the models can be read and the usage cannot: the
-reading says so instead of showing zeros. The listener lists no prices; the cost of a request
-is what agentgateway recorded for it.
+reading says so instead of showing zeros. The cost of a request is what agentgateway recorded
+for it, at the price of that moment; the manager multiplies nothing.
 """
 from __future__ import annotations
 
 import asyncio
 import ssl
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from types import TracebackType
@@ -43,7 +45,9 @@ DEFAULT_TIMEOUT = 15.0
 RUNTIME = "/api/runtime"
 MODELS = "/api/config/resources/llm.model"
 SUMMARY = "/api/logs/analytics/summary"
-ROUTES = frozenset({("GET", RUNTIME), ("GET", MODELS), ("POST", SUMMARY)})
+PRICES = "/papaia/prices"
+ROUTES = frozenset({("GET", RUNTIME), ("GET", MODELS), ("GET", PRICES), ("POST", SUMMARY)})
+_PRICES_FORMAT = "papaia.model-prices/1"
 
 # The attribute of a request log record that holds the model name the caller asked for.
 _MODEL_ATTRIBUTE = "agw.ai.original_model"
@@ -146,6 +150,8 @@ class AgentgatewayClient:
             raise AgentgatewayUnavailable(KEY_REFUSED, {"setting": KEY_SETTING})
         if response.status_code == 500 and path == SUMMARY and _NO_LOG in response.text:
             raise NoUsageData(NO_USAGE_DATA)
+        if response.status_code == 404 and path == PRICES:
+            return None
         if response.status_code >= 300:
             # The status alone: an error body of this listener may quote its configuration.
             raise AgentgatewayRejected(REJECTED, {"detail": f"HTTP {response.status_code}"})
@@ -168,6 +174,17 @@ class AgentgatewayClient:
         if not isinstance(resources, list):
             raise AgentgatewayRejected(UNREADABLE)
         return resources
+
+    async def prices(self) -> dict[str, Any] | None:
+        """`GET /papaia/prices`: the price per million tokens of every served name that has one.
+        None where there is no such route, which is a core before prices or a stack without
+        any."""
+        body = await self._send("GET", PRICES)
+        if body is None:
+            return None
+        if not isinstance(body, dict) or body.get("format") != _PRICES_FORMAT:
+            raise AgentgatewayRejected(UNREADABLE)
+        return body
 
     async def summary(self, start: date, end: date) -> list[Any]:
         """The request log added up per UTC day and requested model, from `start` to `end`,
@@ -257,6 +274,35 @@ def _int(value: object) -> int:
     return int(value) if isinstance(value, int | float) else 0
 
 
+def _amount(value: object) -> float | None:
+    """A price of the prices document: a decimal in a string."""
+    if not isinstance(value, str | int | float) or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return number if 0 <= number < float("inf") else None
+
+
+def priced_catalog(
+    catalog: tuple[ModelEntry, ...], models: Mapping[str, Any]
+) -> tuple[ModelEntry, ...]:
+    """The catalog with the prices of the document; a name that is absent has no price, which
+    is not the same as a price of 0."""
+    found = []
+    for entry in catalog:
+        price = models.get(entry.name)
+        if isinstance(price, dict):
+            entry = replace(
+                entry,
+                input_per_million=_amount(price.get("input")),
+                output_per_million=_amount(price.get("output")),
+            )
+        found.append(entry)
+    return tuple(found)
+
+
 def parse_summary(
     buckets: list[Any], start: date, end: date, served: set[str]
 ) -> dict[str, dict[date, Metrics]]:
@@ -319,13 +365,14 @@ class AgentgatewayBackend:
             # Nothing can be read without the key, so nobody is asked.
             return Snapshot(problem=Problem(NO_KEY, {"setting": KEY_SETTING}))
         async with self._client() as client:
-            runtime, models, buckets = await asyncio.gather(
+            runtime, models, buckets, prices = await asyncio.gather(
                 client.runtime(),
                 client.models(),
                 client.summary(start, end),
+                client.prices(),
                 return_exceptions=True,
             )
-        for outcome in (models, buckets, runtime):
+        for outcome in (models, buckets, runtime, prices):
             if isinstance(outcome, BaseException) and not isinstance(outcome, GatewayError):
                 raise outcome
         if isinstance(models, BaseException):
@@ -336,22 +383,35 @@ class AgentgatewayBackend:
             catalog = parse_models(models)
         except _MALFORMED:
             return Snapshot(problem=Problem(UNREADABLE))
+        listed, currency = False, ""
+        if isinstance(prices, dict):
+            priced = prices.get("models")
+            if isinstance(priced, dict):
+                catalog, listed = priced_catalog(catalog, priced), True
+                currency = _text(prices.get("currency"))
         stale = False
         if isinstance(runtime, dict):
             reload = runtime.get("configReload")
             stale = isinstance(reload, dict) and reload.get("synchronized") is False
         if isinstance(buckets, BaseException):
             assert isinstance(buckets, GatewayError)
-            return Snapshot(catalog=catalog, usage_problem=buckets.problem, config_stale=stale)
+            return Snapshot(
+                catalog=catalog, usage_problem=buckets.problem, config_stale=stale,
+                prices_listed=listed, currency=currency,
+            )
         assert isinstance(buckets, list)
         served = {entry.name for entry in catalog}
         try:
             usage = parse_summary(buckets, start, end, served)
         except _MALFORMED:
             return Snapshot(
-                catalog=catalog, usage_problem=Problem(UNREADABLE), config_stale=stale
+                catalog=catalog, usage_problem=Problem(UNREADABLE), config_stale=stale,
+                prices_listed=listed, currency=currency,
             )
-        return Snapshot(catalog=catalog, usage=usage, config_stale=stale)
+        return Snapshot(
+            catalog=catalog, usage=usage, config_stale=stale,
+            prices_listed=listed, currency=currency,
+        )
 
     async def deployments(self) -> tuple[ModelEntry, ...]:
         async with self._client() as client:

@@ -1,11 +1,13 @@
 """An agentgateway manager listener that speaks just enough of its API, for the tests.
 
 An in-memory fake behind `httpx.MockTransport`, in the shapes agentgateway 1.8 answers with: the
-model resources of `/api/config/resources/llm.model`, the runtime state of `/api/runtime` and the
-day buckets of `POST /api/logs/analytics/summary`. It reproduces what the manager depends on:
+model resources of `/api/config/resources/llm.model`, the runtime state of `/api/runtime`, the
+day buckets of `POST /api/logs/analytics/summary` and the prices the core adds at
+`/papaia/prices`. It reproduces what the manager depends on:
 
 * every route answers 401 to any bearer that is not `READ_KEY`;
-* the listener serves these three routes and nothing else;
+* the listener serves these routes and nothing else, `/papaia/prices` only while `prices` is
+  set (a core before prices, or a stack without any, answers 404);
 * a day without requests has no bucket, and a request without a model name is in a bucket whose
   group value is null;
 * without a log database the analytics route answers 500 with a sentence as its JSON body.
@@ -66,6 +68,8 @@ class FakeAgentgateway:
         self.stale = False
         self.garbage = False
         self.summary_status = 200
+        self.prices: dict[str, dict[str, str]] | None = None
+        self.currency = "USD"
         self.transport = httpx.MockTransport(self._handle)
 
     def use(
@@ -112,6 +116,15 @@ class FakeAgentgateway:
             )
         if (request.method, path) == ("GET", "/api/config/resources/llm.model"):
             return httpx.Response(200, json={"resources": self.models})
+        if (request.method, path) == ("GET", "/papaia/prices") and self.prices is not None:
+            return httpx.Response(
+                200,
+                json={
+                    "format": "papaia.model-prices/1",
+                    "currency": self.currency,
+                    "models": self.prices,
+                },
+            )
         if (request.method, path) == ("POST", "/api/logs/analytics/summary"):
             if self.no_database:
                 return httpx.Response(500, json=NO_LOG)

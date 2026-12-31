@@ -7,7 +7,8 @@ sub-commands, and the writers of the core's Python entry point: `run_smtp_setup`
 `run_module_setup` (the core's `setup`, restricted to the mail relay's or one optional
 module's options) and `run_module_purge` (delete one switched-off module's data or settings).
 `count_chat_history` and `clear_chat_history` run the core's `librechat clear-history` for one
-e-mail address, the first always as a dry run.
+e-mail address, the first always as a dry run. `run_model_config` runs the core's
+`model-config-*` commands for the operator's models (`app.core.model_config`).
 Keeping the sets apart is what makes it
 impossible for an addon name to be dispatched as a stack operation, or the
 other way round.
@@ -361,9 +362,31 @@ class CtlError(Exception):
         self.exit_code = exit_code
 
 
+# The variable the core reads a new provider key from. A key in an argument would show in `ps`.
+MODEL_KEY_ENV = "PAPAIA_MODEL_PROVIDER_KEY"
+
 # Compose takes the process environment over `--env-file`. A manager container created before
-# a change of the model gateway must not hand its old values on to what it runs.
-_NOT_HANDED_ON = ("PAPAIA_MODEL_GATEWAY", "PAPAIA_MODEL_GATEWAY_URL")
+# a change of the model gateway must not hand its old values on to what it runs. A provider key
+# the manager's own environment happens to carry is not the one an administrator typed.
+_NOT_HANDED_ON = ("PAPAIA_MODEL_GATEWAY", "PAPAIA_MODEL_GATEWAY_URL", MODEL_KEY_ENV)
+
+# The core's commands for the operator's models (`model-config-*`, lib/model_config.py), for the
+# page "Models". `show` and `check` write nothing; the others write models.yaml, the default
+# models, the declared servers and a provider key. Reachable only through `run_model_config`,
+# which takes one of these actions and nothing but a request file the manager wrote, the id of a
+# change, the person and, for `check` and `apply`, the new key in the environment. The core
+# checks everything again and writes its own `papaia.audit/1` rows.
+MODEL_CONFIG_ACTIONS: dict[str, str | None] = {
+    "show": None,
+    "check": None,
+    "apply": "--requested-by",
+    "approve": "--approved-by",
+    "reject": "--rejected-by",
+    "revert": "--requested-by",
+}
+# A person as the core takes one (a subject of papaia.audit/1).
+MODEL_PERSON_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@|+-]{0,127}")
+_CHANGE_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 
 
 def _child_env() -> dict[str, str]:
@@ -1210,6 +1233,55 @@ async def run_idp_console(
         config_dir=config_dir,
         extra_flags=flags,
         limit=limit,
+    )
+
+
+async def run_model_config(
+    action: str,
+    *,
+    workspace_dir: str,
+    config_dir: str,
+    request_file: str | None = None,
+    change_id: str | None = None,
+    person: str | None = None,
+    provider_key: str | None = None,
+    limit: float | None = SETUP_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
+    """Run one `model-config-*` command (`MODEL_CONFIG_ACTIONS`). The caller has checked the
+    role. Exit 0 done, 3 refused with nothing written (JSON on stdout), 2 wrong usage or a core
+    without the command, 1 unexpected."""
+    if action not in MODEL_CONFIG_ACTIONS:
+        raise ValueError(
+            _("action %(action)r is not in the allowed set %(value)s")
+            % {"action": action, "value": sorted(MODEL_CONFIG_ACTIONS)}
+        )
+    person_flag = MODEL_CONFIG_ACTIONS[action]
+    flags: list[str] = []
+    if action in ("check", "apply"):
+        if request_file is None or change_id is not None:
+            raise ValueError(_("this command takes a request file"))
+        flags.append(f"--request={request_file}")
+    elif action in ("approve", "reject", "revert"):
+        if change_id is None or request_file is not None or not _CHANGE_ID_RE.fullmatch(change_id):
+            raise ValueError(_("this command takes the id of a change"))
+        flags.append(f"--id={change_id}")
+    elif request_file is not None or change_id is not None:
+        raise ValueError(_("this command takes no argument"))
+    if person_flag is not None:
+        if person is None or not MODEL_PERSON_RE.fullmatch(person):
+            raise ValueError(_("The account that asks cannot be named to the core."))
+        flags.append(f"{person_flag}={person}")
+    elif person is not None:
+        raise ValueError(_("this command takes no account"))
+    if provider_key is not None and action not in ("check", "apply"):
+        raise ValueError(_("this command takes no key"))
+    return await _run_py(
+        command=f"model-config-{action}",
+        workspace_dir=workspace_dir,
+        config_dir=config_dir,
+        extra_flags=flags,
+        limit=limit,
+        env_extra={MODEL_KEY_ENV: provider_key} if provider_key else None,
     )
 
 

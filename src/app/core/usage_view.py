@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlencode
@@ -23,7 +24,7 @@ import httpx
 
 from app.config import Settings
 from app.core import charts, gateway
-from app.core.gateway import Metrics
+from app.core.gateway import LITELLM, Metrics
 from app.core.model_usage import (
     DEFAULT_RANGE,
     MAX_DAYS,
@@ -147,21 +148,33 @@ def _value(metrics: Metrics, metric: str) -> float:
     return float(metrics.tokens)
 
 
-def _formatter(metric: str) -> Callable[[float], str]:
-    return charts.format_usd if metric == "usd" else charts.format_count
+def _formatter(metric: str, currency: str) -> Callable[[float], str]:
+    if metric == "usd":
+        return partial(charts.format_usd, currency=currency)
+    return charts.format_count
 
 
-def _axis(metric: str) -> Callable[[float], str]:
-    return charts.format_usd_axis if metric == "usd" else charts.format_count
+def _axis(metric: str, currency: str) -> Callable[[float], str]:
+    if metric == "usd":
+        return partial(charts.format_usd_axis, currency=currency)
+    return charts.format_count
+
+
+def _metric_label(metric: str, currency: str) -> str:
+    """The measure's name. The money measure keeps its key `usd` in the address and is named
+    after the installation's currency."""
+    if metric == "usd" and currency != "USD":
+        return currency
+    return gettext(_METRIC_LABELS[metric])
 
 
 def _day_chart(
-    columns: Sequence[Sequence[charts.Part]], days: Sequence[date], metric: str
+    columns: Sequence[Sequence[charts.Part]], days: Sequence[date], metric: str, currency: str
 ) -> charts.BarChart:
     return charts.bar_chart(
         columns,
         [charts.day_label(day) for day in days],
-        _axis(metric),
+        _axis(metric, currency),
         [charts.day_number(day) for day in days],
     )
 
@@ -186,28 +199,37 @@ def _unpriced_note(models: Sequence[ModelUsage], *, listed: bool) -> int:
     )
 
 
-def _spend_sub(unpriced: int, *, listed: bool) -> str:
-    if not listed:
-        if not unpriced:
-            return gettext("USD, as agentgateway records it")
+@dataclass(frozen=True)
+class Money:
+    """What the figures of one reading are in and where they come from."""
+
+    listed: bool  # whether the model list says what each model costs
+    gateway: str
+    currency: str
+
+
+def _spend_sub(unpriced: int, money: Money) -> str:
+    if unpriced:
+        if money.listed:
+            return ngettext(
+                "%(count)s model without a price",
+                "%(count)s models without a price",
+                unpriced,
+            ) % {"count": unpriced}
         return ngettext(
             "%(count)s model without a recorded cost",
             "%(count)s models without a recorded cost",
             unpriced,
         ) % {"count": unpriced}
-    if not unpriced:
-        return gettext("USD, as LiteLLM prices it")
-    return ngettext(
-        "%(count)s model without a price",
-        "%(count)s models without a price",
-        unpriced,
-    ) % {"count": unpriced}
+    if money.gateway == LITELLM:
+        return gettext("%(currency)s, as LiteLLM prices it") % {"currency": money.currency}
+    return gettext("%(currency)s, as agentgateway records it") % {"currency": money.currency}
 
 
 def _kpis(
-    totals: Metrics, models: Sequence[ModelUsage], *, overview: bool, listed: bool
+    totals: Metrics, models: Sequence[ModelUsage], *, overview: bool, money: Money
 ) -> list[dict[str, str]]:
-    unpriced = _unpriced_note(models, listed=listed)
+    unpriced = _unpriced_note(models, listed=money.listed)
     items = [
         {
             "label": gettext("Tokens"),
@@ -220,8 +242,8 @@ def _kpis(
         },
         {
             "label": gettext("Spend"),
-            "value": charts.format_usd(totals.spend),
-            "sub": _spend_sub(unpriced, listed=listed),
+            "value": charts.format_usd(totals.spend, money.currency),
+            "sub": _spend_sub(unpriced, money),
         },
         {
             "label": gettext("Requests"),
@@ -259,8 +281,8 @@ def _tip_rows(
     ]
 
 
-def _overview_chart(report: UsageReport, metric: str) -> dict[str, Any]:
-    fmt = _formatter(metric)
+def _overview_chart(report: UsageReport, metric: str, currency: str) -> dict[str, Any]:
+    fmt = _formatter(metric, currency)
     ordered = sorted(
         report.models,
         key=lambda model: (model.slot is None, model.slot or 0, model.name.casefold()),
@@ -292,7 +314,7 @@ def _overview_chart(report: UsageReport, metric: str) -> dict[str, Any]:
                 "total": fmt(sum(value for _, _, value, _ in items)),
             }
         )
-    chart = _day_chart(columns, report.days, metric)
+    chart = _day_chart(columns, report.days, metric, currency)
     folded = [m for m in report.models if m.slot is None and _value(m.totals, metric) > 0]
     legend: list[dict[str, Any]] = [
         {"name": model.name, "slot": model.slot, "muted": False}
@@ -318,8 +340,10 @@ def _overview_chart(report: UsageReport, metric: str) -> dict[str, Any]:
     }
 
 
-def _detail_chart(model: ModelUsage, days: Sequence[Any], metric: str) -> dict[str, Any]:
-    fmt = _formatter(metric)
+def _detail_chart(
+    model: ModelUsage, days: Sequence[Any], metric: str, currency: str
+) -> dict[str, Any]:
+    fmt = _formatter(metric, currency)
     columns: list[list[charts.Part]] = []
     tips: list[dict[str, Any]] = []
     for index, day in enumerate(days):
@@ -337,7 +361,7 @@ def _detail_chart(model: ModelUsage, days: Sequence[Any], metric: str) -> dict[s
         else:
             value = _value(daily, metric)
             parts = [(model.slot, value, False)]
-            items = [(gettext(_METRIC_LABELS[metric]), model.slot, value, False)]
+            items = [(_metric_label(metric, currency), model.slot, value, False)]
             total = value
         columns.append(parts)
         tips.append(
@@ -347,7 +371,7 @@ def _detail_chart(model: ModelUsage, days: Sequence[Any], metric: str) -> dict[s
                 "total": fmt(total),
             }
         )
-    chart = _day_chart(columns, days, metric)
+    chart = _day_chart(columns, days, metric, currency)
     legend: list[dict[str, Any]] = (
         [
             {"name": gettext("Input tokens"), "slot": model.slot, "muted": False},
@@ -374,7 +398,7 @@ class Row:
     link: Link
 
 
-def _row(model: ModelUsage, query: Query) -> Row:
+def _row(model: ModelUsage, query: Query, currency: str) -> Row:
     entry = model.entry
     provider = ""
     price = ""
@@ -384,8 +408,8 @@ def _row(model: ModelUsage, query: Query) -> Row:
         kind = mode_label(entry.mode) if entry.mode else ""
         if entry.priced:
             price = (
-                f"{charts.format_price(entry.input_per_million)} / "
-                f"{charts.format_price(entry.output_per_million)}"
+                f"{charts.format_price(entry.input_per_million, currency)} / "
+                f"{charts.format_price(entry.output_per_million, currency)}"
             )
     return Row(
         usage=model,
@@ -397,9 +421,9 @@ def _row(model: ModelUsage, query: Query) -> Row:
     )
 
 
-def _shares(report: UsageReport, query: Query) -> list[dict[str, Any]]:
+def _shares(report: UsageReport, query: Query, currency: str) -> list[dict[str, Any]]:
     metric = query.metric
-    fmt = _formatter(metric)
+    fmt = _formatter(metric, currency)
     total = _value(report.totals, metric)
     rows = [
         (_value(model.totals, metric), model)
@@ -418,58 +442,63 @@ def _shares(report: UsageReport, query: Query) -> list[dict[str, Any]]:
     ]
 
 
-def _day_table(report: UsageReport, model: ModelUsage | None) -> list[dict[str, str]]:
+def _day_table(
+    report: UsageReport, model: ModelUsage | None, currency: str
+) -> list[dict[str, str]]:
     daily = model.daily if model is not None else report.daily_totals
     return [
         {
             "day": charts.day_title(day),
             "tokens": charts.format_count(metrics.tokens),
-            "spend": charts.format_usd(metrics.spend),
+            "spend": charts.format_usd(metrics.spend, currency),
             "requests": charts.format_count(metrics.requests),
         }
         for day, metrics in zip(report.days, daily, strict=True)
     ]
 
 
-def _catalog_body(report: UsageReport, query: Query) -> dict[str, Any]:
+def _catalog_body(report: UsageReport, query: Query, currency: str) -> dict[str, Any]:
     """The models alone, for a reading that has no figures."""
     return {
         "kind": "catalog",
-        "rows": [_row(model, query) for model in report.models if model.configured],
+        "rows": [_row(model, query, currency) for model in report.models if model.configured],
     }
 
 
-def _body(report: UsageReport, query: Query, *, listed: bool) -> dict[str, Any]:
+def _body(report: UsageReport, query: Query, money: Money) -> dict[str, Any]:
     """What the tab asked for: the overview, the table of models or one model."""
     metric = query.metric
     detail = report.model(query.model) if query.model else None
     body: dict[str, Any] = {
         "kind": "overview",
-        "metric_label": gettext(_METRIC_LABELS[metric]),
+        "metric_label": _metric_label(metric, money.currency),
         "model_missing": query.model if query.model and detail is None else "",
     }
     if detail is not None:
         body.update(
             kind="detail",
             model=detail,
-            row=_row(detail, query),
-            kpis=_kpis(detail.totals, [detail], overview=False, listed=listed),
-            unpriced=_unpriced_note([detail], listed=listed),
-            day_table=_day_table(report, detail),
-            **_detail_chart(detail, report.days, metric),
+            row=_row(detail, query, money.currency),
+            kpis=_kpis(detail.totals, [detail], overview=False, money=money),
+            unpriced=_unpriced_note([detail], listed=money.listed),
+            day_table=_day_table(report, detail, money.currency),
+            **_detail_chart(detail, report.days, metric, money.currency),
         )
         return body
-    body["kpis"] = _kpis(report.totals, report.models, overview=True, listed=listed)
-    body["unpriced"] = _unpriced_note(report.models, listed=listed)
-    body["day_table"] = _day_table(report, None)
+    body["kpis"] = _kpis(report.totals, report.models, overview=True, money=money)
+    body["unpriced"] = _unpriced_note(report.models, listed=money.listed)
+    body["day_table"] = _day_table(report, None, money.currency)
     if query.view == "models" or body["model_missing"]:
         order = sorted(
             report.models,
             key=lambda model: (-model.totals.tokens, -model.totals.requests, model.name.casefold()),
         )
-        body.update(kind="models", rows=[_row(model, query) for model in order])
+        body.update(kind="models", rows=[_row(model, query, money.currency) for model in order])
         return body
-    body.update(shares=_shares(report, query), **_overview_chart(report, metric))
+    body.update(
+        shares=_shares(report, query, money.currency),
+        **_overview_chart(report, metric, money.currency),
+    )
     return body
 
 
@@ -498,9 +527,11 @@ def _resolve(query: Query) -> tuple[Window, str]:
         return resolve_window(DEFAULT_RANGE), str(exc)
 
 
-def fmt_namespace() -> SimpleNamespace:
+def fmt_namespace(currency: str) -> SimpleNamespace:
     return SimpleNamespace(
-        count=charts.format_count, usd=charts.format_usd, price=charts.format_price
+        count=charts.format_count,
+        usd=partial(charts.format_usd, currency=currency),
+        price=partial(charts.format_price, currency=currency),
     )
 
 
@@ -532,11 +563,11 @@ async def build(
         "metrics": [
             {
                 "key": key,
-                "label": gettext(label),
+                "label": _metric_label(key, reading.currency),
                 "active": query.metric == key,
                 "link": query.link(metric=key),
             }
-            for key, label in _METRIC_LABELS.items()
+            for key in _METRIC_LABELS
         ],
         "tabs": [
             {
@@ -567,14 +598,15 @@ async def build(
         "gateway_title": gateway.title(reading.gateway),
         "prices_listed": reading.prices_listed,
         "updated": reading.fetched_at.strftime("%H:%M"),
-        "fmt": fmt_namespace(),
+        "fmt": fmt_namespace(reading.currency),
         "report": reading.report,
         "kind": "",
     }
     if reading.report is None:
         return context
     if reading.usage_problem is not None:
-        context.update(_catalog_body(reading.report, query))
+        context.update(_catalog_body(reading.report, query, reading.currency))
     else:
-        context.update(_body(reading.report, query, listed=reading.prices_listed))
+        money = Money(reading.prices_listed, reading.gateway, reading.currency)
+        context.update(_body(reading.report, query, money))
     return context
