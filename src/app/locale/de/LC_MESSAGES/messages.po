@@ -15233,6 +15233,9 @@ msgstr "Server bestätigt: %(server)s"
 msgid "A new provider key"
 msgstr "Ein neuer Anbieterschlüssel"
 
+msgid "The stored provider key is removed"
+msgstr "Der gespeicherte Anbieterschlüssel wird entfernt"
+
 msgid "Another person with this role has to approve it. You can withdraw it."
 msgstr "Eine andere Person mit dieser Rolle muss sie freigeben. Sie können sie zurückziehen."
 

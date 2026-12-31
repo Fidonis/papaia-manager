@@ -675,6 +675,19 @@ def test_proposed_values_are_shown_as_text(client: TestClient, core: FakeModelCo
     assert "SOME_VARIABLE" not in page
 
 
+@pytest.mark.parametrize("remove", [True, False])
+async def test_the_approver_sees_whether_a_stored_key_is_removed(
+    client: TestClient, core: FakeModelCore, queue: JobQueue, stack: _Gateway, remove: bool
+) -> None:
+    core.four_eyes = True
+    entry = _entry(name="team-chat", model="org/other", remove_key=remove)
+    answer = _post(_editor(client), "/apply", _body(core, entry=entry, new=False, key=""))
+    await _run(queue, answer.json()["job_id"])
+    waiting = _waiting(_editor(client, "frieda").get("/models/manage").text)
+    assert "Model of the provider: org/other" in waiting
+    assert ("The stored provider key is removed" in waiting) is remove
+
+
 async def test_a_core_without_proposed_entries_shows_names_and_actions(
     client: TestClient, core: FakeModelCore, queue: JobQueue, stack: _Gateway
 ) -> None:

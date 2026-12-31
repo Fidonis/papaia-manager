@@ -1216,8 +1216,8 @@ interrupted) and applied by a queued job: `model-config-apply`, then the gateway
 and, when the chat models changed, the chat as well. A gateway that does not come up gets the
 previous models back (`model-config-revert`). Under `approvals.four_eyes` the change waits until
 another person with the role approves or rejects it; that person sees the proposed address,
-model, type, data class, context window, features and prices of each entry, where the core lists
-them, and never a key. A new key travels to the core in the
+model, type, data class, context window, features and prices of each entry and whether its stored
+key is removed, where the core lists them, and never a key. A new key travels to the core in the
 environment of that one call (`PAPAIA_MODEL_PROVIDER_KEY`), never in an argument, a file the
 manager keeps, a log or an audit row. Every change, approval, rejection and connection test is an
 audit entry with the person (`config.models.*`), and the core writes its own.

@@ -123,8 +123,9 @@ def _defaults(shown: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _proposed(item: dict[str, Any], currency: str) -> dict[str, Any]:
     """An entry of a waiting change as the second person reads it. It is the whole entry: what
-    it does not name is gone with the change, and is shown as not there. Only these fields are
-    taken over; a key is never one of them."""
+    it does not name is gone with the change, and is shown as not there. The key is the
+    exception: it stays unless `key_removed` says that it goes. Only these fields are taken
+    over; a key is never one of them."""
     data_class = str(item.get("class") or "")
     context = item.get("context")
     return {
@@ -135,6 +136,7 @@ def _proposed(item: dict[str, Any], currency: str) -> dict[str, Any]:
         "context": "" if context is None else str(context),
         "features": ", ".join(str(f) for f in item.get("features") or []),
         "price": _prices(item.get("price"), currency),
+        "key_removed": item.get("key_removed") is True,
     }
 
 

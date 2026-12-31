@@ -156,8 +156,7 @@ async def _prepare(
     if body.entry is not None:
         item = _entry(body.entry)
         name = item["name"]
-        # The core refuses a query or a fragment, but an empty one passes it and would swallow
-        # the route that is appended to the address.
+        # An empty query or fragment would swallow the route that is appended to the address.
         if "?" in item["url"] or "#" in item["url"]:
             raise model_config.RefusedError(_issue("invalid_field", "url", name))
         # `set` replaces an entry of the same name: a new model must not take over one.

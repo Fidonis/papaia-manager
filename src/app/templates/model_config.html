@@ -46,6 +46,7 @@
             <li>{% trans %}Features{% endtrans %}: {{ entry.features or '–' }}</li>
             <li>{% trans %}Price per 1M tokens (in / out){% endtrans %} <span class="font-mono">{{ pending.currency }}</span>:
               {% if entry.price %}{{ entry.price.input }} / {{ entry.price.output }}{% else %}{% trans %}no price{% endtrans %}{% endif %}</li>
+            {% if entry.key_removed %}<li class="font-semibold">{% trans %}The stored provider key is removed{% endtrans %}</li>{% endif %}
           </ul>
           {% endif %}
         </li>
