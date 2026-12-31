@@ -33,7 +33,6 @@ const STATE = {
   model: "nomic-embed-text",
   supportsAdd: true,
   ready: true,
-  otherJobs: ["nightly"],
   activeRun: "",
 };
 
@@ -84,8 +83,6 @@ test("the body hands its state over through the island", () => {
   assert.equal(page.collection, "kb");
   assert.equal(page.recorded, "nomic-embed-text");
   assert.equal(page.model, "nomic-embed-text");
-  assert.deepEqual(page.otherJobs, ["nightly"]);
-  assert.equal(page.otherJobList(), "nightly");
   assert.equal(page.batch, "");
   assert.deepEqual(page.selected, {});
   assert.equal(page.runActive, false);
@@ -158,7 +155,6 @@ test("a replace asks first, then posts the run and shows its status", async () =
   assert.equal(requests.length, 0);
 
   answers.push({ ok: true, data: { run_id: "run-9", files: 3 } });
-  page.confirmOthers = true;
   await page.submit();
 
   assert.deepEqual(requests[0], {
@@ -170,7 +166,6 @@ test("a replace asks first, then posts the run and shows its status", async () =
       model: "bge-m3",
       source: { kind: "folder", paths: [""] },
       confirm_replace: true,
-      confirm_other_jobs: true,
     },
   });
   assert.equal(page.$refs.confirmDialog.open, false);

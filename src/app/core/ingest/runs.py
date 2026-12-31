@@ -151,7 +151,6 @@ class StartRequest:
     model: str | None = None
     confirm_replace: bool = False
     # Replace only: another job that serves the collection is dropped with its content.
-    confirm_other_jobs: bool = False
 
 
 @dataclass(frozen=True)
@@ -487,7 +486,9 @@ class EmbeddingService:
     def other_jobs(self, collection: str) -> list[str]:
         """Ids of the jobs of somebody else (not the manager's) that write to a collection.
 
-        Replacing the collection drops their content too, so the page asks about them.
+        Such a collection mirrors the source of its jobs: a file put into it by hand has no
+        rights from that source, and replacing the collection would drop the jobs' content. The
+        page therefore offers neither, and `start` refuses both.
         """
         document = catalog.JobsFileRepository(self._settings.papaia_config_dir).snapshot().document
         return sorted(
@@ -552,11 +553,11 @@ class EmbeddingService:
         repo = catalog.JobsFileRepository(self._settings.papaia_config_dir)
         siblings = catalog.other_jobs_for(repo.snapshot().document, collection, {job_id})
         foreign = [sibling for sibling in siblings if not catalog.is_managed(sibling)]
-        if request.mode == MODE_REPLACE and foreign and not request.confirm_other_jobs:
+        if foreign:
             raise Conflict(
                 _(
-                    "Other ingest jobs write to this collection and would lose their content: "
-                    "%(jobs)s"
+                    "This collection is filled by ingest jobs, so files cannot be put into it "
+                    "here: %(jobs)s"
                 )
                 % {"jobs": ", ".join(sorted(foreign))},
                 {"other_jobs": sorted(foreign)},

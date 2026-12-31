@@ -57,16 +57,6 @@
         {% trans %}This deletes everything in the collection{% endtrans %}<span x-show="points !== null" x-cloak>
         <span x-effect="markPoints($el)"></span></span> {% trans %}and fills it from this selection. Searches in it return nothing, or part of the content, until the run is finished. Its roles and its model record are kept.{% endtrans %}
       </p>
-      <div x-show="otherJobs.length" x-cloak class="alert alert-warning mb-3 text-sm" role="alert">
-        <div>
-          <p>{% trans %}Other ingest jobs write to this collection and lose their content too:{% endtrans %}</p>
-          <p class="font-mono" x-text="otherJobList()"></p>
-          <label class="mt-2 flex items-center gap-2">
-            <input type="checkbox" class="checkbox checkbox-sm" x-model="confirmOthers">
-            <span>{% trans %}Replace their content as well{% endtrans %}</span>
-          </label>
-        </div>
-      </div>
       <form @submit.prevent="submit()">
         <div class="form-control mb-3">
           <label class="label" for="embedding-confirm-name"><span class="label-text">{% trans %}Type the name of the collection to confirm{% endtrans %}</span></label>
@@ -77,7 +67,7 @@
         <div class="modal-action">
           <button type="button" class="btn btn-ghost" @click="closeConfirm()">{% trans %}Cancel{% endtrans %}</button>
           <button type="submit" class="btn btn-error"
-                  :disabled="busy || typed !== collection || (otherJobs.length > 0 && !confirmOthers)">
+                  :disabled="busy || typed !== collection">
             <span x-show="busy" x-cloak class="loading loading-spinner loading-xs"></span>
             {% trans %}Replace{% endtrans %}
           </button>

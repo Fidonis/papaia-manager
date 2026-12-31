@@ -22,8 +22,7 @@
     "points": chosen.points if chosen else none,
     "model": (chosen.embedding_model or "") if chosen else "",
     "supportsAdd": supports_add,
-    "ready": state.ready and docs_ok and usable,
-    "otherJobs": other_jobs,
+    "ready": state.ready and docs_ok and usable and not other_jobs,
     "activeRun": active.run_id if active else "",
 } %}
 {{ swapped_island("embed-state", init) }}
@@ -90,6 +89,23 @@
     </div>
   </div>
 
+  {% if other_jobs %}
+  <!-- Filled by jobs: nothing can be put in here, by hand or as a replacement -->
+  <div class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-3 p-4">
+      <p class="text-sm font-semibold">{% trans %}This collection fills itself{% endtrans %}</p>
+      <p class="max-w-2xl text-sm text-pk-text-muted">
+        {% trans %}An ingest job keeps it in step with its source. Files are therefore added, changed and deleted there, not here. Single files and folders can be blocked in the file view.{% endtrans %}
+      </p>
+      <p class="text-sm">{% trans %}Filled by:{% endtrans %}
+        {% for job_id in other_jobs %}<a class="link font-mono" href="/ingest/jobs/{{ job_id }}">{{ job_id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+      </p>
+      <div>
+        <a class="btn btn-primary btn-sm" href="/collections/{{ chosen.name | urlencode }}/files?connection={{ connection | urlencode }}">{% trans %}Show files{% endtrans %}</a>
+      </div>
+    </div>
+  </div>
+  {% else %}
   <!-- 2. The files -->
   <div class="card bg-base-100 border border-base-300">
     <div class="card-body p-4">
@@ -221,6 +237,8 @@
       </div>
     </div>
   </div>
+
+  {% endif %}
 
   <!-- 4. The run -->
   <div id="embed-status"

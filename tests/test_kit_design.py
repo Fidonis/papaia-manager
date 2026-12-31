@@ -145,6 +145,7 @@ def test_the_page_list_names_every_full_page_template() -> None:
         "jobs.html",
         "job_log.html", "addons.html", "addon_detail.html", "addon_upgrade.html",
         "modules.html", "catalogs.html", "connections.html", "collections.html",
+        "collection_files.html",
         "embedding.html", "ingest_jobs.html", "ingest_job_edit.html", "ingest_job.html",
         "ingest_runs.html", "ingest_run.html", "ingest_secrets.html", "ingest_sources.html",
         "ingest_orphans.html",

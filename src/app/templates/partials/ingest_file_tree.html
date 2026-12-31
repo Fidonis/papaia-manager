@@ -1,0 +1,83 @@
+{# One level of the tree of a job's files, or the flat list of a search. A folder loads its own
+   level into the list below it when it is opened first. The buttons name their verb in
+   `data-ingest-action` (static/js/pages/ingest.js); names go into attributes as text. #}
+{% if problem %}
+<p class="text-sm text-error" role="alert">{{ problem }}</p>
+{% elif not level.folders and not level.files %}
+<p class="py-2 text-sm text-pk-text-muted">{% if searching %}{% trans %}No file matches.{% endtrans %}{% else %}{% trans %}Nothing here.{% endtrans %}{% endif %}</p>
+{% else %}
+<ul class="flex flex-col">
+  {% for folder in level.folders %}
+  <li x-data="{ open: false }">
+    <div class="flex items-center gap-2 border-b border-base-200 py-1">
+      <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left" :aria-expanded="open"
+              hx-get="/partials/ingest/tree/{{ job_id }}?path={{ folder.rel | urlencode }}"
+              hx-target="next .file-tree-children" hx-swap="innerHTML" hx-trigger="click once"
+              @click="open = !open">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 shrink-0 transition-transform" :class="open ? 'rotate-90' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+        </svg>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>
+        </svg>
+        <span class="break-all text-sm font-semibold">{{ folder.name }}</span>
+        <span class="shrink-0 text-xs text-pk-text-muted">{% trans count=folder.files %}{{ count }} file{% pluralize %}{{ count }} files{% endtrans %}</span>
+      </button>
+      {% if folder.excluded or folder.covered %}
+      <span class="badge badge-error badge-sm shrink-0">{% trans %}Blocked{% endtrans %}</span>
+      {% elif folder.blocked %}
+      <span class="badge badge-warning badge-outline badge-sm shrink-0">{% trans count=folder.blocked %}{{ count }} blocked{% pluralize %}{{ count }} blocked{% endtrans %}</span>
+      {% endif %}
+      {% if curation and folders_editable and not folder.covered %}
+        {% if folder.excluded %}
+        <button type="button" class="btn btn-outline btn-xs shrink-0" data-ingest-action="allow-folder"
+                data-job-id="{{ job_id }}" data-path="{{ folder.rel }}" aria-label="{{ _('Allow %(name)s again', name=folder.name) }}">{% trans %}Allow again{% endtrans %}</button>
+        {% else %}
+        <button type="button" class="btn btn-ghost btn-xs shrink-0 text-error" data-ingest-action="block-folder"
+                data-job-id="{{ job_id }}" data-path="{{ folder.rel }}" aria-label="{{ _('Remove %(name)s from the index', name=folder.name) }}">{% trans %}Remove from the index…{% endtrans %}</button>
+        {% endif %}
+      {% endif %}
+    </div>
+    <div class="file-tree-children ml-3 border-l border-base-300 pl-3" x-cloak x-show="open"
+         data-tree-level data-tree-job="{{ job_id }}" data-tree-path="{{ folder.rel }}">
+      <span class="loading loading-spinner loading-xs text-primary"></span>
+    </div>
+  </li>
+  {% endfor %}
+  {% for file in level.files %}
+  <li class="flex items-center gap-2 border-b border-base-200 py-1">
+    <span class="w-3 shrink-0"></span>
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-pk-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9l-6-6H7a2 2 0 00-2 2v14a2 2 0 002 2zM13 3v6h6"/>
+    </svg>
+    <div class="min-w-0 flex-1">
+      <span class="break-all text-sm" title="{{ file.rel }}">{{ file.name }}</span>
+      {% if file.blocked %}
+      <span class="block text-xs text-pk-text-muted">{% if file.covered %}{% trans %}Blocked with its folder{% endtrans %}{% else %}{{ file.reason }}{% endif %}{% if file.blocked_by %} · {{ file.blocked_by }}{% endif %} · {{ file.blocked_at | ingest_ago }}</span>
+      {% elif file.error %}
+      <span class="block break-words text-xs text-error">{{ file.error }}</span>
+      {% elif status_help.get(file.status) %}
+      <span class="block text-xs text-pk-text-muted">{{ status_help[file.status] }}</span>
+      {% endif %}
+    </div>
+    {% if file.blocked %}
+    <span class="badge badge-error badge-sm shrink-0">{% trans %}Blocked{% endtrans %}</span>
+    {% elif file.status == 'indexed' %}
+    <span class="badge badge-success badge-sm shrink-0">{{ status_text.get(file.status, file.status) }}</span>
+    {% else %}
+    <span class="badge badge-warning badge-sm shrink-0">{{ status_text.get(file.status, file.status) }}</span>
+    {% endif %}
+    {% if curation and file.blocked and not file.covered %}
+    <button type="button" class="btn btn-outline btn-xs shrink-0" data-ingest-action="unblock"
+            data-job-id="{{ job_id }}" data-source="{{ file.source }}" aria-label="{{ _('Allow %(name)s again', name=file.name) }}">{% trans %}Allow again{% endtrans %}</button>
+    {% elif curation and not file.blocked %}
+    <button type="button" class="btn btn-ghost btn-xs shrink-0 text-error" data-ingest-action="curate" data-kind="block"
+            data-job-id="{{ job_id }}" data-source="{{ file.source }}" data-name="{{ file.rel }}" aria-label="{{ _('Remove %(name)s from the index', name=file.name) }}">{% trans %}Remove from the index…{% endtrans %}</button>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% if level.truncated %}
+<p class="mt-1 text-xs text-pk-text-muted">{% if searching %}{% trans %}Only the first {{ max_matches }} matches are shown. Narrow the search.{% endtrans %}{% else %}{% trans %}Not every file is shown. Use the search to find the others.{% endtrans %}{% endif %}</p>
+{% endif %}
+{% endif %}

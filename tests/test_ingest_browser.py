@@ -44,6 +44,7 @@ STEPS = [
     "filter the runs and delete those of a job",
     "switch the tabs of a job",
     "approve, reject, block and unblock documents",
+    "block a file and a folder of a collection",
     "delete a job",
     "remove a leftover",
     "save the defaults and check the file",

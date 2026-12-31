@@ -319,7 +319,7 @@ async def test_replacing_rebuilds_the_whole_collection_and_may_change_the_model(
     ]
 
 
-async def test_replacing_a_collection_another_job_writes_to_needs_a_second_confirmation(
+async def test_a_collection_another_job_fills_takes_no_files_in_either_mode(
     env: Env,
 ) -> None:
     catalog_dir = env.config_dir / "ai" / "rag" / "catalog"
@@ -343,20 +343,13 @@ async def test_replacing_a_collection_another_job_writes_to_needs_a_second_confi
     env.record_model()
     service = env.service()
 
-    with pytest.raises(Conflict, match="nightly") as caught:
-        await service.start(_add(batch, mode="replace", confirm_replace=True), user="alice")
-    assert caught.value.detail == {"other_jobs": ["nightly"]}
+    for options in ({}, {"mode": "replace", "confirm_replace": True}):
+        with pytest.raises(Conflict, match="nightly") as caught:
+            await service.start(_add(batch, **options), user="alice")
+        assert caught.value.detail == {"other_jobs": ["nightly"]}
+
     assert env.ingest.run_bodies == []
-
-    await service.start(
-        _add(batch, mode="replace", confirm_replace=True, confirm_other_jobs=True), user="alice"
-    )
-
-    assert env.ingest.run_bodies[0][1]["force"] is True
-    assert [job["id"] for job in env.jobs()] == [
-        "nightly",
-        catalog.managed_job_id("default", "kb", "upload"),
-    ]
+    assert [job["id"] for job in env.jobs()] == ["nightly"]
 
 
 async def test_the_other_managed_job_of_a_collection_is_not_a_job_of_somebody_else(
@@ -612,7 +605,7 @@ async def test_a_catalog_that_would_break_another_jobs_collection_is_refused_bef
                 "version": 1,
                 "jobs": [
                     {
-                        "id": "hr",
+                        "id": catalog.managed_job_id("default", "kb", "folder"),
                         "source": {"type": "s3", "label": "bucket", "bucket": "b"},
                         "target": {"collection": "kb", "connection": "default"},
                         "embedding": {"model": "bge-m3"},

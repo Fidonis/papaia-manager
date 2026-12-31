@@ -1,4 +1,5 @@
-// The page module of the ingest lists: Jobs, one job, Runs, one run, Leftovers and the job file
+// The page module of the ingest lists: Jobs, one job, Runs, one run, Leftovers, the job file and
+// the files of a collection
 // (templates ingest_*.html, loaded in base.html's block `page_modules`, before Alpine starts).
 //
 // The page tells which one it is, and hands its values and sentences over, in the data island
@@ -21,7 +22,7 @@ import {
   rowMatches,
   showWaitingToast,
 } from "./ingest-components.js";
-import { createCurationDialog, createReviewSelection, unblock } from "./ingest-curation-components.js";
+import { allowFolder, createCurationDialog, createReviewSelection, unblock } from "./ingest-curation-components.js";
 
 const island = readIsland("ingest-page");
 const page = island.page;
@@ -107,8 +108,31 @@ function jobTab(name, query) {
 
 // A decision was made on the Files tab, whose table is asked again with its filter, or on Quality.
 function refreshAfterCuration() {
+  if (page === "collection") {
+    reloadTreeLevel();
+    return;
+  }
   if (document.getElementById("files-table")) window.htmx.trigger("#files-status", "change");
   else jobTab("quality");
+}
+
+// -- the files of a collection --------------------------------------------------------------------
+
+// The level of the tree the last button stood in. Only that one is asked again after a change, so
+// the other folders stay open; the top level keeps its search.
+let treeLevel = null;
+
+function reloadTreeLevel() {
+  if (!treeLevel || !treeLevel.isConnected) {
+    window.location.reload();
+    return;
+  }
+  const search = treeLevel.dataset.treeSearch && document.getElementById(treeLevel.dataset.treeSearch);
+  const query = search && search.value.trim()
+    ? "?q=" + encodeURIComponent(search.value.trim())
+    : "?path=" + encodeURIComponent(treeLevel.dataset.treePath);
+  window.htmx.ajax("GET", "/partials/ingest/tree/" + encodeURIComponent(treeLevel.dataset.treeJob) + query,
+    { target: treeLevel, swap: "innerHTML" });
 }
 
 // -- the job list: search and chips ---------------------------------------------------------------
@@ -169,8 +193,14 @@ const VERBS = {
     uploadClients().filter((name) => name !== el.dataset.client), afterVerb(el)),
   abort: (el) => verbs.abort(el.dataset.runId, reloadList),
   "delete-runs": () => openDeleteRuns(),
-  curate: (el) => env.openCuration({ kind: el.dataset.kind, sources: [el.dataset.source], names: [el.dataset.name] }),
-  unblock: (el) => unblock(env, el.dataset.source),
+  curate: (el) => env.openCuration({
+    kind: el.dataset.kind, job: el.dataset.jobId, sources: [el.dataset.source], names: [el.dataset.name],
+  }),
+  unblock: (el) => unblock(env, el.dataset.source, el.dataset.jobId),
+  "block-folder": (el) => env.openCuration({
+    kind: "folder", job: el.dataset.jobId, sources: [el.dataset.path], names: [el.dataset.path + "/"],
+  }),
+  "allow-folder": (el) => allowFolder(env, el.dataset.jobId, el.dataset.path),
   tab: (el) => jobTab(el.dataset.tabName, el.dataset.tabQuery || ""),
   "files-status": (el) => {
     const select = document.getElementById("files-status");
@@ -189,6 +219,7 @@ document.addEventListener("click", (event) => {
     if (verb) {
       if (element.tagName === "A" && element.getAttribute("href") === "#files") event.preventDefault();
       closeMenu();
+      treeLevel = element.closest("[data-tree-level]") || treeLevel;
       verb(element);
       return;
     }

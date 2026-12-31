@@ -268,7 +268,7 @@ groups:
       - W1 src/app/templates/notifications.html:155 updates
       - W1 src/app/templates/notifications.html:204 updates
       - W1 src/app/templates/partials/_ingest_dialogs.html:30 update
-      - W1 src/app/templates/partials/embedding_body.html:183 update
+      - W1 src/app/templates/partials/embedding_body.html:199 update
       - W1 src/app/templates/partials/upgrade_status.html:155 Update
   - ticket: MGR-014
     reason: Tool / Werkzeug in the texts of the AI Map and the MCP pages; aligned with the vocabulary

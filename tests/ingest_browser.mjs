@@ -214,6 +214,42 @@ async function walk(page, base, sent, steps) {
     await row("blocked", "rules.md").waitFor({ state: "detached", timeout: STEP_MS });
   });
 
+  await step("block a file and a folder of a collection", async () => {
+    await open(page, base, "/collections/kb/files");
+    const tree = page.locator('[data-tree-job="archive"][data-tree-search]');
+    const button = (name) => tree.getByRole("button", { name: name, exact: true });
+    const folder = (name) => tree.locator("button[aria-expanded]", { hasText: name });
+    const dialog = page.locator("#ingest-curate[open]");
+    await folder("Minutes").getByText("3 files").waitFor({ timeout: STEP_MS });
+    await folder("Minutes").click();
+    await folder("2024").click();
+    await button("Remove january.pdf from the index").click();
+    await dialog.getByText("Minutes/2024/january.pdf").waitFor({ timeout: STEP_MS });
+    await dialog.getByRole("button", { name: "Remove and keep out", exact: true }).click();
+    await toast(page, "1 document blocked");
+    // Only the level of the file is read again: the folders above stay open.
+    await button("Allow january.pdf again").waitFor({ state: "visible", timeout: STEP_MS });
+    await button("Allow january.pdf again").click();
+    await toast(page, /Document allowed again/);
+
+    await button("Remove 2025 from the index").click();
+    await dialog.getByText("Remove this folder from the index?").waitFor({ timeout: STEP_MS });
+    await dialog.getByRole("button", { name: "Remove and keep out", exact: true }).click();
+    await toast(page, "Folder blocked, 1 document removed from the index");
+    await button("Allow 2025 again").waitFor({ state: "visible", timeout: STEP_MS });
+    await folder("2025").click();
+    await tree.getByText("Blocked with its folder").waitFor({ timeout: STEP_MS });
+    await button("Allow 2025 again").click();
+    await toast(page, /Folder allowed again/);
+    await button("Allow 2025 again").waitFor({ state: "detached", timeout: STEP_MS });
+
+    const search = page.locator('section', { has: tree }).getByRole("searchbox");
+    await search.fill("lease");
+    await tree.getByText("Contracts/lease.pdf").waitFor({ timeout: STEP_MS });
+    await search.fill("");
+    await folder("Contracts").waitFor({ timeout: STEP_MS });
+  });
+
   await step("delete a job", async () => {
     await open(page, base, "/ingest/jobs");
     await jobRow(page, "archive").waitFor({ timeout: STEP_MS });
@@ -372,6 +408,7 @@ const SHOTS = [
   ["catalog", "/ingest/catalog", "#catalog-embedding-model"],
   ["editor", "/ingest/jobs/handbook/edit", "#field-id"],
   ["secrets", "/ingest/secrets", "#secret-list .alert-info"],
+  ["collection-files", "/collections/kb/files", "button[aria-expanded]"],
 ];
 
 async function shots(browser, args) {

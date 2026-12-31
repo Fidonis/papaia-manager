@@ -26,14 +26,32 @@ async function approve(env, sources) {
   return true;
 }
 
-export async function unblock(env, source) {
-  const res = await env.request("DELETE", jobUrl(env.job) + "/blocks?source=" + encodeURIComponent(source));
+// `job` is given on a page that shows several jobs; the page of one job has it in `env`.
+export async function unblock(env, source, job) {
+  const res = await env.request("DELETE", jobUrl(job || env.job) + "/blocks?source=" + encodeURIComponent(source));
   if (res.handled) return;
   if (!res.ok) {
     env.toast("error", escapeHtml(res.error));
     return;
   }
   env.toast("success", env.texts.documentUnblocked);
+  env.afterCuration();
+}
+
+// What a change of a folder did; the exclusion can be saved without the ingester using it yet.
+function folderToast(env, text, result) {
+  if (result.applied) env.toast("success", text);
+  else env.toast("warning", text + " " + env.texts.folderNotActive + (result.note ? " " + escapeHtml(result.note) : ""));
+}
+
+export async function allowFolder(env, job, path) {
+  const res = await env.request("DELETE", jobUrl(job) + "/folders/block?path=" + encodeURIComponent(path));
+  if (res.handled) return;
+  if (!res.ok) {
+    env.toast("error", escapeHtml(res.error));
+    return;
+  }
+  folderToast(env, env.texts.folderAllowed, res.data);
   env.afterCuration();
 }
 
@@ -72,29 +90,38 @@ export function createReviewSelection(env) {
 
 export function createCurationDialog(env) {
   return {
-    kind: "", sources: [], names: [], reason: "", busy: false, error: "",
+    kind: "", job: "", sources: [], names: [], reason: "", busy: false, error: "",
     open(detail) {
       env.closeMenu();
-      this.kind = detail.kind; this.sources = detail.sources; this.names = detail.names;
+      this.kind = detail.kind; this.job = detail.job || env.job; this.sources = detail.sources; this.names = detail.names;
       this.reason = ""; this.error = ""; this.busy = false;
       this.$root.showModal();
     },
     title() {
       if (!this.kind) return "";
+      if (this.kind === "folder") return env.texts.folderTitle;
       return counted(env, this.sources.length,
         this.kind === "block" ? env.texts.blockTitle : env.texts.rejectTitle);
     },
     async submit() {
       if (this.busy) return;
       this.error = ""; this.busy = true;
-      const body = { sources: this.sources, reason: this.reason.trim() || null };
-      const res = this.kind === "block"
-        ? await env.request("POST", jobUrl(env.job) + "/blocks", body)
-        : await env.request("POST", jobUrl(env.job) + "/review", { ...body, decision: "reject" });
+      const reason = this.reason.trim() || null;
+      const body = { sources: this.sources, reason: reason };
+      const url = jobUrl(this.job);
+      let res;
+      if (this.kind === "folder") res = await env.request("POST", url + "/folders/block", { path: this.sources[0], reason: reason });
+      else if (this.kind === "block") res = await env.request("POST", url + "/blocks", body);
+      else res = await env.request("POST", url + "/review", { ...body, decision: "reject" });
       this.busy = false;
       if (res.handled) return;
       if (!res.ok) { this.error = res.error; return; }
       this.$root.close();
+      if (this.kind === "folder") {
+        folderToast(env, counted(env, res.data.documents, env.texts.folderBlocked), res.data);
+        env.afterCuration();
+        return;
+      }
       for (const source of this.sources) env.approved.delete(source);
       env.toast("success", this.kind === "block"
         ? counted(env, res.data.blocked, env.texts.documentsBlocked)

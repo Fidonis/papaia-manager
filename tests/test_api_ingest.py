@@ -748,7 +748,7 @@ def test_the_body_offers_both_ways_to_put_files_in(client: TestClient) -> None:
     assert state["collection"] == "kb"
     assert state["model"] == "nomic-embed-text"
     assert state["ready"] is True and state["supportsAdd"] is True
-    assert state["otherJobs"] == [] and state["activeRun"] == ""
+    assert state["activeRun"] == ""
 
 
 def test_the_body_is_never_cached(client: TestClient) -> None:
@@ -778,7 +778,7 @@ def test_a_collection_without_a_recorded_model_asks_for_one(
     assert _init(html)["model"] == ""
 
 
-def test_the_other_jobs_of_a_collection_are_handed_to_the_confirmation(
+def test_a_collection_that_jobs_fill_offers_no_upload_and_leads_to_its_files(
     client: TestClient, deployment: Deployment
 ) -> None:
     (deployment.config_dir / "ai" / "rag" / "catalog").mkdir(parents=True, exist_ok=True)
@@ -788,9 +788,17 @@ def test_the_other_jobs_of_a_collection_are_handed_to_the_confirmation(
         encoding="utf-8",
     )
 
-    assert _init(_admin(client).get("/partials/embedding?collection=kb").text)["otherJobs"] == [
-        "nightly"
-    ]
+    html = _admin(client).get("/partials/embedding?collection=kb").text
+
+    assert _init(html)["ready"] is False
+    for gone in ("Add files", "Replace the collection", "Start embedding"):
+        assert gone not in html
+    assert 'href="/ingest/jobs/nightly"' in html
+    assert 'href="/collections/kb/files?connection=default"' in html
+
+    listing = _admin(client).get("/partials/collections").text
+    assert 'href="/collections/kb/files?connection=default"' in listing
+    assert 'href="/embedding?connection=default&collection=kb"' not in listing
 
 
 def test_there_is_a_way_forward_when_no_collection_exists(

@@ -947,6 +947,47 @@ class JobsService:
             note=note,
         )
 
+    async def set_folder_excluded(
+        self, job_id: str, pattern: str, excluded: bool, *, user: str
+    ) -> SaveResult:
+        """Add one exclude pattern to a job or take it out; nothing else of the job changes.
+
+        A job without patterns of its own inherits those of the catalog's defaults. Its own list
+        replaces them, so the inherited ones are written along.
+        """
+        raw, defaults, etag = self.authored_job(job_id)
+        if catalog.is_managed(job_id):
+            raise Conflict(gettext(
+                "This job belongs to the Embedding page and cannot be changed here."
+            ))
+        inherited = _mapping(jobspec.effective(raw, defaults).get("filters")).get("exclude")
+        patterns = [item for item in inherited or [] if item != pattern]
+        if excluded:
+            patterns.append(pattern)
+        entry = {**raw, "filters": {**_mapping(raw.get("filters")), "exclude": patterns}}
+        context = self._rules()
+        written = self._repo.put_job(
+            entry,
+            create=False,
+            etag=etag,
+            rules=lambda doc: [str(i) for i in jobspec.check_one(doc, job_id, context)],
+        )
+        outcome, note = await self._after_write(written, job_id, jobspec.effective(entry, defaults))
+        self._audit(
+            user,
+            "rag.ingest.folder.exclude" if excluded else "rag.ingest.folder.include",
+            job_id,
+            applied=outcome.applied if outcome else False,
+        )
+        return SaveResult(
+            job_id,
+            created=False,
+            applied=bool(outcome and outcome.applied),
+            verified=outcome is not None,
+            elsewhere=outcome.elsewhere if outcome else (),
+            note=note,
+        )
+
     async def delete(
         self, job_id: str, *, etag: str | None, purge: bool, user: str
     ) -> DeleteResult:

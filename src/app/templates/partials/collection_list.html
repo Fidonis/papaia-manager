@@ -158,12 +158,20 @@
           {% endif %}
         </div>
 
-        {# Tier 2: roles are what this row is for, and Embed files leads to the page that puts
-           documents into it. Delete is destructive, so it sits behind the kebab and confirms
+        {# Tier 2: roles are what this row is for, Show files leads to its documents and Embed
+           files to the page that puts some into it. Delete is destructive, so it sits behind the kebab and confirms
            in a dialog. #}
+        {% set jobs = writers.get(c.name, []) %}
         {% call row_actions() %}
+          {% if jobs %}
+          <a class="btn btn-outline btn-xs"
+             href="/collections/{{ c.name | urlencode }}/files?connection={{ view.connection | urlencode }}">{% trans %}Show files{% endtrans %}</a>
+          {% endif %}
+          {# A collection that jobs keep in step with their source takes no files by hand. #}
+          {% if jobs | rejectattr("managed") | selectattr("enabled") | list | length == 0 %}
           <a class="btn btn-outline btn-xs"
              href="/embedding?connection={{ view.connection | urlencode }}&collection={{ c.name | urlencode }}">{% trans %}Embed files{% endtrans %}</a>
+          {% endif %}
           <button type="button" class="btn btn-outline btn-xs"
                   @click='$dispatch("collection-roles", {{ {"name": c.name, "roles": c.roles_payload}|tojson }})'>{% trans %}Roles{% endtrans %}</button>
           <button type="button" class="btn btn-outline btn-xs"

@@ -45,6 +45,7 @@ from app.core.components import components_for
 from app.core.ctl import CtlError, papaia_ctl_path
 from app.core.envfile import load_env_file
 from app.core.ingest import catalog as ingest_catalog
+from app.core.ingest import filetree
 from app.core.ingest import runs as ingest_runs
 from app.core.ingest.errors import IngestError, InvalidRequest, NotFound
 from app.core.ingest.uploads import new_store as new_upload_store
@@ -765,6 +766,7 @@ async def partial_collections(
     request: Request,
     user: RagAdmin,
     store: Annotated[CollectionStore, Depends(get_store)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
     """The Collections page's body: the collections with their roles, or why none.
 
@@ -779,6 +781,10 @@ async def partial_collections(
             request,
             user,
             view=view,
+            writers=filetree.writers(
+                ingest_catalog.JobsFileRepository(settings.papaia_config_dir).snapshot().document,
+                view.connection,
+            ),
             data_classes=[
                 {"value": name, "title": data_classes.title(name)}
                 for name in data_classes.scale()
