@@ -167,6 +167,36 @@ test("a plan that is not blocked shows the warnings of the gate and of the data"
   assert.deepEqual(component.warnings, ["of the gate", "left behind", "A was changed by hand"]);
 });
 
+test("the image references the upgrade replaces and removes are listed", async () => {
+  const replaced = [{ key: "APP_IMAGE", from: "app:1@sha256:aa", to: "app:2@sha256:bb" }];
+  const removed = [{ key: "OLD_IMAGE", from: "old:1" }];
+  const component = await loaded({
+    image_pins: { replaced, removed, kept: [], message: null, warnings: [] },
+  });
+
+  assert.deepEqual(component.replacedImages, replaced);
+  assert.deepEqual(component.removedImages, removed);
+  assert.equal(component.changesImages, true);
+  // Nothing else of the configuration changes; the card is shown for the images alone.
+  assert.equal(component.hasConfigurationChanges, true);
+});
+
+test("an older core, and a plan that changes no image reference, lists none", async () => {
+  for (const change of [
+    {},
+    { image_pins: { replaced: [], removed: [], kept: [], message: null, warnings: [] } },
+  ]) {
+    const component = await loaded(change);
+    assert.deepEqual(component.replacedImages, []);
+    assert.deepEqual(component.removedImages, []);
+    assert.equal(component.changesImages, false);
+    assert.equal(component.hasConfigurationChanges, false);
+  }
+  const keys = await loaded({ env: { new: [], removed: ["GONE"], default_changed: [] } });
+  assert.equal(keys.changesImages, false);
+  assert.equal(keys.hasConfigurationChanges, true);
+});
+
 const HASH = "sha256:" + "a".repeat(64);
 const NAMES = { hash: HASH, confirmation_required: true, refusals: [], images: [] };
 

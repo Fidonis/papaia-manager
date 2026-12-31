@@ -124,6 +124,48 @@ def test_data_in_the_directory_of_the_version_is_refused_with_the_steps(
     assert "output" not in plan
 
 
+def _ships(directory: Path, images: dict[str, str], defaults: dict[str, str]) -> None:
+    """A version whose compose file takes each image from a variable, with the default the
+    compose file has for it, and whose `.env.example` sets `images`."""
+    services = {
+        key.lower(): {"image": f"${{{key}:-{default}}}"} for key, default in defaults.items()
+    }
+    (directory / "docker-compose.yml").write_text(
+        yaml.safe_dump({"services": services}), encoding="utf-8"
+    )
+    (directory / ".env.example").write_text(
+        "".join(f"{key}={value}\n" for key, value in images.items()), encoding="utf-8"
+    )
+
+
+@pytest.mark.skipif(
+    not (_SRC and (Path(_SRC) / "tools" / "lib" / "addon_image_pins.py").is_file()),
+    reason="the core of PAPAIA_SRC does not move image references",
+)
+def test_a_replaced_and_a_removed_image_reference_have_the_form_the_review_reads(
+    world: dict[str, Path],
+) -> None:
+    world["document"].unlink()
+    world["document"].parent.rmdir()
+    # The bundle holds what 1.0.0 shipped. 1.1.0 ships another reference for the first key and
+    # none for the second, whose compose default is then another image.
+    _ships(world["old"], {"APP_IMAGE": "app:1", "HELPER_IMAGE": "helper:1"},
+           {"APP_IMAGE": "app:1", "HELPER_IMAGE": "helper:1"})
+    _ships(world["new"], {"APP_IMAGE": "app:2"}, {"APP_IMAGE": "app:2", "HELPER_IMAGE": "helper:2"})
+    (world["config"] / "addons" / "docs" / ".env").write_text(
+        "APP_IMAGE=app:1\nHELPER_IMAGE=helper:1\n", encoding="utf-8"
+    )
+
+    plan = _plan(world)
+
+    pins = plan["image_pins"]
+    assert pins["replaced"] == [{"key": "APP_IMAGE", "from": "app:1", "to": "app:2"}]
+    assert pins["removed"] == [{"key": "HELPER_IMAGE", "from": "helper:1"}]
+    assert pins["message"] is None
+    # The keys the review lists under the images are not listed as configuration keys too.
+    assert plan["env"]["removed"] == [] and plan["env"]["default_changed"] == []
+
+
 def test_the_parts_of_a_plan_have_the_form_the_review_reads(world: dict[str, Path]) -> None:
     world["document"].unlink()
     world["document"].parent.rmdir()
