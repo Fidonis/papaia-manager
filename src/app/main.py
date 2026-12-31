@@ -82,6 +82,7 @@ from app.routers import (
     ui_outgoing,
     ui_person_requests,
     ui_rag,
+    ui_service_accounts,
     ui_widgets,
 )
 from app.templating import templates
@@ -149,6 +150,7 @@ def create_app() -> FastAPI:
     app.include_router(ui_outgoing.router)
     app.include_router(ui_notifications.router)
     app.include_router(ui_person_requests.router)
+    app.include_router(ui_service_accounts.router)
     app.include_router(ui_idp_console.router)
     app.include_router(ui_widgets.router)
     app.include_router(api_audit.router)

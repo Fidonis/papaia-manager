@@ -298,6 +298,25 @@ pages:
     needs_neighbours: true
     person: erika
   - module: manager
+    path: /service-accounts
+    title_key: manager.service_accounts
+    nav_group: manager.extensions
+    kinds: [tabelle, formular, zustand]
+    needs_neighbours: true
+    person: nora
+  - module: manager
+    path: "/service-accounts/new"
+    title_key: manager.service_account_new
+    kinds: [formular]
+    needs_neighbours: true
+    person: nora
+  - module: manager
+    path: "/service-accounts/{account_id}/delete"
+    title_key: manager.service_account_delete
+    kinds: [zustand]
+    needs_neighbours: true
+    person: nora
+  - module: manager
     path: /access-report
     title_key: manager.access_report
     nav_group: manager.review

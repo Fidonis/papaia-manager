@@ -158,6 +158,7 @@ def test_the_page_list_names_every_full_page_template() -> None:
         "memory.html", "memory_inbox.html", "memory_scope.html", "memory_entry.html",
         "memory_history.html", "memory_confirm.html", "memory_editors.html",
         "model_config.html", "model_config_edit.html",
+        "service_accounts.html", "service_account_new.html", "service_account_delete.html",
     }  # fmt: skip
     assert full == rendered
 

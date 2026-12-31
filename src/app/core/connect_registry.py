@@ -1,4 +1,5 @@
-"""The connection registry papaia Connect, as far as the ingest pages use it.
+"""The connection registry papaia Connect, as far as the ingest pages and the page "Service
+credentials" (`app.routers.ui_service_accounts`) use it.
 
 papaia Connect (core profile `connect`) keeps the credentials of target systems: stored
 encrypted, handed over only sealed for one call, every use audited. Since papaia-connect 0.2.0
@@ -93,7 +94,8 @@ Reason = Literal[
     "tls",  # the TLS handshake failed
     "closed",  # the registry closed the connection without an answer
     "not_accepted",  # the registry refused the exchanged token
-    "no_role", "not_found", "unsupported", "invalid",  # the registry's own refusals
+    # the registry's own refusals
+    "no_role", "not_found", "unsupported", "invalid", "target_not_approved",
     "unavailable",  # no answer in time, or one of another shape
 ]  # fmt: skip
 _REASONS: dict[str, Reason] = {
@@ -101,6 +103,7 @@ _REASONS: dict[str, Reason] = {
     "CONNECT-NOT-ALLOWED": "no_role",
     "CONNECT-NOT-FOUND": "not_found",
     "CONNECT-INVALID": "invalid",
+    "CONNECT-TARGET-NOT-APPROVED": "target_not_approved",
 }
 
 
@@ -241,6 +244,11 @@ def available(settings: Settings) -> bool:
 def connected(settings: Settings) -> bool:
     """Whether this installation connects the manager with the registry (`CONNECT_TLS_*`)."""
     return _clients(settings).connected()
+
+
+def is_account_id(value: str) -> bool:
+    """Whether `value` has the shape of an account id."""
+    return _ID.fullmatch(value) is not None
 
 
 def protocol_of(source_type: str) -> str | None:

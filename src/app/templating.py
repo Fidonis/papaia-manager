@@ -28,12 +28,13 @@ from app.auth.roles import (
     is_admin,
     is_auditor,
     is_confirmer,
+    is_connect_admin,
     is_identity_admin,
     is_memory_editor,
     is_model_editor,
 )
 from app.config import Settings, get_settings
-from app.core import model_config, prefs
+from app.core import connect_registry, model_config, prefs
 from app.core.addon_roles import core_deletes_roles
 from app.core.ingest import display
 from app.core.knowledge_map import active as knowledge_map_active
@@ -290,6 +291,9 @@ def pk_shell(
         models=user is not None
         and is_model_editor(user)
         and model_config.supported(settings.papaia_workspace_dir),
+        connect=user is not None
+        and is_connect_admin(user)
+        and connect_registry.available(settings),
     )
     csrf = context.get("csrf_token")
     theme, sidebar, path = "system", "pinned", "/"

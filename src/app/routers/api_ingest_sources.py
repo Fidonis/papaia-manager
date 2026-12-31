@@ -391,7 +391,7 @@ async def collection_rights(
 # ---------------------------------------------------------------------------
 
 
-def _registry_reason(reason: str) -> str:
+def registry_reason(reason: str) -> str:
     return {
         "no_role": _(
             "You need the administrator role of the connection registry to see its accounts."
@@ -433,6 +433,7 @@ def _registry_reason(reason: str) -> str:
         ),
         "not_found": _("The account or target was not found in the connection registry."),
         "invalid": _("The connection registry refused the values."),
+        "target_not_approved": _("The target is not approved, or no longer."),
     }.get(reason, _("The connection registry does not answer."))
 
 
@@ -464,7 +465,7 @@ async def registry_accounts(
             ),
         }
     if not connect_registry.connected(settings):
-        return {**base, "available": False, "reason": _registry_reason("not_connected")}
+        return {**base, "available": False, "reason": registry_reason("not_connected")}
     cid = _cid()
     try:
         owned = await anyio.to_thread.run_sync(
@@ -474,7 +475,7 @@ async def registry_accounts(
             lambda: connect_registry.targets(settings, token, cid)
         )
     except connect_registry.ConnectError as exc:
-        return {**base, "available": False, "reason": _registry_reason(exc.reason)}
+        return {**base, "available": False, "reason": registry_reason(exc.reason)}
     if source_type:
         accounts = connect_registry.usable_accounts(owned, owner, source_type)
     else:
@@ -536,7 +537,7 @@ async def move_secret(
     if not connect_registry.available(settings):
         raise HTTPException(status_code=409, detail=_("No connection registry runs here."))
     if not connect_registry.connected(settings):
-        raise HTTPException(status_code=409, detail=_registry_reason("not_connected"))
+        raise HTTPException(status_code=409, detail=registry_reason("not_connected"))
     cid = _cid()
     try:
         with _translated(name):
@@ -554,6 +555,6 @@ async def move_secret(
             )
     except connect_registry.ConnectError as exc:
         code = 403 if exc.reason == "no_role" else 422 if exc.reason == "invalid" else 502
-        raise HTTPException(status_code=code, detail=_registry_reason(exc.reason)) from exc
+        raise HTTPException(status_code=code, detail=registry_reason(exc.reason)) from exc
     return {"name": name, "account": account, "reference": f"${{connect:{account}}}"}
 
