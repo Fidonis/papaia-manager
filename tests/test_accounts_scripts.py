@@ -160,7 +160,9 @@ def test_the_users_page_names_its_sentences(client: TestClient) -> None:
         "mailNoAddress", "userCreatedLinkSent", "userCreatedMailFailed", "userCreated",
         "rolesSaved", "sessionEnded", "sessionsEnded", "linkSent", "accountEnabled",
         "accountDisabled", "chatsCleared", "chatsClearFailed", "subThreadsOne",
-        "subThreadsOther", "filesFailedOne", "filesFailedOther",
+        "subThreadsOther", "filesFailedOne", "filesFailedOther", "librechatCleared",
+        "librechatClearFailed", "workCleared", "workClearFailed", "viewLog", "skippedOne",
+        "skippedOther", "skippedDoneOne", "skippedDoneOther",
     }  # fmt: skip
     assert texts["userCreated"] == "User <b>{username}</b> created."
     assert texts["chatsCleared"] == "The chats of <b>{username}</b> were cleared."
