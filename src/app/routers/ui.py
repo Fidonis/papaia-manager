@@ -866,6 +866,10 @@ async def partial_users(
                 settings.papaia_workspace_dir
             ),
             chat_history_requirement=requirement,
+            # The workplace's history is offered on its own (core 1.16.0); a core without
+            # `work clear-history` leaves the page as it was.
+            work_history_supported=not chat_history.work_switched_off(settings.papaia_config_dir)
+            and chat_history.core_supports_clear_work_history(settings.papaia_workspace_dir),
         ),
     )
     resp.headers["Cache-Control"] = "no-store"

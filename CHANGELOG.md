@@ -12,6 +12,12 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+### Added
+- **Clear chats…** on the Users page also clears an account's history in the workplace (core
+  command `work clear-history`, papAIa core 1.16.0 or newer). The dialog counts the workplace and
+  LibreChat separately, lets the administrator choose what to clear, and reports each deletion on
+  its own. A core without the command leaves the page as it was (#345).
+
 ## [1.14.1] - 2026-12-30
 
 Manager 1.14.1 closes seven known vulnerabilities in the Docker Compose plugin of the image, corrects

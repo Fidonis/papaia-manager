@@ -29,6 +29,15 @@ const TEXTS = {
   subThreadsOther: "including {count} sub-threads",
   filesFailedOne: "{count} file could not be removed.",
   filesFailedOther: "{count} files could not be removed.",
+  librechatCleared: "The LibreChat chats of {username} were cleared.",
+  librechatClearFailed: "The LibreChat chats of {username} could not be cleared.",
+  workCleared: "The workplace history of {username} was cleared.",
+  workClearFailed: "The workplace history of {username} could not be cleared.",
+  viewLog: "View log",
+  skippedOne: "{count} conversation would be kept.",
+  skippedOther: "{count} conversations would be kept.",
+  skippedDoneOne: "{count} conversation was kept.",
+  skippedDoneOther: "{count} conversations were kept.",
 };
 
 function setup(answers = {}, { smtp = true } = {}) {
@@ -263,15 +272,19 @@ test("clearing chats shows the dry run, deletes only when confirmed and follows 
   const dialog = mount(dialogs.clearChats());
   await dialog.open({ id: "u 1", username: "anna" });
   assert.equal(dialog.$root.open, true);
-  assert.equal(dialog.phase, "confirm");
-  assert.equal(dialog.counts.messages, 40);
-  assert.equal(dialog.subThreads(), "including 1 sub-thread");
+  assert.equal(dialog.chat.state, "confirm");
+  assert.equal(dialog.chat.counts.messages, 40);
+  assert.equal(dialog.subThreads(dialog.chat), "including 1 sub-thread");
+  // Without the workplace's command the dialog is LibreChat's alone.
+  assert.equal(dialog.work.offered, false);
+  assert.equal(dialog.choosable(), false);
   assert.deepEqual(sent.map((r) => [r.method, r.url]), [["GET", CHATS]]);
 
   await dialog.submit();
   assert.deepEqual(sent[1], { method: "POST", url: `${CHATS}/clear`, body: { confirmed: true } });
-  assert.equal(dialog.phase, "running");
-  assert.equal(dialog.jobId, "j-5");
+  assert.equal(dialog.chat.state, "running");
+  assert.equal(dialog.chat.jobId, "j-5");
+  assert.equal(dialog.canDelete(), false);
   // Still running: asked again later.
   assert.equal(timers.length, 1);
   assert.equal(timers[0][1], 2000);
@@ -288,8 +301,9 @@ test("a cleared history is told; a failed one keeps its counts and links the log
   await ok.open({ id: "u 1", username: "anna" });
   await ok.submit();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(ok.phase, "done");
-  assert.equal(ok.filesFailed(), "2 files could not be removed.");
+  assert.equal(ok.chat.state, "done");
+  assert.equal(ok.chat.removed, true);
+  assert.equal(ok.filesFailed(ok.chat), "2 files could not be removed.");
   assert.deepEqual(done.shown, [["success", "The chats of <b>anna</b> were cleared."]]);
 
   const bad = setup({
@@ -301,9 +315,11 @@ test("a cleared history is told; a failed one keeps its counts and links the log
   await failed.open({ id: "u 1", username: "<b>x</b>" });
   await failed.submit();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(failed.phase, "failed");
-  assert.equal(failed.error, "LibreChat is not running.");
-  assert.equal(failed.counts.messages, 40);
+  assert.equal(failed.chat.state, "failed");
+  assert.equal(failed.chat.error, "LibreChat is not running.");
+  // What the dry run found stays, and is not called removed.
+  assert.equal(failed.chat.counts.messages, 40);
+  assert.equal(failed.chat.removed, false);
   assert.equal(bad.shown[0][0], "error");
   assert.ok(bad.shown[0][1].includes("&lt;b&gt;x&lt;/b&gt;"));
   assert.ok(bad.shown[0][1].includes('href="/jobs/j-6"'));
@@ -315,8 +331,9 @@ test("a refused dry run or deletion is shown in the dialog, and nothing is delet
   });
   const dialog = mount(dialogs.clearChats());
   await dialog.open({ id: "u 1", username: "anna" });
-  assert.equal(dialog.phase, "failed");
-  assert.equal(dialog.error, "This account has no email address.");
+  assert.equal(dialog.chat.state, "failed");
+  assert.equal(dialog.chat.error, "This account has no email address.");
+  assert.equal(dialog.canDelete(), false);
   assert.equal(sent.length, 1);
 
   const refused = setup({
@@ -326,8 +343,8 @@ test("a refused dry run or deletion is shown in the dialog, and nothing is delet
   const other = mount(refused.dialogs.clearChats());
   await other.open({ id: "u 1", username: "anna" });
   await other.submit();
-  assert.equal(other.phase, "confirm");
-  assert.equal(other.error, "Busy.");
+  assert.equal(other.chat.state, "confirm");
+  assert.equal(other.chat.error, "Busy.");
   assert.equal(other.busy, false);
 });
 
@@ -343,5 +360,132 @@ test("a dialog opened again ignores the answer meant for the one before", async 
   release({ ok: true, data: { counts: COUNTS } });
   await first;
   assert.equal(dialog.username, "ben");
-  assert.equal(dialog.counts.messages, 7);
+  assert.equal(dialog.chat.counts.messages, 7);
+});
+
+// With the workplace's `work clear-history`: two histories, each counted, chosen, deleted by a job
+// of its own and reported on its own.
+const WORK = "/api/v1/users/u%201/work-history";
+const WORK_COUNTS = { conversations: 5, sub_threads: 0, messages: 90, files: 1, shared_links: 0, tool_calls: 4, files_failed: 0, skipped: 0, empty: false };
+const BOTH = { id: "u 1", username: "anna", chat: true, work: true };
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test("with both histories each is counted, and both chosen ones are deleted", async () => {
+  const { dialogs, sent, shown } = setup({
+    [`GET ${WORK}`]: { ok: true, data: { counts: WORK_COUNTS } },
+    [`GET ${CHATS}`]: { ok: true, data: { counts: COUNTS } },
+    [`POST ${WORK}/clear`]: { ok: true, data: { job_id: "w-1" } },
+    [`POST ${CHATS}/clear`]: { ok: true, data: { job_id: "c-1" } },
+    [`GET ${WORK}/jobs/w-1`]: { ok: true, data: { status: "succeeded", counts: WORK_COUNTS } },
+    [`GET ${CHATS}/jobs/c-1`]: { ok: true, data: { status: "succeeded", counts: COUNTS } },
+  });
+  const dialog = mount(dialogs.clearChats());
+  await dialog.open(BOTH);
+  assert.equal(dialog.choosable(), true);
+  assert.equal(dialog.work.counts.messages, 90);
+  assert.equal(dialog.chat.counts.messages, 40);
+  assert.equal(dialog.canDelete(), true);
+  assert.equal(dialog.cancellable(), true);
+
+  await dialog.submit();
+  await flush();
+  assert.deepEqual(
+    sent.filter((r) => r.method === "POST").map((r) => [r.url, r.body]),
+    [[`${WORK}/clear`, { confirmed: true }], [`${CHATS}/clear`, { confirmed: true }]],
+  );
+  assert.deepEqual([dialog.work.state, dialog.chat.state], ["done", "done"]);
+  assert.equal(dialog.cancellable(), false);
+  assert.deepEqual(shown, [
+    ["success", "The workplace history of anna was cleared."],
+    ["success", "The LibreChat chats of anna were cleared."],
+  ]);
+});
+
+test("only the chosen history is deleted, and the other can still be", async () => {
+  const { dialogs, sent } = setup({
+    [`GET ${WORK}`]: { ok: true, data: { counts: WORK_COUNTS } },
+    [`GET ${CHATS}`]: { ok: true, data: { counts: COUNTS } },
+    [`POST ${WORK}/clear`]: { ok: true, data: { job_id: "w-1" } },
+    [`GET ${WORK}/jobs/w-1`]: { ok: true, data: { status: "succeeded", counts: WORK_COUNTS } },
+  });
+  const dialog = mount(dialogs.clearChats());
+  await dialog.open(BOTH);
+  dialog.chat.chosen = false;
+  assert.equal(dialog.anyChosen(), true);
+  await dialog.submit();
+  await flush();
+  assert.deepEqual(sent.filter((r) => r.method === "POST").map((r) => r.url), [`${WORK}/clear`]);
+  assert.deepEqual([dialog.work.state, dialog.chat.state], ["done", "confirm"]);
+  assert.equal(dialog.canDelete(), true);
+  assert.equal(dialog.anyChosen(), false);
+});
+
+test("a failure of one deletion is said, and the other result stays", async () => {
+  const { dialogs, shown } = setup({
+    [`GET ${WORK}`]: { ok: true, data: { counts: WORK_COUNTS } },
+    [`GET ${CHATS}`]: { ok: true, data: { counts: COUNTS } },
+    [`POST ${WORK}/clear`]: { ok: true, data: { job_id: "w-1" } },
+    [`POST ${CHATS}/clear`]: { ok: true, data: { job_id: "c-1" } },
+    [`GET ${WORK}/jobs/w-1`]: { ok: true, data: { status: "failed", counts: null, error: "The workplace is not running." } },
+    [`GET ${CHATS}/jobs/c-1`]: { ok: true, data: { status: "succeeded", counts: COUNTS } },
+  });
+  const dialog = mount(dialogs.clearChats());
+  await dialog.open(BOTH);
+  await dialog.submit();
+  await flush();
+  assert.equal(dialog.work.state, "failed");
+  assert.equal(dialog.work.error, "The workplace is not running.");
+  assert.equal(dialog.work.removed, false);
+  assert.equal(dialog.chat.state, "done");
+  assert.equal(dialog.chat.error, "");
+  assert.equal(dialog.chat.removed, true);
+  assert.deepEqual(shown.map(([type]) => type), ["error", "success"]);
+  assert.equal(
+    shown[0][1],
+    'The workplace history of anna could not be cleared. <a class="underline" href="/jobs/w-1">View log</a>',
+  );
+});
+
+test("a history that cannot be counted leaves the other one to be cleared", async () => {
+  const { dialogs, sent } = setup({
+    [`GET ${WORK}`]: { ok: true, data: { counts: WORK_COUNTS } },
+    [`GET ${CHATS}`]: { ok: false, error: "LibreChat has no user with this address." },
+    [`POST ${WORK}/clear`]: { ok: false, error: "Busy." },
+  });
+  const dialog = mount(dialogs.clearChats());
+  await dialog.open(BOTH);
+  assert.equal(dialog.chat.error, "LibreChat has no user with this address.");
+  assert.equal(dialog.canDelete(), true);
+  await dialog.submit();
+  assert.deepEqual(sent.filter((r) => r.method === "POST").map((r) => r.url), [`${WORK}/clear`]);
+  assert.equal(dialog.work.state, "confirm");
+  assert.equal(dialog.work.error, "Busy.");
+  assert.equal(dialog.busy, false);
+});
+
+test("the workplace alone works without the chat, and says which conversations it keeps", async () => {
+  const skipping = { ...WORK_COUNTS, skipped: 2 };
+  const { dialogs, sent } = setup({
+    [`GET ${WORK}`]: { ok: true, data: { counts: skipping } },
+    [`POST ${WORK}/clear`]: { ok: true, data: { job_id: "w-1" } },
+    [`GET ${WORK}/jobs/w-1`]: { ok: true, data: { status: "succeeded", counts: { ...skipping, skipped: 1 } } },
+  });
+  const dialog = mount(dialogs.clearChats());
+  await dialog.open({ id: "u 1", username: "anna", chat: false, work: true });
+  assert.deepEqual(sent.map((r) => r.url), [WORK]);
+  assert.equal(dialog.choosable(), false);
+  assert.equal(dialog.skipped(dialog.work), "2 conversations would be kept.");
+  await dialog.submit();
+  await flush();
+  assert.equal(dialog.skipped(dialog.work), "1 conversation was kept.");
+});
+
+test("with only conversations in use there is nothing to delete, which is not an empty history", async () => {
+  const none = { ...WORK_COUNTS, conversations: 0, messages: 0, files: 0, tool_calls: 0, skipped: 1, empty: true };
+  const { dialogs } = setup({ [`GET ${WORK}`]: { ok: true, data: { counts: none } } });
+  const dialog = mount(dialogs.clearChats());
+  await dialog.open({ id: "u 1", username: "anna", chat: false, work: true });
+  assert.equal(dialog.canDelete(), false);
+  assert.equal(dialog.nothingToClear(dialog.work), false);
+  assert.equal(dialog.skipped(dialog.work), "1 conversation would be kept.");
 });
