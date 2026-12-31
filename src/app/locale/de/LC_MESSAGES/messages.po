@@ -5772,8 +5772,8 @@ msgstr "Gelöschte Daten lassen sich nicht zurückholen."
 msgid "Switch off"
 msgstr "Ausschalten"
 
-msgid "LibreChat is recreated without the functions of the RAG system. The documents folder is never deleted. Docling goes off with it and has to be switched on again separately. Until then, the ingester refuses jobs that read with Docling, and changes to the jobs do not take effect."
-msgstr "LibreChat wird ohne die Funktionen des RAG-Systems neu angelegt. Der Dokumentenordner wird nie gelöscht. Docling geht mit aus und muss danach eigens wieder eingeschaltet werden. Bis dahin lehnt der Ingester Jobs ab, die mit Docling lesen, und Änderungen an den Jobs greifen nicht."
+msgid "LibreChat is recreated without the functions of the RAG system. The documents folder is never deleted. Docling goes off with it and has to be switched on again separately. If a job reads with Docling, the ingester refuses it until then and does not apply changes to other jobs either."
+msgstr "LibreChat wird ohne die Funktionen des RAG-Systems neu angelegt. Der Dokumentenordner wird nie gelöscht. Docling geht mit aus und muss danach eigens wieder eingeschaltet werden. Liest ein Job mit Docling, lehnt der Ingester ihn bis dahin ab und übernimmt auch Änderungen an anderen Jobs nicht."
 
 msgid "Keycloak loses the mail server it was given, so password mails and “email a link” stop working. The server settings can stay for later."
 msgstr "Keycloak verliert den ihm übergebenen Mailserver, deshalb funktionieren Passwort-Mails und „Link per E-Mail senden“ nicht mehr. Die Server-Einstellungen können für später erhalten bleiben."
