@@ -1679,6 +1679,19 @@ def test_switching_docling_off_stops_it_and_recreates_the_ingester(
     ]
 
 
+def test_a_job_set_to_docling_after_the_request_keeps_docling_on(
+    tmp_path: Path, run: _Run
+) -> None:
+    config = _config(tmp_path, "nginx,rag,rag-docling")
+    queued = _off(config, "rag-docling")
+    catalog = Path(config) / "ai" / "rag" / "catalog" / "jobs.yaml"
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text("jobs:\n- id: scans\n  extraction: {engine: docling}\n", encoding="utf-8")
+    with pytest.raises(svc.SetupRefusedError, match="scans"):
+        _go(queued, _context(tmp_path))
+    assert run.steps == []
+
+
 def test_switching_the_rag_system_off_stops_docling_with_it(tmp_path: Path, run: _Run) -> None:
     config = _config(tmp_path, "nginx,rag,rag-docling")
     _go(_off(config, "rag"), _context(tmp_path))

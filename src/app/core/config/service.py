@@ -517,10 +517,13 @@ def disable_callback(
     async def _callback(ctx: JobContext) -> None:
         skipped: list[str] = []
         # Before anything is stopped: the gateway may have been switched on the host since the
-        # job was queued, and `setup` would only refuse after the containers are gone.
+        # job was queued, and `setup` would only refuse after the containers are gone. A RAG job
+        # may have been set to Docling meanwhile.
         await gateway_switch.settle(config_dir)
         try:
             modules.refuse_active_gateway(module, config_dir)
+            if module == "rag-docling":
+                modules.refuse_docling_in_use(config_dir)
         except modules.ModuleError as exc:
             raise SetupRefusedError(str(exc)) from exc
         # Stopped while the profile is still active: once `setup` has removed it, Compose no
