@@ -330,6 +330,11 @@ TRUNCATION_MARKER = "... [truncated]"
 # The dry run counts documents in LibreChat's database; it answers within seconds even for a
 # long history, so a minute is ample and still ends a request that hangs on a paused container.
 HISTORY_COUNT_TIMEOUT_SECONDS = 60.0
+# `work clear-history` (papAIa core 1.16.0) is the same pair for a person's conversations in the
+# workplace. Its dry run first asks Keycloak for the account of the address, on some
+# installations from a one-off container that waits up to a minute for Keycloak, so it is
+# given longer.
+WORK_HISTORY_COUNT_TIMEOUT_SECONDS = 180.0
 MAX_HISTORY_EMAIL_LENGTH = 254
 
 ADDON_NAME_PATTERN = r"^[a-z0-9][a-z0-9-]{0,31}$"
@@ -434,9 +439,29 @@ async def count_chat_history(
     and kept out of ALLOWED_PY_COMMANDS: the same command without the flag is the deletion.
     Returns the exit code, stdout (the counts) and stderr (an `ERROR:` line); a child that
     outlives `limit` is killed (CtlError, exit code `TIMEOUT_EXIT_CODE`)."""
+    return await _count_history(
+        "librechat-clear-history", email, workspace_dir, config_dir, limit
+    )
+
+
+async def count_work_history(
+    *,
+    email: str,
+    workspace_dir: str,
+    config_dir: str,
+    limit: float = WORK_HISTORY_COUNT_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
+    """What `work clear-history --dry-run` would remove for one account; as
+    `count_chat_history`, always with `--dry-run` and in no allowlist."""
+    return await _count_history("work-clear-history", email, workspace_dir, config_dir, limit)
+
+
+async def _count_history(
+    command: str, email: str, workspace_dir: str, config_dir: str, limit: float
+) -> tuple[int, str, str]:
     address = history_email(email)
     return await _run_py(
-        command="librechat-clear-history",
+        command=command,
         workspace_dir=workspace_dir,
         config_dir=config_dir,
         extra_flags=[f"--email={address}", "--dry-run"],
@@ -455,11 +480,28 @@ async def clear_chat_history(
     The deletion itself, without the core's own prompt: the caller has had the dry run
     confirmed. CtlError carries papaia-ctl's exit code (1 also when some files could not be
     removed from storage; the counts are printed all the same)."""
+    return _clear_history("librechat", email, workspace_dir, config_dir)
+
+
+async def clear_work_history(
+    *,
+    email: str,
+    workspace_dir: str,
+    config_dir: str,
+) -> AsyncGenerator[str, None]:
+    """Yield output lines from ``papaia-ctl work clear-history <email> -y``, the deletion in the
+    workplace; as `clear_chat_history`, only after its dry run was confirmed."""
+    return _clear_history("work", email, workspace_dir, config_dir)
+
+
+def _clear_history(
+    verb: str, email: str, workspace_dir: str, config_dir: str
+) -> AsyncGenerator[str, None]:
     address = history_email(email)
     cmd: list[str] = [
         "bash",
         str(papaia_ctl_path(workspace_dir)),
-        "librechat",
+        verb,
         "clear-history",
         address,
         "-y",

@@ -482,16 +482,19 @@ class UsersService:
 
     # -- chat history ---------------------------------------------------------------------
 
-    async def chat_identity(self, user_id: str) -> tuple[str, str]:
-        """The username and the e-mail address LibreChat knows the account by.
+    async def chat_identity(self, user_id: str, *, no_address: str = "") -> tuple[str, str]:
+        """The username and the e-mail address the core finds the account's history by.
 
-        LibreChat signs its users in through Keycloak and finds them by e-mail address, so an
-        account without one has no history the core could find."""
+        LibreChat signs its users in through Keycloak and knows them by e-mail address, and
+        the workplace's command looks the account up by it, so an account without one has no
+        history the core could find. `no_address` words that for another service than
+        LibreChat."""
         user = await self._client.get_user(user_id)
         email = _text(user.get("email"))
         if not email:
             raise InvalidInput(
-                gettext(
+                no_address
+                or gettext(
                     "This account has no email address, so LibreChat cannot find its chats."
                 )
             )
