@@ -386,7 +386,10 @@ def test_the_operator_files_the_dialog_names_are_the_ones_the_core_deletes(
 def test_the_addons_that_block_the_rag_system_are_the_ones_the_core_names(
     core: dict[str, ModuleType],
 ) -> None:
-    assert set(modules.RAG_CONFLICTING_ADDONS) == set(core["resolve"]._RAG_CONFLICTING_ADDONS)  # noqa: SLF001
+    resolve = core["resolve"]
+    # Public since papAIa 1.16.0, underscored before.
+    named = getattr(resolve, "RAG_CONFLICTING_ADDONS", None) or resolve._RAG_CONFLICTING_ADDONS  # noqa: SLF001
+    assert set(modules.RAG_CONFLICTING_ADDONS) == set(named)
 
 
 def _seconds(value: object) -> float:
