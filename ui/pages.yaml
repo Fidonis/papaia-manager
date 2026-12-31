@@ -61,6 +61,19 @@ pages:
     needs_neighbours: true
     person: anna
   - module: manager
+    path: /models/manage
+    title_key: manager.model_config
+    nav_group: manager.extensions
+    kinds: [tabelle, formular]
+    needs_neighbours: true
+    person: nora
+  - module: manager
+    path: /models/manage/edit
+    title_key: manager.model_config_edit
+    kinds: [formular]
+    needs_neighbours: true
+    person: nora
+  - module: manager
     path: /addons
     title_key: manager.addons
     nav_group: manager.extensions

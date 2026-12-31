@@ -79,7 +79,7 @@ def _refusal(status: int) -> str:
     if status == 404:
         return _(
             "Nothing was found at this address, or the server does not know this model. "
-            "Check the address (often it ends in /v1) and the model name."
+            "Check the address (often it ends in v1) and the model name."
         )
     if status in (400, 422):
         return _("The server refused the request. Check the model name and the type.")
@@ -128,7 +128,7 @@ async def probe(
             False,
             _(
                 "The server answered, but not like a model API. Check the address (often it "
-                "ends in /v1)."
+                "ends in v1)."
             ),
             status,
         )

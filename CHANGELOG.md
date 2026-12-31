@@ -12,6 +12,14 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+### Added
+- The page **Models** lets people with the role `agentgateway-editor` add, change and remove the
+  models of agentgateway with their prices and provider key, choose the default models, test a
+  connection and approve a waiting change. It needs a core with the `model-config-*` commands
+  (#378).
+- Models & Usage shows prices and spend of agentgateway in the currency of the installation, which
+  Settings > Installation sets (#378).
+
 ## [1.14.1] - 2026-12-30
 
 Manager 1.14.1 closes seven known vulnerabilities in the Docker Compose plugin of the image, corrects

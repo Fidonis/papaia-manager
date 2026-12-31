@@ -320,7 +320,7 @@ def test_the_form_of_a_model_says_that_a_key_is_stored_and_never_shows_it(
     assert "A key is stored." in page.text and _STORED not in page.text
     assert 'value="0.15"' in page.text and 'value="org/large"' in page.text
     assert 'readonly' in page.text
-    assert "Price per 1M tokens in USD" in page.text
+    assert 'Price per 1M tokens (in / out) <span class="font-mono">USD</span>' in page.text
     assert "Information for use within the organisation" in page.text  # what a class means
 
 

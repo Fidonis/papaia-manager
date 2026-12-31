@@ -36,8 +36,8 @@
 
   <div class="space-y-1">
     <label for="model-url" class="text-sm font-medium">{% trans %}Address{% endtrans %}</label>
-    <input id="model-url" type="url" maxlength="2048" class="input input-bordered w-full" value="{{ entry.url or '' }}" placeholder="https://api.example.com/v1" aria-describedby="model-url-help">
-    <p id="model-url-help" class="text-xs text-pk-text-muted">{% trans %}The API address of an OpenAI-compatible server, often ending in /v1. A server outside the installation is confirmed before the change.{% endtrans %}</p>
+    <input id="model-url" type="url" maxlength="2048" class="input input-bordered w-full" value="{{ entry.url or '' }}" aria-describedby="model-url-help">
+    <p id="model-url-help" class="text-xs text-pk-text-muted">{% trans %}The API address of an OpenAI-compatible server, often ending in v1. A server outside the installation is confirmed before the change.{% endtrans %}</p>
     {{ field_error("url") }}
   </div>
 
@@ -62,7 +62,7 @@
     <div class="space-y-1">
       <label for="model-context" class="text-sm font-medium">{% trans %}Context window{% endtrans %}</label>
       <input id="model-context" type="text" inputmode="numeric" maxlength="12" class="input input-bordered w-full" value="{{ entry.context or '' }}" aria-describedby="model-context-help">
-      <p id="model-context-help" class="text-xs text-pk-text-muted">{% trans %}Tokens the model reads at once. Empty: not named.{% endtrans %}</p>
+      <p id="model-context-help" class="text-xs text-pk-text-muted">{% trans %}The most the model reads at once. Empty: not named.{% endtrans %}</p>
       {{ field_error("context") }}
     </div>
   </div>
@@ -97,7 +97,7 @@
       </label>
       {% endfor %}
     </div>
-    <p class="text-xs text-pk-text-muted">{% trans %}What the model can do, such as calling tools. Modules that need a feature only use models that name it.{% endtrans %}</p>
+    <p class="text-xs text-pk-text-muted">{% trans %}What the model can do, such as calling functions. Modules that need a feature only use models that name it.{% endtrans %}</p>
     {{ field_error("features") }}
   </fieldset>
 
@@ -118,7 +118,7 @@
   </div>
 
   <fieldset class="space-y-1">
-    <legend class="text-sm font-medium">{% trans currency=currency %}Price per 1M tokens in {{ currency }}{% endtrans %}</legend>
+    <legend class="text-sm font-medium">{% trans %}Price per 1M tokens (in / out){% endtrans %} <span class="font-mono">{{ currency }}</span></legend>
     <div class="grid gap-4 sm:grid-cols-2">
       <div class="space-y-1">
         <label for="model-price-input" class="text-xs">{% trans %}Input tokens{% endtrans %}</label>
@@ -138,7 +138,7 @@
   <p id="model-test-result" class="text-sm" role="status"></p>
   <div class="flex flex-wrap gap-2">
     <button type="submit" class="btn btn-primary btn-sm">{% trans %}Save{% endtrans %}</button>
-    <button type="button" id="model-test" class="btn btn-outline btn-sm">{% trans %}Test connection{% endtrans %}</button>
+    <button type="button" id="model-test" class="btn btn-outline btn-sm">{% trans %}Test model{% endtrans %}</button>
     <a href="/models/manage" class="btn btn-ghost btn-sm">{% trans %}Cancel{% endtrans %}</a>
   </div>
   <p class="text-xs text-pk-text-muted">{% trans %}The test sends a short invented text to the address, with the key, and saves nothing.{% endtrans %}</p>

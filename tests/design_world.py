@@ -23,6 +23,7 @@ import fake_audit
 import fake_memory
 import yaml
 from fake_keycloak import TOKEN, FakeKeycloak
+from fake_model_core import FakeModelCore
 from fastapi import FastAPI
 from itsdangerous import TimestampSigner
 
@@ -37,11 +38,14 @@ ROLES = ("admin", "user", "papaia-admin")
 # confirms requests for information and erasure, so the page "Data subject requests" is hers.
 # Mira edits the memory of the company and of teams (`memory-editor`) and may look persons up
 # (`papaia-admin`), but is no administrator of the manager.
+# Nora is an administrator who also manages the models of the gateway (`agentgateway-editor`):
+# the page "Models" needs that role of its own.
 PERSONS: dict[str, tuple[str, ...]] = {
     "anna": ROLES,
     "emil": ("user", "papaia-auditor"),
     "erika": ("user", "papaia-confirm"),
     "mira": ("user", "papaia-admin", "memory-editor"),
+    "nora": ("admin", "user", "agentgateway-editor"),
 }
 CSRF = "design-check-csrf-token-0001"
 # Values for the placeholders of ui/pages.yaml. The pages behind them render the state of
@@ -77,6 +81,9 @@ def make_world(root: Path, *, rag_catalog: bool = False) -> tuple[Path, Path]:
     workspace = root / "workspace"
     config.mkdir(parents=True, exist_ok=True)
     workspace.mkdir(parents=True, exist_ok=True)
+    # A core that manages the models of the gateway, so the page "Models" is offered; what it
+    # shows comes from the stand-in of stand_ins().
+    FakeModelCore.workspace(workspace)
     # The core's own file: the profile switch the RAG pages hang off, and the host the
     # dashboard's tiles link to (a reserved name that resolves nowhere).
     (config / ".env").write_text(
@@ -335,6 +342,7 @@ def stand_ins(app: FastAPI) -> FakeKeycloak:
     from app.core.module_audit import ModuleAuditService
     from app.routers.ui_access_report import get_report_service, get_subject_token
     from app.routers.ui_memory import memory_token
+    from app.routers.ui_model_config import get_model_show
     from app.routers.ui_module_audit import get_module_audit_service, get_module_audit_subject
     from app.routers.ui_person_requests import person_token
     from app.routers.users_deps import get_keycloak_transport, get_user_token
@@ -365,6 +373,13 @@ def stand_ins(app: FastAPI) -> FakeKeycloak:
         )
     )
     app.dependency_overrides[memory_token] = lambda: TOKEN
+
+    models = FakeModelCore()
+
+    async def show(_paths: object) -> dict[str, Any]:
+        return models.document()
+
+    app.dependency_overrides[get_model_show] = lambda: show
 
     audit = fake_audit.FakeAudit()
     report = ReportService(

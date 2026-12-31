@@ -153,6 +153,7 @@ def named() -> dict[str, tuple[str, str]]:
             auditor=True,
             confirmer=True,
             memory=True,
+            models=True,
         ),
         lambda text: text,
     )

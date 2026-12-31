@@ -18,13 +18,13 @@
 
 <dialog id="model-review" class="modal">
   <div class="modal-box">
-    <h3 class="text-lg font-bold">{% trans %}Review the change{% endtrans %}</h3>
+    <h3 class="text-lg font-bold">{% trans %}Apply this change?{% endtrans %}</h3>
     <ul id="model-review-changes" class="mt-3 list-disc pl-5 text-sm break-words"></ul>
     <ul id="model-review-warnings" class="mt-3 space-y-1 text-sm text-warning"></ul>
     <div class="mt-3 space-y-2 text-sm">
       <p id="model-review-key" class="hidden">{% trans %}The new key is stored on the host. It is never shown.{% endtrans %}</p>
       <p id="model-review-reindex" class="hidden font-medium text-warning">{% trans %}Another model will embed from now on: documents that are already indexed have to be indexed again.{% endtrans %}</p>
-      <p id="model-review-comments" class="hidden">{% trans %}Comments in models.yaml are dropped at these entries:{% endtrans %} <span id="model-review-comment-names" class="font-mono"></span></p>
+      <p id="model-review-comments" class="hidden">{% trans %}Comments in the model file are dropped at these entries:{% endtrans %} <span id="model-review-comment-names" class="font-mono"></span></p>
       <p id="model-review-restart">{% trans %}Applying starts the model gateway again: requests that are running fail.{% endtrans %}</p>
       <p id="model-review-chat" class="hidden">{% trans %}The chat starts again as well, so that it follows the new list.{% endtrans %}</p>
       <p id="model-review-four-eyes" class="hidden font-medium">{% trans %}The four-eyes principle is on: nothing changes until another person with this role approves.{% endtrans %}</p>

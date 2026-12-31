@@ -6,6 +6,7 @@ to `/api/v1/model-config`. A stored key is never read here, only whether there i
 """
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
@@ -37,7 +38,7 @@ _TYPES = {
 }
 _ORIGINS = {
     "operator": N_("Own"),
-    "overlay": N_("LiteLLM overlay"),
+    "overlay": N_("Overlay"),
     "addon": N_("Add-on"),
     "papaia": "papAIa",
 }
@@ -143,11 +144,22 @@ def _pending(shown: dict[str, Any], user: OIDCClaims) -> dict[str, Any] | None:
     }
 
 
-async def _shown(settings: Settings) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+Show = Callable[[model_config.Paths], Awaitable[dict[str, Any]]]
+
+
+def get_model_show() -> Show:
+    """Where the pages read the models from; the stand-in world of the page checks answers
+    with its own."""
+    return model_config.show
+
+
+async def _shown(
+    settings: Settings, show: Show
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """What the core shows, else why there is nothing to show."""
     paths = model_config.Paths(settings.papaia_workspace_dir, settings.papaia_config_dir)
     try:
-        return await model_config.show(paths), {"unsupported": False, "problem": ""}
+        return await show(paths), {"unsupported": False, "problem": ""}
     except model_config.UnsupportedError:
         return None, {"unsupported": True, "problem": ""}
     except model_config.ModelConfigError as exc:
@@ -173,8 +185,9 @@ async def model_config_page(
     request: Request,
     user: ModelEditor,
     settings: Annotated[Settings, Depends(get_settings)],
+    show: Annotated[Show, Depends(get_model_show)],
 ) -> HTMLResponse:
-    shown, context = await _shown(settings)
+    shown, context = await _shown(settings, show)
     if shown is not None:
         currency = str(shown.get("currency") or "USD")
         waiting = {
@@ -203,9 +216,10 @@ async def model_config_form(
     request: Request,
     user: ModelEditor,
     settings: Annotated[Settings, Depends(get_settings)],
+    show: Annotated[Show, Depends(get_model_show)],
     name: str = "",
 ) -> HTMLResponse:
-    shown, context = await _shown(settings)
+    shown, context = await _shown(settings, show)
     if shown is not None:
         entry: dict[str, Any] = {}
         if name:

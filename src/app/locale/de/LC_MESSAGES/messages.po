@@ -1259,9 +1259,6 @@ msgid_plural "%(count)s models without a price"
 msgstr[0] "%(count)s Modell ohne Preis"
 msgstr[1] "%(count)s Modelle ohne Preis"
 
-msgid "USD, as LiteLLM prices it"
-msgstr "USD, wie LiteLLM es berechnet"
-
 #, python-format
 msgid "%(count)s failed"
 msgstr "%(count)s fehlgeschlagen"
@@ -8529,9 +8526,6 @@ msgstr "Alle Modelle"
 msgid "Price per million tokens, input / output: %(price)s"
 msgstr "Preis pro Million Tokens, Eingabe / Ausgabe: %(price)s"
 
-msgid "LiteLLM has no price for this model, so its spend is always $0.00."
-msgstr "LiteLLM kennt für dieses Modell keinen Preis, daher betragen die Kosten immer $0.00."
-
 msgid "LiteLLM does not serve this model any more; the figures are what it consumed."
 msgstr "LiteLLM stellt dieses Modell nicht mehr bereit; die Zahlen zeigen, was es verbraucht hat."
 
@@ -14761,9 +14755,6 @@ msgstr "Seit der Sicherung in der Oberfläche des Gateways angelegte Schlüssel 
 msgid "Keys and request log"
 msgstr "Schlüssel und aufgezeichnete Anfragen"
 
-msgid "USD, as agentgateway records it"
-msgstr "USD, wie agentgateway es erfasst"
-
 #, python-format
 msgid "%(count)s model without a recorded cost"
 msgid_plural "%(count)s models without a recorded cost"
@@ -14980,3 +14971,369 @@ msgstr "Die Verbindungsverwaltung hat die Verbindung ohne Antwort geschlossen. F
 
 msgid "The connection registry did not accept the sign-in the manager passed on. An administrator checks whether the registry admits papaia-manager."
 msgstr "Die Verbindungsverwaltung hat die vom Manager weitergegebene Anmeldung nicht akzeptiert. Ein Administrator prüft, ob sie papaia-manager zulässt."
+
+msgid "this command takes a request file"
+msgstr "dieser Befehl braucht eine Anfragedatei"
+
+msgid "this command takes the id of a change"
+msgstr "dieser Befehl braucht die Kennung einer Änderung"
+
+msgid "this command takes no argument"
+msgstr "dieser Befehl nimmt kein Argument an"
+
+msgid "this command takes no account"
+msgstr "dieser Befehl nimmt kein Konto an"
+
+msgid "this command takes no key"
+msgstr "dieser Befehl nimmt keinen Schlüssel an"
+
+msgid "Enter a currency code of three letters, such as EUR."
+msgstr "Geben Sie einen Währungscode aus drei Buchstaben ein, zum Beispiel EUR."
+
+msgid "This value is not accepted."
+msgstr "Dieser Wert wird nicht angenommen."
+
+msgid "The core did not accept the request."
+msgstr "Der Core hat die Anfrage nicht angenommen."
+
+msgid "This name is used twice."
+msgstr "Dieser Name wird zweimal verwendet."
+
+msgid "Another layer (an overlay, an add-on or papAIa) has a model of this name."
+msgstr "Eine andere Ebene (ein Overlay, ein Add-on oder papAIa) hat ein Modell dieses Namens."
+
+msgid "There is no entry of your own with this name."
+msgstr "Es gibt keinen eigenen Eintrag mit diesem Namen."
+
+msgid "This model is not one of your own and can't be changed here."
+msgstr "Dieses Modell ist kein eigenes und kann hier nicht geändert werden."
+
+msgid "This server is outside the installation and not yet confirmed."
+msgstr "Dieser Server liegt außerhalb der Installation und ist noch nicht bestätigt."
+
+msgid "No further server can be confirmed."
+msgstr "Es kann kein weiterer Server bestätigt werden."
+
+msgid "This key can't be sent to this address."
+msgstr "Dieser Schlüssel kann nicht an diese Adresse gesendet werden."
+
+msgid "The stored key serves another address. Enter the key again to send it to this one."
+msgstr "Der gespeicherte Schlüssel gehört zu einer anderen Adresse. Geben Sie ihn erneut ein, damit er an diese gesendet wird."
+
+msgid "Enter the key of the provider."
+msgstr "Geben Sie den Schlüssel des Anbieters ein."
+
+msgid "The key must be one word of printable characters, without quotes or $."
+msgstr "Der Schlüssel muss ein Wort aus druckbaren Zeichen sein, ohne Anführungszeichen oder $."
+
+msgid "The active model gateway would leave this model out."
+msgstr "Das aktive Modell-Gateway würde dieses Modell auslassen."
+
+msgid "A module names this model. Change the module first."
+msgstr "Ein Modul nennt dieses Modell. Ändern Sie zuerst das Modul."
+
+msgid "The models were changed meanwhile. Reload the page and try again."
+msgstr "Die Modelle wurden inzwischen geändert. Laden Sie die Seite neu und versuchen Sie es erneut."
+
+msgid "Another change waits for a second person."
+msgstr "Eine andere Änderung wartet auf eine zweite Person."
+
+msgid "The person who asked for a change can't approve it."
+msgstr "Wer eine Änderung beantragt hat, kann sie nicht selbst freigeben."
+
+msgid "No change is waiting."
+msgstr "Es wartet keine Änderung."
+
+msgid "This change can't be taken back any more."
+msgstr "Diese Änderung kann nicht mehr zurückgenommen werden."
+
+msgid "The change could not be recorded, so nothing was changed."
+msgstr "Die Änderung konnte nicht protokolliert werden, daher wurde nichts geändert."
+
+msgid "The configuration can't be rendered with this change."
+msgstr "Mit dieser Änderung lässt sich die Konfiguration nicht erzeugen."
+
+msgid "Only one price is set: the other direction is counted as free."
+msgstr "Es ist nur ein Preis eingetragen: Die andere Richtung wird als kostenlos gezählt."
+
+msgid "A default names no model of the gateway."
+msgstr "Eine Standardzuordnung nennt kein Modell des Gateways."
+
+msgid "Comments in the model file are dropped."
+msgstr "Kommentare in der Modelldatei gehen verloren."
+
+msgid "This version of the core can't manage models in the browser."
+msgstr "Diese Version des Core kann Modelle nicht im Browser verwalten."
+
+msgid "The change was refused."
+msgstr "Die Änderung wurde abgelehnt."
+
+msgid "The core didn't answer in time."
+msgstr "Der Core hat nicht rechtzeitig geantwortet."
+
+msgid "The change is too large for one request."
+msgstr "Die Änderung ist zu groß für eine Anfrage."
+
+msgid "The change can't be handed to the core (%(value)s)."
+msgstr "Die Änderung kann nicht an den Core übergeben werden (%(value)s)."
+
+msgid "The server refused the key."
+msgstr "Der Server hat den Schlüssel abgelehnt."
+
+msgid "Nothing was found at this address, or the server does not know this model. Check the address (often it ends in v1) and the model name."
+msgstr "Unter dieser Adresse wurde nichts gefunden, oder der Server kennt dieses Modell nicht. Prüfen Sie die Adresse (oft endet sie auf v1) und den Modellnamen."
+
+msgid "The server refused the request. Check the model name and the type."
+msgstr "Der Server hat die Anfrage abgelehnt. Prüfen Sie den Modellnamen und den Typ."
+
+msgid "The provider limits requests at the moment. Try again later."
+msgstr "Der Anbieter begrenzt derzeit die Anfragen. Versuchen Sie es später erneut."
+
+msgid "The server redirects. Enter the address it redirects to."
+msgstr "Der Server leitet weiter. Geben Sie die Adresse ein, auf die er weiterleitet."
+
+msgid "The server failed (HTTP %(status)s)."
+msgstr "Der Server meldet einen Fehler (HTTP %(status)s)."
+
+msgid "The server did not answer in time."
+msgstr "Der Server hat nicht rechtzeitig geantwortet."
+
+msgid "The certificate of the server is not trusted."
+msgstr "Dem Zertifikat des Servers wird nicht vertraut."
+
+msgid "The server could not be reached."
+msgstr "Der Server war nicht erreichbar."
+
+msgid "The address could not be called."
+msgstr "Die Adresse konnte nicht aufgerufen werden."
+
+msgid "The server answered, but not like a model API. Check the address (often it ends in v1)."
+msgstr "Der Server hat geantwortet, aber nicht wie eine Modell-API. Prüfen Sie die Adresse (oft endet sie auf v1)."
+
+msgid "The connection works."
+msgstr "Die Verbindung funktioniert."
+
+msgid "%(currency)s, as LiteLLM prices it"
+msgstr "%(currency)s, wie LiteLLM es berechnet"
+
+msgid "%(currency)s, as agentgateway records it"
+msgstr "%(currency)s, wie agentgateway es erfasst"
+
+msgid "The model gateway did not start with the change, so the previous models were put back. (%(exc)s)"
+msgstr "Das Modell-Gateway ist mit der Änderung nicht gestartet, daher wurden die vorherigen Modelle wiederhergestellt. (%(exc)s)"
+
+msgid "The model gateway did not start with the change, and the change could not be taken back. The job log says why. (%(exc)s)"
+msgstr "Das Modell-Gateway ist mit der Änderung nicht gestartet, und die Änderung konnte nicht zurückgenommen werden. Das Log des Auftrags nennt den Grund. (%(exc)s)"
+
+msgid "The models are in use, but %(value)s%(value2)s"
+msgstr "Die Modelle sind in Verwendung, aber %(value)s%(value2)s"
+
+msgid "The core of this installation keeps no currency setting yet."
+msgstr "Der Core dieser Installation führt noch keine Währungseinstellung."
+
+msgid "Reranking"
+msgstr "Reranking"
+
+msgid "Own"
+msgstr "Eigenes"
+
+msgid "Add-on"
+msgstr "Add-on"
+
+msgid "Not set"
+msgstr "Nicht festgelegt"
+
+msgid "Structured answers"
+msgstr "Strukturierte Antworten"
+
+msgid "As the chat model"
+msgstr "Wie das Chat-Modell"
+
+msgid "Change waiting"
+msgstr "Änderung wartet"
+
+msgid "Key missing"
+msgstr "Schlüssel fehlt"
+
+msgid "In use"
+msgstr "In Verwendung"
+
+msgid "There is no such model to edit."
+msgstr "Es gibt kein solches Modell zum Bearbeiten."
+
+msgid "The models of the gateway. Your own can be added, changed and removed here; those of add-ons and of papAIa are shown."
+msgstr "Die Modelle des Gateways. Eigene können hier hinzugefügt, geändert und entfernt werden; die von Add-ons und von papAIa werden angezeigt."
+
+msgid "Add model"
+msgstr "Modell hinzufügen"
+
+msgid "A change waits for a second person"
+msgstr "Eine Änderung wartet auf eine zweite Person"
+
+msgid "Asked for by %(person)s at %(at)s."
+msgstr "Beantragt von %(person)s am %(at)s."
+
+msgid "Default model changed: %(role)s"
+msgstr "Standardmodell geändert: %(role)s"
+
+msgid "Server confirmed: %(server)s"
+msgstr "Server bestätigt: %(server)s"
+
+msgid "A new provider key"
+msgstr "Ein neuer Anbieterschlüssel"
+
+msgid "Another person with this role has to approve it. You can withdraw it."
+msgstr "Eine andere Person mit dieser Rolle muss sie freigeben. Sie können sie zurückziehen."
+
+msgid "Approve and apply"
+msgstr "Freigeben und anwenden"
+
+msgid "Features"
+msgstr "Fähigkeiten"
+
+msgid "no price"
+msgstr "kein Preis"
+
+msgid "Edit %(name)s"
+msgstr "%(name)s bearbeiten"
+
+msgid "Default models"
+msgstr "Standardmodelle"
+
+msgid "The model behind the names the modules ask for. Changing the embedding model means indexing the documents again."
+msgstr "Das Modell hinter den Namen, nach denen die Module fragen. Ein anderes Embedding-Modell bedeutet, die Dokumente neu zu indexieren."
+
+msgid "Default model changed: {role}"
+msgstr "Standardmodell geändert: {role}"
+
+msgid "Nothing to change."
+msgstr "Es gibt nichts zu ändern."
+
+msgid "Testing the connection…"
+msgstr "Die Verbindung wird getestet…"
+
+msgid "Edit model %(name)s"
+msgstr "Modell %(name)s bearbeiten"
+
+msgid "The four-eyes principle is on: another person with this role approves a change before it counts."
+msgstr "Das Vier-Augen-Prinzip ist aktiv: Eine andere Person mit dieser Rolle gibt eine Änderung frei, bevor sie gilt."
+
+msgid "The name applications ask for. It cannot be changed afterwards."
+msgstr "Der Name, nach dem Anwendungen fragen. Er kann nachträglich nicht geändert werden."
+
+msgid "The API address of an OpenAI-compatible server, often ending in v1. A server outside the installation is confirmed before the change."
+msgstr "Die API-Adresse eines OpenAI-kompatiblen Servers, oft mit v1 am Ende. Ein Server außerhalb der Installation wird vor der Änderung bestätigt."
+
+msgid "Model of the provider"
+msgstr "Modell des Anbieters"
+
+msgid "What the server calls the model. Empty: the name above."
+msgstr "So heißt das Modell beim Server. Leer: der Name oben."
+
+msgid "What the model does: answer, embed, rank, transcribe or speak."
+msgstr "Was das Modell tut: antworten, einbetten, ordnen, transkribieren oder sprechen."
+
+msgid "Context window"
+msgstr "Kontextfenster"
+
+msgid "The most the model reads at once. Empty: not named."
+msgstr "So viel liest das Modell höchstens auf einmal. Leer: nicht angegeben."
+
+msgid "Not named: the installation's default (usually internal)"
+msgstr "Nicht angegeben: der Standard der Installation (meist intern)"
+
+msgid "The most sensitive data this model may receive. Requests with data of a higher class are refused."
+msgstr "Die sensibelsten Daten, die dieses Modell erhalten darf. Anfragen mit Daten einer höheren Klasse werden abgelehnt."
+
+msgid "What the classes mean"
+msgstr "Was die Klassen bedeuten"
+
+msgid "What the model can do, such as calling functions. Modules that need a feature only use models that name it."
+msgstr "Was das Modell kann, zum Beispiel Funktionen aufrufen. Module, die eine Fähigkeit brauchen, nutzen nur Modelle, die sie nennen."
+
+msgid "Provider key"
+msgstr "Anbieterschlüssel"
+
+msgid "A key is stored. Leave empty to keep it, or enter the new one."
+msgstr "Ein Schlüssel ist gespeichert. Lassen Sie das Feld leer, um ihn zu behalten, oder geben Sie den neuen ein."
+
+msgid "No key is stored. Leave empty for a server that asks for none."
+msgstr "Es ist kein Schlüssel gespeichert. Lassen Sie das Feld leer, wenn der Server keinen verlangt."
+
+msgid "It is kept on the host and never shown."
+msgstr "Er wird auf dem Host aufbewahrt und nie angezeigt."
+
+msgid "Remove the key from this model"
+msgstr "Schlüssel von diesem Modell entfernen"
+
+msgid "Empty: no price, the model is not counted as free. 0: it costs nothing. A new price counts from the change on; recorded costs stay."
+msgstr "Leer: kein Preis, das Modell gilt nicht als kostenlos. 0: Es kostet nichts. Ein neuer Preis gilt ab der Änderung; erfasste Kosten bleiben."
+
+msgid "Test model"
+msgstr "Modell testen"
+
+msgid "The test sends a short invented text to the address, with the key, and saves nothing."
+msgstr "Der Test sendet einen kurzen erfundenen Text mit dem Schlüssel an die Adresse und speichert nichts."
+
+msgid "Manage models"
+msgstr "Modelle verwalten"
+
+msgid "Currency saved"
+msgstr "Währung gespeichert"
+
+msgid "Currency"
+msgstr "Währung"
+
+msgid "The currency model prices are entered and shown in. It is a label: nothing is converted, and recorded costs keep their numbers."
+msgstr "Die Währung, in der Modellpreise eingetragen und angezeigt werden. Sie ist eine Bezeichnung: Es wird nichts umgerechnet, und erfasste Kosten behalten ihre Zahlen."
+
+msgid "Currency code"
+msgstr "Währungscode"
+
+msgid "Three letters, such as EUR. Leave empty to use USD."
+msgstr "Drei Buchstaben, zum Beispiel EUR. Leer bedeutet USD."
+
+msgid "A server outside the installation"
+msgstr "Ein Server außerhalb der Installation"
+
+msgid "Requests and the key are sent to:"
+msgstr "Anfragen und der Schlüssel gehen an:"
+
+msgid "The server is added to the confirmed ones of the installation when the change is applied."
+msgstr "Beim Anwenden der Änderung wird der Server zu den bestätigten Servern der Installation hinzugefügt."
+
+msgid "Confirm the server"
+msgstr "Server bestätigen"
+
+msgid "Apply this change?"
+msgstr "Diese Änderung anwenden?"
+
+msgid "The new key is stored on the host. It is never shown."
+msgstr "Der neue Schlüssel wird auf dem Host gespeichert. Er wird nie angezeigt."
+
+msgid "Another model will embed from now on: documents that are already indexed have to be indexed again."
+msgstr "Von jetzt an bettet ein anderes Modell ein: Bereits indexierte Dokumente müssen neu indexiert werden."
+
+msgid "Comments in the model file are dropped at these entries:"
+msgstr "Bei diesen Einträgen gehen Kommentare der Modelldatei verloren:"
+
+msgid "Applying starts the model gateway again: requests that are running fail."
+msgstr "Beim Anwenden startet das Modell-Gateway neu: Laufende Anfragen schlagen fehl."
+
+msgid "The chat starts again as well, so that it follows the new list."
+msgstr "Der Chat startet ebenfalls neu, damit er der neuen Liste folgt."
+
+msgid "The four-eyes principle is on: nothing changes until another person with this role approves."
+msgstr "Das Vier-Augen-Prinzip ist aktiv: Es ändert sich nichts, bis eine andere Person mit dieser Rolle freigibt."
+
+msgid "LiteLLM has no price for this model, so its spend is always %(zero)s."
+msgstr "LiteLLM kennt für dieses Modell keinen Preis, daher betragen die Kosten immer %(zero)s."
+
+msgid "This model has no price, so its calls are recorded without a cost."
+msgstr "Dieses Modell hat keinen Preis, daher werden seine Aufrufe ohne Kosten erfasst."
+
+msgid "This model has no price"
+msgstr "Dieses Modell hat keinen Preis"
+
+msgid "A model without a price shows no spend however much it is used."
+msgstr "Ein Modell ohne Preis zeigt keine Kosten, egal wie oft es genutzt wird."

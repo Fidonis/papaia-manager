@@ -47,7 +47,7 @@ _ERRORS = {
     "bad_request": N_("The core did not accept the request."),
     "duplicate_name": N_("This name is used twice."),
     "name_taken": N_(
-        "Another layer (the LiteLLM overlay, an add-on or papAIa) has a model of this name."
+        "Another layer (an overlay, an add-on or papAIa) has a model of this name."
     ),
     "not_found": N_("There is no entry of your own with this name."),
     "not_editable": N_("This model is not one of your own and can't be changed here."),
@@ -70,9 +70,9 @@ _ERRORS = {
     "render_refused": N_("The configuration can't be rendered with this change."),
 }
 _WARNINGS = {
-    "price_one_sided": N_("Only one price is set: the other tokens are counted as free."),
+    "price_one_sided": N_("Only one price is set: the other direction is counted as free."),
     "default_missing": N_("A default names no model of the gateway."),
-    "comments_lost": N_("Comments in models.yaml are dropped."),
+    "comments_lost": N_("Comments in the model file are dropped."),
 }
 _UNSUPPORTED = re.compile(r"invalid choice", re.IGNORECASE)
 
