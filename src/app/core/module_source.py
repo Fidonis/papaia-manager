@@ -154,7 +154,7 @@ async def _publish(source: Path, workspace_dir: str, name: str) -> Path:
         shutil.rmtree(old, ignore_errors=True)
         file_list_path(staged).unlink(missing_ok=True)
 
-    await asyncio.get_running_loop().run_in_executor(None, swap)
+    await asyncio.to_thread(swap)
     return dest
 
 
@@ -205,6 +205,6 @@ async def stage_module(
                     _("The module could not be written: %(detail)s") % {"detail": str(exc)[:200]}
                 ) from exc
         finally:
-            await asyncio.get_running_loop().run_in_executor(
-                None, lambda: shutil.rmtree(scratch, ignore_errors=True)
+            await asyncio.to_thread(
+                lambda: shutil.rmtree(scratch, ignore_errors=True)
             )

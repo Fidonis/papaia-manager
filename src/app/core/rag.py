@@ -261,6 +261,18 @@ def connect_service_account(config_dir: str) -> str:
     return env.get("QI_CONNECT_CLIENT_ID", "").strip() or "svc-rag-ingest"
 
 
+def docling_configured(config_dir: str) -> bool | None:
+    """Whether the ingester has a Docling service: `QI_DOCLING_URL` of the RAG module's `.env`,
+    which the core writes with its profile `rag-docling` and an operator can point elsewhere.
+
+    None while the core's RAG system is off: an ingester installed another way (the add-on)
+    has settings this file does not hold, so nothing is known about it."""
+    if not rag_active(config_dir):
+        return None
+    env = load_env_file(Path(config_dir) / _MODULE_ENV)
+    return bool(env.get("QI_DOCLING_URL", "").strip())
+
+
 CREDENTIAL_PREFIX = "QI_SECRET_"
 
 

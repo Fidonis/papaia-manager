@@ -229,8 +229,8 @@ async def wait_healthy(
     pause = HEALTH_INTERVAL_SECONDS if interval is None else interval
     while True:
         services.invalidate_snapshot()
-        snapshot = await asyncio.get_running_loop().run_in_executor(
-            None, services.load_snapshot, config_dir, workspace_dir
+        snapshot = await asyncio.to_thread(
+            services.load_snapshot, config_dir, workspace_dir
         )
         if not snapshot.groups:
             ctx.log("[info] health not checked: Docker did not report any containers")
@@ -405,6 +405,8 @@ def enable_callback(
                 "login_change": mail.password_action(current_mail or MailSettings(False)),
             }
         )
+        if mail.from_name is not None:
+            params["from_name"] = mail.from_name
 
     async def _callback(ctx: JobContext) -> None:
         skipped: list[str] = []
@@ -517,10 +519,13 @@ def disable_callback(
     async def _callback(ctx: JobContext) -> None:
         skipped: list[str] = []
         # Before anything is stopped: the gateway may have been switched on the host since the
-        # job was queued, and `setup` would only refuse after the containers are gone.
+        # job was queued, and `setup` would only refuse after the containers are gone. A RAG job
+        # may have been set to Docling meanwhile.
         await gateway_switch.settle(config_dir)
         try:
             modules.refuse_active_gateway(module, config_dir)
+            if module == "rag-docling":
+                modules.refuse_docling_in_use(config_dir)
         except modules.ModuleError as exc:
             raise SetupRefusedError(str(exc)) from exc
         # Stopped while the profile is still active: once `setup` has removed it, Compose no
@@ -532,6 +537,20 @@ def disable_callback(
         if modules.is_on(definition, on):
             others = (*definition.takes_along, *definition.parts)
             profiles = [definition.profile, *(p for p in others if p in on)]
+            if delete_data:
+                # The core takes `--volumes` only for the profiles of its module table. One it
+                # does not list holds no volumes and is stopped first, on its own.
+                plain = [p for p in profiles if p in modules.WITHOUT_PURGE]
+                profiles = [p for p in profiles if p not in plain]
+                if plain:
+                    await _verb(
+                        ctx,
+                        "stop",
+                        "--clean-up",
+                        f"--profiles={','.join(plain)}",
+                        workspace_dir=workspace_dir,
+                        config_dir=config_dir,
+                    )
             flags = [
                 "--clean-up",
                 *(["--volumes"] if delete_data else []),

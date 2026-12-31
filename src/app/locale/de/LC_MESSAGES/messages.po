@@ -1440,6 +1440,21 @@ msgstr "RAG-System"
 msgid "Vector database, its MCP server and the ingest service."
 msgstr "Vektordatenbank, ihr MCP-Server und der Ingest-Dienst."
 
+msgid "Docling (layout extraction)"
+msgstr "Docling (Layout-Erkennung)"
+
+msgid "Reads the layout, headings and tables of PDFs and office files for the RAG system. Needs up to 6 GB of memory while it runs; the first start downloads an image of several GB."
+msgstr "Liest Layout, Überschriften und Tabellen aus PDFs und Office-Dateien für das RAG-System. Braucht im Betrieb bis zu 6 GB Arbeitsspeicher; der erste Start lädt ein mehrere GB großes Image."
+
+msgid "A job uses it once Docling is chosen in the job or in the defaults of all jobs. Switching it on or off restarts the RAG system, so search is briefly interrupted and a running job stops."
+msgstr "Ein Job nutzt es, sobald Docling im Job oder in den Vorgaben für alle Jobs gewählt ist. Beim Ein- und Ausschalten startet das RAG-System neu: Die Suche ist kurz unterbrochen, ein laufender Job bricht ab."
+
+msgid "This module keeps no data or settings to delete."
+msgstr "Dieses Modul hat keine Daten oder Einstellungen, die gelöscht werden könnten."
+
+msgid "These jobs read their files with Docling and could not run without it: %(jobs)s. Change them to Tika first."
+msgstr "Diese Jobs lesen ihre Dateien mit Docling und könnten ohne es nicht laufen: %(jobs)s. Stellen Sie sie zuerst auf Tika um."
+
 msgid "Open the RAG pages"
 msgstr "RAG-Seiten öffnen"
 
@@ -5757,8 +5772,8 @@ msgstr "Gelöschte Daten lassen sich nicht zurückholen."
 msgid "Switch off"
 msgstr "Ausschalten"
 
-msgid "LibreChat is recreated without the RAG tools. The documents folder is never deleted."
-msgstr "LibreChat wird ohne die RAG-Werkzeuge neu erstellt. Der Dokumentenordner wird nie gelöscht."
+msgid "LibreChat is recreated without the functions of the RAG system. The documents folder is never deleted. Docling goes off with it and has to be switched on again separately. If a job reads with Docling, the ingester refuses it until then and does not apply changes to other jobs either."
+msgstr "LibreChat wird ohne die Funktionen des RAG-Systems neu angelegt. Der Dokumentenordner wird nie gelöscht. Docling geht mit aus und muss danach eigens wieder eingeschaltet werden. Liest ein Job mit Docling, lehnt der Ingester ihn bis dahin ab und übernimmt auch Änderungen an anderen Jobs nicht."
 
 msgid "Keycloak loses the mail server it was given, so password mails and “email a link” stop working. The server settings can stay for later."
 msgstr "Keycloak verliert den ihm übergebenen Mailserver, deshalb funktionieren Passwort-Mails und „Link per E-Mail senden“ nicht mehr. Die Server-Einstellungen können für später erhalten bleiben."
@@ -7273,7 +7288,7 @@ msgstr "Letztes erfolgreiches Backup"
 
 #, python-format
 msgid "%(age_text)s ago"
-msgstr "vor %(age_text)s"
+msgstr "%(age_text)s her"
 
 msgid "None yet"
 msgstr "Noch keines"
@@ -11652,6 +11667,18 @@ msgstr "Verbindungsregister"
 msgid "The one store of saved credentials: modules use them for a person without anyone seeing them. Off by default; it has no page of its own."
 msgstr "Der eine Speicher für gespeicherte Zugangsdaten: Die Plattform nutzt sie für eine Person, ohne dass jemand sie einsehen kann. Standardmäßig aus; er hat keine eigene Seite."
 
+msgid "Every mail goes out under this name. Leave it empty to use the name of the installation."
+msgstr "Jede Mail wird unter diesem Namen versendet. Lassen Sie das Feld leer, um den Namen der Installation zu verwenden."
+
+msgid "The sender name"
+msgstr "Der Absendername"
+
+msgid "The sender name must have 1-80 characters."
+msgstr "Der Absendername muss 1 bis 80 Zeichen haben."
+
+msgid "This papAIa core sends every mail under the name of the installation. Upgrade the core to set another sender name."
+msgstr "Dieser papAIa-Core versendet jede Mail unter dem Namen der Installation. Aktualisieren Sie den Core, um einen anderen Absendernamen festzulegen."
+
 msgid "Every mail goes out under the name of the installation. It is changed in Settings › Installation."
 msgstr "Jede Mail wird unter dem Namen der Installation versendet. Sie ändern ihn unter Einstellungen › Installation."
 
@@ -12005,8 +12032,14 @@ msgstr "Datei mit Tika lesen"
 msgid "Fail the file"
 msgstr "Datei als fehlgeschlagen werten"
 
-msgid "Docling needs its service set up in the ingester. A changed extraction or longest chunk re-embeds the documents of every job that inherits it, on its next run that keeps the collection in sync or rebuilds it."
-msgstr "Docling braucht seinen Dienst in der Einrichtung des Ingesters. Eine geänderte Extraktion oder ein geänderter längster Chunk bettet die Dokumente jedes Jobs, der den Wert erbt, bei seinem nächsten Lauf neu ein, der die Collection synchron hält oder neu aufbaut."
+msgid "Docling needs its service set up in the ingester."
+msgstr "Docling braucht seinen Dienst in der Einrichtung des Ingesters."
+
+msgid "Docling is switched off. An administrator can switch it on here:"
+msgstr "Docling ist ausgeschaltet. Ein Administrator kann es hier einschalten:"
+
+msgid "A changed extraction or longest chunk re-embeds the documents of every job that inherits it, on its next run that keeps the collection in sync or rebuilds it."
+msgstr "Eine geänderte Extraktion oder ein geänderter längster Chunk bettet die Dokumente jedes Jobs, der den Wert erbt, bei seinem nächsten Lauf neu ein, der die Collection synchron hält oder neu aufbaut."
 
 msgid "Who may read the documents"
 msgstr "Wer die Dokumente lesen darf"
@@ -12050,8 +12083,11 @@ msgstr "Ordnerregel hinzufügen"
 msgid "A hard cap per chunk, at least %(min)s. Empty: no cap, the chunks are as long as the words make them."
 msgstr "Feste Obergrenze je Chunk, mindestens %(min)s. Leer: keine Grenze, die Chunks sind so lang, wie die Wörter sie machen."
 
-msgid "Docling needs its service set up in the ingester. Mail and plain text, Markdown, CSV and data files are always read directly."
-msgstr "Docling braucht seinen Dienst in der Einrichtung des Ingesters. E-Mails sowie Text-, Markdown-, CSV- und Datendateien werden immer direkt gelesen."
+msgid "Mail and plain text, Markdown, CSV and data files are always read directly."
+msgstr "E-Mails sowie Text-, Markdown-, CSV- und Datendateien werden immer direkt gelesen."
+
+msgid "This job reads with Docling, which is switched off, so the ingester refuses it. Switch Docling on or choose Tika."
+msgstr "Dieser Job liest mit Docling. Docling ist ausgeschaltet, deshalb lehnt der Ingester den Job ab. Docling einschalten oder Tika wählen."
 
 msgid "If Docling fails on a file, read it with Tika"
 msgstr "Scheitert Docling an einer Datei, sie mit Tika lesen"

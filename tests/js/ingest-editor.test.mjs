@@ -502,6 +502,21 @@ test("changing the extraction or the longest chunk of a saved job warns about re
   assert.equal(fresh.reembedWarning(), false);
 });
 
+test("docling is offered only while the ingester has it, and a job that uses it keeps it", () => {
+  const editor = (docling, engine) => component(createJobEditor(setup().env, boot({
+    docling, state: { ...boot().state, extraction: { engine, fallback: true } },
+  })));
+  const off = editor(false, "tika");
+  assert.deepEqual([off.engineDisabled("docling"), off.engineDisabled("tika"), off.doclingMissing()], [true, false, false]);
+  const used = editor(false, "docling");
+  assert.deepEqual([used.engineDisabled("docling"), used.doclingMissing()], [false, true]);
+  // On, or not known to the manager: offered without a warning.
+  for (const docling of [true, null]) {
+    const free = editor(docling, "docling");
+    assert.deepEqual([free.engineDisabled("docling"), free.doclingMissing()], [false, false]);
+  }
+});
+
 test("the settings of ingest 1.5 are offered when announced, and kept and clearable when set", () => {
   const older = component(createJobEditor(setup().env, boot({})));
   assert.deepEqual([older.archivesOffered, older.textIndexOffered], [false, false]);

@@ -76,8 +76,14 @@ from app.core.ctl import (
     run_module_info,
 )
 from app.core.envfile import load_env_file
+from app.core.ingest.catalog import JobsFileRepository, jobs_reading_with
 from app.core.inventory import core_inventory, profiles_in
-from app.core.mail.settings import load_mail_settings, sender_name, settings_json
+from app.core.mail.settings import (
+    load_mail_settings,
+    sender_name,
+    sender_name_settable,
+    settings_json,
+)
 from app.core.module_catalog import platform_catalog, surface_address
 from app.core.state import load_deployment_yaml
 from app.i18n import N_, gettext
@@ -268,6 +274,27 @@ MODULES: tuple[ModuleDef, ...] = (
         # use it; it reads the rendered file once, so it is recreated with the change.
         recreate=("librechat",),
         needs_core_modules=True,
+        # `setup` takes the layout extractor out with the RAG system.
+        takes_along=("rag-docling",),
+    ),
+    ModuleDef(
+        name="rag-docling",
+        profile="rag-docling",
+        title=N_("Docling (layout extraction)"),
+        description=N_(
+            "Reads the layout, headings and tables of PDFs and office files for the RAG "
+            "system. Needs up to 6 GB of memory while it runs; the first start downloads an "
+            "image of several GB."
+        ),
+        switchable=True,
+        needs_profile="rag",
+        note=N_(
+            "A job uses it once Docling is chosen in the job or in the defaults of all jobs. "
+            "Switching it on or off restarts the RAG system, so search is briefly interrupted "
+            "and a running job stops."
+        ),
+        # The ingester reads the address of the service from its env file, once at start.
+        recreate=("rag",),
     ),
     ModuleDef(
         name="voice",
@@ -420,8 +447,14 @@ _CHAT_WEB_SEARCH = replace(
     recreate=(),
 )
 
+# Switched with an option of its own, but not in the core's module table: it holds no data and
+# no settings, so there is nothing to delete. The name is the Compose profile as well.
+WITHOUT_PURGE = frozenset({"rag-docling"})
+
 # Every module the core can purge is switchable here, and the other way round.
-assert set(SWITCHABLE) == set(PURGE_MODULES)  # noqa: S101 - a constant, checked at import
+assert set(SWITCHABLE) - WITHOUT_PURGE == set(  # noqa: S101 - a constant, checked at import
+    PURGE_MODULES
+)
 # The same for the modules with operator files.
 assert {  # noqa: S101 - a constant, checked at import
     m.name for m in SWITCHABLE.values() if m.operator_files
@@ -561,10 +594,10 @@ def mail_configured(config_dir: str) -> bool:
     return load_mail_settings(config_dir).configured
 
 
-def mail_defaults(config_dir: str) -> dict[str, object]:
+def mail_defaults(config_dir: str, workspace_dir: str) -> dict[str, object]:
     """What the mail dialog starts from: whatever the core has stored of the mail server, with
     only whether a password is stored (never the password), and the name every mail goes out
-    under, which the dialog shows but does not ask for."""
+    under, which the dialog asks for where the core lets it be set."""
     current = load_mail_settings(config_dir)
     stored = settings_json(current)
     defaults: dict[str, object] = {
@@ -572,6 +605,7 @@ def mail_defaults(config_dir: str) -> dict[str, object]:
         for key in ("host", "port", "security", "user", "login", "has_password", "from_address")
     }
     defaults["from_name"] = sender_name(config_dir, current)
+    defaults["from_name_settable"] = sender_name_settable(workspace_dir)
     return defaults
 
 
@@ -641,7 +675,9 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
                 ),
                 "runtime": localai_runtime.CONTAINER if module.name == "localai" else None,
                 "configured": mail_configured(config_dir) if module.name == "mail" else None,
-                "mail_defaults": mail_defaults(config_dir) if module.name == "mail" else None,
+                "mail_defaults": (
+                    mail_defaults(config_dir, workspace_dir) if module.name == "mail" else None
+                ),
                 "can_delete": manages and module.name in PURGE_MODULES,
                 # Set when switching off can only keep everything (see the module docstring).
                 "keep_only": (
@@ -979,8 +1015,12 @@ def validate_scope(
     refuse_active_gateway(name, config_dir)
     if scope not in SCOPES:
         raise ModuleError(gettext("Choose what to do with the data and the settings."))
+    if name == "rag-docling":
+        refuse_docling_in_use(config_dir)
     if scope == SCOPE_KEEP:
         return scope
+    if name in WITHOUT_PURGE:
+        raise ModuleError(gettext("This module keeps no data or settings to delete."))
     if nodes.is_distributed(config_dir):
         raise ModuleError(gettext(DISTRIBUTED_KEEP_ONLY))
     if not core_manages_modules(workspace_dir):
@@ -994,6 +1034,18 @@ def validate_scope(
     return scope
 
 
+def refuse_docling_in_use(config_dir: str) -> None:
+    """Raises ModuleError while jobs read with Docling: the ingester refuses such a job without
+    the service, whatever the job says about falling back to Tika. A catalog that can't be read
+    names no job and holds nothing back."""
+    jobs = jobs_reading_with(JobsFileRepository(config_dir).snapshot().document, "docling")
+    if jobs:
+        raise ModuleError(gettext(
+            "These jobs read their files with Docling and could not run without it: %(jobs)s. "
+            "Change them to Tika first."
+        ) % {"jobs": ", ".join(jobs)})
+
+
 async def module_info(name: str, *, workspace_dir: str, config_dir: str) -> dict[str, Any]:
     """What switching `name` off could delete, as the core reports it.
 
@@ -1001,6 +1053,10 @@ async def module_info(name: str, *, workspace_dir: str, config_dir: str) -> dict
     dialog then offers the plain switch-off, and nothing is deleted."""
     if name not in SWITCHABLE:
         raise ModuleError(gettext("This module can't be switched from here."))
+    if name in WITHOUT_PURGE:
+        return {"available": False, "reason": gettext(
+            "This module keeps no data or settings to delete."
+        )}
     if not core_manages_modules(workspace_dir):
         return {"available": False, "reason": gettext(
             "This papAIa core can't delete a module's data."

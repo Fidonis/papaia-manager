@@ -92,7 +92,7 @@ SCOPE_KEY = "papaia.prefs"
 RETRY_AFTER = 30.0
 TIMEOUT = 5.0
 # No page is rendered under these paths, or the sign-in reads the values itself.
-_NO_READ = ("/static/", "/_kit/", "/health", "/auth/")
+_NO_READ = ("/static/", "/_kit/", "/favicon.ico", "/health", "/auth/")
 _MAX_HELD = 1024
 
 Kind = Literal["appearance", "language"]

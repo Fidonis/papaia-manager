@@ -152,14 +152,15 @@
                          autocomplete="off" spellcheck="false" placeholder="{{ _('noreply@example.org') }}">
                 </div>
                 <div class="form-control w-full">
-                  {# Not a setting: the core sends every mail under the name of the installation. #}
+                  {# An older core sends every mail under the name of the installation. #}
                   <label for="om-from-name" class="label-text mb-1 text-sm font-medium">{% trans %}Sender name{% endtrans %}</label>
-                  <input id="om-from-name" type="text" readonly class="input input-bordered input-sm w-full"
+                  <input id="om-from-name" type="text" class="input input-bordered input-sm w-full{% if not row.mail_defaults.from_name_settable %} cursor-not-allowed border-dashed bg-base-200{% endif %}"
+                         autocomplete="off" maxlength="80"{% if not row.mail_defaults.from_name_settable %} readonly{% endif %}
                          aria-describedby="om-from-name-hint">
                 </div>
               </div>
               <p id="om-from-name-hint" class="text-xs text-pk-text-muted">
-                {% trans %}Every mail goes out under the name of the installation. It is changed in Settings › Installation.{% endtrans %}
+                {% if row.mail_defaults.from_name_settable %}{% trans %}Every mail goes out under this name. Leave it empty to use the name of the installation.{% endtrans %}{% else %}{% trans %}Every mail goes out under the name of the installation. It is changed in Settings › Installation.{% endtrans %}{% endif %}
               </p>
             </form>
             {% endif %}
@@ -299,7 +300,7 @@
   "offNotes": {
     "librechat": _('The chat’s web search goes off with it, and nobody can sign in to the chat until it is switched on again. The realm is synced.'),
     "litellm": _('agentgateway is recreated and then also answers under the host name of this gateway, for add-ons that still use it.'),
-    "rag": _('LibreChat is recreated without the RAG tools. The documents folder is never deleted.'),
+    "rag": _('LibreChat is recreated without the functions of the RAG system. The documents folder is never deleted. Docling goes off with it and has to be switched on again separately. If a job reads with Docling, the ingester refuses it until then and does not apply changes to other jobs either.'),
     "mail": _('Keycloak loses the mail server it was given, so password mails and “email a link” stop working. The server settings can stay for later.'),
     "knowledge-map": _('LibreChat is recreated without the tools of the map, and the AI map page is hidden while the module is off.'),
     "memory": _('Models stop receiving the entries, and nobody can edit them until the memory is switched on again.'),

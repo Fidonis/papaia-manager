@@ -33,10 +33,11 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from apscheduler.triggers.cron import CronTrigger
+from babel.dates import format_date
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from app.core import backups
-from app.i18n import N_, gettext, ngettext
+from app.i18n import N_, SOURCE_LOCALE, current_locale, gettext, ngettext
 
 logger = logging.getLogger(__name__)
 
@@ -721,8 +722,14 @@ def plan_retention(
 
 
 def format_moment(moment: datetime, timezone: str) -> str:
-    """`Sat 2026-10-03 03:00 CEST`: an instant, read in the schedule's own zone."""
-    return moment.astimezone(zone(timezone)).strftime("%a %Y-%m-%d %H:%M %Z")
+    """`Sat 2026-10-03 03:00 CEST`, or `Sa. 03.10.2026 03:00 CEST` in German: an instant, read
+    in the schedule's own zone."""
+    shown = moment.astimezone(zone(timezone))
+    locale = current_locale()
+    if locale == SOURCE_LOCALE:
+        return shown.strftime("%a %Y-%m-%d %H:%M %Z")
+    pattern = "EEE dd.MM.yyyy" if locale.startswith("de") else "EEE yyyy-MM-dd"
+    return format_date(shown, pattern, locale=locale) + shown.strftime(" %H:%M %Z")
 
 
 @dataclass(frozen=True)

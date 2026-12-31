@@ -6,13 +6,16 @@ the result a moment later.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import Iterator
+from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
-from app.core import docker_usage, host_health
+from app.core import docker_usage, host_health, schedule
 from app.core.mail import status as mail_status
 from app.i18n import use_locale
 
@@ -124,3 +127,21 @@ def test_a_reading_in_the_language_of_the_request_is_served_as_it_is() -> None:
 
     with use_locale("de"):
         assert host_health._in_current_language(entry) is health
+
+
+def test_work_in_a_thread_keeps_the_language_of_the_request() -> None:
+    """`run_in_executor` starts without the context of the request, so what it words comes out in
+    English on a German page; `asyncio.to_thread` takes the context along."""
+    app = Path(__file__).resolve().parents[1] / "src" / "app"
+    users = [
+        str(path.relative_to(app))
+        for path in sorted(app.rglob("*.py"))
+        if "run_in_executor(" in path.read_text(encoding="utf-8")
+    ]
+    assert users == []
+
+
+async def test_the_backup_state_read_in_a_thread_is_in_german() -> None:
+    with use_locale("de"):
+        text = await asyncio.to_thread(schedule.humanize, timedelta(hours=13, minutes=59))
+    assert text == "13 Stunden 59 Minuten"

@@ -191,8 +191,8 @@ async def module_page(
     failure: access_report.Unavailable | None = None
     code = status.HTTP_200_OK
     try:
-        page = await asyncio.get_running_loop().run_in_executor(
-            None, functools.partial(service.page, token, source, page_token, cid)
+        page = await asyncio.to_thread(
+            functools.partial(service.page, token, source, page_token, cid)
         )
     except access_report.Refused as exc:
         refusal, code = exc, status.HTTP_403_FORBIDDEN

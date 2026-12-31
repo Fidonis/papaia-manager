@@ -18,9 +18,10 @@ it. A stored password belongs to the host, port and login it was stored with and
 used for no others (`stored_secret_applies`), the same rule the stored keys of the
 vector database connections follow.
 
-The sender name is not a setting here. The core sends every mail under the name of the
-installation (papAIa core 1.10.0): `setup` stores that name as the relay's sender name on
-every run and refuses any other, so the pages show it (`sender_name`) and never pass one.
+The sender name is the name of the installation unless the operator sets another one. Only
+a core that keeps such a name takes it (`sender_name_settable`); papAIa core 1.10.0 to
+1.16.1 refuses any other than the name of the installation, so there the pages show it
+(`sender_name`) and pass none.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ KEY_SECURITY = "SMTP_RELAY_UPSTREAM_SECURITY"
 KEY_USER = "SMTP_RELAY_UPSTREAM_USER"
 KEY_FROM = "SMTP_RELAY_FROM_ADDRESS"
 KEY_FROM_NAME = "SMTP_RELAY_FROM_NAME"
+KEY_FROM_NAME_OVERRIDE = "SMTP_RELAY_FROM_NAME_OVERRIDE"
 
 DEFAULT_FROM_NAME = "papAIa"
 MAX_PASSWORD_LENGTH = 512
@@ -142,6 +144,13 @@ def validate_address(value: str) -> str:
     return address
 
 
+def validate_display_name(value: str) -> str:
+    name = _env_safe(_("The sender name"), value)
+    if not name or len(name) > 80:
+        raise MailError(_("The sender name must have 1-80 characters."))
+    return name
+
+
 def validate_password(value: str) -> str:
     """The upstream password as typed: any printable character, inner spaces included.
 
@@ -179,6 +188,15 @@ def supported(workspace_dir: str) -> bool:
     return core_file(workspace_dir).is_file()
 
 
+def sender_name_settable(workspace_dir: str) -> bool:
+    """Whether the core keeps a sender name other than the name of the installation. Asked
+    as the key it stores the name under, not as a version."""
+    try:
+        return KEY_FROM_NAME_OVERRIDE in core_file(workspace_dir).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def module_env_path(config_dir: str) -> Path:
     return Path(config_dir) / _MODULE_DIR / ".env"
 
@@ -209,6 +227,8 @@ class MailSettings:
     from_address: str = ""
     # The name the relay sends under now, as `setup` last stored it (`sender_name`).
     from_name: str = DEFAULT_FROM_NAME
+    # The operator's own sender name; empty while the mails carry the installation's.
+    own_name: str = ""
     has_password: bool = False
     revision: str = ""
 
@@ -239,23 +259,46 @@ def load_mail_settings(config_dir: str) -> MailSettings:
         user=module.get(KEY_USER, "").strip(),
         from_address=module.get(KEY_FROM, "").strip(),
         from_name=module.get(KEY_FROM_NAME, "").strip() or DEFAULT_FROM_NAME,
+        own_name=module.get(KEY_FROM_NAME_OVERRIDE, "").strip(),
         has_password=has_password,
         revision=_revision(config_dir, profile_on=PROFILE in profiles_in(root)),
     )
 
 
 def sender_name(config_dir: str, current: MailSettings) -> str:
-    """The name every mail goes out under: the name of the installation as the platform
-    catalog names it, which `setup` stores as the relay's sender name on its next run.
-    Without a catalog (a core before 1.10.0, or a broken one) the name `setup` stored."""
+    """The name every mail goes out under: the operator's own one, else the name of the
+    installation as the platform catalog names it, which `setup` stores as the relay's sender
+    name on its next run. Without a catalog (a core before 1.10.0, or a broken one) the name
+    `setup` stored."""
+    return current.own_name or _installation_name(config_dir) or current.from_name
+
+
+def requested_sender_name(value: str | None, *, config_dir: str, workspace_dir: str) -> str | None:
+    """The sender name of a request as `setup` takes it, or None to leave the stored one.
+
+    An empty one means the name of the installation: given to `setup`, that name ends an own
+    sender name."""
+    if value is None:
+        return None
+    if not sender_name_settable(workspace_dir):
+        raise MailError(
+            _(
+                "This papAIa core sends every mail under the name of the installation. Upgrade "
+                "the core to set another sender name."
+            )
+        )
+    name = value.strip() or _installation_name(config_dir) or DEFAULT_FROM_NAME
+    return validate_display_name(name)
+
+
+def _installation_name(config_dir: str) -> str:
+    """The name of the installation in the platform catalog; empty without one."""
     try:
         catalog = platform_catalog(config_dir)
     except Exception:  # noqa: BLE001 - presentation must not fail on a broken catalog
         catalog = None
     name = (catalog.branding or {}).get("name") if catalog is not None else None
-    if isinstance(name, str) and name.strip():
-        return name.strip()
-    return current.from_name
+    return name.strip() if isinstance(name, str) else ""
 
 
 def _revision(config_dir: str, *, profile_on: bool) -> str:
@@ -293,6 +336,8 @@ class MailInput:
     security: str
     user: str
     from_address: str
+    # None leaves the sender name to the core (`requested_sender_name`).
+    from_name: str | None = None
     password: str | None = field(default=None, repr=False)
 
     @property
@@ -315,6 +360,7 @@ def validate_input(
     from_address: str,
     password: str | None,
     current: MailSettings,
+    from_name: str | None = None,
 ) -> MailInput:
     """Check a request against the rules and against what is stored.
 
@@ -358,6 +404,7 @@ def validate_input(
         security=mode,
         user=clean_user,
         from_address=sender,
+        from_name=from_name,
         password=new_password,
     )
 

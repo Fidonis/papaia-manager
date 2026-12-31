@@ -1701,4 +1701,4 @@ def _current_running(settings: Settings) -> set[str]:
 
 async def _running_projects(settings: Settings) -> set[str]:
     """`_current_running` off the event loop."""
-    return await asyncio.get_running_loop().run_in_executor(None, _current_running, settings)
+    return await asyncio.to_thread(_current_running, settings)

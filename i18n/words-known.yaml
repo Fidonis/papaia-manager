@@ -169,7 +169,7 @@ groups:
       - W1 src/app/templates/partials/models_body.html:297 LLM
       - W1 src/app/templates/partials/models_body.html:328 LLM
       - W1 src/app/templates/partials/models_body.html:397 LLM
-      - W1 src/app/templates/settings_modules.html:240 LLM
+      - W1 src/app/templates/settings_modules.html:241 LLM
   - ticket: MGR-014
     reason: login in operator texts (sign-in names for Keycloak, the mail relay and SSH); reworded
       to Anmelden / Sign in where the person's sign-in is meant.
@@ -197,8 +197,8 @@ groups:
       - W1 i18n/export/en.json#text.f21f82758a54c9c2 login
       - W1 i18n/export/en.json#text.f683c2d61f21c806 login
       - W1 i18n/export/en.json#text.faf2cb49c2a2a738 login
-      - W1 src/app/templates/mail.html:180 login
       - W1 src/app/templates/mail.html:181 login
+      - W1 src/app/templates/mail.html:182 login
       - W1 src/app/templates/mail.html:83 login
       - W1 src/app/templates/mail.html:90 login
       - W1 src/app/templates/mail.html:96 Login
@@ -279,14 +279,12 @@ groups:
       - W1 i18n/export/de.json#text.3a931e4368252e60 Werkzeuge
       - W1 i18n/export/de.json#text.42def015daf01f1e Werkzeug
       - W1 i18n/export/de.json#text.7b6752a61329d9b9 Werkzeug
-      - W1 i18n/export/de.json#text.a59cce747bc42bef Werkzeuge
       - W1 i18n/export/de.json#text.d5fdb79451f3bb84 Werkzeug
       - W1 i18n/export/en.json#text.0d7f136d053261e1 tool
       - W1 i18n/export/en.json#text.155a8a99f9c03a6f tool
       - W1 i18n/export/en.json#text.3a931e4368252e60 tools
       - W1 i18n/export/en.json#text.7b6752a61329d9b9 tool
       - W1 i18n/export/en.json#text.89f6afcbfa6dbfe7 tool
-      - W1 i18n/export/en.json#text.a59cce747bc42bef tools
       - W1 i18n/export/en.json#text.d5fdb79451f3bb84 tool
       - W1 src/app/templates/partials/ingest_run_detail.html:124 tool
   - ticket: MGR-014

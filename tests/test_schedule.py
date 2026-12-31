@@ -16,6 +16,7 @@ import yaml
 from app.core import schedule
 from app.core.backups import RestorePoint
 from app.core.schedule import ScheduleError
+from app.i18n import use_locale
 
 NOW = datetime(2026, 10, 3, 12, 0, tzinfo=UTC)  # a Saturday
 
@@ -144,6 +145,8 @@ def test_times_are_formatted_in_the_schedules_own_zone() -> None:
     moment = datetime(2026, 7, 1, 1, 0, tzinfo=UTC)
     assert schedule.format_moment(moment, "Europe/Berlin") == "Wed 2026-07-01 03:00 CEST"
     assert schedule.format_moment(moment, "UTC") == "Wed 2026-07-01 01:00 UTC"
+    with use_locale("de"):
+        assert schedule.format_moment(moment, "UTC") == "Mi. 01.07.2026 01:00 UTC"
 
 
 # ---------------------------------------------------------------------------

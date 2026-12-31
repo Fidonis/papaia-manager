@@ -715,6 +715,21 @@ def test_the_sender_name_is_shown_but_cannot_be_typed(client: TestClient) -> Non
     assert "former name" not in text
 
 
+def test_a_core_that_keeps_a_sender_name_lets_it_be_typed_and_saved(
+    client: TestClient, workspace: Path
+) -> None:
+    body = {**_put_body(client), "from_name": "Example Post"}
+    refused = client.put(_BASE, json=body, headers=_CSRF_HEADER)
+    assert refused.status_code == 422 and "Upgrade the core" in refused.text
+
+    core = workspace / "papaia" / "tools" / "lib" / "smtp.py"
+    core.write_text('KEY = "SMTP_RELAY_FROM_NAME_OVERRIDE"\n', encoding="utf-8")
+    text = _admin(client).get("/mail/server").text
+    assert "readonly" not in _sender_field(text)
+    assert "Leave it empty to use the name of the installation." in text
+    assert client.put(_BASE, json=body, headers=_CSRF_HEADER).status_code == 202
+
+
 def test_the_sender_name_follows_the_name_of_the_installation(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

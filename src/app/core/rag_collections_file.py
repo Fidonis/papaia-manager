@@ -279,8 +279,7 @@ def _without_days(shown: Mapping[str, tuple[str, ...]]) -> dict[str, tuple[str, 
 
 async def _map_running(settings: Settings) -> bool:
     """Whether a container of the knowledge map runs. Not knowing counts as not running."""
-    snapshot = await asyncio.get_running_loop().run_in_executor(
-        None,
+    snapshot = await asyncio.to_thread(
         services.load_snapshot,
         settings.papaia_config_dir,
         settings.papaia_workspace_dir,

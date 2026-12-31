@@ -139,8 +139,8 @@ async def _subject(request: Request, subject_token: SubjectToken) -> str:
 async def _build(
     service: access_report.ReportService, token: str, by: str, fmt: str, cid: str
 ) -> access_report.Report:
-    return await asyncio.get_running_loop().run_in_executor(
-        None, lambda: service.build(token, by, fmt, cid)
+    return await asyncio.to_thread(
+        lambda: service.build(token, by, fmt, cid)
     )
 
 

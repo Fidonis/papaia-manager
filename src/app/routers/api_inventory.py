@@ -80,8 +80,7 @@ def _installed(settings: Settings) -> list[str]:
 
 
 async def _collect(settings: Settings, fetch: work_inventory.Fetch) -> dict[str, Any]:
-    return await asyncio.get_running_loop().run_in_executor(
-        None,
+    return await asyncio.to_thread(
         lambda: work_inventory.collect(
             settings.inventory_source_map, fetch, also_ask=_installed(settings)
         ),

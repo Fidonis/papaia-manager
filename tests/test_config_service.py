@@ -1640,3 +1640,74 @@ def test_a_change_that_cannot_be_recorded_is_not_made(
     with pytest.raises(svc.StepFailedError, match="nothing was changed"):
         _go(_choose(config), _context(tmp_path))
     assert run.steps == [] and stack.started == []
+
+
+# -- docling -----------------------------------------------------------------------------------
+
+
+_RAG_AGAIN = [("stop", ["--clean-up", "--profiles=rag"]), ("start", ["--profiles=rag"])]
+
+
+def test_switching_docling_on_recreates_the_ingester_that_reads_its_address(
+    tmp_path: Path, run: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited = _waits(monkeypatch)
+    config = _config(tmp_path, "nginx,rag,rag-docling")  # as `setup` leaves it
+    _go(
+        svc.enable_callback(
+            module="rag-docling", variant=None, user="admin", workspace_dir="/w", config_dir=config
+        ),
+        _context(tmp_path),
+    )
+    assert run.steps == [
+        ("setup", ModuleSetup("rag-docling", True)),
+        ("start", ["--profiles=rag-docling"]),
+        *_RAG_AGAIN,
+    ]
+    assert waited == ["rag-docling"]
+
+
+def test_switching_docling_off_stops_it_and_recreates_the_ingester(
+    tmp_path: Path, run: _Run
+) -> None:
+    config = _config(tmp_path, "nginx,rag,rag-docling")
+    _go(_off(config, "rag-docling"), _context(tmp_path))
+    assert run.steps == [
+        ("stop", ["--clean-up", "--profiles=rag-docling"]),
+        ("setup", ModuleSetup("rag-docling", False)),
+        *_RAG_AGAIN,
+    ]
+
+
+def test_a_job_set_to_docling_after_the_request_keeps_docling_on(
+    tmp_path: Path, run: _Run
+) -> None:
+    config = _config(tmp_path, "nginx,rag,rag-docling")
+    queued = _off(config, "rag-docling")
+    catalog = Path(config) / "ai" / "rag" / "catalog" / "jobs.yaml"
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text("jobs:\n- id: scans\n  extraction: {engine: docling}\n", encoding="utf-8")
+    with pytest.raises(svc.SetupRefusedError, match="scans"):
+        _go(queued, _context(tmp_path))
+    assert run.steps == []
+
+
+def test_switching_the_rag_system_off_stops_docling_with_it(tmp_path: Path, run: _Run) -> None:
+    config = _config(tmp_path, "nginx,rag,rag-docling")
+    _go(_off(config, "rag"), _context(tmp_path))
+    assert run.steps[:2] == [
+        ("stop", ["--clean-up", "--profiles=rag,rag-docling"]),
+        ("setup", ModuleSetup("rag", False)),
+    ]
+
+
+def test_deleting_the_data_of_the_rag_system_stops_docling_on_its_own_first(
+    tmp_path: Path, run: _Run
+) -> None:
+    config = _config(tmp_path, "nginx,rag,rag-docling")
+    _go(_off(config, "rag", "data"), _context(tmp_path))
+    assert run.steps[:3] == [
+        ("stop", ["--clean-up", "--profiles=rag-docling"]),
+        ("stop", ["--clean-up", "--volumes", "--profiles=rag"]),
+        ("setup", ModuleSetup("rag", False)),
+    ]

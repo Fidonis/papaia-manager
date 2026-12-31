@@ -301,6 +301,23 @@ def _parse(raw: bytes) -> tuple[dict[str, Any], str | None]:
     return document, None
 
 
+def jobs_reading_with(document: dict[str, Any], engine: str) -> list[str]:
+    """The ids of the jobs whose text extraction is `engine`, their own or the catalog default.
+
+    Disabled jobs count: the ingester checks them as well when it loads the catalog."""
+
+    def engine_of(section: Any) -> Any:
+        extraction = section.get("extraction") if isinstance(section, dict) else None
+        return extraction.get("engine") if isinstance(extraction, dict) else None
+
+    default = engine_of(document.get("defaults"))
+    return [
+        str(job.get("id"))
+        for job in document.get("jobs") or []
+        if isinstance(job, dict) and (engine_of(job) or default) == engine
+    ]
+
+
 class JobsFileRepository:
     """`jobs.yaml` of the RAG module, read and changed on behalf of the manager."""
 

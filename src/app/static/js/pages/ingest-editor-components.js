@@ -46,7 +46,7 @@ export function createJobEditor(env, boot) {
   return {
     job: boot.state, etag: boot.etag, isNew: boot.isNew, originalId: boot.originalId,
     sources: boot.sources, credentials: boot.credentials, connections: boot.connections,
-    modes: boot.modes, strategies: boot.strategies, engines: boot.engines, minMaxChars: boot.minMaxChars,
+    modes: boot.modes, strategies: boot.strategies, engines: boot.engines, doclingOff: boot.docling === false, minMaxChars: boot.minMaxChars,
     hybridOffered: boot.hybrid === true, metadataOffered: boot.metadata === true,
     // A value the job already has is shown whatever the ingester announces, so it can be cleared.
     archivesOffered: boot.archives === true || boot.state.expand_archives === true,
@@ -226,6 +226,9 @@ export function createJobEditor(env, boot) {
 
     // -- processing
     usesDocling() { return (this.job.extraction || {}).engine === "docling"; },
+    // Without its service the ingester refuses the job. A job that has it already keeps showing it.
+    engineDisabled(value) { return value === "docling" && this.doclingOff && !this.usesDocling(); },
+    doclingMissing() { return this.doclingOff && this.usesDocling(); },
     // A saved job whose extraction or longest chunk changed re-embeds its documents.
     reembedWarning() {
       if (this.isNew) return false;
