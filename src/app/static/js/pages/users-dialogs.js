@@ -1,7 +1,7 @@
 // The dialogs of the Users page (users.html), as Alpine components: create an account, show a
 // temporary password once, change the roles of an account, list and end its sessions, reset
-// its password, enable or disable it, clear its chats. Built by createUserDialogs() from what they talk to, so
-// the tests can hand in stand-ins; pages/users.js registers them with Alpine.
+// its password, enable or disable it, clear its chats. Built by createUserDialogs() from what they
+// talk to, so the tests can hand in stand-ins; pages/users.js registers them with Alpine.
 //
 // `request` is the JSON request of the shared actions (core/actions.js, ragRequest), `toast`
 // shows a message that carries markup, `reload` reloads the list, `announce` sends a window
@@ -274,80 +274,146 @@ export function createUserDialogs({
     };
   }
 
-  // Clearing chats is two requests: the core's dry run for the counts, then, after the button
-  // in the dialog, the deletion as a queued job, which is asked about until it ends. Closing
-  // the dialog does not stop the job; the outcome is then only a toast. `run` tells the
+  // One history of an account in the dialog that clears chats. `state` goes from "loading" (the
+  // core's dry run) to "confirm", and once its deletion is started from "running" to "done" or
+  // "failed". `removed` tells whether `counts` are what a job removed or what the dry run found.
+  // `cleared` and `failed` are the toasts; `addLink` when `failed` brings no link to the log.
+  function historyPart(path, offered, cleared, failed, addLink) {
+    return {
+      path, offered, cleared, failed, addLink,
+      state: "idle", chosen: true, counts: null, removed: false, error: "", jobId: "",
+    };
+  }
+
+  // Clearing chats is, per history (LibreChat's and the workplace's), two requests: the core's
+  // dry run for the counts, then, after the button in the dialog, the deletion as a queued job,
+  // which is asked about until it ends. Each history has its own job and its own outcome.
+  // Closing the dialog does not stop a job; the outcome is then only a toast. `run` tells the
   // answers of an earlier opening apart from the current one.
   function clearChats() {
     return {
-      id: "", username: "", phase: "idle", counts: null, error: "", busy: false, jobId: "", run: 0,
+      id: "", username: "", busy: false, run: 0,
+      work: historyPart("/work-history", false), chat: historyPart("/chat-history", false),
       async open(detail) {
         this.run += 1;
         const run = this.run;
-        this.id = detail.id; this.username = detail.username;
-        this.counts = null; this.error = ""; this.busy = false; this.jobId = "";
-        this.phase = "loading";
+        const work = !!detail.work;
+        this.id = detail.id; this.username = detail.username; this.busy = false;
+        // With the workplace next to it, the toast says which of the two it is about.
+        this.work = historyPart("/work-history", work, texts.workCleared, texts.workClearFailed, true);
+        this.chat = historyPart(
+          "/chat-history", detail.chat !== false,
+          work ? texts.librechatCleared : texts.chatsCleared,
+          work ? texts.librechatClearFailed : texts.chatsClearFailed,
+          work,
+        );
         this.$root.showModal();
-        const res = await request("GET", userUrl(this.id, "/chat-history"));
+        await Promise.all(this.parts().map((part) => this.count(run, part)));
+      },
+      async count(run, part) {
+        part.state = "loading";
+        const res = await request("GET", userUrl(this.id, part.path));
         if (run !== this.run || res.handled) return;
-        if (!res.ok) { this.phase = "failed"; this.error = res.error; return; }
-        this.counts = res.data.counts;
-        this.phase = "confirm";
+        if (!res.ok) { part.state = "failed"; part.error = res.error; return; }
+        part.counts = res.data.counts;
+        part.state = "confirm";
       },
       closed() {
         // A job that is still running reports itself with a toast when it ends.
-        if (this.phase !== "running") this.run += 1;
+        if (!this.running()) this.run += 1;
       },
       async submit() {
-        this.error = "";
+        const run = this.run;
+        const id = this.id;
+        const username = this.username;
+        const started = [];
         this.busy = true;
-        const res = await request("POST", userUrl(this.id, "/chat-history/clear"), { confirmed: true });
+        for (const part of this.parts().filter((p) => p.chosen && this.deletable(p))) {
+          part.error = "";
+          const res = await request("POST", userUrl(id, part.path + "/clear"), { confirmed: true });
+          if (res.handled) break;
+          if (!res.ok) { part.error = res.error; continue; }
+          part.jobId = res.data.job_id;
+          part.state = "running";
+          started.push(part);
+        }
         this.busy = false;
-        if (res.handled) return;
-        if (!res.ok) { this.error = res.error; return; }
-        this.jobId = res.data.job_id;
-        this.phase = "running";
-        await this.poll(this.run, this.id, this.username, this.jobId);
+        await Promise.all(started.map((part) => this.poll(run, part, id, username, part.jobId)));
       },
-      async poll(run, id, username, jobId) {
-        const res = await request("GET", userUrl(id, "/chat-history/jobs/" + encodeURIComponent(jobId)));
+      async poll(run, part, id, username, jobId) {
+        const res = await request("GET", userUrl(id, part.path + "/jobs/" + encodeURIComponent(jobId)));
         if (res.handled) return;
         if (!res.ok || res.data.status === "queued" || res.data.status === "running") {
-          later(() => this.poll(run, id, username, jobId), CHAT_POLL_MS);
+          later(() => this.poll(run, part, id, username, jobId), CHAT_POLL_MS);
           return;
         }
         const job = res.data;
         const failed = job.status === "failed";
         const values = { username, href: "/jobs/" + jobId };
-        toast(failed ? "error" : "success", fmtHtml(failed ? texts.chatsClearFailed : texts.chatsCleared, values));
+        let message = fmtHtml(failed ? part.failed : part.cleared, values);
+        if (failed && part.addLink) {
+          message += ' <a class="underline" href="' + escapeHtml(values.href) + '">'
+            + escapeHtml(texts.viewLog) + "</a>";
+        }
+        toast(failed ? "error" : "success", message);
         if (run !== this.run) return;
-        if (job.counts) this.counts = job.counts;
-        this.error = failed ? (job.error || "") : "";
-        this.phase = failed ? "failed" : "done";
+        if (job.counts) { part.counts = job.counts; part.removed = true; }
+        part.error = failed ? (job.error || "") : "";
+        part.state = failed ? "failed" : "done";
+      },
+      parts() {
+        return [this.work, this.chat].filter((part) => part.offered);
+      },
+      choosable() {
+        return this.work.offered && this.chat.offered;
+      },
+      deletable(part) {
+        return part.state === "confirm" && !!part.counts && !part.counts.empty;
+      },
+      // Nothing is deleted before every history has been counted, nor while one is running.
+      canDelete() {
+        const parts = this.parts();
+        return !parts.some((part) => part.state === "loading") && !this.running()
+          && parts.some((part) => this.deletable(part));
+      },
+      anyChosen() {
+        return this.parts().some((part) => part.chosen && this.deletable(part));
+      },
+      running() {
+        return this.parts().some((part) => part.state === "running");
+      },
+      // "Cancel" while a question is open, "Close" once something was deleted or nothing is asked.
+      cancellable() {
+        const parts = this.parts();
+        return !parts.some((part) => part.jobId) && parts.some((part) => part.state === "confirm");
       },
       // The counted sentences of the table, in the plural form of the page's language.
-      subThreads() {
-        const count = this.counts ? this.counts.sub_threads : 0;
+      subThreads(part) {
+        const count = part.counts ? part.counts.sub_threads : 0;
         return count ? fmtPlural(count, texts.subThreadsOne, texts.subThreadsOther, null, false, lang) : "";
       },
-      filesFailed() {
-        const count = this.counts ? this.counts.files_failed : 0;
+      filesFailed(part) {
+        const count = part.counts ? part.counts.files_failed : 0;
         return count ? fmtPlural(count, texts.filesFailedOne, texts.filesFailedOther, null, false, lang) : "";
       },
-      showCounts() {
-        return !!this.counts && ["confirm", "done", "failed"].includes(this.phase);
+      skipped(part) {
+        const count = part.counts ? part.counts.skipped || 0 : 0;
+        if (!count) return "";
+        const one = part.removed ? texts.skippedDoneOne : texts.skippedOne;
+        const other = part.removed ? texts.skippedDoneOther : texts.skippedOther;
+        return fmtPlural(count, one, other, null, false, lang);
       },
-      canDelete() {
-        return this.phase === "confirm" && !!this.counts && !this.counts.empty;
+      showCounts(part) {
+        return !!part.counts && ["confirm", "done", "failed"].includes(part.state);
       },
-      nothingToClear() {
-        return this.phase === "confirm" && !!this.counts && !!this.counts.empty;
+      nothingToClear(part) {
+        return part.state === "confirm" && !!part.counts && part.counts.empty && !part.counts.skipped;
       },
-      ended() {
-        return this.phase === "done" || this.phase === "failed";
+      ended(part) {
+        return part.state === "done" || part.state === "failed";
       },
-      jobHref() {
-        return "/jobs/" + encodeURIComponent(this.jobId);
+      jobHref(part) {
+        return "/jobs/" + encodeURIComponent(part.jobId);
       },
     };
   }

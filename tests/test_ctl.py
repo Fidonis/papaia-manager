@@ -22,12 +22,15 @@ from app.core.ctl import (
     PURGE_MODULES,
     SMTP_PASSWORD_ENV,
     TIMEOUT_EXIT_CODE,
+    WORK_HISTORY_COUNT_TIMEOUT_SECONDS,
     CtlError,
     GatewaySetup,
     ModuleSetup,
     SmtpSetup,
     clear_chat_history,
+    clear_work_history,
     count_chat_history,
+    count_work_history,
     gateway_setup_flags,
     module_setup_flags,
     profiles_flag,
@@ -219,6 +222,36 @@ async def test_the_chat_history_deletion_passes_the_address_and_yes_only(
     assert seen["env"]["PAPAIA_CONFIG_DIR"] == "/c"
 
 
+async def test_the_workplace_history_has_the_same_two_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, Any] = {}
+
+    async def run_py(**kwargs: Any) -> tuple[int, str, str]:
+        seen.update(kwargs)
+        return 0, "", ""
+
+    def spawn(cmd: list[str], env: dict[str, str]) -> None:
+        seen["cmd"] = cmd
+
+    monkeypatch.setattr("app.core.ctl._run_py", run_py)
+    monkeypatch.setattr("app.core.ctl._stream_subprocess", spawn)
+
+    await count_work_history(email=" jane@example.com ", workspace_dir="/w", config_dir="/c")
+    await clear_work_history(email="jane@example.com", workspace_dir="/w", config_dir="/c")
+
+    assert seen["command"] == "work-clear-history"
+    assert seen["extra_flags"] == ["--email=jane@example.com", "--dry-run"]
+    assert seen["limit"] == WORK_HISTORY_COUNT_TIMEOUT_SECONDS
+    assert seen["cmd"][2:] == [
+        "work",
+        "clear-history",
+        "jane@example.com",
+        "-y",
+        "--config-dir=/c",
+    ]
+
+
 @pytest.mark.parametrize(
     "email",
     [
@@ -244,6 +277,10 @@ async def test_an_address_that_could_be_more_is_refused_before_anything_forks(
         await clear_chat_history(email=email, workspace_dir="/w", config_dir="/c")
     with pytest.raises(ValueError, match="not an e-mail address"):
         await count_chat_history(email=email, workspace_dir="/w", config_dir="/c")
+    with pytest.raises(ValueError, match="not an e-mail address"):
+        await clear_work_history(email=email, workspace_dir="/w", config_dir="/c")
+    with pytest.raises(ValueError, match="not an e-mail address"):
+        await count_work_history(email=email, workspace_dir="/w", config_dir="/c")
 
 
 def test_the_chat_history_command_is_in_no_allowlist() -> None:

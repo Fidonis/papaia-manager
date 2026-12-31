@@ -7,6 +7,8 @@ a temporary one is returned once, by the route that makes it, and marked `no-sto
 """
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
@@ -16,7 +18,7 @@ from pydantic import BaseModel, Field
 from app.auth.csrf import verify_csrf
 from app.config import Settings, get_settings
 from app.core import chat_history
-from app.core.ctl import CtlError, clear_chat_history
+from app.core.ctl import CtlError, clear_chat_history, clear_work_history
 from app.core.jobs import JobContext, JobQueue, JobStatus
 from app.core.keycloak_users import KeycloakRejectedError
 from app.core.users_service import MAX_PAGE_SIZE, PAGE_SIZE, PartiallyCreated
@@ -283,6 +285,20 @@ async def end_all_sessions(
 # -- chat history ---------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class _History:
+    """What tells the two histories of an account apart. Their routes work the same way, each
+    with a job and an audit action of its own, so a failure of one leaves the other's result."""
+
+    verb: str  # the verb of papaia-ctl whose `clear-history` deletes
+    action: str  # the job's and the audit entry's
+    require: Callable[[Settings], None]
+    preview: Callable[..., Awaitable[chat_history.HistoryCounts]]
+    clear: Callable[..., Awaitable[AsyncGenerator[str, None]]]
+    failed: str  # for a failed job that gives no reason
+    no_address: str = ""  # for an account without an address; empty: the LibreChat wording
+
+
 def _job_queue() -> JobQueue:
     from app.main import _job_queue as queue  # noqa: PLC0415
 
@@ -299,6 +315,162 @@ def _require_clear_history(settings: Settings) -> None:
         )
 
 
+def _require_clear_work_history(settings: Settings) -> None:
+    """The same for `work clear-history` (core 1.16.0), which also needs a workplace."""
+    if not chat_history.core_supports_clear_work_history(settings.papaia_workspace_dir):
+        reason = chat_history.work_requirement_message()
+    elif chat_history.work_switched_off(settings.papaia_config_dir):
+        reason = chat_history.work_off_message()
+    else:
+        return
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=reason)
+
+
+# Built per request: the messages are in the language of the request.
+def _librechat() -> _History:
+    return _History(
+        verb="librechat",
+        action=chat_history.AUDIT_ACTION,
+        require=_require_clear_history,
+        preview=chat_history.preview,
+        clear=clear_chat_history,
+        failed=_("The chats could not be cleared. The job log has the details."),
+    )
+
+
+def _workplace() -> _History:
+    return _History(
+        verb="work",
+        action=chat_history.WORK_AUDIT_ACTION,
+        require=_require_clear_work_history,
+        preview=chat_history.preview_work,
+        clear=clear_work_history,
+        failed=_("The workplace history could not be cleared. The job log has the details."),
+        no_address=_(
+            "This account has no email address, so its history in the workplace cannot be found."
+        ),
+    )
+
+
+async def _preview(
+    history: _History, user_id: str, service: UsersServiceDep, settings: Settings
+) -> dict[str, Any]:
+    history.require(settings)
+    with translated():
+        username, email = await service.chat_identity(user_id, no_address=history.no_address)
+    try:
+        counts = await history.preview(
+            email,
+            workspace_dir=settings.papaia_workspace_dir,
+            config_dir=settings.papaia_config_dir,
+        )
+    except chat_history.ChatHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"username": username, "email": email, "counts": counts.as_dict()}
+
+
+async def _start_clear(
+    history: _History,
+    user_id: str,
+    request: Request,
+    user: UsersAdmin,
+    service: UsersServiceDep,
+    settings: Settings,
+    body: ClearHistoryBody | None,
+) -> dict[str, Any]:
+    verify_csrf(request)
+    history.require(settings)
+    if not (body and body.confirmed):
+        raise HTTPException(
+            status_code=422,
+            detail=_("Clearing the chats cannot be undone and has to be confirmed."),
+        )
+    refuse_while_locked(settings)
+    with translated():
+        username, email = await service.chat_identity(user_id, no_address=history.no_address)
+    queue = _job_queue()
+    actor = user.preferred_username or user.sub
+
+    async def _callback(ctx: JobContext) -> None:
+        ctx.log(f"[ctl] papaia-ctl {history.verb} clear-history {email} -y")
+        lines: list[str] = []
+        try:
+            gen = await history.clear(
+                email=email,
+                workspace_dir=settings.papaia_workspace_dir,
+                config_dir=settings.papaia_config_dir,
+            )
+            async for line in gen:
+                lines.append(line)
+                ctx.log(line)
+        except CtlError:
+            # Exit 1 with counts is the core saying that some files stayed in storage: the
+            # rest is gone, so it is recorded as the part-way it is before the job fails.
+            counts = chat_history.parse_counts("\n".join(lines))
+            if counts is not None:
+                _audit(
+                    settings,
+                    user,
+                    history.action,
+                    username,
+                    _audit_counts(counts),
+                    result="partial",
+                    job_id=ctx.job.id,
+                )
+            raise
+        counts = chat_history.parse_counts("\n".join(lines)) or chat_history.HistoryCounts()
+        _audit(
+            settings,
+            user,
+            history.action,
+            username,
+            _audit_counts(counts),
+            job_id=ctx.job.id,
+        )
+
+    job = await queue.enqueue(
+        action=history.action,
+        target=username,
+        user=actor,
+        params={"user_id": user_id},
+        callback=_callback,
+    )
+    return {"job_id": job.id, "status": "queued", "username": username}
+
+
+def _audit_counts(counts: chat_history.HistoryCounts) -> dict[str, int]:
+    params = counts.as_dict()
+    params.pop("empty", None)
+    # Only the workplace keeps conversations back.
+    if not params["skipped"]:
+        del params["skipped"]
+    return params
+
+
+def _job_outcome(history: _History, user_id: str, job_id: str) -> dict[str, Any]:
+    """How a deletion started from the Users page is going, and what it removed.
+
+    Read from the job and its log rather than from the job API, which is the admin role's:
+    this page is the identity role's. Only a deletion of this account and this history is
+    found."""
+    queue = _job_queue()
+    job = queue.get_job(job_id)
+    if job is None or job.action != history.action or job.params.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail=_("that job was not found"))
+    done = job.status in (JobStatus.SUCCEEDED, JobStatus.FAILED)
+    counts = chat_history.parse_counts(queue.read_log(job_id)) if done else None
+    error = None
+    if job.status == JobStatus.FAILED:
+        error = chat_history.core_error(queue.read_log(job_id)) or history.failed
+    return {
+        "job_id": job.id,
+        "username": job.target,
+        "status": job.status.value,
+        "counts": counts.as_dict() if counts is not None else None,
+        "error": error,
+    }
+
+
 @router.get("/{user_id}/chat-history")
 async def preview_chat_history(
     user_id: UserId,
@@ -310,18 +482,7 @@ async def preview_chat_history(
 
     Nothing is changed. A reason the core gives (no such LibreChat user, LibreChat not
     running) is a 422 with that reason, so the dialog can show it."""
-    _require_clear_history(settings)
-    with translated():
-        username, email = await service.chat_identity(user_id)
-    try:
-        counts = await chat_history.preview(
-            email,
-            workspace_dir=settings.papaia_workspace_dir,
-            config_dir=settings.papaia_config_dir,
-        )
-    except chat_history.ChatHistoryError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {"username": username, "email": email, "counts": counts.as_dict()}
+    return await _preview(_librechat(), user_id, service, settings)
 
 
 @router.post("/{user_id}/chat-history/clear", status_code=status.HTTP_202_ACCEPTED)
@@ -340,70 +501,7 @@ async def clear_history(
     read from `GET .../chat-history/jobs/{job_id}`. Audited as `user.chat-history.clear` with
     the counts, `partial` when some files stayed in storage; a failure is the queue's own
     `error` entry under the same action."""
-    verify_csrf(request)
-    _require_clear_history(settings)
-    if not (body and body.confirmed):
-        raise HTTPException(
-            status_code=422,
-            detail=_("Clearing the chats cannot be undone and has to be confirmed."),
-        )
-    refuse_while_locked(settings)
-    with translated():
-        username, email = await service.chat_identity(user_id)
-    queue = _job_queue()
-    actor = user.preferred_username or user.sub
-
-    async def _callback(ctx: JobContext) -> None:
-        ctx.log(f"[ctl] papaia-ctl librechat clear-history {email} -y")
-        lines: list[str] = []
-        try:
-            gen = await clear_chat_history(
-                email=email,
-                workspace_dir=settings.papaia_workspace_dir,
-                config_dir=settings.papaia_config_dir,
-            )
-            async for line in gen:
-                lines.append(line)
-                ctx.log(line)
-        except CtlError:
-            # Exit 1 with counts is the core saying that some files stayed in storage: the
-            # rest is gone, so it is recorded as the part-way it is before the job fails.
-            counts = chat_history.parse_counts("\n".join(lines))
-            if counts is not None:
-                _audit(
-                    settings,
-                    user,
-                    chat_history.AUDIT_ACTION,
-                    username,
-                    _audit_counts(counts),
-                    result="partial",
-                    job_id=ctx.job.id,
-                )
-            raise
-        counts = chat_history.parse_counts("\n".join(lines)) or chat_history.HistoryCounts()
-        _audit(
-            settings,
-            user,
-            chat_history.AUDIT_ACTION,
-            username,
-            _audit_counts(counts),
-            job_id=ctx.job.id,
-        )
-
-    job = await queue.enqueue(
-        action=chat_history.AUDIT_ACTION,
-        target=username,
-        user=actor,
-        params={"user_id": user_id},
-        callback=_callback,
-    )
-    return {"job_id": job.id, "status": "queued", "username": username}
-
-
-def _audit_counts(counts: chat_history.HistoryCounts) -> dict[str, int]:
-    params = counts.as_dict()
-    params.pop("empty", None)
-    return params
+    return await _start_clear(_librechat(), user_id, request, user, service, settings, body)
 
 
 @router.get("/{user_id}/chat-history/jobs/{job_id}")
@@ -412,29 +510,45 @@ async def clear_history_job(
     job_id: JobId,
     user: UsersAdmin,
 ) -> dict[str, Any]:
-    """How a deletion started from this page is going, and what it removed.
+    """How a deletion of the LibreChat history is going, and what it removed."""
+    return _job_outcome(_librechat(), user_id, job_id)
 
-    Read from the job and its log rather than from the job API, which is the admin role's:
-    this page is the identity role's. Only a deletion of this account is found."""
-    queue = _job_queue()
-    job = queue.get_job(job_id)
-    if (
-        job is None
-        or job.action != chat_history.AUDIT_ACTION
-        or job.params.get("user_id") != user_id
-    ):
-        raise HTTPException(status_code=404, detail=_("that job was not found"))
-    done = job.status in (JobStatus.SUCCEEDED, JobStatus.FAILED)
-    counts = chat_history.parse_counts(queue.read_log(job_id)) if done else None
-    error = None
-    if job.status == JobStatus.FAILED:
-        error = chat_history.core_error(queue.read_log(job_id)) or _(
-            "The chats could not be cleared. The job log has the details."
-        )
-    return {
-        "job_id": job.id,
-        "username": job.target,
-        "status": job.status.value,
-        "counts": counts.as_dict() if counts is not None else None,
-        "error": error,
-    }
+
+@router.get("/{user_id}/work-history")
+async def preview_work_history(
+    user_id: UserId,
+    user: UsersAdmin,
+    service: UsersServiceDep,
+    settings: SettingsDep,
+) -> dict[str, Any]:
+    """What clearing the account's history in the workplace would remove: the core's dry run.
+
+    As `GET .../chat-history`; `counts.skipped` are conversations that would be kept because an
+    answer is being written."""
+    return await _preview(_workplace(), user_id, service, settings)
+
+
+@router.post("/{user_id}/work-history/clear", status_code=status.HTTP_202_ACCEPTED)
+async def clear_work(
+    user_id: UserId,
+    request: Request,
+    user: UsersAdmin,
+    service: UsersServiceDep,
+    settings: SettingsDep,
+    body: ClearHistoryBody | None = None,
+) -> dict[str, Any]:
+    """Remove the account's conversations in the workplace with their messages and files.
+
+    As `POST .../chat-history/clear`, audited as `user.work-history.clear`; the outcome is read
+    from `GET .../work-history/jobs/{job_id}`."""
+    return await _start_clear(_workplace(), user_id, request, user, service, settings, body)
+
+
+@router.get("/{user_id}/work-history/jobs/{job_id}")
+async def clear_work_job(
+    user_id: UserId,
+    job_id: JobId,
+    user: UsersAdmin,
+) -> dict[str, Any]:
+    """How a deletion of the workplace history is going, and what it removed."""
+    return _job_outcome(_workplace(), user_id, job_id)

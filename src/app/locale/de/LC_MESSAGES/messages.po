@@ -11540,6 +11540,12 @@ msgstr "beantragt von %(requested)s, bestätigt von %(confirmed)s"
 msgid "Clearing chats needs papAIa core %(version)s or newer."
 msgstr "Das Löschen von Chats braucht papAIa Core %(version)s oder neuer."
 
+msgid "Clearing the workplace history needs papAIa core %(version)s or newer."
+msgstr "Das Löschen des Verlaufs im Arbeitsplatz braucht papAIa Core %(version)s oder neuer."
+
+msgid "The workplace is switched off."
+msgstr "Der Arbeitsplatz ist ausgeschaltet."
+
 #, python-format
 msgid "The chat history could not be read: %(reason)s"
 msgstr "Der Chatverlauf konnte nicht gelesen werden: %(reason)s"
@@ -11555,6 +11561,9 @@ msgstr "%(email)r ist keine E-Mail-Adresse"
 msgid "This account has no email address, so LibreChat cannot find its chats."
 msgstr "Dieses Konto hat keine E-Mail-Adresse, daher kann LibreChat seine Chats nicht finden."
 
+msgid "This account has no email address, so its history in the workplace cannot be found."
+msgstr "Dieses Konto hat keine E-Mail-Adresse, daher kann sein Verlauf im Arbeitsplatz nicht gefunden werden."
+
 msgid "Clearing the chats cannot be undone and has to be confirmed."
 msgstr "Das Löschen der Chats kann nicht rückgängig gemacht werden und muss bestätigt werden."
 
@@ -11564,12 +11573,18 @@ msgstr "dieser Job wurde nicht gefunden"
 msgid "The chats could not be cleared. The job log has the details."
 msgstr "Die Chats konnten nicht gelöscht werden. Details stehen im Job-Log."
 
+msgid "The workplace history could not be cleared. The job log has the details."
+msgstr "Der Verlauf im Arbeitsplatz konnte nicht gelöscht werden. Details stehen im Job-Log."
+
 #, python-brace-format
 msgid "Clear the chats of <span class=\"font-mono\">{username}</span>"
 msgstr "Chats von <span class=\"font-mono\">{username}</span> löschen"
 
 msgid "Removes the account's LibreChat conversations with their messages, files and shared links. The account, its sign-in, its agents and its prompts stay. Memories are not removed."
 msgstr "Entfernt die LibreChat-Unterhaltungen des Kontos mit ihren Nachrichten, Dateien und geteilten Links. Das Konto, seine Anmeldung, seine Agenten und seine Prompts bleiben. Erinnerungen werden nicht entfernt."
+
+msgid "Removes the account's conversations in the workplace with their messages and files. The account, its sign-in, settings and notes, connections, mail accounts and analyses stay."
+msgstr "Entfernt die Unterhaltungen des Kontos im Arbeitsplatz mit ihren Nachrichten und Dateien. Das Konto, seine Anmeldung, Einstellungen und Notizen, Verbindungen, E-Mail-Konten und Analysen bleiben."
 
 msgid "Counting what would be removed…"
 msgstr "Zähle, was entfernt würde …"
@@ -11606,6 +11621,9 @@ msgstr "Es gibt keine Chats zu löschen."
 msgid "This cannot be undone. Only restoring a backup brings the chats back, and that restores the chats of every user. Ask the user to stop chatting first: a reply that is still being written can be left behind."
 msgstr "Das kann nicht rückgängig gemacht werden. Nur das Wiederherstellen eines Backups bringt die Chats zurück, und das stellt die Chats aller Benutzer wieder her. Bitten Sie den Benutzer, vorher nicht mehr zu chatten: Eine Antwort, die gerade noch geschrieben wird, kann übrig bleiben."
 
+msgid "This cannot be undone. Only restoring a backup brings chats back, and that restores the chats of every user; where the workplace keeps an erasure journal, such a restore removes its conversations again. Ask the user to stop chatting first."
+msgstr "Das kann nicht rückgängig gemacht werden. Nur das Wiederherstellen eines Backups bringt Chats zurück, und das stellt die Chats aller Benutzer wieder her; wo der Arbeitsplatz ein Löschjournal führt, entfernt eine solche Wiederherstellung seine Unterhaltungen erneut. Bitten Sie den Benutzer, vorher nicht mehr zu chatten."
+
 #, python-brace-format
 msgid "{count} file could not be removed from storage and was kept. The job log names it."
 msgstr "{count} Datei konnte nicht aus dem Speicher entfernt werden und wurde behalten. Das Job-Log nennt sie."
@@ -11623,6 +11641,30 @@ msgstr "Chats löschen"
 #, python-brace-format
 msgid "The chats of <b>{username}</b> could not be cleared. <a class=\"underline\" href=\"{href}\">View log</a>"
 msgstr "Die Chats von <b>{username}</b> konnten nicht gelöscht werden. <a class=\"underline\" href=\"{href}\">Log ansehen</a>"
+
+msgid "The LibreChat chats of {username} were cleared."
+msgstr "Die LibreChat-Chats von {username} wurden gelöscht."
+
+msgid "The LibreChat chats of {username} could not be cleared."
+msgstr "Die LibreChat-Chats von {username} konnten nicht gelöscht werden."
+
+msgid "The workplace history of {username} was cleared."
+msgstr "Der Verlauf von {username} im Arbeitsplatz wurde gelöscht."
+
+msgid "The workplace history of {username} could not be cleared."
+msgstr "Der Verlauf von {username} im Arbeitsplatz konnte nicht gelöscht werden."
+
+msgid "{count} conversation is in use, for example by an answer being written, and would be kept. Clear the history again for it."
+msgstr "{count} Unterhaltung ist in Benutzung, etwa weil gerade eine Antwort geschrieben wird, und bliebe erhalten. Löschen Sie den Verlauf für sie noch einmal."
+
+msgid "{count} conversations are in use, for example by answers being written, and would be kept. Clear the history again for them."
+msgstr "{count} Unterhaltungen sind in Benutzung, etwa weil gerade Antworten geschrieben werden, und blieben erhalten. Löschen Sie den Verlauf für sie noch einmal."
+
+msgid "{count} conversation was in use, for example by an answer being written, and was kept. Clear the history again for it."
+msgstr "{count} Unterhaltung war in Benutzung, etwa weil gerade eine Antwort geschrieben wurde, und blieb erhalten. Löschen Sie den Verlauf für sie noch einmal."
+
+msgid "{count} conversations were in use, for example by answers being written, and were kept. Clear the history again for them."
+msgstr "{count} Unterhaltungen waren in Benutzung, etwa weil gerade Antworten geschrieben wurden, und blieben erhalten. Löschen Sie den Verlauf für sie noch einmal."
 
 #, python-brace-format
 msgid "The chats of <b>{username}</b> were cleared."

@@ -16,6 +16,10 @@ based on merged pull requests; this file mirrors the published releases.
 - The review of an add-on upgrade lists the image references of the add-on's configuration that
   the upgrade replaces with the new version's, and those it removes so that the default of the new
   version applies. A core before 1.14.0 names none, and the review is as before (#305).
+- **Clear chats…** on the Users page also clears an account's history in the workplace (core
+  command `work clear-history`, papAIa core 1.16.0 or newer). The dialog counts the workplace and
+  LibreChat separately, lets the administrator choose what to clear, and reports each deletion on
+  its own. A core without the command leaves the page as it was (#345).
 - The page **Models** lets people with the role `agentgateway-editor` add, change and remove the
   models of agentgateway with their prices and provider key, choose the default models, test a
   connection and approve a waiting change. It needs a core with the `model-config-*` commands
