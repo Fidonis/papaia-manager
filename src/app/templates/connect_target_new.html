@@ -22,8 +22,9 @@
 {{ kit.field("text", "port", labels.port, id="target-port", value=values.port, autocomplete="off", error=errors.port, hint=_("Leave it empty for the usual port. Only a database has none.")) }}
 {{ kit.field("select", "max_class", labels.max_class, id="target-max_class", value=values.max_class, options=classes, required=true, error=errors.max_class, hint=_("The most sensitive data that may go to this server. If messages of customers go there, choose the class for personal data.")) }}
 <details><summary>{% trans %}What the classes mean{% endtrans %}</summary>{{ kit.dl(meanings) }}</details>
-{{ kit.field("text", "groups", labels.groups, id="target-groups", value=values.groups, autocomplete="off", hint=_("Leave it empty when only services use the server; that is the usual case here, and then no person can store an account for it. Otherwise name the groups whose members may store accounts of their own: everyone in them can.")) }}
+{{ kit.field("text", "groups", labels.groups, id="target-groups", value=values.groups, autocomplete="off", error=errors.groups, hint=_("Leave it empty when only services use the server; that is the usual case here, and then no person can store an account for it. Otherwise name the groups whose members may store accounts of their own: everyone in them can.")) }}
 {{ kit.field("checkbox", "unencrypted", _("The server offers no encrypted connection"), id="target-unencrypted", value="yes", checked=values.unencrypted != "", hint=_("Tick this only inside your own network. Credentials then travel readable.")) }}
+<p>{% trans %}While the four-eyes principle is off, the target counts as soon as you propose it. While it is on, another person has to approve it first.{% endtrans %}</p>
 {{ kit.form_actions(_("Propose"), cancel_href="/connect-targets") }}
 {% endcall %}
 {% endif %}

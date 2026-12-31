@@ -30,6 +30,9 @@ from test_service_accounts_page import (  # noqa: E402
     config_dir,  # noqa: F401 - fixture
 )
 
+from app.auth.oidc import OIDCClaims  # noqa: E402
+from app.auth.roles import has_manager_access  # noqa: E402
+from app.config import get_settings  # noqa: E402
 from app.core import connect_registry as registry  # noqa: E402
 from app.routers import ui_connect_targets  # noqa: E402
 
@@ -53,8 +56,8 @@ class FakeTargets(FakeConnect):
     def add(self, ident: str, by: str, state: str = "proposed") -> None:
         self.targets.append({
             "id": ident, "protocol": "rest", "kind": "", "host": f"{ident}.example.com",
-            "port": 443, "max_class": "internal", "groups": ["services-only-0a1b"], "tls": True,
-            "state": state, "proposed_by": by, "approved_by": "",
+            "port": 443, "max_class": "internal", "groups": ["services-only-0a1b2c3d4e5f6071"],
+            "tls": True, "state": state, "proposed_by": by, "approved_by": "",
         })  # fmt: skip
 
     def send(
@@ -193,6 +196,52 @@ def test_without_a_group_the_target_gets_one_nobody_is_in(
     assert [e["action"] for e in _entries(config_dir)] == ["connect.target.propose"] * 2
 
 
+@pytest.mark.parametrize("host", ["10.0.0.5", "192.168.1.20", "localhost.example.com", "local"])
+def test_a_server_inside_the_network_can_be_proposed(
+    client: TestClient, connect: FakeTargets, host: str  # noqa: F811
+) -> None:
+    assert _post(_as(client, connect), "/new", **{**SPEC, "host": host}).status_code == 303
+
+
+@pytest.mark.parametrize(("groups", "says"), [
+    (["services-only-0a1b2c3d4e5f6071"],
+     "No person, services only (services-only-0a1b2c3d4e5f6071)"),
+    (["services-only-team"], "Members of: services-only-team"),
+    (["services-only-0a1b2c3d4e5f60711"], "Members of: services-only-0a1b2c3d4e5f60711"),
+    (["services-only-0a1b2c3d4e5f6071", "einkauf"],
+     "Members of: services-only-0a1b2c3d4e5f6071, einkauf"),
+])
+def test_the_second_person_reads_the_groups_and_who_proposed(
+    client: TestClient, connect: FakeTargets, groups: list[str], says: str  # noqa: F811
+) -> None:
+    connect.add("waits", "u-other")
+    connect.targets[0]["groups"] = groups
+    said = _text(_as(client, connect, CONFIRM).get(f"{PAGE}/waits/approve").text)
+    assert says in said and ("No person" in said) == says.startswith("No person")
+    assert "Proposed by u-other" in said and "whose it is" in said
+
+
+def test_the_confirmation_role_of_connect_alone_signs_in(
+    client: TestClient, connect: FakeTargets  # noqa: F811
+) -> None:
+    # MANAGER_CONFIRM_ROLE may name another role; papaia Connect knows its own only.
+    settings = get_settings().model_copy(update={"manager_confirm_role": "another-role"})
+    client.app.dependency_overrides[get_settings] = lambda: settings  # type: ignore[attr-defined]
+    connect.add("waits", "u-other")
+    claims = OIDCClaims(sub="u", preferred_username="u", exp=0, roles=["papaia-confirm"])
+    assert has_manager_access(claims, settings)
+    session = _as(client, connect, ("papaia-confirm",))
+    assert session.get(PAGE).status_code == 200
+    assert session.get(f"/auth/step-up?next={PAGE}").status_code == 302
+
+
+def test_the_form_says_when_a_target_counts_at_once(
+    client: TestClient, connect: FakeTargets  # noqa: F811
+) -> None:
+    said = _text(_as(client, connect).get(f"{PAGE}/new").text)
+    assert "off, the target counts as soon as you propose it." in said
+
+
 def test_the_form_says_what_a_group_means(client: TestClient, connect: FakeTargets) -> None:  # noqa: F811
     said = _text(_as(client, connect).get(f"{PAGE}/new").text)
     assert "then no person can store an account for it" in said
@@ -205,6 +254,13 @@ def test_the_form_says_what_a_group_means(client: TestClient, connect: FakeTarge
     ({"host": "https://api.example.com/"}, "without https, port, path or spaces"),
     ({"host": "api.example.com:443"}, "without https, port, path or spaces"),
     ({"host": ""}, "Enter the name of the server alone"),
+    *(({"host": h}, "the server's own machine or a local one") for h in (
+        "localhost", "LOCALHOST.", "db.localhost", "127.0.0.1", "127.9.9.9", "127.1", "2130706433",
+        "0x7f.0.0.1", "0.0.0.0", "169.254.169.254", "::1", "[::1]", "fe80::1", "fe80::1%eth0",
+        "::ffff:127.0.0.1")),
+    *(({"groups": g}, "are reserved") for g in (
+        "services-only-team", "einkauf, Services-Only-x", "/services-only-team",
+        "services-only-0a1b2c3d4e5f6071")),
     ({"port": "0"}, "Enter a number from 1 to 65535."),
     ({"port": "99999999"}, "Enter a number from 1 to 65535."),
     ({"kind": "sql:"}, "Enter a number from 1 to 65535."),

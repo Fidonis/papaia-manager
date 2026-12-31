@@ -14104,6 +14104,9 @@ msgstr "Bisher"
 msgid "New"
 msgstr "Neu"
 
+msgid "yourself"
+msgstr "Ihnen selbst"
+
 msgid "Proposed by"
 msgstr "Vorgeschlagen von"
 
@@ -15668,9 +15671,6 @@ msgstr "Wer eigene Konten dafür speichern darf"
 msgid "Members of: %(groups)s"
 msgstr "Mitglieder von: %(groups)s"
 
-msgid "No person, services only"
-msgstr "Keine Person, nur Dienste"
-
 msgid "Refuse"
 msgstr "Ablehnen"
 
@@ -15777,3 +15777,18 @@ msgid "One withdrawn target is not shown."
 msgid_plural "%(count)s withdrawn targets are not shown."
 msgstr[0] "Ein zurückgezogenes Ziel wird nicht gezeigt."
 msgstr[1] "%(count)s zurückgezogene Ziele werden nicht gezeigt."
+
+msgid "No person, services only (%(name)s)"
+msgstr "Keine Person, nur Dienste (%(name)s)"
+
+msgid "This address is the server's own machine or a local one. Enter the address the service has in the network."
+msgstr "Diese Adresse meint den Rechner selbst oder ist nur lokal gültig. Geben Sie die Adresse ein, die der Dienst im Netz hat."
+
+msgid "Names that start with %(prefix)s are reserved. Leave the field empty when only services use the server."
+msgstr "Namen, die mit %(prefix)s beginnen, sind reserviert. Lassen Sie das Feld leer, wenn nur Dienste den Server verwenden."
+
+msgid "The id is the account of the person who proposed the target; someone who manages the users can tell whose it is. Ask that person when you did not expect the proposal."
+msgstr "Die Kennung gehört zum Konto der Person, die das Ziel vorgeschlagen hat; wer die Benutzer verwaltet, kann sagen, wessen Konto es ist. Fragen Sie dort nach, wenn Sie den Vorschlag nicht erwartet haben."
+
+msgid "While the four-eyes principle is off, the target counts as soon as you propose it. While it is on, another person has to approve it first."
+msgstr "Ist das Vier-Augen-Prinzip ausgeschaltet, gilt das Ziel, sobald Sie es vorschlagen. Ist es eingeschaltet, muss es erst eine andere Person freigeben."

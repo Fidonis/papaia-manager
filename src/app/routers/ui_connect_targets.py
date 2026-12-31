@@ -17,7 +17,10 @@ change needs a sign-in of at most five minutes ago and leaves one entry in the a
 """
 from __future__ import annotations
 
+import ipaddress
+import re
 import secrets
+import socket
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlencode
@@ -68,8 +71,10 @@ KINDS: dict[tuple[str, str], tuple[str, int | None]] = {
 # Connect demands at least one group: its members may store accounts of their own on the target.
 # When only services use a target, no person may be in it. The manager cannot tell for every
 # person who opens this page which groups and roles exist, so it names one nobody makes by
-# accident: this and a random part.
+# accident: this and a random part. Only a name of exactly this form is shown as "no person",
+# and nobody can enter one: `services-only-team` may be a group with members.
 SERVICES_ONLY = "services-only-"
+_NOBODY = re.compile(r"services-only-[0-9a-f]{16}")
 EXAMPLE = "api.example.com"
 _ORDER = {"proposed": 0, "approved": 1}
 _FIELDS = ("kind", "host", "port", "max_class", "groups", "unencrypted")
@@ -149,6 +154,33 @@ async def new_target(request: Request, user: ConnectAdmin) -> HTMLResponse:
     return _new_page(request, user, dict.fromkeys(_FIELDS, ""))
 
 
+def _own_machine(host: str) -> bool:
+    """Whether `host` names the machine papaia Connect runs on, or a neighbour by a link-local
+    address (there the metadata of a cloud server answers): never a server to sign in to."""
+    name = host.strip("[]").rstrip(".")
+    if name == "localhost" or name.endswith(".localhost"):
+        return True
+    address: ipaddress.IPv4Address | ipaddress.IPv6Address
+    try:
+        address = ipaddress.ip_address(name.partition("%")[0])
+    except ValueError:
+        try:
+            # 127.1, 2130706433 and 0x7f.0.0.1 are addresses to the resolver as well.
+            address = ipaddress.IPv4Address(socket.inet_aton(name))
+        except (OSError, ValueError):
+            return False
+    address = getattr(address, "ipv4_mapped", None) or address
+    return address.is_loopback or address.is_link_local or address.is_unspecified
+
+
+def _group_name(groups: tuple[str, ...]) -> str:
+    """The groups as a page names them: said to be nobody's only in the exact form."""
+    names = ", ".join(groups)
+    if groups and all(_NOBODY.fullmatch(g) for g in groups):
+        return _("No person, services only (%(name)s)") % {"name": names}
+    return _("Members of: %(groups)s") % {"groups": names}
+
+
 def _spec(values: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
     """(the proposal as Connect takes it, errors by field)."""
     errors: dict[str, str] = {}
@@ -157,7 +189,12 @@ def _spec(values: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
     if usual is None:
         errors["kind"] = _("Choose the kind of server.")
     host = values["host"].lower()
-    if not host or any(c in host for c in "/:@ "):
+    if _own_machine(host):
+        errors["host"] = _(
+            "This address is the server's own machine or a local one. Enter the address the "
+            "service has in the network."
+        )
+    elif not host or any(c in host for c in "/:@ "):
         errors["host"] = _(
             "Enter the name of the server alone, for example %(example)s: without https, port, "
             "path or spaces."
@@ -168,6 +205,11 @@ def _spec(values: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
     if not data_classes.is_known(values["max_class"]):
         errors["max_class"] = _("Choose the highest data class.")
     groups = values["groups"].replace(",", " ").split()
+    if any(g.lower().lstrip("/").startswith(SERVICES_ONLY) for g in groups):
+        errors["groups"] = _(
+            "Names that start with %(prefix)s are reserved. Leave the field empty when only "
+            "services use the server."
+        ) % {"prefix": SERVICES_ONLY}
     if not groups:
         groups = [SERVICES_ONLY + secrets.token_hex(8)]
     if errors:
@@ -242,7 +284,7 @@ async def _decide_page(
         request, user, "connect_target_decide.html", code, step=step, target=target,
         kind=_kind(target), own=target.proposed_by == user.sub, problem=problem,
         data_class=data_classes.title(target.max_class),
-        groups=", ".join(g for g in target.groups if not g.startswith(SERVICES_ONLY)),
+        groups=_group_name(target.groups),
     )
 
 

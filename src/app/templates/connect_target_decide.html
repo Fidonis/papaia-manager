@@ -17,8 +17,12 @@
 {{ kit.dl([
   (_("Server"), target.host ~ ":" ~ target.port), (_("Kind of server"), kind),
   (_("Highest data class"), data_class), (_("Connection"), _("encrypted") if target.tls else _("Not encrypted")),
-  (_("Who may store own accounts for it"), _("Members of: %(groups)s", groups=groups) if groups else _("No person, services only")),
+  (_("Who may store own accounts for it"), groups),
+  (_("Proposed by"), _("yourself") if own else (target.proposed_by or "–")),
 ]) }}
+{% if target.proposed_by and not own %}
+<p>{% trans %}The id is the account of the person who proposed the target; someone who manages the users can tell whose it is. Ask that person when you did not expect the proposal.{% endtrans %}</p>
+{% endif %}
 {% if step == "approve" and own %}
 {{ kit.alert(_("You proposed this target yourself. The four-eyes principle asks for another person."), tone="warning") }}
 {{ kit.button(_("Back"), href="/connect-targets") }}

@@ -252,13 +252,13 @@ def require_step_up_subject(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> OIDCClaims:
     """An account with an action that needs a fresh sign-in: an administrator, a confirming
-    person, an editor of the shared memory or an administrator of papaia Connect. Signing in
-    again grants nothing; each such action checks its own role."""
+    person, an editor of the shared memory or one who sets up or approves targets of papaia
+    Connect. Signing in again grants nothing; each such action checks its own role."""
     if not (
         is_admin(claims, settings)
         or is_confirmer(claims, settings)
         or is_memory_editor(claims)
-        or is_connect_admin(claims)
+        or may_approve_targets(claims)
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
