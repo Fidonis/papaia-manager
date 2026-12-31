@@ -58,11 +58,11 @@ def test_the_entry_names_the_dependencies_raised_for_known_vulnerabilities() -> 
 
 
 def test_the_lock_holds_the_versions_the_entry_names() -> None:
+    # `pyasn1`, which the entry names too, came with python-jose and left the lock with it (#294).
     lock = (ROOT / "src" / "uv.lock").read_text(encoding="utf-8")
-    for name, version in (("cryptography", "50.0.2"), ("pyasn1", "0.6.5")):
-        entry = re.search(rf'\[\[package\]\]\nname = "{name}"\nversion = "([^"]+)"', lock)
-        assert entry is not None, name
-        assert entry.group(1) == version, name
+    entry = re.search(r'\[\[package\]\]\nname = "cryptography"\nversion = "([^"]+)"', lock)
+    assert entry is not None
+    assert entry.group(1) == "50.0.2"
 
 
 def test_the_entry_says_what_it_needs_and_how_to_upgrade() -> None:

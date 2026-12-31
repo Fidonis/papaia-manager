@@ -9,6 +9,7 @@ import time
 from collections.abc import Iterator
 from typing import Any, cast
 
+import jwt
 import pytest
 
 for _key, _value in {
@@ -255,15 +256,13 @@ async def test_a_refresh_answer_without_an_id_token_keeps_the_session_alive(
     # and leaves out the id_token, which a refresh answer may do (OpenID Connect Core
     # 12.2). The session has to end up with the new refresh token: Keycloak accepts every
     # refresh token only once, so keeping the old one ends the session at the next refresh.
-    from jose import jwt
-
     get_settings.cache_clear()
     get_oidc_client.cache_clear()
     user_token.clear()
     client_id = get_settings().manager_oidc_client_id
     access = jwt.encode(
         {"sub": "u-1", "azp": client_id, "realm_access": {"roles": ["admin"]}},
-        "not-checked",
+        "a-signing-key-that-nothing-ever-checks",
         algorithm="HS256",
     )
     seen: list[str] = []
