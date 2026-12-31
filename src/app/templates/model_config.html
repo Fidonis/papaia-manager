@@ -25,6 +25,7 @@
 {% include "partials/config_job_status.html" %}
 
 <div id="model-config" class="mt-4 space-y-6" data-revision="{{ revision }}">
+  <div role="alert"><ul id="model-form-errors" class="space-y-1 text-sm text-error"></ul></div>
 
   {% if pending %}
   <section id="model-pending" class="card border border-warning bg-base-100" data-change="{{ pending.id }}">
@@ -33,7 +34,7 @@
       <p class="text-sm">{% trans person=pending.requested_by, at=pending.requested_at %}Asked for by {{ person }} at {{ at }}.{% endtrans %}</p>
       <ul class="list-disc pl-5 text-sm break-words">
         {% for item in pending.changes %}<li>{{ item.action }}: <span class="font-mono">{{ item.name }}</span></li>{% endfor %}
-        {% for role in pending.defaults %}<li>{% trans role=role %}Default model changed: {{ role }}{% endtrans %}</li>{% endfor %}
+        {% for role, model in pending.defaults %}<li>{% trans role=role %}Default model changed: {{ role }}{% endtrans %} &rarr; <span class="font-mono">{{ model }}</span></li>{% endfor %}
         {% for server in pending.trust %}<li>{% trans server=server %}Server confirmed: {{ server }}{% endtrans %}</li>{% endfor %}
         {% if pending.new_key %}<li>{% trans %}A new provider key{% endtrans %}</li>{% endif %}
       </ul>
@@ -117,7 +118,6 @@
           </div>
           {% endfor %}
         </div>
-        <ul id="model-form-errors" class="space-y-1 text-sm text-error" role="alert"></ul>
         <div><button type="submit" class="btn btn-primary btn-sm">{% trans %}Save{% endtrans %}</button></div>
       </form>
     </div>

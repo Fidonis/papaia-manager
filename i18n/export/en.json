@@ -1067,6 +1067,7 @@
 {"key": "text.390091df1d47a614", "text": "%(days)d days", "kind": "text"},
 {"key": "text.3903780c0e106f35", "text": "Failing", "kind": "text"},
 {"key": "text.391456651a48b15f", "text": "%(count)s models without a recorded cost", "kind": "text"},
+{"key": "text.391c84583bdbe9df", "text": "The route to this address does not take data of this class.", "kind": "text"},
 {"key": "text.3920ce60b0ea37c8", "text": "Letters, digits and . _ : - . The name cannot be changed later, because services refer to it.", "kind": "text"},
 {"key": "text.392ebc688406ab3c", "text": "The minute is between 0 and 59.", "kind": "text"},
 {"key": "text.392fb4bf1a3224e4", "text": "ordinary personal data", "kind": "text"},

@@ -25,7 +25,7 @@
   {% if four_eyes %}
   {{ kit.alert(_("The four-eyes principle is on: another person with this role approves a change before it counts."), tone="info") }}
   {% endif %}
-  <ul id="model-form-errors" class="space-y-1 text-sm text-error" role="alert"></ul>
+  <div role="alert"><ul id="model-form-errors" class="space-y-1 text-sm text-error"></ul></div>
 
   <div class="space-y-1">
     <label for="model-name" class="text-sm font-medium">{% trans %}Name{% endtrans %}</label>

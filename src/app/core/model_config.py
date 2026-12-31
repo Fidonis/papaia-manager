@@ -67,6 +67,7 @@ _ERRORS = {
     "no_pending_change": N_("No change is waiting."),
     "not_revertible": N_("This change can't be taken back any more."),
     "audit_failed": N_("The change could not be recorded, so nothing was changed."),
+    "class_not_allowed": N_("The route to this address does not take data of this class."),
     "render_refused": N_("The configuration can't be rendered with this change."),
 }
 _WARNINGS = {

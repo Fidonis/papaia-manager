@@ -1067,6 +1067,7 @@
 {"key": "text.390091df1d47a614", "text": "%(days)d Tage", "kind": "text"},
 {"key": "text.3903780c0e106f35", "text": "Schlägt fehl", "kind": "text"},
 {"key": "text.391456651a48b15f", "text": "%(count)s Modelle ohne erfasste Kosten", "kind": "text"},
+{"key": "text.391c84583bdbe9df", "text": "Der Weg zu dieser Adresse nimmt keine Daten dieser Klasse an.", "kind": "text"},
 {"key": "text.3920ce60b0ea37c8", "text": "Buchstaben, Ziffern und . _ : - . Der Name kann später nicht geändert werden, weil Dienste auf ihn verweisen.", "kind": "text"},
 {"key": "text.392ebc688406ab3c", "text": "Die Minute liegt zwischen 0 und 59.", "kind": "text"},
 {"key": "text.392fb4bf1a3224e4", "text": "gewöhnliche personenbezogene Daten", "kind": "text"},

@@ -15337,3 +15337,6 @@ msgstr "Dieses Modell hat keinen Preis"
 
 msgid "A model without a price shows no spend however much it is used."
 msgstr "Ein Modell ohne Preis zeigt keine Kosten, egal wie oft es genutzt wird."
+
+msgid "The route to this address does not take data of this class."
+msgstr "Der Weg zu dieser Adresse nimmt keine Daten dieser Klasse an."

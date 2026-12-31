@@ -137,7 +137,10 @@ def _pending(shown: dict[str, Any], user: OIDCClaims) -> dict[str, Any] | None:
             for c in raw.get("changes") or []
             if isinstance(c, dict)
         ],
-        "defaults": [labels.get(str(role), str(role)) for role in defaults],
+        "defaults": [
+            (labels.get(str(role), str(role)), str(model) or _("Not set"))
+            for role, model in defaults.items()
+        ],
         "trust": [str(t) for t in raw.get("trust") or []],
         "new_key": raw.get("new_key") is True,
         "own": raw.get("requested_by") == person,

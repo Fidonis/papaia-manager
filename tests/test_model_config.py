@@ -557,6 +557,7 @@ async def test_with_four_eyes_a_second_person_approves(
 
     own = client.get("/models/manage").text
     assert "waits for a second person" in own and "model-approve" not in own
+    assert "Withdraw" in own
     refused = _post(client, "/changes/chg-1/approve")
     assert refused.status_code == 422
     assert refused.json()["detail"]["errors"][0]["code"] == "same_person"
@@ -573,6 +574,18 @@ async def test_with_four_eyes_a_second_person_approves(
     assert [(e["user"], e["action"]) for e in _audit(config_dir)] == [
         ("erika", "config.models.apply"), ("frieda", "config.models.approve")
     ]
+
+
+async def test_a_waiting_change_of_a_default_names_the_model(
+    client: TestClient, core: FakeModelCore, queue: JobQueue, stack: _Gateway
+) -> None:
+    core.four_eyes = True
+    body = _body(core, entry=None, key="", defaults={"embedding": "from-addon"})
+    answer = _post(_editor(client), "/apply", body)
+    await _run(queue, answer.json()["job_id"])
+    page = client.get("/models/manage").text
+    assert "Default model changed: Embeddings" in page
+    assert '<span class="font-mono">from-addon</span>' in page
 
 
 async def test_a_waiting_change_can_be_rejected(
