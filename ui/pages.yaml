@@ -317,6 +317,31 @@ pages:
     needs_neighbours: true
     person: nora
   - module: manager
+    path: /connect-targets
+    title_key: manager.connect_targets
+    nav_group: manager.extensions
+    kinds: [tabelle, zustand]
+    needs_neighbours: true
+    person: nora
+  - module: manager
+    path: /connect-targets/new
+    title_key: manager.connect_target_new
+    kinds: [formular]
+    needs_neighbours: true
+    person: nora
+  - module: manager
+    path: "/connect-targets/{target_id}/approve"
+    title_key: manager.connect_target_approve
+    kinds: [zustand]
+    needs_neighbours: true
+    person: nora
+  - module: manager
+    path: "/connect-targets/{target_id}/withdraw"
+    title_key: manager.connect_target_withdraw
+    kinds: [zustand]
+    needs_neighbours: true
+    person: nora
+  - module: manager
     path: /access-report
     title_key: manager.access_report
     nav_group: manager.review
@@ -447,6 +472,11 @@ leitweg:
   - name: export_the_inventory
     steps:
       - {step: 1, action: "„Bestand“ in der Navigation öffnen, filtern und exportieren", path: /inventory}
+  - name: store_the_credentials_of_a_service
+    steps:
+      - {step: 1, action: "„Ziele für Zugangsdaten“ in der Navigation öffnen und ein Ziel vorschlagen", path: /connect-targets/new}
+      - {step: 2, action: Ziel von einer zweiten Person freigeben lassen, path: "/connect-targets/{target_id}/approve"}
+      - {step: 3, action: "„Zugangsdaten für Dienste“ öffnen, Dienstkonto und Ziel wählen, Zugangsdaten speichern", path: /service-accounts}
   - name: confirm_a_data_subject_request
     steps:
       - {step: 1, action: "„Betroffenenanträge“ in der Navigation öffnen und Anmeldung bestätigen", path: /person-requests}

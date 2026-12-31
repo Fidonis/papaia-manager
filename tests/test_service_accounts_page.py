@@ -183,7 +183,7 @@ def test_the_list_shows_the_accounts_and_only_approved_targets(client: TestClien
     for text in (OWNER, "Messages", "rest.example.test:443 (rest)", "4711", "acc-old"):
         assert text in body
     assert "t-wait" not in body and "imap.example.test" not in body
-    assert "No page offers this yet;" in body  # how a missing target gets approved
+    assert '<a href="/connect-targets/new">Propose it as a target</a>' in body
 
 
 @pytest.mark.parametrize("roles", [("user",), ("admin", "user"), ("papaia-admin", "admin")])

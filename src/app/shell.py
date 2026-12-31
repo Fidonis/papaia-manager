@@ -84,6 +84,8 @@ class NavFlags:
     models: bool = False
     # An administrator of papaia Connect, on a platform that runs it.
     connect: bool = False
+    # That person, or one who confirms: both see the targets of papaia Connect.
+    connect_targets: bool = False
 
 
 def own_module() -> dict[str, Any]:
@@ -185,6 +187,10 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
     if flags.connect:
         models_rows.append(
             NavRow("/service-accounts", _("Service credentials"), ("/service-accounts",), "key")
+        )
+    if flags.connect_targets:
+        models_rows.append(
+            NavRow("/connect-targets", _("Targets for credentials"), ("/connect-targets",), "flag")
         )
     if not flags.admin:
         models: list[tuple[str, list[NavRow]]] = (

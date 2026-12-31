@@ -15548,20 +15548,14 @@ msgstr "Wählen Sie zuerst, wer das Konto verwendet und wo er sich anmeldet. Die
 msgid "papaia Connect knows no service account that may own credentials. The operator allows it on the host; the operating manual of papaia Connect says how."
 msgstr "papaia Connect kennt kein Dienstkonto, das Zugangsdaten besitzen darf. Der Betrieb lässt es auf dem Host zu; wie, steht im Betriebshandbuch von papaia Connect."
 
-msgid "No target is approved yet."
-msgstr "Noch ist kein Ziel freigegeben."
-
 msgid "The account the service signs in with. Its documentation names it."
 msgstr "Das Konto, mit dem sich der Dienst an der Plattform anmeldet. Seine Dokumentation nennt es."
 
 msgid "The server the credentials are for."
 msgstr "Der Server, für den die Zugangsdaten gelten."
 
-msgid "The target is not in the list"
-msgstr "Das Ziel steht nicht in der Liste"
-
-msgid "A target is a server papaia Connect may hand credentials out for. This page lists the approved ones only. A person who may use this page proposes a new target through the interface of papaia Connect. While the four-eyes principle is on, a second person approves it there: another one who may use this page, or one with the confirmation role. No page offers this yet; the operator does it with the documentation of papaia Connect."
-msgstr "Ein Ziel ist ein Server, für den papaia Connect Zugangsdaten herausgeben darf. Diese Seite zeigt nur freigegebene Ziele. Ein neues Ziel legt eine Person, die diese Seite nutzen darf, über die Schnittstelle von papaia Connect an. Solange das Vier-Augen-Prinzip eingeschaltet ist, gibt es dort eine zweite Person frei: eine weitere, die diese Seite nutzen darf, oder eine mit der Rolle Bestätigung. Eine Seite dafür gibt es noch nicht; der Betrieb erledigt es mit der Dokumentation von papaia Connect."
+msgid "Targets for credentials"
+msgstr "Ziele für Zugangsdaten"
 
 msgid "Session ended"
 msgstr "Sitzung abgelaufen"
@@ -15574,3 +15568,212 @@ msgstr "Bietet der Browser an, das Passwort zu speichern, lehnen Sie ab."
 
 msgid "Sign in"
 msgstr "Anmelden"
+
+msgid "You proposed this target yourself. The four-eyes principle asks for another person."
+msgstr "Sie haben dieses Ziel selbst vorgeschlagen. Das Vier-Augen-Prinzip verlangt eine andere Person."
+
+msgid "Someone decided about this target in the meantime. Look at the list again."
+msgstr "Über dieses Ziel hat inzwischen jemand entschieden. Sehen Sie noch einmal in die Liste."
+
+msgid "Web service (REST), such as a messaging or cloud service"
+msgstr "Webdienst (REST), etwa ein Nachrichten- oder Cloud-Dienst"
+
+msgid "Integration (MCP)"
+msgstr "Anbindung (MCP)"
+
+msgid "Windows share (SMB)"
+msgstr "Windows-Freigabe (SMB)"
+
+msgid "Object storage (S3)"
+msgstr "Objektspeicher (S3)"
+
+msgid "File server (SFTP)"
+msgstr "Dateiserver (SFTP)"
+
+msgid "Mailbox (IMAP)"
+msgstr "Postfach (IMAP)"
+
+msgid "Mail server for sending (SMTP)"
+msgstr "Mailserver zum Senden (SMTP)"
+
+msgid "Calendar (CalDAV)"
+msgstr "Kalender (CalDAV)"
+
+msgid "Address book (CardDAV)"
+msgstr "Adressbuch (CardDAV)"
+
+msgid "Database (SQL)"
+msgstr "Datenbank (SQL)"
+
+msgid "Kind of server"
+msgstr "Art des Servers"
+
+msgid "Address of the server"
+msgstr "Adresse des Servers"
+
+msgid "Highest data class"
+msgstr "Höchste Datenklasse"
+
+msgid "Groups of persons (optional)"
+msgstr "Gruppen von Personen (freiwillig)"
+
+msgid "Please choose"
+msgstr "Bitte wählen"
+
+msgid "Choose the kind of server."
+msgstr "Wählen Sie die Art des Servers."
+
+msgid "Enter the name of the server alone, for example %(example)s: without https, port, path or spaces."
+msgstr "Geben Sie nur den Namen des Servers ein, zum Beispiel %(example)s: ohne https, Port, Pfad und Leerzeichen."
+
+msgid "Enter a number from 1 to 65535."
+msgstr "Geben Sie eine Zahl von 1 bis 65535 ein."
+
+msgid "Choose the highest data class."
+msgstr "Wählen Sie die höchste Datenklasse."
+
+msgid "This target exists already; look at the list."
+msgstr "Dieses Ziel gibt es schon; sehen Sie in die Liste."
+
+msgid "papaia Connect refused the target. Check the address (only letters, digits, dots and hyphens) and the groups (lower case, no spaces). An installation with the security profile for critical infrastructure takes encrypted targets only."
+msgstr "papaia Connect hat das Ziel abgelehnt. Prüfen Sie die Adresse (nur Buchstaben, Ziffern, Punkte und Bindestriche) und die Gruppen (Kleinbuchstaben, keine Leerzeichen). Eine Installation mit dem Sicherheitsprofil für kritische Infrastruktur nimmt nur verschlüsselte Ziele an."
+
+msgid "This target is no longer waiting, or does not exist."
+msgstr "Dieses Ziel wartet nicht mehr, oder es gibt es nicht."
+
+msgid "Approve a target"
+msgstr "Ziel freigeben"
+
+msgid "Refuse a target"
+msgstr "Ziel ablehnen"
+
+msgid "Withdraw a target"
+msgstr "Ziel zurückziehen"
+
+msgid "After the approval, services may sign in to this server with credentials stored in papaia Connect. Approve it only if you know the server and expect it."
+msgstr "Nach der Freigabe dürfen sich Dienste mit Zugangsdaten aus papaia Connect an diesem Server anmelden. Geben Sie es nur frei, wenn Sie den Server kennen und mit ihm rechnen."
+
+msgid "A refused target does not come back. A corrected one is proposed anew."
+msgstr "Ein abgelehntes Ziel kommt nicht zurück. Ein berichtigtes wird neu vorgeschlagen."
+
+msgid "Every service that signs in to this server loses its access at once. The stored credentials stay, but papaia Connect hands them out no longer. A withdrawn target does not come back."
+msgstr "Jeder Dienst, der sich an diesem Server anmeldet, verliert sofort seinen Zugang. Die gespeicherten Zugangsdaten bleiben, papaia Connect gibt sie aber nicht mehr heraus. Ein zurückgezogenes Ziel kommt nicht zurück."
+
+msgid "Not encrypted"
+msgstr "Nicht verschlüsselt"
+
+msgid "Who may store own accounts for it"
+msgstr "Wer eigene Konten dafür speichern darf"
+
+msgid "Members of: %(groups)s"
+msgstr "Mitglieder von: %(groups)s"
+
+msgid "No person, services only"
+msgstr "Keine Person, nur Dienste"
+
+msgid "Refuse"
+msgstr "Ablehnen"
+
+msgid "This needs a fresh sign-in. Confirm your sign-in first; it stays valid for five minutes."
+msgstr "Dafür ist eine frische Anmeldung nötig. Bestätigen Sie zuerst Ihre Anmeldung; sie gilt fünf Minuten."
+
+msgid "Propose a target"
+msgstr "Ziel vorschlagen"
+
+msgid "Say which server the service signs in to. The credentials follow afterwards, on a page of their own"
+msgstr "Geben Sie an, bei welchem Server sich der Dienst anmeldet. Die Zugangsdaten folgen danach auf einer eigenen Seite"
+
+msgid "Proposing a target needs a fresh sign-in. Confirm your sign-in first; it stays valid for five minutes."
+msgstr "Um ein Ziel vorzuschlagen, ist eine frische Anmeldung nötig. Bestätigen Sie zuerst Ihre Anmeldung; sie gilt fünf Minuten."
+
+msgid "The documentation of the service says how it connects. Most cloud services are web services."
+msgstr "Die Dokumentation des Dienstes sagt, wie er sich verbindet. Die meisten Cloud-Dienste sind Webdienste."
+
+msgid "Only the name, for example %(example)s. The documentation of the service names it."
+msgstr "Nur der Name, zum Beispiel %(example)s. Die Dokumentation des Dienstes nennt ihn."
+
+msgid "Leave it empty for the usual port. Only a database has none."
+msgstr "Für den üblichen Port leer lassen. Nur bei einer Datenbank gibt es keinen."
+
+msgid "The most sensitive data that may go to this server. If messages of customers go there, choose the class for personal data."
+msgstr "Die sensibelsten Daten, die an diesen Server gehen dürfen. Gehen Nachrichten von Kunden dorthin, wählen Sie die Klasse für personenbezogene Daten."
+
+msgid "Leave it empty when only services use the server; that is the usual case here, and then no person can store an account for it. Otherwise name the groups whose members may store accounts of their own: everyone in them can."
+msgstr "Leer lassen, wenn nur Dienste den Server verwenden; das ist hier der übliche Fall, und keine Person kann dann ein Konto dafür speichern. Nennen Sie sonst die Gruppen, deren Mitglieder eigene Konten speichern dürfen: Alle darin können es."
+
+msgid "The server offers no encrypted connection"
+msgstr "Der Server bietet keine verschlüsselte Verbindung"
+
+msgid "Tick this only inside your own network. Credentials then travel readable."
+msgstr "Nur im eigenen Netz ankreuzen. Die Zugangsdaten werden dann lesbar übertragen."
+
+msgid "Propose"
+msgstr "Vorschlagen"
+
+msgid "A target is a server that a service signs in to, for example the server of a messaging provider. papaia Connect hands out credentials only for approved targets"
+msgstr "Ein Ziel ist ein Server, bei dem sich ein Dienst anmeldet, zum Beispiel der Server eines Nachrichtenanbieters. papaia Connect gibt Zugangsdaten nur für freigegebene Ziele heraus"
+
+msgid "The target %(host)s is approved. Next, the credentials for it can be stored."
+msgstr "Das Ziel %(host)s ist freigegeben. Als Nächstes lassen sich die Zugangsdaten dafür speichern."
+
+msgid "The target %(host)s is proposed and waits: the four-eyes principle is on, so another person has to approve it. Ask someone who may manage credentials, or someone with the confirmation role, to open this page. After that, store the credentials."
+msgstr "Das Ziel %(host)s ist vorgeschlagen und wartet: Das Vier-Augen-Prinzip ist eingeschaltet, deshalb muss eine andere Person es freigeben. Bitten Sie jemanden, der Zugangsdaten verwalten darf, oder jemanden mit der Rolle Bestätigung, diese Seite zu öffnen. Speichern Sie danach die Zugangsdaten."
+
+msgid "The target %(host)s is withdrawn. papaia Connect hands out no credentials for it any more."
+msgstr "Das Ziel %(host)s ist zurückgezogen. papaia Connect gibt keine Zugangsdaten mehr dafür heraus."
+
+msgid "Continue with the credentials"
+msgstr "Weiter zu den Zugangsdaten"
+
+msgid "Done. Once a target is approved, the person who proposed it can store the credentials; tell her."
+msgstr "Erledigt. Sobald ein Ziel freigegeben ist, kann die Person, die es vorgeschlagen hat, die Zugangsdaten speichern; sagen Sie ihr Bescheid."
+
+msgid "Waiting for approval"
+msgstr "Wartet auf Freigabe"
+
+msgid "There is no target yet."
+msgstr "Es gibt noch kein Ziel."
+
+msgid "No target is waiting for your approval."
+msgstr "Kein Ziel wartet auf Ihre Freigabe."
+
+msgid "Approved"
+msgstr "Freigegeben"
+
+msgid "Waiting"
+msgstr "Wartet"
+
+msgid "Proposed by you: another person has to approve it."
+msgstr "Von Ihnen vorgeschlagen: Eine andere Person muss es freigeben."
+
+msgid "Look at it"
+msgstr "Ansehen"
+
+msgid "Look at it: %(host)s"
+msgstr "Ansehen: %(host)s"
+
+msgid "Refuse %(host)s"
+msgstr "%(host)s ablehnen"
+
+msgid "Withdraw %(host)s"
+msgstr "%(host)s zurückziehen"
+
+msgid "To the credentials"
+msgstr "Zu den Zugangsdaten"
+
+msgid "No target is approved yet. A target is the server the service signs in to, for example the server of a messaging provider. Propose it first; then come back here."
+msgstr "Noch ist kein Ziel freigegeben. Ein Ziel ist der Server, bei dem sich der Dienst anmeldet, zum Beispiel der Server eines Nachrichtenanbieters. Schlagen Sie es zuerst vor und kommen Sie dann hierher zurück."
+
+msgid "The server you need is not in the list?"
+msgstr "Der Server, den Sie brauchen, steht nicht in der Liste?"
+
+msgid "Propose it as a target"
+msgstr "Als Ziel vorschlagen"
+
+msgid "Show all targets"
+msgstr "Alle Ziele zeigen"
+
+msgid "One withdrawn target is not shown."
+msgid_plural "%(count)s withdrawn targets are not shown."
+msgstr[0] "Ein zurückgezogenes Ziel wird nicht gezeigt."
+msgstr[1] "%(count)s zurückgezogene Ziele werden nicht gezeigt."

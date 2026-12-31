@@ -32,6 +32,7 @@ from app.auth.roles import (
     is_identity_admin,
     is_memory_editor,
     is_model_editor,
+    may_approve_targets,
 )
 from app.config import Settings, get_settings
 from app.core import connect_registry, model_config, prefs
@@ -293,6 +294,9 @@ def pk_shell(
         and model_config.supported(settings.papaia_workspace_dir),
         connect=user is not None
         and is_connect_admin(user)
+        and connect_registry.available(settings),
+        connect_targets=user is not None
+        and may_approve_targets(user)
         and connect_registry.available(settings),
     )
     csrf = context.get("csrf_token")

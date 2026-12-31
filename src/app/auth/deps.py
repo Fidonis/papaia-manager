@@ -21,6 +21,7 @@ from app.auth.roles import (
     is_identity_admin,
     is_memory_editor,
     is_model_editor,
+    may_approve_targets,
 )
 from app.config import Settings, get_settings
 from app.core.audit import write_audit_entry
@@ -234,6 +235,18 @@ def require_connect_admin(
     return claims
 
 
+def require_connect_targets(
+    claims: Annotated[OIDCClaims, Depends(get_current_user)],
+) -> OIDCClaims:
+    """Raise 403 unless the account may set up or approve targets of papaia Connect."""
+    if not may_approve_targets(claims):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=gettext("the %(role)s role is required") % {"role": CONNECT_ADMIN_ROLE},
+        )
+    return claims
+
+
 def require_step_up_subject(
     claims: Annotated[OIDCClaims, Depends(get_current_user)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -311,6 +324,7 @@ IdentityAdmin = Annotated[OIDCClaims, Depends(require_identity_admin)]
 MemoryEditor = Annotated[OIDCClaims, Depends(require_memory_editor)]
 ModelEditor = Annotated[OIDCClaims, Depends(require_model_editor)]
 ConnectAdmin = Annotated[OIDCClaims, Depends(require_connect_admin)]
+ConnectTargetsUser = Annotated[OIDCClaims, Depends(require_connect_targets)]
 ConfirmerUser = Annotated[OIDCClaims, Depends(require_confirmer)]
 StepUpSubject = Annotated[OIDCClaims, Depends(require_step_up_subject)]
 

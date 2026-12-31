@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{# What a person sees before she approves, refuses or withdraws a target. #}
+{% import "pk/components.html" as kit with context %}
+
+{% block page_title %}{% if step == "approve" %}{% trans %}Approve a target{% endtrans %}{% elif target.state == "proposed" %}{% trans %}Refuse a target{% endtrans %}{% else %}{% trans %}Withdraw a target{% endtrans %}{% endif %}{% endblock %}
+
+{% block content %}
+{% call kit.stack() %}
+{% if problem %}<div id="connect-target-problem">{{ kit.alert(problem, tone="error") }}</div>{% endif %}
+{% if step == "approve" %}
+{{ kit.alert(_("After the approval, services may sign in to this server with credentials stored in papaia Connect. Approve it only if you know the server and expect it."), tone="info") }}
+{% elif target.state == "proposed" %}
+{{ kit.alert(_("A refused target does not come back. A corrected one is proposed anew."), tone="info") }}
+{% else %}
+{{ kit.alert(_("Every service that signs in to this server loses its access at once. The stored credentials stay, but papaia Connect hands them out no longer. A withdrawn target does not come back."), tone="warning") }}
+{% endif %}
+{{ kit.dl([
+  (_("Server"), target.host ~ ":" ~ target.port), (_("Kind of server"), kind),
+  (_("Highest data class"), data_class), (_("Connection"), _("encrypted") if target.tls else _("Not encrypted")),
+  (_("Who may store own accounts for it"), _("Members of: %(groups)s", groups=groups) if groups else _("No person, services only")),
+]) }}
+{% if step == "approve" and own %}
+{{ kit.alert(_("You proposed this target yourself. The four-eyes principle asks for another person."), tone="warning") }}
+{{ kit.button(_("Back"), href="/connect-targets") }}
+{% elif stepped_up %}
+{% call kit.form(action="/connect-targets/" ~ target.id ~ "/" ~ step) %}
+{% call kit.cluster() %}
+{{ kit.button(_("Approve") if step == "approve" else (_("Refuse") if target.state == "proposed" else _("Withdraw")), variant="primary" if step == "approve" else "danger", type="submit", id="connect-target-decide") }}
+{{ kit.button(_("Cancel"), href="/connect-targets") }}
+{% endcall %}
+{% endcall %}
+{% else %}
+{{ kit.alert(_("This needs a fresh sign-in. Confirm your sign-in first; it stays valid for five minutes."), tone="info") }}
+{% call kit.cluster() %}
+{{ kit.button(_("Confirm your sign-in"), href=step_up_href, variant="primary", symbol="lock", id="connect-target-step-up") }}
+{{ kit.button(_("Cancel"), href="/connect-targets") }}
+{% endcall %}
+{% endif %}
+{% endcall %}
+{% endblock %}

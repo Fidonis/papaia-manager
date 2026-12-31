@@ -95,15 +95,17 @@ def get_available(settings: SettingsDep) -> bool:
 AvailableDep = Annotated[bool, Depends(get_available)]
 
 
-def _cid() -> str:
+def correlation() -> str:
     return kit_audit.current_binding().correlation_id or new_correlation_id()
 
 
-def _status(reason: str) -> int:
-    if reason in ("no_role", "unauthenticated"):
+def status_of(reason: str) -> int:
+    if reason in ("no_role", "unauthenticated", "four_eyes"):
         return status.HTTP_403_FORBIDDEN
     if reason == "not_found":
         return status.HTTP_404_NOT_FOUND
+    if reason == "state":
+        return status.HTTP_409_CONFLICT
     if reason in ("invalid", "target_not_approved"):
         return status.HTTP_422_UNPROCESSABLE_CONTENT
     return status.HTTP_503_SERVICE_UNAVAILABLE
@@ -117,7 +119,7 @@ def _place(target: registry.Target | None) -> str:
     return f"{host} ({kind})"
 
 
-def _render(
+def render(
     request: Request, user: OIDCClaims, name: str, code: int = 200, here: str = "", **context: Any
 ) -> HTMLResponse:
     """`here`: where a fresh sign-in leads back to, when that is not the path of the request."""
@@ -153,20 +155,20 @@ def _find(owned: registry.ServiceOwned, account_id: str) -> registry.Account | N
     return next((a for a in owned.accounts if a.id == account_id), None)
 
 
-def _audit(
+def audit(
     settings: Settings, user: OIDCClaims, action: str, target: str, result: str, **params: Any
 ) -> None:
     write_audit_entry(
         settings.papaia_config_dir,
         user=user.preferred_username,
-        action=f"connect.service_account.{action}",
+        action=f"connect.{action}",
         target=target,
         params={k: v for k, v in params.items() if v} or None,
         result=result,
     )
 
 
-async def _form(request: Request, allowed: frozenset[str]) -> FormData:
+async def read_form(request: Request, allowed: frozenset[str]) -> FormData:
     """The form of one POST: checked for its size before it is read, for the session's token and
     for fields it may hold, each once. A message never names a value."""
     length = request.headers.get("content-length", "")
@@ -200,17 +202,17 @@ async def service_accounts_page(
     """The accounts of services; reading writes nothing. `added`, `replaces` and `deleted` are
     ids of the last action, shown only as far as the list bears them out."""
     if not available:
-        return _render(request, user, "service_accounts.html", missing=True)
-    cid = _cid()
+        return render(request, user, "service_accounts.html", missing=True)
+    cid = correlation()
     try:
         owned = await _owned(settings, token, cid)
         targets = await _approved(settings, token, cid)
     except registry.ConnectError as exc:
-        return _render(
-            request, user, "service_accounts.html", _status(exc.reason),
+        return render(
+            request, user, "service_accounts.html", status_of(exc.reason),
             problem=registry_reason(exc.reason),
         )
-    return _render(
+    return render(
         request, user, "service_accounts.html",
         accounts=sorted(owned.accounts, key=lambda a: (a.service_account, a.label)),
         service_accounts=owned.service_accounts,
@@ -250,7 +252,7 @@ def _new_page(
     labels = {"label": _("Label"), "username": _("User name or id"), "path": _("Path")}
     labels |= {name: _(FIELDS[name]) for name in offered}
     chosen = {name: values[name] for name in ("service_account", "target", "replace")}
-    return _render(
+    return render(
         request, user, "service_account_new.html", code, here=f"{PAGE}/new?{urlencode(chosen)}",
         values=values, target=target, replaced=replaced, problem=problem, errors=errors or {},
         fields=[(name, labels[name]) for name in offered],
@@ -260,7 +262,7 @@ def _new_page(
 
 
 def _choose_again(request: Request, user: OIDCClaims, *, code: int) -> HTMLResponse:
-    return _render(request, user, "service_account_new.html", code, target=None, replaced=None)
+    return render(request, user, "service_account_new.html", code, target=None, replaced=None)
 
 
 @router.get(f"{PAGE}/new", response_class=HTMLResponse)
@@ -273,13 +275,13 @@ async def new_service_account(
     target: str = "",
     replace: str = "",
 ) -> Response:
-    cid = _cid()
+    cid = correlation()
     try:
         owned = await _owned(settings, token, cid)
         targets = await _approved(settings, token, cid)
     except registry.ConnectError as exc:
-        return _render(
-            request, user, "service_accounts.html", _status(exc.reason),
+        return render(
+            request, user, "service_accounts.html", status_of(exc.reason),
             problem=registry_reason(exc.reason),
         )
     values = {"service_account": service_account, "target": target, "replace": replace,
@@ -347,30 +349,30 @@ async def _secrets(
 async def add_service_account(
     request: Request, user: ConnectAdmin, settings: SettingsDep, token: TokenDep
 ) -> Response:
-    form = await _form(
+    form = await read_form(
         request, frozenset({"service_account", "target", "replace", *_PLAIN, *FIELDS})
     )
     values = {
         name: str(form.get(name) or "").strip()
         for name in ("service_account", "target", "replace", *_PLAIN)
     }
-    cid = _cid()
+    cid = correlation()
     try:
         owned = await _owned(settings, token, cid)
         targets = await _approved(settings, token, cid)
     except registry.ConnectError as exc:
-        _audit(settings, user, "add", "-", "failed", reason=exc.reason)
-        return _render(
-            request, user, "service_accounts.html", _status(exc.reason),
+        audit(settings, user, "service_account.add", "-", "failed", reason=exc.reason)
+        return render(
+            request, user, "service_accounts.html", status_of(exc.reason),
             problem=registry_reason(exc.reason),
         )
     target, replaced = _choice(owned, targets, values)
     if target is None:
-        _audit(settings, user, "add", "-", "failed", reason="not_offered")
+        audit(settings, user, "service_account.add", "-", "failed", reason="not_offered")
         return _choose_again(request, user, code=status.HTTP_404_NOT_FOUND)
     about = {"service_account": values["service_account"], "connect_target": target.id}
     if not stepped_up(request):
-        _audit(settings, user, "add", "-", "refused", **about, reason="not_fresh")
+        audit(settings, user, "service_account.add", "-", "refused", **about, reason="not_fresh")
         return _new_page(
             request, user, values, target, replaced, code=status.HTTP_403_FORBIDDEN,
             problem=_("Confirm your sign-in first; this action needs a fresh one."),
@@ -390,15 +392,15 @@ async def add_service_account(
     try:
         account = await anyio.to_thread.run_sync(add)
     except registry.ConnectError as exc:
-        _audit(settings, user, "add", "-", "failed", **about, reason=exc.reason)
+        audit(settings, user, "service_account.add", "-", "failed", **about, reason=exc.reason)
         problem = registry_reason(exc.reason)
         if exc.reason in _UNSURE:
             problem += " " + _("The account may be stored all the same: look at the list before "
                                "you enter it again.")
         return _new_page(
-            request, user, values, target, replaced, code=_status(exc.reason), problem=problem
+            request, user, values, target, replaced, code=status_of(exc.reason), problem=problem
         )
-    _audit(settings, user, "add", account.id, "ok", **about)
+    audit(settings, user, "service_account.add", account.id, "ok", **about)
     query = {"added": account.id} | ({"replaces": replaced.id} if replaced else {})
     return RedirectResponse(f"{PAGE}?{urlencode(query)}", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -411,17 +413,17 @@ async def _delete_page(
     *, code: int = 200, problem: str | None = None,
 ) -> HTMLResponse:
     try:
-        found = _find(await _owned(settings, token, _cid()), account_id)
+        found = _find(await _owned(settings, token, correlation()), account_id)
     except registry.ConnectError as exc:
-        return _render(
-            request, user, "service_accounts.html", _status(exc.reason),
+        return render(
+            request, user, "service_accounts.html", status_of(exc.reason),
             problem=registry_reason(exc.reason),
         )
     if found is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=_("There is no such account.")
         )
-    return _render(
+    return render(
         request, user, "service_account_delete.html", code, account=found, problem=problem
     )
 
@@ -437,29 +439,29 @@ async def confirm_delete(
 async def delete_service_account(
     request: Request, account_id: str, user: ConnectAdmin, settings: SettingsDep, token: TokenDep
 ) -> Response:
-    await _form(request, frozenset())
+    await read_form(request, frozenset())
     if not registry.is_account_id(account_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=_("There is no such account.")
         )
     if not stepped_up(request):
-        _audit(settings, user, "delete", account_id, "refused", reason="not_fresh")
+        audit(settings, user, "service_account.delete", account_id, "refused", reason="not_fresh")
         return await _delete_page(
             request, user, settings, token, account_id, code=status.HTTP_403_FORBIDDEN,
             problem=_("Confirm your sign-in first; this action needs a fresh one."),
         )
-    cid = _cid()
+    cid = correlation()
     try:
         await anyio.to_thread.run_sync(
             lambda: registry.delete_service_owned(settings, token, cid, account_id)
         )
     except registry.ConnectError as exc:
-        _audit(settings, user, "delete", account_id, "failed", reason=exc.reason)
+        audit(settings, user, "service_account.delete", account_id, "failed", reason=exc.reason)
         return await _delete_page(
-            request, user, settings, token, account_id, code=_status(exc.reason),
+            request, user, settings, token, account_id, code=status_of(exc.reason),
             problem=registry_reason(exc.reason),
         )
-    _audit(settings, user, "delete", account_id, "ok")
+    audit(settings, user, "service_account.delete", account_id, "ok")
     return RedirectResponse(
         f"{PAGE}?{urlencode({'deleted': account_id})}", status_code=status.HTTP_303_SEE_OTHER
     )

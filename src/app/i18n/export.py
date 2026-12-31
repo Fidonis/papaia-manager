@@ -155,6 +155,7 @@ def named() -> dict[str, tuple[str, str]]:
             memory=True,
             models=True,
             connect=True,
+            connect_targets=True,
         ),
         lambda text: text,
     )

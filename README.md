@@ -1013,9 +1013,23 @@ is typed into password fields (a private key is chosen as a file), sent in the b
 of at most 16 KiB and passed on in one call; it is not logged, audited, kept in the session or put
 into a page or address, and a form that is refused comes back with these fields empty. Each
 attempt is an audit entry (`connect.service_account.add` or `.delete`) with the service account,
-the target, the names of the filled fields and the reason of a failure. The page does not set up
-targets: a `connect-admin` proposes one through the registry's interface, and with four eyes on a
-second person approves it there. The routes and the connection are those of the section above.
+the target, the names of the filled fields and the reason of a failure. A server
+that is missing in the choice is proposed on the next page. The routes and the connection are those
+of the section above.
+
+**Targets for credentials.** `/connect-targets` (German "Ziele für Zugangsdaten", same group) sets
+up the servers papaia Connect may hand credentials out for. A `connect-admin` proposes one with
+kind of server, address, port (empty: the usual one), highest data class and whether it is
+encrypted. Connect decides the rest: while `approvals.four_eyes` is off, the target is approved at
+once; while it is on, it waits for another person with `connect-admin` or one with
+`papaia-confirm`, who therefore opens this page as well, sees the waiting targets only and can
+approve but not refuse. Only a `connect-admin` refuses a waiting target or withdraws an approved
+one (one step in Connect, for good). Each change needs a fresh sign-in and is an audit entry
+(`connect.target.propose`, `.approve`, `.withdraw`). Connect demands at least one group, whose
+members may store accounts of their own on the target. When the field stays empty, because only
+services use the server, the manager enters `services-only-` with a random part, a name nobody is
+in, and shows the target as "No person, services only". Calls: `POST /api/v1/targets` and
+`POST /api/v1/targets/<id>/approve|withdraw`.
 
 **Leftovers and the catalog file.** What a deleted or renamed job embedded stays in
 its collection with the ingester's records of it; *Leftovers* lists those and

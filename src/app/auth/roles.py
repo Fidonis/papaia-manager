@@ -98,6 +98,15 @@ def is_connect_admin(claims: OIDCClaims) -> bool:
     return CONNECT_ADMIN_ROLE in claims.roles
 
 
+# The platform's confirmation role as papaia Connect knows it, for the approval of a target.
+CONNECT_CONFIRM_ROLE = "papaia-confirm"
+
+
+def may_approve_targets(claims: OIDCClaims) -> bool:
+    """True if the account may see the targets that wait for a second person."""
+    return is_connect_admin(claims) or CONNECT_CONFIRM_ROLE in claims.roles
+
+
 def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
     """True if the account may use the manager at all.
 

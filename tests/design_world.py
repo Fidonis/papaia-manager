@@ -68,6 +68,7 @@ SAMPLES = {
     "entry_id": fake_memory.ident(8),
     "suggestion_id": fake_memory.ident(13),
     "account_id": "acc-design-1",
+    "target_id": "target-3",
 }
 
 
@@ -338,11 +339,18 @@ _CONNECT_TARGETS = [
     for n, (protocol, host, kind) in enumerate(
         (("rest", "api.example.test", ""), ("webdav", "files.example.test", "nextcloud")), 1)
 ]  # fmt: skip
+_CONNECT_WAITING = {
+    "id": SAMPLES["target_id"], "protocol": "sftp", "host": "sftp.example.test", "port": 22,
+    "kind": "", "state": "proposed", "proposed_by": "u-anna", "max_class": "personal",
+    "groups": ["services-only-0a1b2c3d4e5f6071"], "tls": True,
+}  # fmt: skip
 
 
 def _connect_send(method: str, url: str, headers: Any, body: bytes | None) -> tuple[int, bytes]:
     if method == "GET" and url.endswith("/api/v1/targets"):
-        return 200, json.dumps({"targets": _CONNECT_TARGETS}).encode()
+        described = [{**t, "max_class": "internal", "groups": ["vertrieb"], "tls": True,
+                      "proposed_by": "u-anna"} for t in _CONNECT_TARGETS]  # fmt: skip
+        return 200, json.dumps({"targets": [*described, _CONNECT_WAITING]}).encode()
     if method == "GET" and url.endswith("/api/v1/service-owned/accounts"):
         account = {
             "id": SAMPLES["account_id"], "label": "Dokumente", "username": "ingest",

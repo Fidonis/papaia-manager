@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{# The targets of papaia Connect: waiting first, then approved (app.routers.ui_connect_targets). #}
+{% import "pk/components.html" as kit with context %}
+
+{% block page_title %}{% trans %}Targets for credentials{% endtrans %}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("A target is a server that a service signs in to, for example the server of a messaging provider. papaia Connect hands out credentials only for approved targets")) }}{% endblock %}
+
+{% block content %}
+{% call kit.stack() %}
+{% if missing %}
+{{ kit.alert(_("This installation runs without papaia Connect, which stores these credentials. An administrator switches it on under Settings, Modules."), tone="info") }}
+{% elif problem %}
+<div id="connect-targets-problem">{{ kit.alert(problem, tone="error") }}</div>
+{% else %}
+{% if done and not admin %}
+<div id="connect-target-changed">{{ kit.alert(_("Done. Once a target is approved, the person who proposed it can store the credentials; tell her."), tone="success") }}</div>
+{% elif changed %}
+<div id="connect-target-changed">
+{% if changed.state == "approved" %}
+{{ kit.alert(_("The target %(host)s is approved. Next, the credentials for it can be stored.", host=changed.host), tone="success") }}
+{% elif changed.state == "proposed" %}
+{{ kit.alert(_("The target %(host)s is proposed and waits: the four-eyes principle is on, so another person has to approve it. Ask someone who may manage credentials, or someone with the confirmation role, to open this page. After that, store the credentials.", host=changed.host), tone="info") }}
+{% else %}
+{{ kit.alert(_("The target %(host)s is withdrawn. papaia Connect hands out no credentials for it any more.", host=changed.host), tone="success") }}
+{% endif %}
+</div>
+{% if changed.state == "approved" %}
+<div>{{ kit.button(_("Continue with the credentials"), href="/service-accounts", variant="primary", id="connect-targets-next") }}</div>
+{% endif %}
+{% endif %}
+{% call kit.section(_("Targets") if admin else _("Waiting for approval"), "connect-targets-title") %}
+{% if not targets %}
+{{ kit.empty(_("There is no target yet.") if admin else _("No target is waiting for your approval."), symbol="server") }}
+{% else %}
+{% call kit.table(_("Targets"), columns=[
+  {"label": _("Server")}, {"label": _("Kind of server")}, {"label": _("Highest data class")}, {"label": _("State")},
+], actions=true) %}
+{% for target in targets %}
+<tr id="connect-target-{{ target.id }}">
+  <td>{{ target.host }}:{{ target.port }}{% if not target.tls %}<br>{{ kit.badge(_("Not encrypted"), tone="warning") }}{% endif %}</td>
+  <td>{{ kind(target) }}</td>
+  <td>{{ class_title(target.max_class) }}</td>
+  <td>{% if target.state == "approved" %}{{ kit.badge(_("Approved"), tone="success") }}{% else %}{{ kit.badge(_("Waiting"), tone="warning") }}{% if target.proposed_by == own %}<br>{% trans %}Proposed by you: another person has to approve it.{% endtrans %}{% endif %}{% endif %}</td>
+  <td>{% call kit.cluster() %}
+    {% if target.state == "proposed" and target.proposed_by != own %}
+    <a class="pk-btn" data-pk-variant="primary" data-pk-size="sm" href="/connect-targets/{{ target.id | urlencode }}/approve" aria-label="{% trans host=target.host %}Look at it: {{ host }}{% endtrans %}">{% trans %}Look at it{% endtrans %}</a>
+    {% endif %}
+    {% if admin %}
+    {% if target.state == "proposed" %}
+    <a class="pk-btn" data-pk-variant="danger" data-pk-size="sm" href="/connect-targets/{{ target.id | urlencode }}/withdraw" aria-label="{% trans host=target.host %}Refuse {{ host }}{% endtrans %}">{% trans %}Refuse{% endtrans %}</a>
+    {% else %}
+    <a class="pk-btn" data-pk-variant="danger" data-pk-size="sm" href="/connect-targets/{{ target.id | urlencode }}/withdraw" aria-label="{% trans host=target.host %}Withdraw {{ host }}{% endtrans %}">{% trans %}Withdraw{% endtrans %}</a>
+    {% endif %}
+    {% endif %}
+  {% endcall %}</td>
+</tr>
+{% endfor %}
+{% endcall %}
+{% endif %}
+{% if admin and ended %}<p>{% trans count=ended %}One withdrawn target is not shown.{% pluralize %}{{ count }} withdrawn targets are not shown.{% endtrans %}</p>{% endif %}
+{% endcall %}
+{% if admin %}
+{% call kit.cluster() %}
+{{ kit.button(_("Propose a target"), href="/connect-targets/new", variant="secondary" if changed else "primary", id="connect-targets-new") }}
+{{ kit.button(_("To the credentials"), href="/service-accounts") }}
+{% endcall %}
+{% endif %}
+{% endif %}
+{% endcall %}
+{% endblock %}
