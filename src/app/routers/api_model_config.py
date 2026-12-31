@@ -35,6 +35,8 @@ from app.routers.stack_guard import require_idle_stack
 router = APIRouter(prefix="/api/v1/model-config")
 
 Role = Literal["chat", "structured", "embedding", "rerank"]
+# The longest provider key the core takes.
+_KEY_MAX = 4096
 
 
 class _Strict(BaseModel):
@@ -146,11 +148,18 @@ async def _prepare(
     """(what the core shows now, the change document, the new key or "")."""
     shown = await model_config.show(_paths(settings))
     key = body.key.get_secret_value().strip()
+    # What cannot travel in the environment of the core's process is refused as the core would.
+    if len(key) > _KEY_MAX or not key.isprintable():
+        raise model_config.RefusedError(_issue("invalid_key", "key"))
     items: list[dict[str, Any]] = []
     name = ""
     if body.entry is not None:
         item = _entry(body.entry)
         name = item["name"]
+        # The core refuses a query or a fragment, but an empty one passes it and would swallow
+        # the route that is appended to the address.
+        if "?" in item["url"] or "#" in item["url"]:
+            raise model_config.RefusedError(_issue("invalid_field", "url", name))
         # `set` replaces an entry of the same name: a new model must not take over one.
         if body.new and any(
             m.get("name") == name and m.get("editable") for m in shown["models"]

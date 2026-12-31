@@ -503,8 +503,9 @@ async def _with_core(settings: Settings, gateway: str, found: Snapshot) -> Snaps
         return found
     currency = await model_config.currency(paths) or found.currency
     if gateway == AGENTGATEWAY:
-        # The route only exists while a model has a price: without it, none has one.
-        return replace(found, currency=currency, prices_listed=True)
+        # The route only exists while a model has a price: without it, none has one. A route
+        # that failed says nothing about that.
+        return replace(found, currency=currency, prices_listed=not found.prices_unread)
     prices = await model_config.prices(paths)
     if prices is None:
         return replace(found, currency=currency)

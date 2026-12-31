@@ -33,7 +33,23 @@
       <h2 class="font-brand text-lg font-bold">{% trans %}A change waits for a second person{% endtrans %}</h2>
       <p class="text-sm">{% trans person=pending.requested_by, at=pending.requested_at %}Asked for by {{ person }} at {{ at }}.{% endtrans %}</p>
       <ul class="list-disc pl-5 text-sm break-words">
-        {% for item in pending.changes %}<li>{{ item.action }}: <span class="font-mono">{{ item.name }}</span></li>{% endfor %}
+        {% for item in pending.changes %}
+        <li>{{ item.action }}: <span class="font-mono">{{ item.name }}</span>
+          {% set entry = item.entry %}
+          {% if entry %}
+          <ul class="mb-2 mt-1 list-none space-y-0.5 pl-0 text-xs">
+            <li>{% trans %}Address{% endtrans %}: <span class="break-all font-mono">{{ entry.url }}</span></li>
+            <li>{% trans %}Model of the provider{% endtrans %}: <span class="font-mono">{{ entry.model }}</span></li>
+            <li>{% trans %}Type{% endtrans %}: {{ entry.type }}</li>
+            <li>{% trans %}Data class{% endtrans %}: {{ entry.data_class or _("Not named: the installation's default (usually internal)") }}</li>
+            <li>{% trans %}Context window{% endtrans %}: {{ entry.context or '–' }}</li>
+            <li>{% trans %}Features{% endtrans %}: {{ entry.features or '–' }}</li>
+            <li>{% trans %}Price per 1M tokens (in / out){% endtrans %} <span class="font-mono">{{ pending.currency }}</span>:
+              {% if entry.price %}{{ entry.price.input }} / {{ entry.price.output }}{% else %}{% trans %}no price{% endtrans %}{% endif %}</li>
+          </ul>
+          {% endif %}
+        </li>
+        {% endfor %}
         {% for role, model in pending.defaults %}<li>{% trans role=role %}Default model changed: {{ role }}{% endtrans %} &rarr; <span class="font-mono">{{ model }}</span></li>{% endfor %}
         {% for server in pending.trust %}<li>{% trans server=server %}Server confirmed: {{ server }}{% endtrans %}</li>{% endfor %}
         {% if pending.new_key %}<li>{% trans %}A new provider key{% endtrans %}</li>{% endif %}
@@ -130,6 +146,7 @@
 {{ data_island("model-config-texts", {
   "actions": {"add": _("Add"), "change": _("Change"), "remove": _("Remove")},
   "defaultChanged": _("Default model changed: {role}"),
+  "serverConfirmed": _("Server confirmed: {server}"),
   "unchanged": _("Nothing to change."),
   "testing": _("Testing the connection…"),
 }) }}

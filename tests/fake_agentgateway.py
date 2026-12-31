@@ -70,6 +70,7 @@ class FakeAgentgateway:
         self.summary_status = 200
         self.prices: dict[str, dict[str, str]] | None = None
         self.currency = "USD"
+        self.prices_status = 200
         self.transport = httpx.MockTransport(self._handle)
 
     def use(
@@ -116,6 +117,8 @@ class FakeAgentgateway:
             )
         if (request.method, path) == ("GET", "/api/config/resources/llm.model"):
             return httpx.Response(200, json={"resources": self.models})
+        if (request.method, path) == ("GET", "/papaia/prices") and self.prices_status != 200:
+            return httpx.Response(self.prices_status)
         if (request.method, path) == ("GET", "/papaia/prices") and self.prices is not None:
             return httpx.Response(
                 200,

@@ -1203,7 +1203,10 @@ of a model names the address, the model of the provider, type, context window, d
 features, the two prices and the provider key, which is write-only: the page says whether one is
 stored and never shows it. **Test model** sends a short invented text to the address and says why
 it fails (nothing is saved); the stored key is used only for the unchanged address of its own
-entry. A server outside the installation is confirmed before the change. The same page chooses
+entry. The test looks a host name up once, sends to that address and verifies the certificate
+against the name; a name that stands for the manager's own host, a link-local or a metadata
+address is not called. A server outside the installation is confirmed before the change, and the
+review lists it; the confirmation does not carry over to a changed address. The same page chooses
 the model behind chat, structured answers, embeddings and reranking, and warns that a new
 embedding model means indexing the documents again.
 
@@ -1212,7 +1215,9 @@ shown for review (what changes, warnings, comments of `models.yaml` that are dro
 interrupted) and applied by a queued job: `model-config-apply`, then the gateway is started again
 and, when the chat models changed, the chat as well. A gateway that does not come up gets the
 previous models back (`model-config-revert`). Under `approvals.four_eyes` the change waits until
-another person with the role approves or rejects it. A new key travels to the core in the
+another person with the role approves or rejects it; that person sees the proposed address,
+model, type, data class, context window, features and prices of each entry, where the core lists
+them, and never a key. A new key travels to the core in the
 environment of that one call (`PAPAIA_MODEL_PROVIDER_KEY`), never in an argument, a file the
 manager keeps, a log or an audit row. Every change, approval, rejection and connection test is an
 audit entry with the person (`config.models.*`), and the core writes its own.

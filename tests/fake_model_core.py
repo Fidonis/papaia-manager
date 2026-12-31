@@ -32,6 +32,11 @@ def operator_model(name: str, url: str, **extra: Any) -> dict[str, Any]:
     }
 
 
+def _proposed(item: dict[str, Any]) -> dict[str, Any]:
+    """An entry of a waiting request as the core lists it: what it names, never its key."""
+    return {k: v for k, v in item.items() if k != "key" and v is not None}
+
+
 def _read(path: Path) -> dict[str, Any]:
     document: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return document
@@ -61,6 +66,8 @@ class FakeModelCore:
         self.four_eyes = False
         self.currency = "USD"
         self.pending: dict[str, Any] | None = None
+        # False: a core that shows a waiting change by names and actions only.
+        self.lists_proposed = True
         self.unsupported = False
         self.has_comments = False
         self.revision = 1
@@ -151,6 +158,8 @@ class FakeModelCore:
             pending = {
                 k: v for k, v in self.pending.items() if k not in ("request", "held_key")
             }
+            if self.lists_proposed and "request" in self.pending:
+                pending["set"] = [_proposed(i) for i in self.pending["request"].get("set", [])]
         return {
             "format": "papaia.model-config/1",
             "gateway": "agentgateway",

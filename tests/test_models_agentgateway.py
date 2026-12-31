@@ -56,6 +56,7 @@ from tests.fake_agentgateway import (  # noqa: E402
     READ_KEY,
     FakeAgentgateway,
 )
+from tests.fake_model_core import FakeModelCore  # noqa: E402
 
 TODAY = date(2026, 10, 24)
 START = TODAY - timedelta(days=6)
@@ -391,6 +392,20 @@ def test_prices_the_manager_cannot_read_are_not_shown_as_none(
     """A core before prices has no route: no price column, no "no price set"."""
     text = _text(_browser(app), "/partials/models?view=models")
     assert "Price per 1M tokens" not in text and "no price set" not in text
+
+
+@pytest.mark.parametrize(("status", "listed"), [(200, True), (500, False)])
+def test_a_price_route_that_fails_is_not_read_as_no_price(
+    settings: Settings, fake: FakeAgentgateway, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch, status: int, listed: bool,
+) -> None:
+    """With a core that prices models, a missing route (no prices here: 404) says that no model
+    has a price. A route that fails says nothing about them."""
+    FakeModelCore().install(monkeypatch)
+    settings.papaia_workspace_dir = str(FakeModelCore.workspace(tmp_path / "workspace"))
+    fake.prices_status = status
+    reading = _read(settings, fake)
+    assert reading.report is not None and reading.prices_listed is listed
 
 
 # ── the page ────────────────────────────────────────────────────────────────────────────────

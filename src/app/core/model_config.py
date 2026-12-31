@@ -32,7 +32,9 @@ logger = logging.getLogger(__name__)
 
 CHANGE_FORMAT = "papaia.model-change/1"
 SHOW_COMMAND = "model-config-show"
-# What `check` and `show` render; far under the time a person waits for an answer.
+# What `check` and `show` render; far under the time a person waits for an answer. The commands
+# that write get the time of a setup run: killed between two files, a change would be left half
+# made and without the id to take it back.
 TIMEOUT_SECONDS = 60.0
 # The core refuses a request file above this.
 MAX_REQUEST_BYTES = 64 * 1024
@@ -68,6 +70,9 @@ _ERRORS = {
     "not_revertible": N_("This change can't be taken back any more."),
     "audit_failed": N_("The change could not be recorded, so nothing was changed."),
     "class_not_allowed": N_("The route to this address does not take data of this class."),
+    "inside_installation": N_(
+        "This address points into the installation, where no model server can be."
+    ),
     "render_refused": N_("The configuration can't be rendered with this change."),
 }
 _WARNINGS = {
@@ -179,7 +184,8 @@ async def _run(
                 change_id=change_id,
                 person=person,
                 provider_key=key,
-                limit=TIMEOUT_SECONDS,
+                limit=TIMEOUT_SECONDS if action in ("show", "check")
+                else ctl.SETUP_TIMEOUT_SECONDS,
             )
         except ctl.CtlError as exc:
             raise ModelConfigError(_("The core didn't answer in time.")) from exc
@@ -195,9 +201,11 @@ async def _run(
     if code == 3 and isinstance(answer, dict):
         raise RefusedError(worded(_issues(answer.get("errors"))))
     if code != 0 or not isinstance(answer, dict):
-        sentence = _first_line(err).removeprefix("ERROR:").strip()[:300]
+        sentence = _first_line(err).removeprefix("ERROR:").strip()
         if key:
+            # Before the cut: half a key would no longer be recognised.
             sentence = sentence.replace(key, "***")
+        sentence = sentence[:300]
         logger.warning("model-config-%s exited with %s: %s", action, code, sentence)
         raise ModelConfigError(sentence or _("The core's answer was not understood."))
     return answer

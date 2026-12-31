@@ -15257,6 +15257,9 @@ msgstr "Das Modell hinter den Namen, nach denen die Module fragen. Ein anderes E
 msgid "Default model changed: {role}"
 msgstr "Standardmodell geändert: {role}"
 
+msgid "Server confirmed: {server}"
+msgstr "Server bestätigt: {server}"
+
 msgid "Nothing to change."
 msgstr "Es gibt nichts zu ändern."
 
@@ -15391,3 +15394,6 @@ msgstr "Ein Modell ohne Preis zeigt keine Kosten, egal wie oft es genutzt wird."
 
 msgid "The route to this address does not take data of this class."
 msgstr "Der Weg zu dieser Adresse nimmt keine Daten dieser Klasse an."
+
+msgid "This address points into the installation, where no model server can be."
+msgstr "Diese Adresse zeigt in die Installation, wo kein Modellserver sein kann."

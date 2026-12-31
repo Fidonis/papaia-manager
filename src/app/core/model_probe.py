@@ -1,13 +1,17 @@
 """The connection test of a model: one short request with invented text, before saving.
 
 The caller has had the core `check` the same change first, so the address is one the core
-accepts for this key. Nothing of the answer is shown or logged: a provider may echo the key in
-an error body.
+accepts for this key. The core judges the address as it is written; what a name stands for is
+looked up here, once, and the request goes to what was looked up. Nothing of the answer is shown
+or logged: a provider may echo the key in an error body.
 """
 from __future__ import annotations
 
+import asyncio
 import io
+import ipaddress
 import logging
+import socket
 import wave
 from dataclasses import dataclass
 from typing import Any
@@ -23,6 +27,11 @@ TIMEOUT_SECONDS = 30.0
 # Invented text: no data of the installation goes to a server that is only being tried.
 _PROMPT = "Reply with the single word OK."
 _SENTENCE = "The quick brown fox jumps over the lazy dog."
+# Cloud metadata services with a unique local address; the core refuses the same ones.
+_METADATA = frozenset(
+    ipaddress.ip_address(a) for a in ("fd00:ec2::254", "fd20:ce::254", "fd00:c1::a9fe:a9fe")
+)
+Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 
 
 @dataclass(frozen=True)
@@ -90,6 +99,33 @@ def _refusal(status: int) -> str:
     return _("The server failed (HTTP %(status)s).") % {"status": status}
 
 
+def _as_address(host: str) -> Address | None:
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        return None
+
+
+def _no_model_server(address: Address) -> bool:
+    """This host, its link, a group or a metadata service: never a model server."""
+    mapped = getattr(address, "ipv4_mapped", None)
+    return any(
+        a.is_loopback or a.is_link_local or a.is_unspecified or a.is_multicast or a in _METADATA
+        for a in (address, mapped)
+        if a is not None
+    )
+
+
+async def _resolve(host: str) -> list[Address]:
+    """The addresses `host` stands for, IPv4 first; none when it cannot be looked up."""
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return []
+    addresses = [ipaddress.ip_address(info[4][0]) for info in found]
+    return sorted(addresses, key=lambda a: a.version)
+
+
 async def probe(
     *,
     url: str,
@@ -101,7 +137,25 @@ async def probe(
 ) -> Outcome:
     path, arguments = _request(type_, model)
     headers = {"Authorization": f"Bearer {key}"} if key else {}
+    extensions: dict[str, Any] = {}
     try:
+        target = httpx.URL(url.rstrip("/") + path)
+        host = target.raw_host.decode("ascii")
+        addresses = await _resolve(host)
+        if not addresses:
+            # Never left to the client: it would look the name up again, unchecked.
+            return Outcome(False, _("The server could not be reached."))
+        if any(map(_no_model_server, addresses)):
+            return Outcome(
+                False,
+                _("This address points into the installation, where no model server can be."),
+            )
+        if _as_address(host) is None:
+            # Looked up once: the name cannot stand for something else when the connection is
+            # made. The certificate is still checked against the name.
+            headers["Host"] = target.netloc.decode("ascii")
+            extensions["sni_hostname"] = host
+            target = target.copy_with(host=str(addresses[0]))
         async with httpx.AsyncClient(
             timeout=TIMEOUT_SECONDS,
             follow_redirects=False,
@@ -109,7 +163,9 @@ async def probe(
             verify=tls_verify(cafile),
             transport=transport,
         ) as client:
-            response = await client.post(url.rstrip("/") + path, headers=headers, **arguments)
+            response = await client.post(
+                target, headers=headers, extensions=extensions, **arguments
+            )
     except httpx.TimeoutException:
         return Outcome(False, _("The server did not answer in time."))
     except httpx.ConnectError as exc:

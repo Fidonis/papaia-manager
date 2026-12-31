@@ -139,6 +139,7 @@ class Snapshot:
     complete: bool = True  # False when the gateway had more than the manager reads
     config_stale: bool = False  # the gateway has not applied its newest configuration
     prices_listed: bool = False  # the catalog says what each model costs, or that it has none
+    prices_unread: bool = False  # it has prices to ask for, and they could not be read
     currency: str = ""  # of its amounts, "" when the gateway does not say
 
 

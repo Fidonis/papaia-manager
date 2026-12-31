@@ -112,6 +112,7 @@ export function installModelConfig(doc, { texts, actions, report, toaster, navig
     el("model-review-changes").replaceChildren(
       ...result.changes.map((c) => item(`${texts.actions[c.action] || c.action}: ${c.name}`)),
       ...result.defaults_changed.map((role) => item(fmt(texts.defaultChanged, { role }))),
+      ...result.trust_added.map((server) => item(fmt(texts.serverConfirmed, { server }))),
     );
     el("model-review-warnings").replaceChildren(
       ...result.warnings.map((w) => item(w.entry ? `${w.entry}: ${w.text}` : w.text)),
@@ -197,6 +198,9 @@ export function installModelConfig(doc, { texts, actions, report, toaster, navig
       return submit(change());
     });
     el("model-test").addEventListener("click", test);
+    // A confirmed server is confirmed for the address it was asked about: a corrected address
+    // must not take the one before it along, which the page could not remove again.
+    el("model-url").addEventListener("input", () => { trusted = []; });
     return { submit, test };
   }
 

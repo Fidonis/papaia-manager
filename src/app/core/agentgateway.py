@@ -384,6 +384,7 @@ class AgentgatewayBackend:
         except _MALFORMED:
             return Snapshot(problem=Problem(UNREADABLE))
         listed, currency = False, ""
+        unread = isinstance(prices, BaseException)
         if isinstance(prices, dict):
             priced = prices.get("models")
             if isinstance(priced, dict):
@@ -397,7 +398,7 @@ class AgentgatewayBackend:
             assert isinstance(buckets, GatewayError)
             return Snapshot(
                 catalog=catalog, usage_problem=buckets.problem, config_stale=stale,
-                prices_listed=listed, currency=currency,
+                prices_listed=listed, prices_unread=unread, currency=currency,
             )
         assert isinstance(buckets, list)
         served = {entry.name for entry in catalog}
@@ -406,11 +407,11 @@ class AgentgatewayBackend:
         except _MALFORMED:
             return Snapshot(
                 catalog=catalog, usage_problem=Problem(UNREADABLE), config_stale=stale,
-                prices_listed=listed, currency=currency,
+                prices_listed=listed, prices_unread=unread, currency=currency,
             )
         return Snapshot(
             catalog=catalog, usage=usage, config_stale=stale,
-            prices_listed=listed, currency=currency,
+            prices_listed=listed, prices_unread=unread, currency=currency,
         )
 
     async def deployments(self) -> tuple[ModelEntry, ...]:

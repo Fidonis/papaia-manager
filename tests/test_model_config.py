@@ -9,8 +9,11 @@ the connection test's server are replaced.
 from __future__ import annotations
 
 import base64
+import html
+import ipaddress
 import json
 import os
+import re
 import tempfile
 import time
 from collections.abc import AsyncGenerator, Iterator
@@ -39,7 +42,7 @@ from itsdangerous import TimestampSigner  # noqa: E402
 
 import app.main as app_main  # noqa: E402
 from app.config import get_settings  # noqa: E402
-from app.core import model_config, model_probe, runner  # noqa: E402
+from app.core import ctl, model_config, model_probe, runner  # noqa: E402
 from app.core.audit import audit_path  # noqa: E402
 from app.core.config import service  # noqa: E402
 from app.core.jobs import Job, JobContext, JobQueue  # noqa: E402
@@ -92,6 +95,20 @@ def _idle(monkeypatch: pytest.MonkeyPatch) -> None:
         return None
 
     monkeypatch.setattr(runner, "find_runner", nothing)
+
+
+@pytest.fixture(autouse=True)
+def names(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
+    """The addresses a host name stands for in the connection test; a documentation address
+    without an entry, so that no test looks a name up."""
+    found: dict[str, list[str]] = {}
+
+    async def resolve(host: str) -> list[model_probe.Address]:
+        literal = [host] if host.replace(".", "").isdigit() or ":" in host else ["192.0.2.7"]
+        return [ipaddress.ip_address(a) for a in found.get(host, literal)]
+
+    monkeypatch.setattr(model_probe, "_resolve", resolve)
+    return found
 
 
 @pytest.fixture
@@ -588,6 +605,87 @@ async def test_a_waiting_change_of_a_default_names_the_model(
     assert '<span class="font-mono">from-addon</span>' in page
 
 
+def _waiting(page: str) -> str:
+    """The text of the waiting change on the list page, its tags removed."""
+    section = page.split('id="model-pending"', 1)[1].split("</section>", 1)[0]
+    return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", section)).split())
+
+
+async def test_the_approver_sees_the_values_of_a_waiting_change(
+    client: TestClient, core: FakeModelCore, queue: JobQueue, stack: _Gateway
+) -> None:
+    core.four_eyes = True
+    answer = _post(_editor(client), "/apply", _body(core))
+    await _run(queue, answer.json()["job_id"])
+
+    page = _editor(client, "frieda").get("/models/manage").text
+    waiting = _waiting(page)
+    assert "Add: new-chat" in waiting
+    assert "Address: https://inference.example.test/v1" in waiting
+    assert "Model of the provider: org/small" in waiting and "Type: Chat" in waiting
+    assert "Data class: Internal" in waiting and "Context window: 32768" in waiting
+    assert "Features: chat, tools" in waiting
+    assert "Price per 1M tokens (in / out) USD : $0.15 / $0.60" in waiting
+    assert _KEY not in page and _STORED not in page and "INFERENCE_HOST" not in page
+
+
+@pytest.mark.parametrize(
+    ("price", "words"),
+    [
+        (None, "no price"),
+        ({}, "no price"),
+        ({"input": "0", "output": "0"}, "$0 / $0"),
+        ({"output": "2"}, "– / $2"),
+    ],
+)
+def test_what_a_proposed_entry_does_not_name_is_shown_as_not_there(
+    client: TestClient, core: FakeModelCore, price: dict[str, str] | None, words: str
+) -> None:
+    entry = {"name": "team-chat", "url": "https://inference.example.test/v2"}
+    if price is not None:
+        entry["price"] = price  # type: ignore[assignment]
+    core.four_eyes = True
+    core.pending = {
+        "id": "chg-1", "requested_by": "frieda", "requested_at": "2026-12-31T12:00:00Z",
+        "changes": [{"name": "team-chat", "action": "change"}], "defaults": {}, "trust": [],
+        "new_key": False, "request": {"set": [entry]},
+    }
+    waiting = _waiting(_editor(client).get("/models/manage").text)
+    assert "Address: https://inference.example.test/v2" in waiting
+    assert "Model of the provider: team-chat" in waiting and "Type: Chat" in waiting
+    assert "Data class: Not named: the installation's default (usually internal)" in waiting
+    assert "Context window: –" in waiting and "Features: –" in waiting
+    assert f"Price per 1M tokens (in / out) USD : {words}" in waiting
+
+
+def test_proposed_values_are_shown_as_text(client: TestClient, core: FakeModelCore) -> None:
+    hostile = '<img src=x onerror="alert(1)">'
+    core.pending = {
+        "id": "chg-1", "requested_by": hostile, "requested_at": hostile,
+        "changes": [{"name": hostile, "action": "add"}], "defaults": {}, "trust": [hostile],
+        "new_key": False,
+        "request": {"set": [{
+            "name": hostile, "url": hostile, "model": hostile, "class": hostile,
+            "context": hostile, "features": [hostile], "key": "SOME_VARIABLE",
+            "price": {"input": hostile},
+        }]},
+    }
+    page = _editor(client).get("/models/manage").text
+    assert hostile not in page and "<img src=x" not in page
+    assert "SOME_VARIABLE" not in page
+
+
+async def test_a_core_without_proposed_entries_shows_names_and_actions(
+    client: TestClient, core: FakeModelCore, queue: JobQueue, stack: _Gateway
+) -> None:
+    core.four_eyes, core.lists_proposed = True, False
+    answer = _post(_editor(client), "/apply", _body(core))
+    await _run(queue, answer.json()["job_id"])
+    waiting = _waiting(_editor(client, "frieda").get("/models/manage").text)
+    assert "Add: new-chat" in waiting and "A new provider key" in waiting
+    assert "Address:" not in waiting and "no price" not in waiting
+
+
 async def test_a_waiting_change_can_be_rejected(
     client: TestClient, core: FakeModelCore, queue: JobQueue, stack: _Gateway,
     config_dir: Path,
@@ -631,7 +729,8 @@ def test_the_connection_test_sends_invented_text_with_the_typed_key(
     answer = _post(_editor(client), "/test", _body(core))
     assert answer.json() == {"ok": True, "message": "The connection works."}, answer.text
     [sent] = provider.seen
-    assert str(sent.url) == "https://inference.example.test/v1/chat/completions"
+    assert sent.url.path == "/v1/chat/completions"
+    assert sent.headers["host"] == "inference.example.test"
     assert sent.headers["authorization"] == f"Bearer {_KEY}"
     assert json.loads(sent.content)["model"] == "org/small"
     assert "model-config-apply" not in core.commands()
@@ -723,6 +822,77 @@ async def test_a_web_page_and_a_dead_server_are_not_a_working_connection() -> No
         assert not outcome.ok and words in outcome.message
 
 
+@pytest.mark.parametrize(
+    "address",
+    ["127.0.0.1", "::1", "0.0.0.0", "169.254.169.254", "::ffff:127.0.0.1", "fd00:ec2::254"],
+)
+def test_a_name_that_leads_to_this_host_is_not_called(
+    client: TestClient, core: FakeModelCore, provider: _Provider,
+    names: dict[str, list[str]], address: str,
+) -> None:
+    names["inference.example.test"] = ["192.0.2.7", address]
+    answer = _post(_editor(client), "/test", _body(core))
+    assert answer.json()["ok"] is False, answer.text
+    assert "points into the installation" in answer.json()["message"]
+    assert provider.seen == []
+
+
+def test_the_request_goes_to_the_address_that_was_looked_up(
+    client: TestClient, core: FakeModelCore, provider: _Provider, names: dict[str, list[str]]
+) -> None:
+    names["inference.example.test"] = ["192.168.7.9", "fd12::9"]
+    assert _post(_editor(client), "/test", _body(core)).json()["ok"] is True
+    [sent] = provider.seen
+    assert str(sent.url) == "https://192.168.7.9/v1/chat/completions"
+    assert sent.headers["host"] == "inference.example.test"
+    assert sent.extensions["sni_hostname"] == "inference.example.test"
+
+
+def test_a_name_that_cannot_be_looked_up_is_not_handed_on(
+    client: TestClient, core: FakeModelCore, provider: _Provider, names: dict[str, list[str]]
+) -> None:
+    names["inference.example.test"] = []
+    answer = _post(_editor(client), "/test", _body(core))
+    assert answer.json() == {"ok": False, "message": "The server could not be reached."}
+    assert provider.seen == []
+
+
+async def test_an_address_of_this_host_is_not_called_however_it_is_written() -> None:
+    seen: list[httpx.Request] = []
+    outcome = await model_probe.probe(
+        url="http://[::1]:8080/v1", type_="chat", model="m", key="k", cafile=None,
+        transport=httpx.MockTransport(lambda r: seen.append(r) or httpx.Response(200, json={})),
+    )
+    assert not outcome.ok and seen == []
+
+
+@pytest.mark.parametrize("end", ["?", "#"])
+def test_an_address_that_would_swallow_the_route_is_refused(
+    client: TestClient, core: FakeModelCore, provider: _Provider, end: str
+) -> None:
+    entry = _entry(url=f"https://inference.example.test/v1/models/delete{end}")
+    for path in ("/check", "/test"):
+        answer = _post(_editor(client), path, _body(core, entry=entry))
+        assert answer.status_code == 422, answer.text
+        [error] = answer.json()["detail"]["errors"]
+        assert error["field"] == "url"
+    assert provider.seen == [] and "model-config-check" not in core.commands()
+
+
+@pytest.mark.parametrize("key", ["sk-a\x00b", "sk-\nb", "sk-\ud800", "k" * 4097])
+def test_a_key_that_cannot_be_handed_on_is_refused(
+    client: TestClient, core: FakeModelCore, key: str
+) -> None:
+    answer = _editor(client).post(
+        f"{_API}/check",
+        content=json.dumps(_body(core, key=key)),
+        headers={**_HEADER, "content-type": "application/json"},
+    )
+    assert answer.status_code == 422, answer.text
+    assert answer.json()["detail"]["errors"][0]["code"] == "invalid_key"
+    assert "model-config-check" not in core.commands()
+
+
 # ── the module itself ─────────────────────────────────────────────────────────────────────
 
 
@@ -738,6 +908,48 @@ def test_the_price_as_typed_takes_a_decimal_comma_and_nothing_else_is_rewritten(
     }
     assert "price" not in model_config.entry(name="m", url="u")
     assert model_config.entry(name="m", url="u", remove_key=True)["key"] is None
+
+
+async def test_the_commands_that_write_are_not_cut_off_like_a_read(
+    monkeypatch: pytest.MonkeyPatch, config_dir: Path, workspace: Path
+) -> None:
+    limits: dict[str, float] = {}
+
+    async def run_model_config(action: str, *, limit: float, **_: Any) -> tuple[int, str, str]:
+        limits[action] = limit
+        return 0, json.dumps({"models": [], "revision": "r"}), ""
+
+    monkeypatch.setattr(ctl, "run_model_config", run_model_config)
+    paths = model_config.Paths(str(workspace), str(config_dir))
+    await model_config.show(paths)
+    await model_config.check(paths, {}, None)
+    await model_config.apply(paths, {}, "erika", None)
+    await model_config.approve(paths, "chg-1", "erika")
+    await model_config.reject(paths, "chg-1", "erika")
+    await model_config.revert(paths, "chg-1", "erika")
+    short, long = model_config.TIMEOUT_SECONDS, ctl.SETUP_TIMEOUT_SECONDS
+    assert limits == {
+        "show": short, "check": short, "apply": long, "approve": long, "reject": long,
+        "revert": long,
+    }
+
+
+async def test_a_key_is_masked_before_a_message_is_cut(
+    monkeypatch: pytest.MonkeyPatch, config_dir: Path, workspace: Path
+) -> None:
+    async def run_py(**_: Any) -> tuple[int, str, str]:
+        return 1, "", "x" * 280 + _KEY
+
+    monkeypatch.setattr(ctl, "_run_py", run_py)
+    paths = model_config.Paths(str(workspace), str(config_dir))
+    with pytest.raises(model_config.ModelConfigError) as raised:
+        await model_config.check(paths, {}, _KEY)
+    assert "sk-" not in str(raised.value) and "***" in str(raised.value)
+
+
+def test_an_address_inside_the_installation_is_told_in_the_readers_words() -> None:
+    [error] = model_config.worded([{"code": "inside_installation", "message": "core"}])
+    assert error["text"].startswith("This address points into the installation")
 
 
 def test_a_person_is_named_as_the_core_takes_one() -> None:

@@ -67,10 +67,16 @@ def _price(value: object, currency: str) -> str:
         return value
 
 
+def _prices(price: object, currency: str) -> dict[str, str] | None:
+    """The two prices of an entry as shown; None for no price. 0 is a price."""
+    if not isinstance(price, dict) or not price:
+        return None
+    return {side: _price(price.get(side), currency) for side in ("input", "output")}
+
+
 def _row(model: dict[str, Any], currency: str, waiting: set[str]) -> dict[str, Any]:
     name = str(model.get("name"))
     data_class = str(model.get("class") or model.get("effective_class") or "")
-    price = model.get("price")
     key = model.get("key")
     if name in waiting:
         state, badge = _("Change waiting"), "badge-warning"
@@ -85,10 +91,7 @@ def _row(model: dict[str, Any], currency: str, waiting: set[str]) -> dict[str, A
         "type": _word(_TYPES, model.get("type") or "chat"),
         "data_class": data_classes.title(data_class) if data_class else "",
         "features": ", ".join(str(f) for f in model.get("features") or []),
-        "price": None if not isinstance(price, dict) else {
-            "input": _price(price.get("input"), currency),
-            "output": _price(price.get("output"), currency),
-        },
+        "price": _prices(model.get("price"), currency),
         "state": state,
         "state_badge": badge,
         "origin": _word(_ORIGINS, model.get("origin")),
@@ -118,6 +121,23 @@ def _defaults(shown: dict[str, Any]) -> list[dict[str, Any]]:
     return found
 
 
+def _proposed(item: dict[str, Any], currency: str) -> dict[str, Any]:
+    """An entry of a waiting change as the second person reads it. It is the whole entry: what
+    it does not name is gone with the change, and is shown as not there. Only these fields are
+    taken over; a key is never one of them."""
+    data_class = str(item.get("class") or "")
+    context = item.get("context")
+    return {
+        "url": str(item.get("url") or ""),
+        "model": str(item.get("model") or item.get("name")),
+        "type": _word(_TYPES, item.get("type") or "chat"),
+        "data_class": data_classes.title(data_class) if data_class else "",
+        "context": "" if context is None else str(context),
+        "features": ", ".join(str(f) for f in item.get("features") or []),
+        "price": _prices(item.get("price"), currency),
+    }
+
+
 def _pending(shown: dict[str, Any], user: OIDCClaims) -> dict[str, Any] | None:
     raw = shown.get("pending")
     if not isinstance(raw, dict):
@@ -128,12 +148,25 @@ def _pending(shown: dict[str, Any], user: OIDCClaims) -> dict[str, Any] | None:
         person = ""
     defaults = _mapping(raw.get("defaults"))
     labels = {role: _(label) for role, label, _type, _unset in _DEFAULTS}
+    currency = str(shown.get("currency") or "USD")
+    # A core that does not list the proposed entries leaves names and actions only.
+    listed = raw.get("set")
+    proposed = {
+        str(item.get("name")): _proposed(item, currency)
+        for item in (listed if isinstance(listed, list) else [])
+        if isinstance(item, dict)
+    }
     return {
         "id": raw.get("id"),
         "requested_by": raw.get("requested_by"),
         "requested_at": str(raw.get("requested_at") or "")[:16].replace("T", " "),
+        "currency": currency,
         "changes": [
-            {"name": c.get("name"), "action": _word(_ACTIONS, c.get("action"))}
+            {
+                "name": c.get("name"),
+                "action": _word(_ACTIONS, c.get("action")),
+                "entry": proposed.get(str(c.get("name"))),
+            }
             for c in raw.get("changes") or []
             if isinstance(c, dict)
         ],

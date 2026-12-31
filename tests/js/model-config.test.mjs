@@ -11,6 +11,7 @@ const TEXTS = {
   defaultChanged: "Default model changed: {role}",
   unchanged: "Nothing to change.",
   testing: "Testing",
+  serverConfirmed: "Server confirmed: {server}",
 };
 
 function element(props = {}) {
@@ -74,7 +75,7 @@ function formPage(answers) {
 
 const RESULT = {
   status: "checked", changes: [{ name: "new-chat", action: "add" }], defaults_changed: [],
-  warnings: [], comments_lost: [], reindex: false, restart_chat: true, four_eyes: false,
+  trust_added: [], warnings: [], comments_lost: [], reindex: false, restart_chat: true, four_eyes: false,
   new_key: true,
 };
 
@@ -119,6 +120,28 @@ test("a server outside the installation is confirmed, then the request is repeat
   await new Promise((done) => setImmediate(done));
   assert.deepEqual(page.sent[1].body.trust, ["https://api.example.test"]);
   assert.equal(page.byId("model-review").open, true);
+});
+
+test("a confirmed server is listed for review and does not follow to another address", async () => {
+  const wrong = "https://typo.example.test";
+  const page = formPage([
+    refusal({ code: "untrusted_endpoint", origin: wrong, field: "url", text: "x" }),
+    { body: { ...RESULT, trust_added: [wrong] } },
+    { body: RESULT },
+  ]);
+  await page.byId("model-form").fire("submit");
+  await page.byId("model-trust-confirm").fire("click");
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual(
+    page.byId("model-review-changes").children.map((c) => c.textContent),
+    ["Add: new-chat", `Server confirmed: ${wrong}`],
+  );
+
+  await page.byId("model-review-cancel").fire("click");
+  page.byId("model-url").value = "https://right.example.test/v1";
+  await page.byId("model-url").fire("input");
+  await page.byId("model-form").fire("submit");
+  assert.deepEqual(page.sent[2].body.trust, []);
 });
 
 test("a refused field is named at the field", async () => {
