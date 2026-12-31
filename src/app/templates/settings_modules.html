@@ -152,14 +152,15 @@
                          autocomplete="off" spellcheck="false" placeholder="{{ _('noreply@example.org') }}">
                 </div>
                 <div class="form-control w-full">
-                  {# Not a setting: the core sends every mail under the name of the installation. #}
+                  {# An older core sends every mail under the name of the installation. #}
                   <label for="om-from-name" class="label-text mb-1 text-sm font-medium">{% trans %}Sender name{% endtrans %}</label>
-                  <input id="om-from-name" type="text" readonly class="input input-bordered input-sm w-full"
+                  <input id="om-from-name" type="text" class="input input-bordered input-sm w-full{% if not row.mail_defaults.from_name_settable %} cursor-not-allowed border-dashed bg-base-200{% endif %}"
+                         autocomplete="off" maxlength="80"{% if not row.mail_defaults.from_name_settable %} readonly{% endif %}
                          aria-describedby="om-from-name-hint">
                 </div>
               </div>
               <p id="om-from-name-hint" class="text-xs text-pk-text-muted">
-                {% trans %}Every mail goes out under the name of the installation. It is changed in Settings › Installation.{% endtrans %}
+                {% if row.mail_defaults.from_name_settable %}{% trans %}Every mail goes out under this name. Leave it empty to use the name of the installation.{% endtrans %}{% else %}{% trans %}Every mail goes out under the name of the installation. It is changed in Settings › Installation.{% endtrans %}{% endif %}
               </p>
             </form>
             {% endif %}

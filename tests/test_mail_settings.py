@@ -22,6 +22,7 @@ from app.core.mail.settings import (
     module_env_path,
     password_path,
     read_password,
+    requested_sender_name,
     sender_name,
     settings_json,
     stored_secret_applies,
@@ -332,10 +333,39 @@ def test_an_omitted_port_takes_the_default_of_the_chosen_security() -> None:
     assert data.port == 465
 
 
-def test_a_request_carries_no_sender_name() -> None:
-    # The core sends every mail under the name of the installation and refuses another one.
-    data = validate_input(**_request())  # type: ignore[arg-type]
-    assert not hasattr(data, "from_name")
+def _core_with(tmp_path: Path, text: str) -> str:
+    lib = tmp_path / "papaia" / "tools" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "smtp.py").write_text(text, encoding="utf-8")
+    return str(tmp_path)
+
+
+def test_an_older_core_is_given_no_sender_name(tmp_path: Path) -> None:
+    core = _core_with(tmp_path, 'KEY_FROM_NAME = "SMTP_RELAY_FROM_NAME"\n')
+    assert requested_sender_name(None, config_dir="/c", workspace_dir=core) is None
+    with pytest.raises(MailError, match="Upgrade the core"):
+        requested_sender_name("Our Mail", config_dir="/c", workspace_dir=core)
+
+
+def test_a_sender_name_is_taken_and_an_empty_one_is_the_installations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core = _core_with(tmp_path, 'KEY = "SMTP_RELAY_FROM_NAME_OVERRIDE"\n')
+    monkeypatch.setattr(mail_settings, "platform_catalog", lambda _: _Catalog({"name": "ACME"}))
+    assert requested_sender_name(" Our Mail ", config_dir="/c", workspace_dir=core) == "Our Mail"
+    assert requested_sender_name("  ", config_dir="/c", workspace_dir=core) == "ACME"
+    monkeypatch.setattr(mail_settings, "platform_catalog", lambda _: None)
+    assert requested_sender_name("", config_dir="/c", workspace_dir=core) == "papAIa"
+    for refused in ("x" * 81, "Mail $1"):
+        with pytest.raises(MailError):
+            requested_sender_name(refused, config_dir="/c", workspace_dir=core)
+
+
+def test_the_operators_own_sender_name_goes_before_the_name_of_the_installation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(mail_settings, "platform_catalog", lambda _: _Catalog({"name": "ACME"}))
+    assert sender_name("/c", _stored(own_name="Example Post")) == "Example Post"
 
 
 class _Catalog:

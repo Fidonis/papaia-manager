@@ -14,12 +14,23 @@ based on merged pull requests; this file mirrors the published releases.
 
 ### Added
 - **Settings › Modules** switches Docling, the layout extractor of the RAG system, on and off.
-  Before, only `papaia-ctl setup --rag-docling` on the host could. It can't be switched off while
+  Before, only `papaia-ctl setup --enable-rag-docling=true` on the host could. It can't be switched off while
   a job reads with it, because the ingester refuses such a job.
+- The sender name of the platform's mails can be set on the Mail page and when the mail relay is
+  switched on. It needs a core that keeps such a name; with an older one the field stays locked
+  and shows the name of the installation.
 
 ### Changed
 - The job editor and the defaults of all jobs offer Docling only while the installation has it, and
   say where it is switched on. A job that already uses it keeps the choice and shows a warning.
+
+### Fixed
+- Pages mixed German and English where their data is read in the background, such as "vor 13 hours
+  59 minutes" on the Backup page: that work now keeps the language of the account. Dates of the
+  backup schedule, of the next ingest runs and of certificates follow the language too.
+- The browser tab shows the manager's symbol again. Since the pages use the platform's shared frame,
+  none of them named one, so the browser showed a substitute. The symbol now has a background of its
+  own and stays readable in a dark tab bar.
 
 ## [1.14.1] - 2026-12-30
 

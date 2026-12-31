@@ -102,8 +102,8 @@ async def widget_card(
 ) -> HTMLResponse:
     """One placed widget, as a card."""
     try:
-        config = await asyncio.get_running_loop().run_in_executor(
-            None, load_tiles, settings.papaia_config_dir
+        config = await asyncio.to_thread(
+            load_tiles, settings.papaia_config_dir
         )
     except TilesFileError as exc:
         raise HTTPException(

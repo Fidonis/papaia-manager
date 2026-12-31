@@ -89,8 +89,7 @@ async def _known_groups(settings: Settings) -> dict[str, frozenset[str]]:
     page loads its snapshot. Deliberately independent of Docker: a request has to
     be validated even when the socket is unreachable.
     """
-    return await asyncio.get_running_loop().run_in_executor(
-        None,
+    return await asyncio.to_thread(
         core_groups,
         settings.papaia_workspace_dir,
         active_profiles(settings.papaia_config_dir),

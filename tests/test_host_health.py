@@ -22,6 +22,7 @@ from app.core.ctl import CtlError
 from app.core.host_health import HostState, parse_doctor
 from app.core.services import ServiceHealth
 from app.core.settings_store import DEFAULT_REFRESH_SECONDS
+from app.i18n import use_locale
 
 _GIB = 1024**3
 
@@ -275,6 +276,8 @@ def test_a_certificate_date_is_shown_the_way_a_person_writes_it() -> None:
     health = parse_doctor(_doctor(certificates=[_cert("certs/a.crt", 12, "warn")]))
 
     assert health.certs[0].expires_on == "14 Oct 2026"
+    with use_locale("de"):
+        assert health.certs[0].expires_on == "14. Okt. 2026"
 
 
 def test_an_unreadable_certificate_has_no_verdict_and_does_not_count() -> None:

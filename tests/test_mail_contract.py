@@ -21,6 +21,7 @@ import stat
 import sys
 import tempfile
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -146,6 +147,7 @@ _CORPUS: dict[str, list[Any]] = {
         "x" * 65 + "@example.org",
         "$a@example.org",
     ],
+    "name": ["papAIa", " Our Mail ", "Café Müller", "", "x" * 80, "x" * 81, "Mail $1", "a\nb"],
     "password": [
         "plain",
         "with $ # \" ' \\ symbols",
@@ -167,6 +169,7 @@ _PAIRS = {
     "security": ("validate_security", "validate_security"),
     "user": ("validate_user", "validate_user"),
     "address": ("validate_address", "validate_address"),
+    "name": ("validate_display_name", "validate_display_name"),
     "password": ("validate_password", "validate_password"),
 }
 
@@ -406,8 +409,7 @@ async def test_what_setup_stored_is_what_the_manager_reads(deployment: _Deployme
 async def test_every_mail_goes_out_under_the_name_of_the_installation_the_pages_show(
     core: ModuleType, deployment: _Deployment
 ) -> None:
-    """The core refuses a sender name other than the name of the installation (papAIa core
-    1.10.0), so the manager passes none and shows the one `setup` stores."""
+    """Without a sender name in the request the mails carry the name of the installation."""
     if not hasattr(core, "KEY_FROM_HEADER"):
         pytest.skip("this core lets the sender name be chosen")
     branding = deployment.config / "overlay" / "platform" / "branding.yaml"
@@ -422,6 +424,19 @@ async def test_every_mail_goes_out_under_the_name_of_the_installation_the_pages_
     stored = load_mail_settings(str(deployment.config))
     assert stored.from_name == "Our Mail"
     assert mine.sender_name(str(deployment.config), stored) == "Our Mail"
+
+
+async def test_a_sender_name_is_kept_until_it_is_the_installations_again(
+    core: ModuleType, deployment: _Deployment
+) -> None:
+    if not hasattr(core, "KEY_FROM_NAME_OVERRIDE"):
+        pytest.skip("this core keeps no sender name of its own")
+    assert mine.KEY_FROM_NAME_OVERRIDE == core.KEY_FROM_NAME_OVERRIDE
+    for given, own in (("Example Post", "Example Post"), (None, "Example Post"), ("papAIa", "")):
+        code, _, err = await _apply(deployment, replace(_SMTP_FLAGS, sender_name=given))
+        assert code == 0, err
+        stored = load_mail_settings(str(deployment.config))
+        assert (stored.own_name, stored.from_name) == (own, own or "papAIa")
 
 
 async def test_the_same_values_again_change_nothing_but_the_time_setup_ran(

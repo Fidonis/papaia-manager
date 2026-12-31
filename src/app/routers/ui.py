@@ -530,8 +530,8 @@ async def partial_tiles(
     user: AnyUser,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
-    groups, tiles_error = await asyncio.get_running_loop().run_in_executor(
-        None, _gather_tiles, settings, is_admin(user, settings)
+    groups, tiles_error = await asyncio.to_thread(
+        _gather_tiles, settings, is_admin(user, settings)
     )
     resp = _templates.TemplateResponse(
         request,
@@ -549,8 +549,8 @@ async def partial_tiles_edit(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
     """The dashboard, editable. Administrators only -- the gallery is not."""
-    editor = await asyncio.get_running_loop().run_in_executor(
-        None, _gather_tile_draft, settings
+    editor = await asyncio.to_thread(
+        _gather_tile_draft, settings
     )
     resp = _templates.TemplateResponse(
         request, "partials/tile_editor.html", _ctx(request, user, **editor)
@@ -1331,8 +1331,8 @@ async def partial_restore_points(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
     backup_dir = backups.resolve_backup_dir(settings.papaia_config_dir)
-    points = await asyncio.get_running_loop().run_in_executor(
-        None, backups.load_restore_points, backup_dir
+    points = await asyncio.to_thread(
+        backups.load_restore_points, backup_dir
     )
     resp = _templates.TemplateResponse(
         request,
@@ -1389,8 +1389,7 @@ async def partial_backup_schedule(
     seeing either way, and only a schedule can make it a warning.
     """
     next_run = _next_scheduled_run()
-    state = await asyncio.get_running_loop().run_in_executor(
-        None,
+    state = await asyncio.to_thread(
         lambda: schedule.read_state(settings.papaia_config_dir, next_run=next_run),
     )
     resp = _templates.TemplateResponse(
@@ -1480,8 +1479,7 @@ async def partial_backup_schedule_preview(
     A GET with the form in the query string: it changes nothing, so it needs no
     CSRF token, and htmx re-issues it as the form is edited.
     """
-    preview = await asyncio.get_running_loop().run_in_executor(
-        None,
+    preview = await asyncio.to_thread(
         lambda: _schedule_preview(
             settings.papaia_config_dir,
             mode=mode,
@@ -1750,8 +1748,8 @@ async def partial_nav_addon_upgrades(
 
     No git and no network, only the catalogs as they are, and a minute of cache, because it
     renders in the sidebar of every admin page."""
-    count = await asyncio.get_running_loop().run_in_executor(
-        None, outdated_count, settings.papaia_config_dir, settings.papaia_workspace_dir
+    count = await asyncio.to_thread(
+        outdated_count, settings.papaia_config_dir, settings.papaia_workspace_dir
     )
     resp = _templates.TemplateResponse(
         request, "partials/nav_addon_upgrades.html", _ctx(request, user, count=count)
@@ -1822,8 +1820,7 @@ async def _load_stack_snapshot(settings: Settings) -> StackSnapshot:
     seconds, which is what lets the add-on views share this reading instead of
     running a second query.
     """
-    return await asyncio.get_running_loop().run_in_executor(
-        None,
+    return await asyncio.to_thread(
         load_snapshot,
         settings.papaia_config_dir,
         settings.papaia_workspace_dir,

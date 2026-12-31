@@ -147,8 +147,6 @@ test("the port follows the mode unless one was typed on purpose", () => {
   assert.equal(els["mail-port"].value, "2525");
 });
 
-// The sender name is shown, never sent: the core sends every mail under the name of the
-// installation.
 test("save sends the form against the revision of the page and follows the job", async () => {
   const t = page({ answer: () => ({ ok: true, data: { job_id: "job-9" } }) });
   t.els["mail-password"].value = "typed-in-pass";
@@ -161,6 +159,7 @@ test("save sends the form against the revision of the page and follows the job",
     {
       revision: "rev-7",
       from_address: "noreply@example.org",
+      from_name: "Our Mail",
       host: "smtp.example.org",
       port: 587,
       security: "starttls",
@@ -252,4 +251,12 @@ test("while the page follows its own job, the strip's announcements are left alo
   t.events["papaia-mail-job"]({ detail: { active: true } });
   t.events["papaia-mail-job"]({ detail: { active: false } });
   assert.equal(t.reloads(), 0);
+});
+
+test("the read-only sender name of an older core is not sent", async () => {
+  const { els, sent } = page({ answer: () => ({ ok: true, data: { job_id: "j1" } }) });
+  els["mail-from-name"].readOnly = true;
+  await els["mail-form"].listeners.submit[0](submit());
+  assert.equal(sent.length, 1);
+  assert.equal("from_name" in sent[0][2], false);
 });

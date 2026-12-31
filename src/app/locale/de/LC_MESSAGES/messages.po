@@ -7288,7 +7288,7 @@ msgstr "Letztes erfolgreiches Backup"
 
 #, python-format
 msgid "%(age_text)s ago"
-msgstr "vor %(age_text)s"
+msgstr "%(age_text)s her"
 
 msgid "None yet"
 msgstr "Noch keines"
@@ -11666,6 +11666,18 @@ msgstr "Verbindungsregister"
 
 msgid "The one store of saved credentials: modules use them for a person without anyone seeing them. Off by default; it has no page of its own."
 msgstr "Der eine Speicher für gespeicherte Zugangsdaten: Die Plattform nutzt sie für eine Person, ohne dass jemand sie einsehen kann. Standardmäßig aus; er hat keine eigene Seite."
+
+msgid "Every mail goes out under this name. Leave it empty to use the name of the installation."
+msgstr "Jede Mail wird unter diesem Namen versendet. Lassen Sie das Feld leer, um den Namen der Installation zu verwenden."
+
+msgid "The sender name"
+msgstr "Der Absendername"
+
+msgid "The sender name must have 1-80 characters."
+msgstr "Der Absendername muss 1 bis 80 Zeichen haben."
+
+msgid "This papAIa core sends every mail under the name of the installation. Upgrade the core to set another sender name."
+msgstr "Dieser papAIa-Core versendet jede Mail unter dem Namen der Installation. Aktualisieren Sie den Core, um einen anderen Absendernamen festzulegen."
 
 msgid "Every mail goes out under the name of the installation. It is changed in Settings › Installation."
 msgstr "Jede Mail wird unter dem Namen der Installation versendet. Sie ändern ihn unter Einstellungen › Installation."

@@ -802,7 +802,7 @@ def test_the_mail_dialog_starts_from_what_the_core_stored_and_never_has_the_pass
         encoding="utf-8",
     )
     (module / "upstream-password").write_text("s3cret-value", encoding="utf-8")
-    defaults = modules.mail_defaults(str(config))
+    defaults = modules.mail_defaults(str(config), str(tmp_path / "w"))
     assert defaults["host"] == "smtp.example.org"
     assert defaults["user"] == "mailer" and defaults["has_password"] is True
     assert defaults["security"] == "starttls" and defaults["port"] == 587
@@ -816,15 +816,17 @@ def test_the_mail_dialog_starts_from_what_the_core_stored_and_never_has_the_pass
         "has_password",
         "from_address",
         "from_name",
+        "from_name_settable",
     }
-    # Shown, not asked for: the name of the installation, here the one the core stored.
+    assert defaults["from_name_settable"] is False  # no core that keeps such a name
+    # The name of the installation, here the one the core stored.
     assert defaults["from_name"] == "papAIa"
 
 
 def test_a_module_that_was_never_set_up_starts_the_mail_dialog_empty(tmp_path: Path) -> None:
     config = tmp_path / "config"
     _env(config, "COMPOSE_PROFILES=nginx\n")
-    defaults = modules.mail_defaults(str(config))
+    defaults = modules.mail_defaults(str(config), str(tmp_path / "w"))
     assert (defaults["host"], defaults["user"], defaults["has_password"]) == ("", "", False)
     assert defaults["security"] == "starttls"
 

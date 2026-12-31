@@ -229,8 +229,8 @@ async def wait_healthy(
     pause = HEALTH_INTERVAL_SECONDS if interval is None else interval
     while True:
         services.invalidate_snapshot()
-        snapshot = await asyncio.get_running_loop().run_in_executor(
-            None, services.load_snapshot, config_dir, workspace_dir
+        snapshot = await asyncio.to_thread(
+            services.load_snapshot, config_dir, workspace_dir
         )
         if not snapshot.groups:
             ctx.log("[info] health not checked: Docker did not report any containers")
@@ -405,6 +405,8 @@ def enable_callback(
                 "login_change": mail.password_action(current_mail or MailSettings(False)),
             }
         )
+        if mail.from_name is not None:
+            params["from_name"] = mail.from_name
 
     async def _callback(ctx: JobContext) -> None:
         skipped: list[str] = []

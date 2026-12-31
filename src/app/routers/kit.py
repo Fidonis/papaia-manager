@@ -4,6 +4,8 @@
   fonts, served from the vendored kit wheel; no copy of them lives in this repository.
 - `GET /_kit/brand/logo`: the installation's logo `platform/brand-logo` next to the platform
   catalog, only while its SHA-256 equals `branding.logo_sha256` of the catalog.
+- `GET /favicon.ico`: the manager's symbol in the browser tab. The frame's <head> is the kit's
+  and links none, so a browser asks for this path by itself.
 - `POST /_kit/sidebar`, `/_kit/appearance`, `/_kit/language`: the footer and account menu
   forms. Each needs the session and its CSRF token (`pk_csrf`), accepts exactly its one field
   with one of its values, writes one audit entry and answers `303` back to the page it came
@@ -56,6 +58,7 @@ KIT_VERSION = papaia_kit.__version__
 # The core takes a logo of at most 1 MiB (`papaia-ctl settings set branding.logo`).
 MAX_LOGO_BYTES = 1024 * 1024
 MAX_FIELD = 64
+FAVICON = Path(__file__).resolve().parents[1] / "static" / "favicon.ico"
 # Folders of the kit's dist directory a page may load, and the file types in each.
 ASSETS: dict[str, dict[str, str]] = {
     "css": {".css": "text/css"},
@@ -143,6 +146,16 @@ async def brand_logo(settings: Annotated[Settings, Depends(get_settings)]) -> Re
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
             "X-Content-Type-Options": "nosniff",
         },
+    )
+
+
+@router.get("/favicon.ico", include_in_schema=False)
+async def favicon() -> Response:
+    """`static/favicon.ico`, drawn after `static/favicon.svg` (16, 32 and 48 px)."""
+    return Response(
+        FAVICON.read_bytes(),
+        media_type="image/x-icon",
+        headers={"Cache-Control": "public, max-age=86400"},
     )
 
 

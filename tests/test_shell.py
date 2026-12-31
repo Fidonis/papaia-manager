@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import tempfile
 import time
 import tomllib
@@ -219,6 +220,16 @@ def test_no_file_comes_from_another_host(client: TestClient) -> None:
     for url in re.findall(r'<(?:link|script|img)\b[^>]*(?:href|src)="([^"]+)"', body):
         assert url.startswith("/"), url
         assert not url.startswith("//"), url
+
+
+def test_the_browser_tab_gets_its_symbol_without_a_session(client: TestClient) -> None:
+    # The frame links no symbol, so a browser asks for this path, on the sign-in page too.
+    answer = client.get("/favicon.ico")
+    assert answer.status_code == 200
+    assert answer.headers["content-type"] == "image/x-icon"
+    kind, count = struct.unpack("<2xHH", answer.content[:6])
+    assert kind == 1
+    assert {answer.content[6 + 16 * i] for i in range(count)} == {16, 32, 48}
 
 
 def test_the_admin_navigation_keeps_its_groups(client: TestClient) -> None:

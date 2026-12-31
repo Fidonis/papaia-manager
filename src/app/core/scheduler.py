@@ -185,8 +185,8 @@ class BackupScheduler:
         if active is not None:
             return self._skip(attempt, f"a {active.action} job is already running", backup_dir)
 
-        points = await asyncio.get_running_loop().run_in_executor(
-            None, backups.load_restore_points, backup_dir
+        points = await asyncio.to_thread(
+            backups.load_restore_points, backup_dir
         )
         plan = schedule.plan_retention(current, points, now=self._clock())
         note = f"retention not applied: {plan.skipped}" if plan.skipped else None

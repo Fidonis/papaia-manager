@@ -61,12 +61,14 @@ from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from babel.dates import format_date
+
 from app.core import docker_usage, localai_runtime, nodes
 from app.core.ctl import CtlError, run_py_cli
 from app.core.localai_runtime import NativeCheck
 from app.core.services import ServiceHealth
 from app.core.settings_store import refresh_interval
-from app.i18n import N_, current_locale, ngettext
+from app.i18n import N_, SOURCE_LOCALE, current_locale, ngettext
 from app.i18n import gettext as _
 
 logger = logging.getLogger(__name__)
@@ -230,12 +232,17 @@ class HostCheck:
 
     @property
     def expires_on(self) -> str:
-        """`14 Oct 2026`, or empty when the core gave no usable date."""
+        """`14 Oct 2026`, or `14. Okt. 2026` in German; empty when the core gave no usable
+        date."""
         try:
             moment = datetime.strptime(self.not_after, "%Y-%m-%dT%H:%M:%SZ")  # noqa: DTZ007
         except ValueError:
             return ""
-        return f"{moment.day} {moment:%b %Y}"
+        locale = current_locale()
+        if locale == SOURCE_LOCALE:
+            return f"{moment.day} {moment:%b %Y}"
+        pattern = "d. MMM yyyy" if locale.startswith("de") else "d MMM yyyy"
+        return format_date(moment, pattern, locale=locale)
 
 
 @dataclass(frozen=True)

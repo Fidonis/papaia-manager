@@ -34,6 +34,7 @@ from app.core.mail.settings import (
     MailInput,
     MailSettings,
     load_mail_settings,
+    requested_sender_name,
     validate_input,
 )
 from app.i18n import gettext
@@ -51,6 +52,7 @@ class MailValues(BaseModel):
     security: str = "starttls"
     user: str | None = None
     from_address: str
+    from_name: str | None = None
     password: str | None = None
 
 
@@ -225,7 +227,7 @@ async def get_module_info(
 
 
 def _mail_input(
-    name: str, values: MailValues | None, current: MailSettings
+    name: str, values: MailValues | None, current: MailSettings, settings: Settings
 ) -> MailInput | None:
     """The mail server of an enable request, validated like a save on the Mail page."""
     if values is None:
@@ -240,6 +242,11 @@ def _mail_input(
         from_address=values.from_address,
         password=values.password,
         current=current,
+        from_name=requested_sender_name(
+            values.from_name,
+            config_dir=settings.papaia_config_dir,
+            workspace_dir=settings.papaia_workspace_dir,
+        ),
     )
 
 
@@ -261,7 +268,7 @@ async def enable_module(
             name, body.variant, runtime=modules.stored_runtime(settings.papaia_config_dir)
         )
         public_url = modules.validate_public_url(name, body.public_url)
-        mail = _mail_input(name, body.mail, current_mail)
+        mail = _mail_input(name, body.mail, current_mail, settings)
         modules.check_enable(
             name,
             settings.papaia_config_dir,

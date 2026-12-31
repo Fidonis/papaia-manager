@@ -32,9 +32,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from apscheduler.triggers.cron import CronTrigger
+from babel.dates import format_date
 
 from app.core.schedule import COMMON_TIMEZONES, WEEKDAY_LABELS, ScheduleError, zone
-from app.i18n import gettext, npgettext
+from app.i18n import SOURCE_LOCALE, current_locale, gettext, npgettext
 
 # APScheduler's order: index = the number its from_crontab gives the day.
 INGEST_WEEKDAYS: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -388,6 +389,15 @@ def effective_timezone(
     return plan_timezone or defaults_timezone or ingester_timezone or "UTC"
 
 
+def _run_text(moment: datetime) -> str:
+    """`Mon 05 Oct 2026, 14:03`, or `Mo. 05. Okt. 2026, 14:03` in German."""
+    locale = current_locale()
+    if locale == SOURCE_LOCALE:
+        return moment.strftime("%a %d %b %Y, %H:%M")
+    pattern = "EEE dd. MMM yyyy" if locale.startswith("de") else "EEE dd MMM yyyy"
+    return format_date(moment, pattern, locale=locale) + moment.strftime(", %H:%M")
+
+
 def preview(
     plan: Plan,
     *,
@@ -433,7 +443,7 @@ def preview(
             upcoming = trigger.get_next_fire_time(previous, current)
             if upcoming is None:
                 break
-            runs.append(upcoming.astimezone(tz).strftime("%a %d %b %Y, %H:%M"))
+            runs.append(_run_text(upcoming.astimezone(tz)))
             previous = upcoming
             current = upcoming.astimezone(UTC) + timedelta(seconds=1)
     return Preview(

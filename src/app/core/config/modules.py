@@ -78,7 +78,12 @@ from app.core.ctl import (
 from app.core.envfile import load_env_file
 from app.core.ingest.catalog import JobsFileRepository, jobs_reading_with
 from app.core.inventory import core_inventory, profiles_in
-from app.core.mail.settings import load_mail_settings, sender_name, settings_json
+from app.core.mail.settings import (
+    load_mail_settings,
+    sender_name,
+    sender_name_settable,
+    settings_json,
+)
 from app.core.module_catalog import platform_catalog, surface_address
 from app.core.state import load_deployment_yaml
 from app.i18n import N_, gettext
@@ -589,10 +594,10 @@ def mail_configured(config_dir: str) -> bool:
     return load_mail_settings(config_dir).configured
 
 
-def mail_defaults(config_dir: str) -> dict[str, object]:
+def mail_defaults(config_dir: str, workspace_dir: str) -> dict[str, object]:
     """What the mail dialog starts from: whatever the core has stored of the mail server, with
     only whether a password is stored (never the password), and the name every mail goes out
-    under, which the dialog shows but does not ask for."""
+    under, which the dialog asks for where the core lets it be set."""
     current = load_mail_settings(config_dir)
     stored = settings_json(current)
     defaults: dict[str, object] = {
@@ -600,6 +605,7 @@ def mail_defaults(config_dir: str) -> dict[str, object]:
         for key in ("host", "port", "security", "user", "login", "has_password", "from_address")
     }
     defaults["from_name"] = sender_name(config_dir, current)
+    defaults["from_name_settable"] = sender_name_settable(workspace_dir)
     return defaults
 
 
@@ -669,7 +675,9 @@ def state(config_dir: str, workspace_dir: str) -> list[dict[str, object]]:
                 ),
                 "runtime": localai_runtime.CONTAINER if module.name == "localai" else None,
                 "configured": mail_configured(config_dir) if module.name == "mail" else None,
-                "mail_defaults": mail_defaults(config_dir) if module.name == "mail" else None,
+                "mail_defaults": (
+                    mail_defaults(config_dir, workspace_dir) if module.name == "mail" else None
+                ),
                 "can_delete": manages and module.name in PURGE_MODULES,
                 # Set when switching off can only keep everything (see the module docstring).
                 "keep_only": (

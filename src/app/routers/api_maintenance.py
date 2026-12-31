@@ -129,8 +129,8 @@ def _scheduler() -> BackupScheduler | None:
 async def _schedule_state(settings: Settings) -> schedule.ScheduleState:
     scheduler = _scheduler()
     next_run = scheduler.next_run_time() if scheduler is not None else None
-    return await asyncio.get_running_loop().run_in_executor(
-        None, lambda: schedule.read_state(settings.papaia_config_dir, next_run=next_run)
+    return await asyncio.to_thread(
+        lambda: schedule.read_state(settings.papaia_config_dir, next_run=next_run)
     )
 
 

@@ -129,8 +129,10 @@ def test_every_value_is_named_so_the_result_does_not_depend_on_what_was_sticky()
         sender="noreply@example.org",
         password=_SECRET,
     )
-    # No sender name: the core sends every mail under the name of the installation.
+    # Without a sender name in the request the core keeps the one it has.
     assert "--smtp-from-name" not in " ".join(smtp_setup_flags(spec))
+    named = setup_spec(_data(from_name="Example Post"))
+    assert "--smtp-from-name=Example Post" in smtp_setup_flags(named)
 
 
 def test_a_server_without_a_login_is_asked_for_by_name() -> None:

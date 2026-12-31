@@ -38,6 +38,7 @@ from app.core.mail.settings import (
     MailSettings,
     load_mail_settings,
     read_password,
+    requested_sender_name,
     settings_json,
     stored_secret_applies,
     supported,
@@ -66,6 +67,8 @@ class MailBody(BaseModel):
     security: str = "starttls"
     user: str | None = None
     from_address: str
+    # Left out: the stored one stays. Empty: the name of the installation.
+    from_name: str | None = None
     # Declared so the schema documents it; read from the raw body, see `_body`.
     password: str | None = None
 
@@ -192,6 +195,11 @@ async def put_mail(
             from_address=body.from_address,
             password=body.password,
             current=current,
+            from_name=requested_sender_name(
+                body.from_name,
+                config_dir=settings.papaia_config_dir,
+                workspace_dir=settings.papaia_workspace_dir,
+            ),
         )
     except MailError as exc:
         raise _refused(exc) from exc

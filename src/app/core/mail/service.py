@@ -61,6 +61,7 @@ def setup_spec(data: MailInput, *, relay_on: bool = True) -> SmtpSetup:
         user=data.user or None,
         no_auth=not data.user,
         sender=data.from_address,
+        sender_name=data.from_name,
         password=data.password,
     )
 
@@ -167,6 +168,8 @@ def apply_callback(
         # this one is only ever the word set, kept, removed or none.
         "login_change": data.password_action(current),
     }
+    if data.from_name is not None:
+        params["from_name"] = data.from_name
 
     async def _callback(ctx: JobContext) -> None:
         await _setup(ctx, spec, workspace_dir=workspace_dir, config_dir=config_dir)
