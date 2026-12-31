@@ -121,12 +121,14 @@
       </div>
 
       {# ── Configuration ────────────────────────────────────────── #}
-      <div class="card bg-base-100 border border-base-300"
-           x-show="plan.env.new.length || plan.env.removed.length || plan.env.default_changed.length">
+      <div class="card bg-base-100 border border-base-300" x-show="hasConfigurationChanges">
         <div class="card-body">
           <h3 class="card-title text-base mb-1">{% trans %}Configuration{% endtrans %}</h3>
-          <p class="text-xs text-pk-text-muted mb-2">
+          <p class="text-xs text-pk-text-muted mb-2" x-show="!changesImages">
             {% trans %}Values that are already set stay as they are. The upgrade only adds the keys the new version brings.{% endtrans %}
+          </p>
+          <p class="text-xs text-pk-text-muted mb-2" x-show="changesImages">
+            {% trans %}Values that are already set stay as they are, except for the image references listed below. The upgrade also adds the keys the new version brings.{% endtrans %}
           </p>
           <div class="overflow-x-auto" x-show="plan.env.new.length">
             <table class="table table-sm">
@@ -156,6 +158,18 @@
             <p class="font-semibold text-pk-text-muted">{% trans %}The shipped default changed (your value stays):{% endtrans %}</p>
             <template x-for="d in plan.env.default_changed" :key="d.key">
               <p class="font-mono text-pk-text-muted"><span x-text="d.key"></span>: <span x-text="d.from"></span> → <span x-text="d.to"></span></p>
+            </template>
+          </div>
+          <div class="mt-3 text-xs" x-show="replacedImages.length">
+            <p class="font-semibold text-pk-text-muted">{% trans %}Image references that move to the new version:{% endtrans %}</p>
+            <template x-for="p in replacedImages" :key="p.key">
+              <p class="font-mono text-pk-text-muted break-all"><span x-text="p.key"></span>: <span x-text="p.from"></span> → <span x-text="p.to"></span></p>
+            </template>
+          </div>
+          <div class="mt-3 text-xs" x-show="removedImages.length">
+            <p class="font-semibold text-pk-text-muted">{% trans %}Image references that are removed, so that the default of the new version applies:{% endtrans %}</p>
+            <template x-for="p in removedImages" :key="p.key">
+              <p class="font-mono text-pk-text-muted break-all"><span x-text="p.key"></span>: <span x-text="p.from"></span></p>
             </template>
           </div>
         </div>

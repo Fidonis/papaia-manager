@@ -1580,7 +1580,9 @@ catalog's version in a directory of its own and shows what `papaia-ctl addon
 upgrade --dry-run` reports: the versions, whether this core accepts the new one,
 the components that change, the new configuration keys (generated, asking for a
 value, or a Keycloak client secret), the keys that are gone or whose default
-changed, new services and Keycloak clients to set up by hand, and the sections
+changed, the image references of the configuration that the upgrade replaces
+with the new version's or removes (from core 1.14.0; one set by hand stays and
+is named in a warning), new services and Keycloak clients to set up by hand, and the sections
 of the add-on's own `CHANGELOG.md` for the versions in between (as plain text,
 when it has one). A value the new version asks for is entered there. The upgrade itself is a job that runs
 `papaia-ctl addon upgrade`: it takes a restore point of the add-on first (the
