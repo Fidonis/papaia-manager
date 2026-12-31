@@ -9,8 +9,8 @@ from typing import Any
 from urllib.parse import parse_qs
 
 import httpx
+import jwt
 import pytest
-from jose import jwt
 
 from app.auth.oidc import (
     OIDCClaims,
@@ -321,6 +321,10 @@ async def test_refresh_propagates_a_token_endpoint_error(
         await client.refresh(refresh_token="dead-rt")
 
 
+# The signature of an access token is never checked here; the key only has to sign it.
+_UNCHECKED_KEY = "a-signing-key-that-nothing-ever-checks"
+
+
 def _access_token(**claims: object) -> str:
     """An access token as Keycloak issues it; only its claims are read here."""
     body: dict[str, object] = {
@@ -330,7 +334,7 @@ def _access_token(**claims: object) -> str:
         "exp": int(time.time()) + 240,
     }
     body.update(claims)
-    return jwt.encode(body, "not-checked", algorithm="HS256")
+    return jwt.encode(body, _UNCHECKED_KEY, algorithm="HS256")
 
 
 async def test_a_refresh_without_an_id_token_renews_the_session(

@@ -15,8 +15,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 import httpx
-from jose import jwt
-from jose.exceptions import ExpiredSignatureError, JWTError
+import jwt
 
 from app.i18n import gettext as _
 
@@ -332,8 +331,8 @@ class OIDCClient:
         ):
             raise refused
         try:
-            payload = jwt.get_unverified_claims(access_token)
-        except JWTError as exc:
+            payload = _unverified_claims(access_token)
+        except jwt.PyJWTError as exc:
             raise refused from exc
         if payload.get("sub") != previous.sub or payload.get("azp") != self._client_id:
             raise refused
@@ -384,7 +383,7 @@ class OIDCClient:
     ) -> OIDCClaims:
         try:
             header = jwt.get_unverified_header(id_token)
-        except JWTError as exc:
+        except jwt.PyJWTError as exc:
             raise OIDCError(_("malformed id_token header")) from exc
 
         kid = header.get("kid")
@@ -397,19 +396,17 @@ class OIDCClient:
         try:
             payload = jwt.decode(
                 id_token,
-                key,
+                jwt.PyJWK(key, algorithm=alg),
                 algorithms=[alg],
                 audience=self._client_id,
-                access_token=access_token,
-                options={
-                    "verify_signature": True,
-                    "verify_aud": True,
-                    "verify_exp": True,
-                },
+                # PyJWT refuses an `iat` ahead of this host's clock. The claim decides nothing
+                # here, and a provider a second ahead must not lock everybody out.
+                options={"verify_iat": False},
             )
-        except ExpiredSignatureError as exc:
+            _check_at_hash(payload, alg, access_token)
+        except jwt.ExpiredSignatureError as exc:
             raise OIDCError(_("id_token expired")) from exc
-        except JWTError as exc:
+        except jwt.PyJWTError as exc:
             logger.warning(
                 "id_token validation failed: %s: %s (client_id=%r)",
                 exc.__class__.__name__,
@@ -505,11 +502,34 @@ def _algorithm_for_key(key: dict[str, Any]) -> str:
     return str(alg)
 
 
+def _check_at_hash(payload: dict[str, Any], alg: str, access_token: str | None) -> None:
+    """Refuse an `at_hash` that does not belong to the access token of the same answer.
+
+    PyJWT leaves this claim to its caller. It is optional, so a token without it passes
+    (OpenID Connect Core 1.0, section 3.1.3.8). The hash is the one of the signature
+    algorithm, and the claim is its left half.
+    """
+    if "at_hash" not in payload:
+        return
+    if not access_token:
+        raise jwt.InvalidTokenError("No access_token to compare against the at_hash claim.")
+    digest = jwt.get_algorithm_by_name(alg).compute_hash_digest(access_token.encode())
+    expected = base64.urlsafe_b64encode(digest[: len(digest) // 2]).rstrip(b"=").decode()
+    if payload["at_hash"] != expected:
+        raise jwt.InvalidTokenError("The at_hash claim does not match the access_token.")
+
+
+def _unverified_claims(token: str) -> dict[str, Any]:
+    """The claims of a token that came straight from the token endpoint, signature unchecked."""
+    claims: dict[str, Any] = jwt.decode(token, options={"verify_signature": False})
+    return claims
+
+
 def _roles_from_unverified_jwt(token: str, claim_paths: list[str]) -> list[str]:
     """Return the first non-empty role list found at any of the given dotted paths."""
     try:
-        payload = jwt.get_unverified_claims(token)
-    except JWTError:
+        payload = _unverified_claims(token)
+    except jwt.PyJWTError:
         return []
     for path in claim_paths:
         node: Any = payload

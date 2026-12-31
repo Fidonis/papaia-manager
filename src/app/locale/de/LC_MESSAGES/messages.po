@@ -3763,6 +3763,9 @@ msgstr "Konfiguration"
 msgid "Values that are already set stay as they are. The upgrade only adds the keys the new version brings."
 msgstr "Bereits gesetzte Werte bleiben, wie sie sind. Das Upgrade fügt nur die Schlüssel hinzu, die die neue Version mitbringt."
 
+msgid "Values that are already set stay as they are, except for the image references listed below. The upgrade also adds the keys the new version brings."
+msgstr "Bereits gesetzte Werte bleiben, wie sie sind, mit Ausnahme der unten aufgeführten Image-Verweise. Außerdem fügt das Upgrade die Schlüssel hinzu, die die neue Version mitbringt."
+
 msgid "New key"
 msgstr "Neuer Schlüssel"
 
@@ -3789,6 +3792,12 @@ msgstr "In der neuen Version nicht mehr enthalten (bleibt in Ihrer Konfiguration
 
 msgid "The shipped default changed (your value stays):"
 msgstr "Der mitgelieferte Standardwert hat sich geändert (Ihr Wert bleibt):"
+
+msgid "Image references that move to the new version:"
+msgstr "Image-Verweise, die auf die neue Version umgestellt werden:"
+
+msgid "Image references that are removed, so that the default of the new version applies:"
+msgstr "Image-Verweise, die entfernt werden, sodass der Standardwert der neuen Version gilt:"
 
 msgid "Integration"
 msgstr "Integration"

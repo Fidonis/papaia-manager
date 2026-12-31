@@ -74,6 +74,25 @@ export function createAddonUpgrade(page, { doc, fetchImpl, authGuard, clock }) {
         this.plan.blocked ? [] : this.plan.compat.warnings,
       );
     },
+    // The image references of the add-on's configuration the upgrade changes (`image_pins`,
+    // core 1.14.0): replaced by the new version's, or removed so that the default of its compose
+    // file applies. The ones that stay are warnings already. An older core sends no such part.
+    get replacedImages() {
+      var pins = this.plan && this.plan.image_pins;
+      return (pins && pins.replaced) || [];
+    },
+    get removedImages() {
+      var pins = this.plan && this.plan.image_pins;
+      return (pins && pins.removed) || [];
+    },
+    get changesImages() {
+      return this.replacedImages.length > 0 || this.removedImages.length > 0;
+    },
+    get hasConfigurationChanges() {
+      var env = this.plan.env;
+      return this.changesImages || env.new.length > 0 || env.removed.length > 0
+        || env.default_changed.length > 0;
+    },
     get hasManifestChanges() {
       var m = this.plan.manifest;
       return this.apiChanged || m.attach.added.length || m.attach.removed.length

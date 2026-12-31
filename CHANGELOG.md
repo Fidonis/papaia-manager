@@ -13,10 +13,19 @@ based on merged pull requests; this file mirrors the published releases.
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
 ### Added
+- The review of an add-on upgrade lists the image references of the add-on's configuration that
+  the upgrade replaces with the new version's, and those it removes so that the default of the new
+  version applies. A core before 1.14.0 names none, and the review is as before (#305).
 - **Clear chats…** on the Users page also clears an account's history in the workplace (core
   command `work clear-history`, papAIa core 1.16.0 or newer). The dialog counts the workplace and
   LibreChat separately, lets the administrator choose what to clear, and reports each deletion on
   its own. A core without the command leaves the page as it was (#345).
+
+### Changed
+- The ID token is checked with PyJWT instead of `python-jose`, which has a known weakness without a
+  fixed release (CVE-2026-85394); the manager was not exposed to it. The messages at sign-in stay
+  the same. `python-jose` and the four packages only it needed (`ecdsa`, `pyasn1`, `rsa`, `six`)
+  leave the image (#294).
 
 ## [1.14.1] - 2026-12-30
 
