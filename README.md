@@ -368,7 +368,9 @@ switches the background refresh of the add-on catalogs on or off and sets its in
 installation and every module, as the core keeps it (papAIa 1.10.0 and newer): the name, the
 suffix and the logo (PNG, JPEG or WebP, up to 1 MiB) shown at the top of every module's
 sidebar, the contact point (a name, and a mail address or phone number) that every module
-names when someone has no access or a function is not allowed, the four-eyes principle for
+names when someone has no access or a function is not allowed, the currency of the model
+prices (`models.currency`, `USD` unless set; a label, nothing is converted; offered with a core
+that keeps the setting), the four-eyes principle for
 approvals (`approvals.four_eyes`), how long a delegation lives (days without use and days in
 all, 1 to 365) and the functions every new chat in LibreChat starts with (web search, file
 search; `chat.default_tools`, papAIa 1.15.0 and newer). Saving the functions queues a job that
@@ -1162,9 +1164,9 @@ as a bar per day stacked by model, with a switch between the three, a tooltip pe
 the arrow keys), a legend and each model's share. The **Per model** tab lists every model
 LiteLLM serves, including the ones nobody used, with its type, its price per million tokens, its
 figures and a small trend line, and a click opens a page for that model with input and output
-tokens apart. A table of the days is under every chart. The page only reads: models, prices,
-teams, budgets and keys are changed in LiteLLM's own Admin UI, which the page links to when the
-stack knows its address. Days are UTC days, because that is the finest grain LiteLLM keeps, and
+tokens apart. A table of the days is under every chart. The page only reads: with LiteLLM,
+models, prices, teams, budgets and keys are changed in LiteLLM's own Admin UI, which the page
+links to when the stack knows its address. Amounts carry the currency of the installation. Days are UTC days, because that is the finest grain LiteLLM keeps, and
 the newest requests can take about a minute to show up. A model without a price in LiteLLM (a
 local one) counts tokens and requests but no spend. The manager reads LiteLLM at `LITELLM_URL`
 (default `http://litellm:4000`) with the master key from `ai/litellm/.env`, which it never shows,
@@ -1173,20 +1175,52 @@ page and not an error. A reading is kept for a minute and shared between everyon
 page open.
 
 The page shows the gateway the stack runs, `PAPAIA_MODEL_GATEWAY` of the root `.env`
-(`litellm` when it is not set). With `agentgateway` active the manager reads three routes of
+(`litellm` when it is not set). With `agentgateway` active the manager reads four routes of
 agentgateway's read-only manager listener at `AGENTGATEWAY_ADMIN_URL` (default
 `http://agentgateway:15001`) with the bearer `AGENTGATEWAY_MANAGER_READ_KEY`: whether the
-newest configuration is applied, the model list, and the usage summary of its request log. It
-never reads the request log database. Differences to LiteLLM: the listener names no prices, so
-the price column is missing and the spend is what agentgateway recorded per request; a model
-whose provider the listener does not name counts as not internal for the AI map; and without a
-request log database the page lists the models and says that there are no usage figures. The
-link to the gateway's UI is built from `AGENTGATEWAY_PUBLIC_URL`.
+newest configuration is applied, the model list, the usage summary of its request log and the
+prices. It never reads the request log database. Differences to LiteLLM: the price column shows
+while a model has a price (a core without the price route has none), the spend is what
+agentgateway recorded per request, so a new price counts from the change on; a model whose
+provider the listener does not name counts as not internal for the AI map; and without a request
+log database the page lists the models and says that there are no usage figures. The link to the
+gateway's UI is built from `AGENTGATEWAY_PUBLIC_URL`.
 
 With `agentgateway` active, the **service is unhealthy** notification also covers what its
 containers do not show: the gateway does not answer the manager, or it has not applied its
 current configuration. A guard (`model-guard`) that is down is named in the notification of the
 gateway's module.
+
+**Models.** The page `/models/manage` (German "Modelle", group *Modules and add-ons*) changes
+the models of agentgateway. Only the realm role `agentgateway-editor` sees it; it signs in like
+the user role, and no administration role includes it. It needs a core with the
+`model-config-*` commands: with an older one the sidebar row is missing and the page says so. The
+table lists every model the gateway serves with address, type, data class, features, price per
+million tokens (input and output, in the installation's currency; a model without one shows "no
+price", which is not the same as 0), state and origin. Only the operator's own entries can be
+changed or removed; those of an add-on, of the LiteLLM overlay and of papAIa are shown. The form
+of a model names the address, the model of the provider, type, context window, data class,
+features, the two prices and the provider key, which is write-only: the page says whether one is
+stored and never shows it. **Test model** sends a short invented text to the address and says why
+it fails (nothing is saved); the stored key is used only for the unchanged address of its own
+entry. The test looks a host name up once, sends to that address and verifies the certificate
+against the name; a name that stands for the manager's own host, a link-local or a metadata
+address is not called. A server outside the installation is confirmed before the change, and the
+review lists it; the confirmation does not carry over to a changed address. The same page chooses
+the model behind chat, structured answers, embeddings and reranking, and warns that a new
+embedding model means indexing the documents again.
+
+The manager writes no file of the core. A change is checked by the core's `model-config-check`,
+shown for review (what changes, warnings, comments of `models.yaml` that are dropped, what is
+interrupted) and applied by a queued job: `model-config-apply`, then the gateway is started again
+and, when the chat models changed, the chat as well. A gateway that does not come up gets the
+previous models back (`model-config-revert`). Under `approvals.four_eyes` the change waits until
+another person with the role approves or rejects it; that person sees the proposed address,
+model, type, data class, context window, features and prices of each entry and whether its stored
+key is removed, where the core lists them, and never a key. A new key travels to the core in the
+environment of that one call (`PAPAIA_MODEL_PROVIDER_KEY`), never in an argument, a file the
+manager keeps, a log or an audit row. Every change, approval, rejection and connection test is an
+audit entry with the person (`config.models.*`), and the core writes its own.
 
 **AI map.** An admin-only page at `/knowledge-map` with its own sidebar entry, shown while the
 core runs its `knowledge-map` profile (without it, the page links to **Settings > Modules**, where the AI map is switched on). It shows which data the AI reaches, for whom, over which access path
@@ -2162,6 +2196,14 @@ GET    /api/v1/models/usage                  # ?range=7d|30d|90d|month|custom&fr
                                              #   makes no sense, 503 when the gateway or its usage cannot be read
 GET    /api/v1/models/usage/litellm.csv      # everything LiteLLM recorded per day and model; 409 while
                                              #   LiteLLM is off, 503 when it cannot be read in full
+# Model configuration: role agentgateway-editor, agentgateway, a core with model-config-*.
+# A change is {revision, entry?, new, remove?, defaults?, trust?, key?}; 422 with
+# {errors: [{code, entry, field, text}]} when the core refuses it
+POST   /api/v1/model-config/check            # what the change would do; nothing is written
+POST   /api/v1/model-config/apply            # {status: queued, job_id} or {status: unchanged}
+POST   /api/v1/model-config/test             # {ok, message}: a short request to the address
+POST   /api/v1/model-config/changes/{id}/approve  # a second person; {status: queued, job_id}
+POST   /api/v1/model-config/changes/{id}/reject
 GET    /api/v1/knowledge-map                 # the rendered map: entries, findings, warnings, operator files
 GET    /api/v1/knowledge-map/server          # the map server's own view; 503 when it can't be asked
 POST   /api/v1/knowledge-map/simulate        # {need, roles?} route a question as a role set (not recorded)
@@ -2290,6 +2332,7 @@ papaia-manager/
 │       │                   # nodes (a distributed installation: the registry, the executors, the lock),
 │       │                   # gateway + litellm + agentgateway + model_usage + usage_view + charts
 │       │                   # (Models & Usage),
+│       │                   # model_config + model_probe (the page "Models"),
 │       │                   # knowledge_map + knowledge_map_client + knowledge_map_jobs +
 │       │                   # knowledge_map_entries (the entry editor) +
 │       │                   # knowledge_map_governance (the AI map page),
@@ -2322,6 +2365,7 @@ papaia-manager/
 │       │                   # api_config, ui_config, api_mail, ui_mail, api_notifications,
 │       │                   # ui_notifications, ui_widgets, account (the account's language),
 │       │                   # api_models, ui_models, models_deps (Models & Usage),
+│       │                   # api_model_config, ui_model_config (the page "Models"),
 │       │                   # api_knowledge_map, api_knowledge_map_governance, ui_knowledge_map,
 │       │                   # knowledge_map_deps (the AI map page),
 │       │                   # api_nodes, ui_nodes (a distributed installation),

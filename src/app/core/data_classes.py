@@ -37,6 +37,22 @@ def titles() -> dict[str, dict[str, str]]:
     return {name: title for name, title in _classes()}
 
 
+@cache
+def _definitions() -> dict[str, dict[str, str]]:
+    raw = (
+        resources.files("papaia_kit")
+        .joinpath("_data/schemas/data-classes.json")
+        .read_text(encoding="utf-8")
+    )
+    return {c["id"]: dict(c.get("definition") or {}) for c in json.loads(raw)["classes"]}
+
+
+def definition(name: str) -> str:
+    """What a class holds, in the language of the request; "" for an unknown one."""
+    found = _definitions().get(name)
+    return localized(found) if found else ""
+
+
 def title(name: str) -> str:
     """The title of a class in the language of the request; an unknown class by its name."""
     found = titles().get(name)

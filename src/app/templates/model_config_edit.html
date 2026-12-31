@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% from "partials/_csp.html" import data_island %}
+{% from "partials/_model_config_review.html" import review_dialogs %}
+
+{# The form of one model of the operator, new or existing. Expects: unsupported, problem, and
+   with `shown`: entry (empty for a new model), new, types, classes, features, currency,
+   revision, four_eyes. The page never holds a stored key, only whether there is one. #}
+{% block page_title %}{% if entry and entry.name %}{% trans name=entry.name %}Edit model {{ name }}{% endtrans %}{% else %}{% trans %}Add model{% endtrans %}{% endif %}{% endblock %}
+{% block page_modules %}
+<script type="module" src="{{ asset_url('js/pages/model-config.js') }}"></script>
+{% endblock %}
+
+{% macro field_error(field) -%}
+<p class="model-error text-xs text-error" data-field="{{ field }}" role="alert"></p>
+{%- endmacro %}
+
+{% block content %}
+<p class="mb-4"><a href="/models/manage" class="link link-hover text-sm">&larr; {% trans %}All models{% endtrans %}</a></p>
+{% if unsupported %}
+<div class="max-w-3xl">{{ kit.alert(_("This version of the core can't manage models in the browser."), tone="info") }}</div>
+{% elif not shown %}
+<div class="max-w-3xl">{{ kit.alert(problem, tone="error") }}</div>
+{% else %}
+<form id="model-form" class="max-w-3xl space-y-5" data-revision="{{ revision }}" data-new="{{ 'true' if new else 'false' }}" autocomplete="off" novalidate>
+  {% if four_eyes %}
+  {{ kit.alert(_("The four-eyes principle is on: another person with this role approves a change before it counts."), tone="info") }}
+  {% endif %}
+  <div role="alert"><ul id="model-form-errors" class="space-y-1 text-sm text-error"></ul></div>
+
+  <div class="space-y-1">
+    <label for="model-name" class="text-sm font-medium">{% trans %}Name{% endtrans %}</label>
+    <input id="model-name" type="text" maxlength="128" class="input input-bordered w-full" value="{{ entry.name or '' }}" {% if not new %}readonly{% endif %} aria-describedby="model-name-help">
+    <p id="model-name-help" class="text-xs text-pk-text-muted">{% trans %}The name applications ask for. It cannot be changed afterwards.{% endtrans %}</p>
+    {{ field_error("name") }}
+  </div>
+
+  <div class="space-y-1">
+    <label for="model-url" class="text-sm font-medium">{% trans %}Address{% endtrans %}</label>
+    <input id="model-url" type="url" maxlength="2048" class="input input-bordered w-full" value="{{ entry.url or '' }}" aria-describedby="model-url-help">
+    <p id="model-url-help" class="text-xs text-pk-text-muted">{% trans %}The API address of an OpenAI-compatible server, often ending in v1. A server outside the installation is confirmed before the change.{% endtrans %}</p>
+    {{ field_error("url") }}
+  </div>
+
+  <div class="space-y-1">
+    <label for="model-model" class="text-sm font-medium">{% trans %}Model of the provider{% endtrans %}</label>
+    <input id="model-model" type="text" maxlength="256" class="input input-bordered w-full" value="{{ entry.model or '' }}" aria-describedby="model-model-help">
+    <p id="model-model-help" class="text-xs text-pk-text-muted">{% trans %}What the server calls the model. Empty: the name above.{% endtrans %}</p>
+    {{ field_error("model") }}
+  </div>
+
+  <div class="grid gap-4 sm:grid-cols-2">
+    <div class="space-y-1">
+      <label for="model-type" class="text-sm font-medium">{% trans %}Type{% endtrans %}</label>
+      <select id="model-type" class="select select-bordered w-full" aria-describedby="model-type-help">
+        {% for id, label in types %}
+        <option value="{{ id }}"{% if (entry.type or 'chat') == id %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <p id="model-type-help" class="text-xs text-pk-text-muted">{% trans %}What the model does: answer, embed, rank, transcribe or speak.{% endtrans %}</p>
+      {{ field_error("type") }}
+    </div>
+    <div class="space-y-1">
+      <label for="model-context" class="text-sm font-medium">{% trans %}Context window{% endtrans %}</label>
+      <input id="model-context" type="text" inputmode="numeric" maxlength="12" class="input input-bordered w-full" value="{{ entry.context or '' }}" aria-describedby="model-context-help">
+      <p id="model-context-help" class="text-xs text-pk-text-muted">{% trans %}The most the model reads at once. Empty: not named.{% endtrans %}</p>
+      {{ field_error("context") }}
+    </div>
+  </div>
+
+  <div class="space-y-1">
+    <label for="model-class" class="text-sm font-medium">{% trans %}Data class{% endtrans %}</label>
+    <select id="model-class" class="select select-bordered w-full" aria-describedby="model-class-help">
+      <option value="">{% trans %}Not named: the installation's default (usually internal){% endtrans %}</option>
+      {% for id, title, definition in classes %}
+      <option value="{{ id }}"{% if entry.class == id %} selected{% endif %}>{{ title }}</option>
+      {% endfor %}
+    </select>
+    <p id="model-class-help" class="text-xs text-pk-text-muted">{% trans %}The most sensitive data this model may receive. Requests with data of a higher class are refused.{% endtrans %}</p>
+    <details class="text-xs">
+      <summary class="cursor-pointer">{% trans %}What the classes mean{% endtrans %}</summary>
+      <dl class="mt-2 space-y-1">
+        {% for id, title, definition in classes %}
+        <div><dt class="inline font-medium">{{ title }}:</dt> <dd class="inline text-pk-text-muted">{{ definition }}</dd></div>
+        {% endfor %}
+      </dl>
+    </details>
+    {{ field_error("class") }}
+  </div>
+
+  <fieldset class="space-y-1">
+    <legend class="text-sm font-medium">{% trans %}Features{% endtrans %}</legend>
+    <div class="flex flex-wrap gap-x-4 gap-y-2">
+      {% for feature, checked in features %}
+      <label class="flex cursor-pointer items-center gap-2 text-sm">
+        <input type="checkbox" class="checkbox checkbox-primary checkbox-sm model-feature" value="{{ feature }}"{% if checked %} checked{% endif %}>
+        <span class="font-mono">{{ feature }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <p class="text-xs text-pk-text-muted">{% trans %}What the model can do, such as calling functions. Modules that need a feature only use models that name it.{% endtrans %}</p>
+    {{ field_error("features") }}
+  </fieldset>
+
+  <div class="space-y-1">
+    <label for="model-key" class="text-sm font-medium">{% trans %}Provider key{% endtrans %}</label>
+    <input id="model-key" type="password" maxlength="4096" class="input input-bordered w-full" autocomplete="new-password" aria-describedby="model-key-help">
+    <p id="model-key-help" class="text-xs text-pk-text-muted">
+      {% if entry.key and entry.key.set %}{% trans %}A key is stored. Leave empty to keep it, or enter the new one.{% endtrans %}{% else %}{% trans %}No key is stored. Leave empty for a server that asks for none.{% endtrans %}{% endif %}
+      {% trans %}It is kept on the host and never shown.{% endtrans %}
+    </p>
+    {% if entry.key and entry.key.set %}
+    <label class="flex cursor-pointer items-center gap-2 text-sm">
+      <input id="model-remove-key" type="checkbox" class="checkbox checkbox-sm">
+      <span>{% trans %}Remove the key from this model{% endtrans %}</span>
+    </label>
+    {% endif %}
+    {{ field_error("key") }}
+  </div>
+
+  <fieldset class="space-y-1">
+    <legend class="text-sm font-medium">{% trans %}Price per 1M tokens (in / out){% endtrans %} <span class="font-mono">{{ currency }}</span></legend>
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="space-y-1">
+        <label for="model-price-input" class="text-xs">{% trans %}Input tokens{% endtrans %}</label>
+        <input id="model-price-input" type="text" inputmode="decimal" maxlength="24" class="input input-bordered w-full" value="{{ entry.price.input if entry.price and entry.price.input is defined else '' }}">
+        {{ field_error("price.input") }}
+      </div>
+      <div class="space-y-1">
+        <label for="model-price-output" class="text-xs">{% trans %}Output tokens{% endtrans %}</label>
+        <input id="model-price-output" type="text" inputmode="decimal" maxlength="24" class="input input-bordered w-full" value="{{ entry.price.output if entry.price and entry.price.output is defined else '' }}">
+        {{ field_error("price.output") }}
+      </div>
+    </div>
+    <p class="text-xs text-pk-text-muted">{% trans %}Empty: no price, the model is not counted as free. 0: it costs nothing. A new price counts from the change on; recorded costs stay.{% endtrans %}</p>
+    {{ field_error("price") }}
+  </fieldset>
+
+  <p id="model-test-result" class="text-sm" role="status"></p>
+  <div class="flex flex-wrap gap-2">
+    <button type="submit" class="btn btn-primary btn-sm">{% trans %}Save{% endtrans %}</button>
+    <button type="button" id="model-test" class="btn btn-outline btn-sm">{% trans %}Test model{% endtrans %}</button>
+    <a href="/models/manage" class="btn btn-ghost btn-sm">{% trans %}Cancel{% endtrans %}</a>
+  </div>
+  <p class="text-xs text-pk-text-muted">{% trans %}The test sends a short invented text to the address, with the key, and saves nothing.{% endtrans %}</p>
+</form>
+
+{{ review_dialogs() }}
+{{ data_island("model-config-texts", {
+  "actions": {"add": _("Add"), "change": _("Change"), "remove": _("Remove")},
+  "defaultChanged": _("Default model changed: {role}"),
+  "serverConfirmed": _("Server confirmed: {server}"),
+  "unchanged": _("Nothing to change."),
+  "testing": _("Testing the connection…"),
+}) }}
+{% endif %}
+{% endblock %}

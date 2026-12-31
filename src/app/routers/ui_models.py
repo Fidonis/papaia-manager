@@ -1,9 +1,10 @@
 """The Models & Usage page: which models the gateway serves, and what they consumed.
 
-Read-only. The page is a shell that loads its body (`/partials/models`) from the same query
-string it was asked with, so the window, the metric, the tab and the model in detail survive a
-reload and can be shared. Everything on it is read from the active model gateway; nothing can be
-changed from here.
+Read-only; the models themselves are changed on the page "Models" (`ui_model_config`), which
+this one links for its editors. The page is a shell that loads its body (`/partials/models`)
+from the same query string it was asked with, so the window, the metric, the tab and the model
+in detail survive a reload and can be shared. Everything on it is read from the active model
+gateway.
 """
 from __future__ import annotations
 
@@ -13,8 +14,9 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 
 from app.auth.deps import AdminUser
+from app.auth.roles import is_model_editor
 from app.config import Settings, get_settings
-from app.core import gateway, usage_view
+from app.core import gateway, model_config, usage_view
 from app.core.model_usage import ui_url
 from app.core.usage_view import Query as ViewQuery
 from app.routers.models_deps import LitellmTransport
@@ -61,6 +63,8 @@ async def models_page(
                 first=query.link(),
                 gateway_title=gateway.title(active),
                 gateway_ui_url=ui_url(settings.papaia_config_dir, active),
+                manage_models=is_model_editor(user)
+                and model_config.supported(settings.papaia_workspace_dir),
             ),
         )
     )

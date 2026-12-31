@@ -81,6 +81,11 @@
     reloadWith(text("msgLifetime"));
   });
 
+  onSubmit("currency-form", async () => {
+    const data = await send("/currency", { json: { currency: value("currency") } });
+    if (data) reloadWith(text("msgCurrency"));
+  });
+
   onSubmit("memory-form", async () => {
     const body = {};
     for (const name of ["company", "teams", "personal", "learning"]) {

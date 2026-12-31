@@ -44,6 +44,7 @@ class ModelOut(BaseModel):
 
 class CatalogOut(BaseModel):
     gateway: str
+    currency: str
     models: list[ModelOut]
 
 
@@ -121,12 +122,13 @@ async def list_models(
     settings: Annotated[Settings, Depends(get_settings)],
     transport: LitellmTransport,
 ) -> CatalogOut:
-    """The models the active gateway serves, with their prices per million tokens where it
-    lists them (agentgateway does not)."""
+    """The models the active gateway serves, with their prices per million tokens in the
+    installation's currency. A price of null means no price; 0 is a model that costs nothing."""
     reading = await load_reading(settings, resolve_window(DEFAULT_RANGE), transport=transport)
     report = _report(reading)
     return CatalogOut(
         gateway=reading.gateway,
+        currency=reading.currency,
         models=[_model(m.entry) for m in report.models if m.entry is not None],
     )
 

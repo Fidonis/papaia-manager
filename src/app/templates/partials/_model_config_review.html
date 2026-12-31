@@ -1,0 +1,38 @@
+{# The two questions of the page "Models" before anything is written: a server outside the
+   installation has to be confirmed, and a change is shown as the core would make it.
+   static/js/pages/model-config.js fills and opens them; the sentences that only sometimes
+   apply are here, hidden, so that they are worded by the catalogue. #}
+{% macro review_dialogs() %}
+<dialog id="model-trust" class="modal">
+  <div class="modal-box">
+    <h3 class="text-lg font-bold">{% trans %}A server outside the installation{% endtrans %}</h3>
+    <p class="mt-2 text-sm">{% trans %}Requests and the key are sent to:{% endtrans %}</p>
+    <ul id="model-trust-hosts" class="mt-2 list-disc pl-5 font-mono text-sm break-all"></ul>
+    <p class="mt-2 text-sm text-pk-text-muted">{% trans %}The server is added to the confirmed ones of the installation when the change is applied.{% endtrans %}</p>
+    <div class="modal-action">
+      <button type="button" id="model-trust-cancel" class="btn btn-ghost">{% trans %}Cancel{% endtrans %}</button>
+      <button type="button" id="model-trust-confirm" class="btn btn-primary">{% trans %}Confirm the server{% endtrans %}</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="model-review" class="modal">
+  <div class="modal-box">
+    <h3 class="text-lg font-bold">{% trans %}Apply this change?{% endtrans %}</h3>
+    <ul id="model-review-changes" class="mt-3 list-disc pl-5 text-sm break-words"></ul>
+    <ul id="model-review-warnings" class="mt-3 space-y-1 text-sm text-warning"></ul>
+    <div class="mt-3 space-y-2 text-sm">
+      <p id="model-review-key" class="hidden">{% trans %}The new key is stored on the host. It is never shown.{% endtrans %}</p>
+      <p id="model-review-reindex" class="hidden font-medium text-warning">{% trans %}Another model will embed from now on: documents that are already indexed have to be indexed again.{% endtrans %}</p>
+      <p id="model-review-comments" class="hidden">{% trans %}Comments in the model file are dropped at these entries:{% endtrans %} <span id="model-review-comment-names" class="font-mono"></span></p>
+      <p id="model-review-restart">{% trans %}Applying starts the model gateway again: requests that are running fail.{% endtrans %}</p>
+      <p id="model-review-chat" class="hidden">{% trans %}The chat starts again as well, so that it follows the new list.{% endtrans %}</p>
+      <p id="model-review-four-eyes" class="hidden font-medium">{% trans %}The four-eyes principle is on: nothing changes until another person with this role approves.{% endtrans %}</p>
+    </div>
+    <div class="modal-action">
+      <button type="button" id="model-review-cancel" class="btn btn-ghost">{% trans %}Cancel{% endtrans %}</button>
+      <button type="button" id="model-review-apply" class="btn btn-primary">{% trans %}Apply{% endtrans %}</button>
+    </div>
+  </div>
+</dialog>
+{% endmacro %}

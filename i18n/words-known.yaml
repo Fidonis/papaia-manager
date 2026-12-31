@@ -131,7 +131,7 @@ groups:
       - W1 i18n/export/de.json#text.0022840ceb9a9ebb LLM
       - W1 i18n/export/de.json#text.15f567bf1678775d LLM
       - W1 i18n/export/de.json#text.21a8a70825457d66 Sprachmodelle
-      - W1 i18n/export/de.json#text.29e43ff7ffb94d4d LLM
+      - W1 i18n/export/de.json#text.3c24c6acffab5a2e LLM
       - W1 i18n/export/de.json#text.2ad8ec902bc976ec LLM
       - W1 i18n/export/de.json#text.2d1867a65baad2ff LLM
       - W1 i18n/export/de.json#text.4bbda60e8597fa32 LLM
@@ -140,7 +140,7 @@ groups:
       - W1 i18n/export/de.json#text.73068e749c9987c3 LLM
       - W1 i18n/export/de.json#text.778d2447406554db LLM
       - W1 i18n/export/de.json#text.778d2447406554db llm
-      - W1 i18n/export/de.json#text.7923163d6bb857cc LLM
+      - W1 i18n/export/de.json#text.c7f3460430b97f11 LLM
       - W1 i18n/export/de.json#text.8daeff74255113a5 LLM
       - W1 i18n/export/de.json#text.c4543975538fc4a7 LLM
       - W1 i18n/export/de.json#text.c865999004d4e3a7 LLM
@@ -148,7 +148,7 @@ groups:
       - W1 i18n/export/de.json#text.fca87a2bfe5aed57 LLM
       - W1 i18n/export/en.json#text.0022840ceb9a9ebb LLM
       - W1 i18n/export/en.json#text.15f567bf1678775d LLM
-      - W1 i18n/export/en.json#text.29e43ff7ffb94d4d LLM
+      - W1 i18n/export/en.json#text.3c24c6acffab5a2e LLM
       - W1 i18n/export/en.json#text.2ad8ec902bc976ec LLM
       - W1 i18n/export/en.json#text.2d1867a65baad2ff LLM
       - W1 i18n/export/en.json#text.4bbda60e8597fa32 LLM
@@ -157,7 +157,7 @@ groups:
       - W1 i18n/export/en.json#text.73068e749c9987c3 LLM
       - W1 i18n/export/en.json#text.778d2447406554db LLM
       - W1 i18n/export/en.json#text.778d2447406554db llm
-      - W1 i18n/export/en.json#text.7923163d6bb857cc LLM
+      - W1 i18n/export/en.json#text.c7f3460430b97f11 LLM
       - W1 i18n/export/en.json#text.8daeff74255113a5 LLM
       - W1 i18n/export/en.json#text.c4543975538fc4a7 LLM
       - W1 i18n/export/en.json#text.c865999004d4e3a7 LLM
@@ -166,9 +166,9 @@ groups:
       - W1 src/app/templates/partials/models_body.html:251 LLM
       - W1 src/app/templates/partials/models_body.html:264 LLM
       - W1 src/app/templates/partials/models_body.html:293 LLM
-      - W1 src/app/templates/partials/models_body.html:297 LLM
-      - W1 src/app/templates/partials/models_body.html:328 LLM
-      - W1 src/app/templates/partials/models_body.html:397 LLM
+      - W1 src/app/templates/partials/models_body.html:299 LLM
+      - W1 src/app/templates/partials/models_body.html:330 LLM
+      - W1 src/app/templates/partials/models_body.html:399 LLM
       - W1 src/app/templates/settings_modules.html:240 LLM
   - ticket: MGR-014
     reason: login in operator texts (sign-in names for Keycloak, the mail relay and SSH); reworded

@@ -72,15 +72,29 @@ def is_memory_editor(claims: OIDCClaims) -> bool:
     return MEMORY_EDITOR_ROLE in claims.roles
 
 
+# The realm role the core creates for the models of the gateway (core ADR 0056).
+MODEL_EDITOR_ROLE = "agentgateway-editor"
+
+
+def is_model_editor(claims: OIDCClaims) -> bool:
+    """True if the account may change the models of the gateway, their prices and keys.
+
+    A right of its own that no administration role implies: a new model is another place
+    data is sent to.
+    """
+    return MODEL_EDITOR_ROLE in claims.roles
+
+
 def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
     """True if the account may use the manager at all.
 
     Admins are a superset of users -- they reach every surface a user
     reaches -- so this is an OR rather than a separate user-only tier. An auditor
     reaches the surfaces of a user too, plus the inventory, which names the role
-    itself; so does a confirming person, plus the page "Data subject requests", and an
-    editor of the shared memory, plus the pages under "Memory". An account holding none of
-    them has no business getting a session.
+    itself; so does a confirming person, plus the page "Data subject requests", an
+    editor of the shared memory, plus the pages under "Memory", and an editor of the
+    models, plus the page "Models". An account holding none of them has no business
+    getting a session.
     """
     return (
         is_admin(claims, settings)
@@ -88,4 +102,5 @@ def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
         or is_auditor(claims, settings)
         or is_confirmer(claims, settings)
         or is_memory_editor(claims)
+        or is_model_editor(claims)
     )

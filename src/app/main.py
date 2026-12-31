@@ -49,6 +49,7 @@ from app.routers import (
     api_knowledge_map_governance,
     api_mail,
     api_maintenance,
+    api_model_config,
     api_models,
     api_modules,
     api_nodes,
@@ -73,6 +74,7 @@ from app.routers import (
     ui_knowledge_map,
     ui_mail,
     ui_memory,
+    ui_model_config,
     ui_models,
     ui_module_audit,
     ui_nodes,
@@ -142,6 +144,7 @@ def create_app() -> FastAPI:
     app.include_router(ui_mail.router)
     app.include_router(ui_memory.router)
     app.include_router(ui_models.router)
+    app.include_router(ui_model_config.router)
     app.include_router(ui_nodes.router)
     app.include_router(ui_outgoing.router)
     app.include_router(ui_notifications.router)
@@ -169,6 +172,7 @@ def create_app() -> FastAPI:
     app.include_router(api_mail.router)
     app.include_router(api_maintenance.router)
     app.include_router(api_models.router)
+    app.include_router(api_model_config.router)
     app.include_router(api_modules.router)
     app.include_router(api_nodes.router)
     app.include_router(api_rag_quality.router)

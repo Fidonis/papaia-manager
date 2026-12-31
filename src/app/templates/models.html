@@ -3,9 +3,12 @@
 {% block page_title %}{% trans %}Models & Usage{% endtrans %}{% endblock %}
 {% block page_subtitle %}<p class="mt-0.5 text-sm text-pk-text-muted">{% trans gateway=gateway_title %}The models {{ gateway }} serves and what they consumed{% endtrans %}</p>{% endblock %}
 
-{# Reading only: models, prices and keys are changed in the gateway itself, whose UI
-   the link opens when the stack knows where it is. #}
+{# Reading only: the editors of the models change them and their prices on the page "Models";
+   the other link opens the gateway's own UI when the stack knows where it is. #}
 {% block page_actions %}
+{% if manage_models %}
+<a href="/models/manage" class="btn btn-outline btn-sm">{% trans %}Manage models{% endtrans %}</a>
+{% endif %}
 {% if gateway_ui_url %}
 <a href="{{ gateway_ui_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
   {% trans gateway=gateway_title %}Open {{ gateway }}{% endtrans %}

@@ -94,7 +94,8 @@ class ModelEntry:
 
     @property
     def priced(self) -> bool:
-        return bool(self.input_per_million) or bool(self.output_per_million)
+        """Whether it has a price; 0 is one (a model that costs nothing), no price is not."""
+        return self.input_per_million is not None or self.output_per_million is not None
 
 
 @dataclass(frozen=True)
@@ -137,6 +138,9 @@ class Snapshot:
     database: str = ""  # LiteLLM's word for its database, when it said one
     complete: bool = True  # False when the gateway had more than the manager reads
     config_stale: bool = False  # the gateway has not applied its newest configuration
+    prices_listed: bool = False  # the catalog says what each model costs, or that it has none
+    prices_unread: bool = False  # it has prices to ask for, and they could not be read
+    currency: str = ""  # of its amounts, "" when the gateway does not say
 
 
 class ModelBackend(Protocol):

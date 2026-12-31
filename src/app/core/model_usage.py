@@ -18,7 +18,7 @@ import asyncio
 import re
 import time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.config import Settings
-from app.core import agentgateway, litellm
+from app.core import agentgateway, litellm, model_config
 from app.core.gateway import (
     AGENTGATEWAY,
     LITELLM,
@@ -200,6 +200,15 @@ def _per_million(value: object) -> float | None:
         return None
 
 
+def _cost(params: Mapping[str, Any], info: Mapping[str, Any], key: str) -> float | None:
+    """The price per million tokens of one side. LiteLLM reports 0 in `model_info` for a model
+    it has no price for, so only a price in the deployment's own settings can be 0."""
+    if params.get(key) is not None:
+        return _per_million(params.get(key))
+    value = _per_million(info.get(key))
+    return value or None
+
+
 def _entry_of(item: Mapping[str, Any]) -> ModelEntry | None:
     """One deployment of `/model/info`. Only these fields are read: `litellm_params` holds the
     deployment's settings, and what it carries besides is none of this page's business."""
@@ -223,8 +232,8 @@ def _entry_of(item: Mapping[str, Any]) -> ModelEntry | None:
         provider=provider,
         host=host,
         mode=mode if isinstance(mode, str) else "",
-        input_per_million=_per_million(info.get("input_cost_per_token")),
-        output_per_million=_per_million(info.get("output_cost_per_token")),
+        input_per_million=_cost(params, info, "input_cost_per_token"),
+        output_per_million=_cost(params, info, "output_cost_per_token"),
     )
 
 
@@ -376,16 +385,14 @@ class Reading:
     # Why `report` has the models but no figures: its numbers are then all empty, not zero.
     usage_problem: Problem | None = None
     config_stale: bool = False
+    # Whether the model list says what each model costs. LiteLLM's does; agentgateway's where
+    # the core serves the prices.
+    prices_listed: bool = False
+    currency: str = "USD"  # of the amounts
 
     @property
     def available(self) -> bool:
         return self.report is not None
-
-    @property
-    def prices_listed(self) -> bool:
-        """Whether the model list carries prices. LiteLLM's does; agentgateway records the
-        cost of each request and lists no prices."""
-        return self.gateway == LITELLM
 
 
 _Key = tuple[str, str, date, date]
@@ -449,6 +456,7 @@ class LitellmBackend:
                 usage=parse_usage(results, Window("custom", start, end)),
                 database=database,
                 complete=complete,
+                prices_listed=True,
             )
         except (KeyError, TypeError, ValueError, AttributeError):
             return Snapshot(problem=Problem(UNREADABLE), database=database)
@@ -486,6 +494,39 @@ def _cache_key(settings: Settings, gateway: str, window: Window) -> _Key:
     return (gateway, url, window.start, window.end)
 
 
+async def _with_core(settings: Settings, gateway: str, found: Snapshot) -> Snapshot:
+    """What the core adds to a reading: the currency of the installation, and for LiteLLM which
+    models have no price (its own answer has 0 for them). Nothing for a core without the
+    commands for models."""
+    paths = model_config.Paths(settings.papaia_workspace_dir, settings.papaia_config_dir)
+    if not model_config.supported(paths.workspace_dir):
+        return found
+    currency = await model_config.currency(paths) or found.currency
+    if gateway == AGENTGATEWAY:
+        # The route only exists while a model has a price: without it, none has one. A route
+        # that failed says nothing about that.
+        return replace(found, currency=currency, prices_listed=not found.prices_unread)
+    prices = await model_config.prices(paths)
+    if prices is None:
+        return replace(found, currency=currency)
+    catalog = tuple(
+        entry
+        if entry.name not in prices
+        else replace(
+            entry,
+            input_per_million=_price_of(prices[entry.name], "input"),
+            output_per_million=_price_of(prices[entry.name], "output"),
+        )
+        for entry in found.catalog
+    )
+    return replace(found, currency=currency, catalog=catalog)
+
+
+def _price_of(price: Mapping[str, str] | None, side: str) -> float | None:
+    value = price.get(side) if price is not None else None
+    return None if value is None else _float(value)
+
+
 async def _fetch(
     settings: Settings,
     gateway: str,
@@ -498,6 +539,8 @@ async def _fetch(
     except GatewayError as exc:
         found = Snapshot(problem=exc.problem)
     now = datetime.now(UTC)
+    if found.problem is None:
+        found = await _with_core(settings, gateway, found)
     if found.problem is not None:
         return _store(
             key,
@@ -516,6 +559,8 @@ async def _fetch(
             gateway=gateway,
             usage_problem=found.usage_problem,
             config_stale=found.config_stale,
+            prices_listed=found.prices_listed,
+            currency=found.currency or "USD",
         ),
     )
 

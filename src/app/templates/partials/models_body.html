@@ -289,8 +289,10 @@
 <p class="mb-4 text-sm text-pk-text-muted">
   {% if row.price %}
   {% trans price=row.price %}Price per million tokens, input / output: {{ price }}{% endtrans %}
+  {% elif model.entry and prices_listed and gateway == 'litellm' %}
+  {% trans zero=fmt.usd(0) %}LiteLLM has no price for this model, so its spend is always {{ zero }}.{% endtrans %}
   {% elif model.entry and prices_listed %}
-  {% trans %}LiteLLM has no price for this model, so its spend is always $0.00.{% endtrans %}
+  {% trans %}This model has no price, so its calls are recorded without a cost.{% endtrans %}
   {% elif model.entry %}
   {% trans %}agentgateway lists no prices here; the spend is what it recorded for each request.{% endtrans %}
   {% elif gateway == 'litellm' %}
@@ -335,7 +337,7 @@
         {% endif %}
         <td class="text-right tabular-nums">{{ fmt.count(u.totals.tokens) }}</td>
         <td class="text-right tabular-nums">
-          {% if prices_listed and u.used and u.configured and not r.price %}<span title="{{ _('LiteLLM has no price for this model') }}">–</span>{% elif not prices_listed and u.configured and u.totals.tokens and not u.totals.spend %}<span title="{{ _('agentgateway recorded no cost for this model') }}">–</span>{% else %}{{ fmt.usd(u.totals.spend) }}{% endif %}
+          {% if prices_listed and u.used and u.configured and not r.price and not u.totals.spend %}<span title="{{ _('LiteLLM has no price for this model') if gateway == 'litellm' else _('This model has no price') }}">–</span>{% elif not prices_listed and u.configured and u.totals.tokens and not u.totals.spend %}<span title="{{ _('agentgateway recorded no cost for this model') }}">–</span>{% else %}{{ fmt.usd(u.totals.spend) }}{% endif %}
         </td>
         <td class="text-right tabular-nums">
           {{ fmt.count(u.totals.requests) }}{% if u.totals.failed %}<span class="block text-xs text-error">{% trans count=fmt.count(u.totals.failed) %}{{ count }} failed{% endtrans %}</span>{% endif %}
@@ -393,8 +395,10 @@
 
 {% if unpriced and kind != 'detail' %}
 <p class="mt-3 text-xs text-pk-text-muted">
-  {% if prices_listed %}
+  {% if prices_listed and gateway == 'litellm' %}
   {% trans %}A model without a price shows no spend however much it is used. A price can be set for it in LiteLLM.{% endtrans %}
+  {% elif prices_listed %}
+  {% trans %}A model without a price shows no spend however much it is used.{% endtrans %}
   {% else %}
   {% trans %}A model without a recorded cost shows no spend however much it is used. agentgateway calculates the cost from its own price list.{% endtrans %}
   {% endif %}

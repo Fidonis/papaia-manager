@@ -20,6 +20,12 @@ based on merged pull requests; this file mirrors the published releases.
   command `work clear-history`, papAIa core 1.16.0 or newer). The dialog counts the workplace and
   LibreChat separately, lets the administrator choose what to clear, and reports each deletion on
   its own. A core without the command leaves the page as it was (#345).
+- The page **Models** lets people with the role `agentgateway-editor` add, change and remove the
+  models of agentgateway with their prices and provider key, choose the default models, test a
+  connection and approve a waiting change. It needs a core with the `model-config-*` commands
+  (#378).
+- Models & Usage shows prices and spend of agentgateway in the currency of the installation, which
+  Settings > Installation sets (#378).
 
 ### Changed
 - The ID token is checked with PyJWT instead of `python-jose`, which has a known weakness without a
