@@ -42,6 +42,7 @@ from app.core.ingest.sources_service import (
     FEATURE_RIGHTS_PROVIDER,
     SourcesService,
 )
+from app.core.rag import docling_configured
 from app.core.schedule import COMMON_TIMEZONES, WEEKDAY_LABELS
 from app.i18n import N_, gettext
 from app.routers.rag_deps import JobsServiceDep, RagAdmin
@@ -193,6 +194,8 @@ def _editor(
         "modes": job_forms.translated_modes(),
         "strategies": job_forms.translated_texts(job_forms.STRATEGY_TEXT),
         "engines": job_forms.translated_texts(job_forms.EXTRACTION_TEXT),
+        # Whether the ingester has a Docling service; None when the manager can't tell.
+        "docling": docling_configured(service.settings.papaia_config_dir),
         "minMaxChars": jobspec.MIN_MAX_CHARS,
         # Settings of qdrant-ingest 1.3, offered only to an ingester that reads them: an older
         # one refuses a catalog with keys it does not know. A job keeps them either way.
@@ -305,6 +308,7 @@ async def catalog_page(request: Request, user: RagAdmin, service: JobsServiceDep
         defaults=service.defaults(),
         chunk_strategies=list(jobspec.CHUNK_STRATEGIES),
         engines=job_forms.translated_texts(job_forms.EXTRACTION_TEXT),
+        docling=docling_configured(service.settings.papaia_config_dir),
         min_max_chars=jobspec.MIN_MAX_CHARS,
         timezones=list(COMMON_TIMEZONES),
         tz=service.timezone(),

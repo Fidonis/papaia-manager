@@ -17,6 +17,7 @@ import pytest
 from app.core import ctl
 from app.core.config import modules
 from app.core.ctl import LOCALAI_VARIANTS, VOICE_VARIANTS, ModuleSetup, module_setup_flags
+from app.core.rag import docling_configured
 
 
 def _env(config_dir: Path, text: str) -> None:
@@ -128,6 +129,7 @@ def test_the_state_comes_from_compose_profiles(tmp_path: Path) -> None:
         "localai": False,
         "web-search": True,
         "rag": False,
+        "rag-docling": False,
         "voice": False,
         "mail": True,
         "knowledge-map": False,
@@ -150,12 +152,12 @@ def test_the_knowledge_map_is_a_plain_switch() -> None:
         module_setup_flags(ModuleSetup("knowledge-map", True, "cpu"))
 
 
-def test_the_ten_optional_modules_are_switchable_and_the_mandatory_ones_are_not() -> None:
+def test_the_eleven_optional_modules_are_switchable_and_the_mandatory_ones_are_not() -> None:
     assert set(modules.SWITCHABLE) == {
         "librechat", "localai", "web-search", "rag", "voice", "mail", "knowledge-map", "memory",
-        "connect", "litellm",
+        "connect", "litellm", "rag-docling",
     }
-    assert set(modules.SWITCHABLE) == set(ctl.PURGE_MODULES)
+    assert set(modules.SWITCHABLE) == set(ctl.PURGE_MODULES) | {"rag-docling"}
     rows = modules.state("/nonexistent", "/nonexistent")
     by_name = {r["name"]: r for r in rows}
     for name in ("me", "work", "manager"):
@@ -1038,3 +1040,87 @@ def test_the_memory_is_switched_on_a_core_that_ships_it(tmp_path: Path) -> None:
     on = {r["name"]: r for r in modules.state(str(config), str(tmp_path / "new"))}
     assert on["memory"]["enabled"] is True
     assert on["memory"]["link"] == "/settings/installation#installation-memory"
+
+
+# -- docling -------------------------------------------------------------------------------
+
+
+def _core_with_docling(tmp_path: Path) -> str:
+    _core(tmp_path / "w", profiles=("rag", "rag-docling"))
+    return str(tmp_path / "w")
+
+
+def _jobs(config_dir: Path, text: str) -> None:
+    path = config_dir / "ai" / "rag" / "catalog" / "jobs.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_docling_is_a_plain_switch_of_the_core() -> None:
+    assert module_setup_flags(ModuleSetup("rag-docling", True)) == ["--enable-rag-docling=true"]
+    assert module_setup_flags(ModuleSetup("rag-docling", False)) == ["--enable-rag-docling=false"]
+
+
+def test_docling_needs_the_rag_system_and_a_core_that_ships_it(tmp_path: Path) -> None:
+    workspace = _core_with_docling(tmp_path)
+    _env(tmp_path, "COMPOSE_PROFILES=nginx\n")
+    with pytest.raises(modules.ModuleError, match="needs RAG System"):
+        modules.check_enable("rag-docling", str(tmp_path), workspace)
+    _env(tmp_path, "COMPOSE_PROFILES=rag\n")
+    modules.check_enable("rag-docling", str(tmp_path), workspace)
+    with pytest.raises(modules.ModuleError, match="has no Docling"):
+        modules.check_enable("rag-docling", str(tmp_path), str(tmp_path / "older"))
+
+
+def test_the_docling_row_offers_no_deletion(tmp_path: Path) -> None:
+    workspace = _core_with_docling(tmp_path)
+    _env(tmp_path, "COMPOSE_PROFILES=rag,rag-docling\n")
+    row = next(r for r in modules.state(str(tmp_path), workspace) if r["name"] == "rag-docling")
+    assert (row["enabled"], row["switchable"], row["can_delete"]) == (True, True, False)
+    for scope in ("data", "all"):
+        with pytest.raises(modules.ModuleError, match="no data or settings"):
+            modules.validate_scope(
+                "rag-docling", scope, "rag-docling", workspace, config_dir=str(tmp_path)
+            )
+    info = asyncio.run(
+        modules.module_info("rag-docling", workspace_dir=workspace, config_dir=str(tmp_path))
+    )
+    assert info["available"] is False
+
+
+@pytest.mark.parametrize(
+    ("catalog", "named"),
+    [
+        ("jobs:\n- id: a\n  extraction: {engine: docling, fallback: true}\n- id: b\n", "a"),
+        ("defaults: {extraction: {engine: docling}}\njobs:\n- id: a\n- id: b\n"
+         "  extraction: {engine: tika}\n- id: c\n  enabled: false\n", "a, c"),
+    ],
+)
+def test_docling_stays_on_while_jobs_read_with_it(
+    tmp_path: Path, catalog: str, named: str
+) -> None:
+    _jobs(tmp_path, catalog)
+    with pytest.raises(modules.ModuleError, match=f"without it: {named}\\."):
+        modules.validate_scope("rag-docling", "keep", None, "/w", config_dir=str(tmp_path))
+    # The RAG system goes with its ingester, so no job is left that could fail.
+    assert modules.validate_scope("rag", "keep", None, "/w", config_dir=str(tmp_path)) == "keep"
+
+
+@pytest.mark.parametrize("catalog", [None, "jobs: [", "jobs:\n- id: a\n- nonsense\n"])
+def test_docling_goes_off_when_no_job_needs_it(tmp_path: Path, catalog: str | None) -> None:
+    if catalog is not None:
+        _jobs(tmp_path, catalog)
+    scope = modules.validate_scope("rag-docling", "keep", None, "/w", config_dir=str(tmp_path))
+    assert scope == "keep"
+
+
+def test_whether_the_ingester_has_docling_is_read_from_its_settings(tmp_path: Path) -> None:
+    settings = tmp_path / "ai" / "rag" / ".env"
+    settings.parent.mkdir(parents=True)
+    settings.write_text("QI_DOCLING_URL=http://qdrant-ingest-docling:5001\n", encoding="utf-8")
+    _env(tmp_path, "COMPOSE_PROFILES=nginx\n")
+    assert docling_configured(str(tmp_path)) is None
+    _env(tmp_path, "COMPOSE_PROFILES=rag\n")
+    assert docling_configured(str(tmp_path)) is True
+    settings.write_text("QI_DOCLING_URL=\n", encoding="utf-8")
+    assert docling_configured(str(tmp_path)) is False

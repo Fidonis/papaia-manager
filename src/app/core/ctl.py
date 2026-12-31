@@ -229,6 +229,7 @@ MODULE_SETUP_FLAGS: dict[str, str] = {
     "localai": "--enable-local-ai",
     "web-search": "--enable-web-search",
     "rag": "--enable-rag",
+    "rag-docling": "--enable-rag-docling",
     "memory": "--enable-memory",
     "voice": "--enable-voice",
     "knowledge-map": "--enable-knowledge-map",

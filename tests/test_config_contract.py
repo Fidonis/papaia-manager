@@ -79,6 +79,7 @@ from app.core.ctl import (  # noqa: E402
     run_smtp_setup,
 )
 from app.core.mail.settings import load_mail_settings  # noqa: E402
+from app.core.rag import docling_configured  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -322,7 +323,7 @@ def test_the_modules_the_manager_can_delete_are_the_modules_the_core_knows(
     assert {name for name, m in known.items() if not m.mandatory} == (
         set(ctl.PURGE_MODULES) - absent
     )
-    for name in set(modules.SWITCHABLE) - absent:
+    for name in set(modules.SWITCHABLE) - modules.WITHOUT_PURGE - absent:
         assert known[name].profile == _installed(name).profile, name
     # The mandatory components are the rows without a switch, and the chat is a module the
     # core lists (the row's own check for an older core).
@@ -369,7 +370,7 @@ def test_every_module_whose_data_can_be_deleted_may_be_stopped_with_its_volumes(
     for name in set(ctl.PURGE_MODULES) - _absent(core):
         definition = _installed(name)
         stopped = {definition.profile, *definition.parts, *definition.takes_along}
-        assert stopped <= deletable, name
+        assert stopped - modules.WITHOUT_PURGE <= deletable, name
 
 
 def test_the_operator_files_the_dialog_names_are_the_ones_the_core_deletes(
@@ -625,6 +626,30 @@ async def test_behind_an_own_proxy_the_core_moves_to_agentgateway_with_the_opera
     code, _, err = await choose(GatewaySetup("litellm"))
     assert code == 0, err
     assert modules.forwards_confirmation_needed(config, workspace)
+
+
+async def test_docling_is_switched_with_the_rag_system_and_gives_the_ingester_its_address(
+    deployment: _Deployment, core: dict[str, ModuleType]
+) -> None:
+    if not hasattr(core["resolve"], "resolve_rag_docling"):
+        pytest.skip("this core has no Docling (papAIa 1.15.0 and newer)")
+    config = str(deployment.config)
+    code, _, _ = await _apply(deployment, ModuleSetup("rag-docling", True))
+    assert code != 0 and "rag-docling" not in deployment.profiles()
+    for module in ("rag", "rag-docling"):
+        code, _, err = await _apply(deployment, ModuleSetup(module, True))
+        assert code == 0, err
+    assert {"rag", "rag-docling"} <= deployment.profiles()
+    assert docling_configured(config) is True
+    rows = {r["name"]: r for r in modules.state(config, str(deployment.workspace))}
+    assert (rows["rag-docling"]["enabled"], rows["rag-docling"]["services"]) == (True, 1)
+    code, _, err = await _apply(deployment, ModuleSetup("rag-docling", False))
+    assert code == 0, err
+    assert docling_configured(config) is False
+    # Switching the RAG system off takes it along.
+    await _apply(deployment, ModuleSetup("rag-docling", True))
+    await _apply(deployment, ModuleSetup("rag", False))
+    assert not {"rag", "rag-docling"} & deployment.profiles()
 
 
 async def test_the_revision_follows_what_setup_stored(deployment: _Deployment) -> None:
@@ -894,7 +919,7 @@ async def test_the_info_names_the_volumes_the_dialog_lists(deployment: _Deployme
 async def test_every_module_answers_the_info_the_dialog_reads(
     core: dict[str, ModuleType], deployment: _Deployment
 ) -> None:
-    for name in set(modules.SWITCHABLE) - _absent(core):
+    for name in set(ctl.PURGE_MODULES) - _absent(core):
         code, out, err = await run_module_info(
             name, workspace_dir=str(deployment.workspace), config_dir=str(deployment.config)
         )

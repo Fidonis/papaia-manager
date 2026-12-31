@@ -472,13 +472,21 @@
         {% call field(_('Longest chunk (characters)'), 'chunking.max_chars', _('A hard cap per chunk, at least %(min)s. Empty: no cap, the chunks are as long as the words make them.', min=boot.minMaxChars)) %}
         <input id="field-chunking-max-chars" type="number" :min="minMaxChars" class="input input-bordered input-sm" x-model.number="job.chunking.max_chars" :class="err('chunking.max_chars') ? 'input-error' : ''">
         {% endcall %}
-        {% call field(_('How text is read from files'), 'extraction.engine', _('Docling needs its service set up in the ingester. Mail and plain text, Markdown, CSV and data files are always read directly.')) %}
+        {% call field(_('How text is read from files'), 'extraction.engine', _('Mail and plain text, Markdown, CSV and data files are always read directly.')) %}
         <select id="field-extraction-engine" class="select select-bordered select-sm" x-model="job.extraction.engine"
                 x-effect="sync($el, job.extraction.engine)" :class="err('extraction.engine') ? 'select-error' : ''">
-          <template x-for="(text, value) in engines" :key="value"><option :value="value" x-text="text"></option></template>
+          <template x-for="(text, value) in engines" :key="value"><option :value="value" x-text="text" :disabled="engineDisabled(value)"></option></template>
         </select>
+        {% if boot.docling is none %}
+        <p class="mt-1 text-xs text-pk-text-muted">{% trans %}Docling needs its service set up in the ingester.{% endtrans %}</p>
+        {% elif boot.docling is false %}
+        <p class="mt-1 text-xs text-pk-text-muted">{% trans %}Docling is switched off. An administrator can switch it on here:{% endtrans %} <a href="/settings/modules" class="link link-secondary">{% trans %}Core features{% endtrans %}</a>.</p>
+        {% endif %}
         {% endcall %}
         <label class="flex items-start gap-3 self-end pb-1"><input type="checkbox" class="checkbox checkbox-sm mt-0.5" x-model="job.extraction.fallback" :disabled="!usesDocling()"><span class="text-sm">{% trans %}If Docling fails on a file, read it with Tika{% endtrans %}</span></label>
+      </div>
+      <div class="alert alert-warning text-sm" role="status" x-cloak x-show="doclingMissing()">
+        <span>{% trans %}This job reads with Docling, which is switched off, so the ingester refuses it. Switch Docling on or choose Tika.{% endtrans %}</span>
       </div>
       <div class="alert alert-warning text-sm" role="status" x-cloak x-show="reembedWarning()">
         <span>{% trans %}The extraction, the longest chunk, the keyword search or the stored document properties changed. The next run that keeps the collection in sync or rebuilds it embeds every document of this job again.{% endtrans %}</span>

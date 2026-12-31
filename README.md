@@ -413,7 +413,9 @@ upgrade steps are in the [changelog](CHANGELOG.md).
 **Installation**, **Modules** and **Overlay**. **Modules** is the one place that switches the
 optional parts of the stack on and off: the chat (LibreChat, papAIa 1.11.0 and newer, on by
 default; switching it off takes the chat's web search with it), LocalAI, web search, the RAG
-system, voice
+system, Docling (the layout extractor of the RAG system, papAIa 1.15.0 and newer, off by
+default; it needs the RAG system, goes off with it and can't be switched off while a job reads
+with it), voice
 (local speech-to-text and text-to-speech, papAIa 1.9.0 and newer), the mail relay,
 the AI map (the core's knowledge map, papAIa 1.9.0 and newer; switching it on also
 generates its secrets on an installation set up before the module existed, and shows
@@ -425,7 +427,7 @@ catalog names for each; where the catalog does not name one (My area before papA
 the row links to `ME_PUBLIC_URL` or `WORK_PUBLIC_URL` of the core's `.env`. With a core older
 than 1.11.0 the chat's row has no switch either: the chat is part of every installation there.
 Switching a module on stores the choice with the core's own `setup`
-(`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-voice`,
+(`--enable-librechat`, `--enable-local-ai`, `--enable-web-search`, `--enable-rag`, `--enable-rag-docling`, `--enable-voice`,
 `--enable-knowledge-map`, `--enable-memory`, `--enable-smtp`, `--enable-connect`, and for LocalAI and voice the accelerator variant, which is chosen on
 the page because GPU detection cannot see the host from inside the container; voice
 offers CPU, NVIDIA with a driver for CUDA 12.8 or newer, and AMD ROCm) and starts the
@@ -435,7 +437,8 @@ system and the AI map, whose tools its configuration lists, and for the memory, 
 as they route speech to its engines and offer it in the speech panel, the workplace for web
 search (papAIa 1.16.0 and newer), which reads once at start whether the search is on in a new
 conversation, and My area for the connection registry, whose client certificate My area reads
-once at start. The chat is unavailable for a short
+once at start. Docling recreates the RAG system, whose ingester reads the address of the
+service once at start. The chat is unavailable for a short
 while during that, and so is the workplace, database container included, when web search is
 switched; a service that is switched off is left alone. Voice downloads several
 GB of models on its first start, which takes longer than a switch waits: the switch

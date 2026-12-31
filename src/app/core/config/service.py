@@ -532,6 +532,20 @@ def disable_callback(
         if modules.is_on(definition, on):
             others = (*definition.takes_along, *definition.parts)
             profiles = [definition.profile, *(p for p in others if p in on)]
+            if delete_data:
+                # The core takes `--volumes` only for the profiles of its module table. One it
+                # does not list holds no volumes and is stopped first, on its own.
+                plain = [p for p in profiles if p in modules.WITHOUT_PURGE]
+                profiles = [p for p in profiles if p not in plain]
+                if plain:
+                    await _verb(
+                        ctx,
+                        "stop",
+                        "--clean-up",
+                        f"--profiles={','.join(plain)}",
+                        workspace_dir=workspace_dir,
+                        config_dir=config_dir,
+                    )
             flags = [
                 "--clean-up",
                 *(["--volumes"] if delete_data else []),

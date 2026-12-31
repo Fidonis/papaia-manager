@@ -12,6 +12,15 @@ based on merged pull requests; this file mirrors the published releases.
 
 <!-- Updated automatically by release-drafter as PRs are merged to `main`. -->
 
+### Added
+- **Settings › Modules** switches Docling, the layout extractor of the RAG system, on and off.
+  Before, only `papaia-ctl setup --rag-docling` on the host could. It can't be switched off while
+  a job reads with it, because the ingester refuses such a job.
+
+### Changed
+- The job editor and the defaults of all jobs offer Docling only while the installation has it, and
+  say where it is switched on. A job that already uses it keeps the choice and shows a warning.
+
 ## [1.14.1] - 2026-12-30
 
 Manager 1.14.1 closes seven known vulnerabilities in the Docker Compose plugin of the image, corrects
