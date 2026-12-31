@@ -66,6 +66,12 @@ def describe(job: Job) -> tuple[str, str, str]:
             f"{title} is off{done}",
             f"Switching {title} off{also} failed",
         )
+    if job.action == service.MODELS_ACTION:
+        return (
+            "Changing the models",
+            "The models were changed",
+            "Changing the models failed",
+        )
     if job.action == service.GATEWAY_ACTION:
         title = gateway.title(name)
         return (

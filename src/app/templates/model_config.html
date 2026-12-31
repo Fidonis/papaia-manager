@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% from "partials/_csp.html" import data_island %}
+{% from "partials/_model_config_review.html" import review_dialogs %}
+
+{# The models the gateway serves, with the operator's own to add, change and remove
+   (app/routers/ui_model_config.py). Expects: unsupported, problem, and with `shown`: rows,
+   pending, defaults, revision, currency, gateway_title. #}
+{% block page_title %}{% trans %}Models{% endtrans %}{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 text-sm text-pk-text-muted">{% trans %}The models of the gateway. Your own can be added, changed and removed here; those of add-ons and of papAIa are shown.{% endtrans %}</p>{% endblock %}
+{% block page_modules %}
+<script type="module" src="{{ asset_url('js/pages/model-config.js') }}"></script>
+{% endblock %}
+{% block page_actions %}
+{% if shown %}
+<a href="/models/manage/edit" class="btn btn-primary btn-sm">{% trans %}Add model{% endtrans %}</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if unsupported %}
+<div class="max-w-3xl">{{ kit.alert(_("This version of the core can't manage models in the browser."), tone="info") }}</div>
+{% elif not shown %}
+<div class="max-w-3xl">{{ kit.alert(problem, tone="error") }}</div>
+{% else %}
+{% include "partials/config_job_status.html" %}
+
+<div id="model-config" class="mt-4 space-y-6" data-revision="{{ revision }}">
+
+  {% if pending %}
+  <section id="model-pending" class="card border border-warning bg-base-100" data-change="{{ pending.id }}">
+    <div class="card-body gap-3">
+      <h2 class="font-brand text-lg font-bold">{% trans %}A change waits for a second person{% endtrans %}</h2>
+      <p class="text-sm">{% trans person=pending.requested_by, at=pending.requested_at %}Asked for by {{ person }} at {{ at }}.{% endtrans %}</p>
+      <ul class="list-disc pl-5 text-sm break-words">
+        {% for item in pending.changes %}<li>{{ item.action }}: <span class="font-mono">{{ item.name }}</span></li>{% endfor %}
+        {% for role in pending.defaults %}<li>{% trans role=role %}Default model changed: {{ role }}{% endtrans %}</li>{% endfor %}
+        {% for server in pending.trust %}<li>{% trans server=server %}Server confirmed: {{ server }}{% endtrans %}</li>{% endfor %}
+        {% if pending.new_key %}<li>{% trans %}A new provider key{% endtrans %}</li>{% endif %}
+      </ul>
+      {% if pending.own %}
+      <p class="text-sm text-pk-text-muted">{% trans %}Another person with this role has to approve it. You can withdraw it.{% endtrans %}</p>
+      {% endif %}
+      <div class="flex flex-wrap gap-2">
+        {% if not pending.own %}
+        <button type="button" id="model-approve" class="btn btn-primary btn-sm">{% trans %}Approve and apply{% endtrans %}</button>
+        {% endif %}
+        <button type="button" id="model-reject" class="btn btn-ghost btn-sm">{{ _('Withdraw') if pending.own else _('Reject') }}</button>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <section aria-label="{{ _('Models') }}">
+    <div class="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
+      <table class="table table-sm">
+        <thead>
+          <tr>
+            <th>{% trans %}Model{% endtrans %}</th>
+            <th>{% trans %}Address{% endtrans %}</th>
+            <th>{% trans %}Type{% endtrans %}</th>
+            <th>{% trans %}Data class{% endtrans %}</th>
+            <th>{% trans %}Features{% endtrans %}</th>
+            <th>{% trans currency=currency %}Price per 1M tokens in {{ currency }} (in / out){% endtrans %}</th>
+            <th>{% trans %}State{% endtrans %}</th>
+            <th>{% trans %}From{% endtrans %}</th>
+            <th><span class="sr-only">{% trans %}Actions{% endtrans %}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td class="max-w-[16rem]">
+              <span class="block truncate font-semibold">{{ row.name }}</span>
+              {% if row.model != row.name %}<span class="block truncate text-xs text-pk-text-muted">{{ row.model }}</span>{% endif %}
+            </td>
+            <td class="max-w-[16rem] break-all text-xs">{{ row.url or '–' }}</td>
+            <td>{{ row.type }}</td>
+            <td>{{ row.data_class or '–' }}</td>
+            <td class="text-xs">{{ row.features or '–' }}</td>
+            <td class="whitespace-nowrap tabular-nums">
+              {% if row.price %}{{ row.price.input }} / {{ row.price.output }}{% else %}<span class="text-pk-text-muted">{% trans %}no price{% endtrans %}</span>{% endif %}
+            </td>
+            <td><span class="badge badge-sm {{ row.state_badge }}">{{ row.state }}</span></td>
+            <td class="text-xs">{{ row.origin }}</td>
+            <td class="text-right whitespace-nowrap">
+              {% if row.editable %}
+              <a href="{{ row.edit_href }}" class="btn btn-ghost btn-xs" aria-label="{{ _('Edit %(name)s', name=row.name) }}">{% trans %}Edit{% endtrans %}</a>
+              <button type="button" class="btn btn-ghost btn-xs text-error model-remove" data-name="{{ row.name }}" aria-label="{{ _('Remove %(name)s', name=row.name) }}">{% trans %}Remove{% endtrans %}</button>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="9" class="py-8 text-center text-sm text-pk-text-muted">{% trans gateway=gateway_title %}{{ gateway }} serves no models.{% endtrans %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="model-defaults" class="card border border-base-300 bg-base-100">
+    <div class="card-body gap-4">
+      <div>
+        <h2 class="font-brand text-lg font-bold">{% trans %}Default models{% endtrans %}</h2>
+        <p class="text-sm text-pk-text-muted">{% trans %}The model behind the names the modules ask for. Changing the embedding model means indexing the documents again.{% endtrans %}</p>
+      </div>
+      <form id="model-defaults-form" class="space-y-4">
+        <div class="grid gap-4 sm:grid-cols-2">
+          {% for item in defaults %}
+          <div class="space-y-1 text-sm">
+            <label for="default-{{ item.role }}" class="font-medium">{{ item.label }}</label>
+            <select id="default-{{ item.role }}" class="select select-bordered select-sm w-full model-default" data-role="{{ item.role }}" data-current="{{ item.value }}">
+              <option value="">{{ item.unset }}</option>
+              {% for name in item.options %}
+              <option value="{{ name }}"{% if name == item.value %} selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endfor %}
+        </div>
+        <ul id="model-form-errors" class="space-y-1 text-sm text-error" role="alert"></ul>
+        <div><button type="submit" class="btn btn-primary btn-sm">{% trans %}Save{% endtrans %}</button></div>
+      </form>
+    </div>
+  </section>
+</div>
+
+{{ review_dialogs() }}
+{{ data_island("model-config-texts", {
+  "actions": {"add": _("Add"), "change": _("Change"), "remove": _("Remove")},
+  "defaultChanged": _("Default model changed: {role}"),
+  "unchanged": _("Nothing to change."),
+  "testing": _("Testing the connection…"),
+}) }}
+{% endif %}
+{% endblock %}

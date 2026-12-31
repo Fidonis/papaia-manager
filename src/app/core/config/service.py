@@ -41,11 +41,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from app.core import gateway, gateway_switch, nodes, runner, services
+from app.core import gateway, gateway_switch, model_config, nodes, runner, services
 from app.core import knowledge_map as km
 from app.core.audit import write_audit_entry
 from app.core.config import history, modules, overlay
@@ -75,10 +75,11 @@ DISCARD_ACTION = "config-overlay-discard"
 ROLLBACK_ACTION = "config-overlay-rollback"
 CHAT_TOOLS_ACTION = "config-chat-tools-apply"
 GATEWAY_ACTION = "config-gateway-select"
+MODELS_ACTION = "config-models-change"
 
 CONFIG_ACTIONS = (
     ENABLE_ACTION, DISABLE_ACTION, APPLY_ACTION, DISCARD_ACTION, ROLLBACK_ACTION,
-    CHAT_TOOLS_ACTION, GATEWAY_ACTION,
+    CHAT_TOOLS_ACTION, GATEWAY_ACTION, MODELS_ACTION,
 )
 
 # How long a recreated group gets to report healthy, and how often it is looked at.
@@ -1059,3 +1060,168 @@ async def _restore(
             ctx.log(f"[rollback] a node that only runs its hooks missed it; run: {command}")
     except StepFailedError as exc:
         ctx.log(f"[rollback] the group did not start again either: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# The models of the gateway
+# ---------------------------------------------------------------------------
+
+# The audit action of an applied change, by how it came to be applied.
+MODELS_APPLY = "config.models.apply"
+MODELS_APPROVE = "config.models.approve"
+
+
+def models_callback(
+    *,
+    change: Callable[[], Awaitable[dict[str, Any]]],
+    audit_action: str,
+    person: str,
+    user: str,
+    workspace_dir: str,
+    config_dir: str,
+) -> JobCallback:
+    """The job that has the core write a change of the models (`change` is its `apply` or
+    `approve`) and starts the model gateway with it.
+
+    A gateway that does not come up healthy with the change gets the previous files back
+    (`model-config-revert`) and is started again. The chat is started again when the models it
+    offers changed, so that its list and the data class it hands to the search server follow.
+    The audit entry names models and actions, never a value, an address or a key."""
+    paths = model_config.Paths(workspace_dir, config_dir)
+
+    async def _callback(ctx: JobContext) -> None:
+        params: dict[str, Any] = {}
+
+        def audit(result: str) -> None:
+            write_audit_entry(
+                config_dir, user=user, action=audit_action, target="models", params=params,
+                job_id=ctx.job.id, result=result,
+            )
+
+        before = await _offered(paths)
+        ctx.log("[ctl] papaia-ctl model-config (the models of the gateway)")
+        try:
+            done = await change()
+        except model_config.RefusedError as exc:
+            for issue in exc.errors:
+                ctx.log(f"[error] {issue['entry'] or ''} {issue['field'] or ''}: "
+                        f"{issue['message']}")
+            audit("refused")
+            raise SetupRefusedError(exc.errors[0]["text"] if exc.errors else str(exc)) from exc
+        except model_config.ModelConfigError as exc:
+            audit("error")
+            raise StepFailedError(str(exc)) from exc
+
+        params.update(
+            models=done["changes"],
+            defaults=done["defaults_changed"],
+            trusted=done["trust_added"],
+            status=done["status"],
+        )
+        for item in done["changes"]:
+            ctx.log(f"[models] {item['action']}: {item['name']}")
+        if done["status"] == "pending":
+            ctx.log("[info] the change waits for a second person; nothing was changed yet")
+            audit("ok")
+            return
+        if done["status"] == "unchanged":
+            ctx.log("[info] nothing to change")
+            audit("ok")
+            return
+
+        active = gateway.active_gateway(config_dir)
+        profile, on = modules.installed_group(active, config_dir, workspace_dir)
+        if not on:
+            ctx.log(f"[info] {active} is not switched on; the models apply at its next start")
+            audit("ok")
+            return
+        skipped: list[str] = []
+        try:
+            await _recreate(
+                ctx, (profile,), workspace_dir=workspace_dir, config_dir=config_dir,
+                skipped=skipped,
+            )
+            problem = await wait_healthy(
+                ctx, profile, config_dir=config_dir, workspace_dir=workspace_dir
+            )
+        except StepFailedError as exc:
+            problem = str(exc)
+        if problem:
+            reverted = await _take_back_models(
+                ctx, paths, str(done["id"]), person, profile
+            )
+            params["reverted"] = reverted
+            audit("error")
+            if reverted:
+                raise RolledBackError(
+                    _(
+                        "The model gateway did not start with the change, so the previous "
+                        "models were put back. (%(exc)s)"
+                    ) % {"exc": problem}
+                )
+            raise StepFailedError(
+                _(
+                    "The model gateway did not start with the change, and the change could not "
+                    "be taken back. The job log says why. (%(exc)s)"
+                ) % {"exc": problem}
+            )
+
+        chat_problem = None
+        if before is None or before != await _offered(paths):
+            try:
+                await _recreate(
+                    ctx, (CHAT_PROFILE,), workspace_dir=workspace_dir, config_dir=config_dir,
+                    skipped=skipped,
+                )
+                if CHAT_PROFILE in modules.active(config_dir):
+                    chat_problem = await wait_healthy(
+                        ctx, CHAT_PROFILE, config_dir=config_dir, workspace_dir=workspace_dir
+                    )
+            except StepFailedError as exc:
+                chat_problem = str(exc)
+        audit("partial" if chat_problem or skipped else "ok")
+        if chat_problem:
+            raise NotHealthyError(with_retries(
+                _("The models are in use, but %(value)s%(value2)s")
+                % {"value": chat_problem[0].lower(), "value2": chat_problem[1:]},
+                skipped,
+            ))
+        if skipped:
+            raise hook_nodes_failed(skipped)
+        ctx.log("[info] done")
+
+    return _callback
+
+
+async def _offered(paths: model_config.Paths) -> frozenset[tuple[str, str, str]] | None:
+    """What decides whether the chat has to start again, None when the core cannot say."""
+    try:
+        shown = await model_config.show(paths)
+    except model_config.ModelConfigError:
+        return None
+    return model_config.chat_models(shown["models"])
+
+
+async def _take_back_models(
+    ctx: JobContext, paths: model_config.Paths, change_id: str, person: str, profile: str
+) -> bool:
+    """Put the previous files back and start the gateway again. Never raises: it runs on the
+    way out of a failure."""
+    ctx.log("[rollback] taking the change back")
+    try:
+        await model_config.revert(paths, change_id, person)
+    except model_config.ModelConfigError as exc:
+        ctx.log(f"[rollback] the previous models could not be put back: {exc}")
+        return False
+    skipped: list[str] = []
+    try:
+        await _recreate(
+            ctx, (profile,), workspace_dir=paths.workspace_dir, config_dir=paths.config_dir,
+            skipped=skipped,
+        )
+        ctx.log("[rollback] the gateway was started with the previous models")
+        for command in skipped:
+            ctx.log(f"[rollback] a node that only runs its hooks missed it; run: {command}")
+    except StepFailedError as exc:
+        ctx.log(f"[rollback] the gateway did not start again either: {exc}")
+    return True

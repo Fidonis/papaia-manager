@@ -357,6 +357,26 @@ def change(
     return document
 
 
+def chat_models(models: Sequence[Mapping[str, Any]]) -> frozenset[tuple[str, str, str]]:
+    """The models the chat offers, with what of them its configuration depends on: the name, the
+    data class and the address. A change of this set means the chat has to start again."""
+    return frozenset(
+        (str(m.get("name")), str(m.get("class") or ""), str(m.get("url") or ""))
+        for m in models
+        if (m.get("type") or "chat") == "chat"
+    )
+
+
+def after(
+    models: Sequence[Mapping[str, Any]], request: Mapping[str, Any]
+) -> list[Mapping[str, Any]]:
+    """The models as a request would leave them, for what the page says before it is applied."""
+    gone = set(request.get("remove") or [])
+    changed = {str(item["name"]): item for item in request.get("set") or []}
+    kept = [m for m in models if m.get("name") not in gone and m.get("name") not in changed]
+    return [*kept, *changed.values()]
+
+
 # ── currency and prices for the usage page ──────────────────────────────────────────────────
 
 

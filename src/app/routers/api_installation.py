@@ -2,10 +2,10 @@
 
 Name, suffix, logo and contact point of the installation, the four-eyes rule
 (`approvals.four_eyes`), the switches of the memory (`memory.*`), the currency of the model
-prices (`models.currency`) and the delegation lifetime. The manager stores none of them: each route checks the request, then hands the
-values to the core's own command, which checks them again, applies the security profile,
-writes its own `papaia.audit/1` row and renders the platform catalog every module reads
-(`app.core.installation`).
+prices (`models.currency`) and the delegation lifetime. The manager stores none of them: each
+route checks the request, then hands the values to the core's own command, which checks them
+again, applies the security profile, writes its own `papaia.audit/1` row and renders the
+platform catalog every module reads (`app.core.installation`).
 
 Every route needs the manager's administrator role and the platform's administration role
 (`PlatformAdmin`), and every write the session's CSRF token. Each write leaves one entry in

@@ -11,12 +11,14 @@ from fastapi import Depends, HTTPException, Request, status
 from app.auth.oidc import OIDCClaims, OIDCError, get_oidc_client
 from app.auth.roles import (
     MEMORY_EDITOR_ROLE,
+    MODEL_EDITOR_ROLE,
     has_manager_access,
     is_admin,
     is_auditor,
     is_confirmer,
     is_identity_admin,
     is_memory_editor,
+    is_model_editor,
 )
 from app.config import Settings, get_settings
 from app.core.audit import write_audit_entry
@@ -206,6 +208,18 @@ def require_memory_editor(
     return claims
 
 
+def require_model_editor(
+    claims: Annotated[OIDCClaims, Depends(get_current_user)],
+) -> OIDCClaims:
+    """Raise 403 unless the account may change the models of the gateway."""
+    if not is_model_editor(claims):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=gettext("the %(role)s role is required") % {"role": MODEL_EDITOR_ROLE},
+        )
+    return claims
+
+
 def require_step_up_subject(
     claims: Annotated[OIDCClaims, Depends(get_current_user)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -278,6 +292,7 @@ AnyUser = Annotated[OIDCClaims, Depends(require_manager_access)]
 AuditorUser = Annotated[OIDCClaims, Depends(require_auditor)]
 IdentityAdmin = Annotated[OIDCClaims, Depends(require_identity_admin)]
 MemoryEditor = Annotated[OIDCClaims, Depends(require_memory_editor)]
+ModelEditor = Annotated[OIDCClaims, Depends(require_model_editor)]
 ConfirmerUser = Annotated[OIDCClaims, Depends(require_confirmer)]
 StepUpSubject = Annotated[OIDCClaims, Depends(require_step_up_subject)]
 

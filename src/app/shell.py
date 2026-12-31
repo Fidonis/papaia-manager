@@ -80,6 +80,8 @@ class NavFlags:
     auditor: bool = False
     confirmer: bool = False
     memory: bool = False
+    # An editor of the models, with a core that can change them.
+    models: bool = False
 
 
 def own_module() -> dict[str, Any]:
@@ -147,7 +149,8 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
     the inventory (Bestand) and the permission report as well; a confirming person the requests
     for information and erasure (Betroffenenanträge) in the same group. The memory of the
     company and of teams (Gedächtnis) stands beside the knowledge map, for its editors only:
-    an administrator without that role does not see it.
+    an administrator without that role does not see it. The same holds for the page "Models"
+    (Modelle), which stands with the modules and add-ons.
     """
     _ = gettext
     review_rows: list[NavRow] = []
@@ -171,8 +174,16 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
     knowledge: list[tuple[str, list[NavRow]]] = (
         [(_("Knowledge"), knowledge_rows)] if knowledge_rows else []
     )
+    models_rows = (
+        [NavRow("/models/manage", _("Models"), ("/models/manage",), "plug-zap")]
+        if flags.models
+        else []
+    )
     if not flags.admin:
-        return knowledge + review
+        models: list[tuple[str, list[NavRow]]] = (
+            [(_("Modules and add-ons"), models_rows)] if models_rows else []
+        )
+        return models + knowledge + review
     groups: list[tuple[str, list[NavRow]]] = [
         (
             _("Monitor"),
@@ -190,6 +201,7 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
                 NavRow("/modules", _("Modules"), ("/modules",), "layout-grid"),
                 NavRow("/addons", _("Add-Ons"), ("/addons",), "plug"),
                 NavRow("/catalogs", _("Add-on catalogs"), ("/catalogs",), "list"),
+                *models_rows,
             ],
         ),
     ]
