@@ -16,9 +16,10 @@ What a person enters as a credential
 
 Adding and deleting need a sign-in of at most five minutes ago (`stepped_up`). No second person
 confirms them: with four eyes on, one approves the target an account sits on (Connect, ADR 0003).
-Every attempt, a refused one too, is one entry in the audit log with the service account, the
-target, the names of the fields and Connect's reason; never the label or user name, where a
-credential may have been pasted by mistake.
+Every attempt to add or delete, a refused one too, is one entry in the audit log with the reason
+of a failure: an addition with the service account, the target and the names of the fields, a
+deletion with the account id; never the label or user name, where a credential may have been
+pasted by mistake. A form sent back for a mistake in a field is no attempt and leaves none.
 """
 from __future__ import annotations
 
@@ -97,6 +98,10 @@ AvailableDep = Annotated[bool, Depends(get_available)]
 
 def correlation() -> str:
     return kit_audit.current_binding().correlation_id or new_correlation_id()
+
+
+# What the audit log calls a failure that is a refusal, of the registry or of the sign-in.
+_REFUSALS = {"no_role": "denied", "unauthenticated": "refused"}
 
 
 def status_of(reason: str) -> int:
@@ -212,13 +217,18 @@ async def service_accounts_page(
             request, user, "service_accounts.html", status_of(exc.reason),
             problem=registry_reason(exc.reason),
         )
+    new, old = _find(owned, added), _find(owned, replaces)
+    # Only what a replacement leaves: a second account of the same service on the same target.
+    if not (new and old and old.id != new.id and old.service_account == new.service_account
+            and old.target == new.target):
+        old = None
     return render(
         request, user, "service_accounts.html",
         accounts=sorted(owned.accounts, key=lambda a: (a.service_account, a.label)),
         service_accounts=owned.service_accounts,
         targets=targets,
-        added=_find(owned, added),
-        replaced=_find(owned, replaces) if added else None,
+        added=new,
+        replaced=old,
         deleted=bool(deleted) and _find(owned, deleted) is None,
     )
 
@@ -361,7 +371,8 @@ async def add_service_account(
         owned = await _owned(settings, token, cid)
         targets = await _approved(settings, token, cid)
     except registry.ConnectError as exc:
-        audit(settings, user, "service_account.add", "-", "failed", reason=exc.reason)
+        audit(settings, user, "service_account.add", "-",
+              _REFUSALS.get(exc.reason, "failed"), reason=exc.reason)
         return render(
             request, user, "service_accounts.html", status_of(exc.reason),
             problem=registry_reason(exc.reason),
@@ -392,7 +403,8 @@ async def add_service_account(
     try:
         account = await anyio.to_thread.run_sync(add)
     except registry.ConnectError as exc:
-        audit(settings, user, "service_account.add", "-", "failed", **about, reason=exc.reason)
+        audit(settings, user, "service_account.add", "-",
+              _REFUSALS.get(exc.reason, "failed"), **about, reason=exc.reason)
         problem = registry_reason(exc.reason)
         if exc.reason in _UNSURE:
             problem += " " + _("The account may be stored all the same: look at the list before "
@@ -419,9 +431,10 @@ async def _delete_page(
             request, user, "service_accounts.html", status_of(exc.reason),
             problem=registry_reason(exc.reason),
         )
-    if found is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=_("There is no such account.")
+    if found is None:  # deleted meanwhile: a page, not a bare answer
+        return render(
+            request, user, "service_accounts.html", status.HTTP_404_NOT_FOUND,
+            problem=_("There is no such account."),
         )
     return render(
         request, user, "service_account_delete.html", code, account=found, problem=problem
@@ -456,7 +469,8 @@ async def delete_service_account(
             lambda: registry.delete_service_owned(settings, token, cid, account_id)
         )
     except registry.ConnectError as exc:
-        audit(settings, user, "service_account.delete", account_id, "failed", reason=exc.reason)
+        audit(settings, user, "service_account.delete", account_id,
+              _REFUSALS.get(exc.reason, "failed"), reason=exc.reason)
         return await _delete_page(
             request, user, settings, token, account_id, code=status_of(exc.reason),
             problem=registry_reason(exc.reason),

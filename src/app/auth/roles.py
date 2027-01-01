@@ -92,8 +92,9 @@ CONNECT_ADMIN_ROLE = "connect-admin"
 def is_connect_admin(claims: OIDCClaims) -> bool:
     """True if the account may store and delete the credentials of services.
 
-    A right of its own that no administration role implies. papaia Connect checks the role
-    again on every call.
+    A right of its own: the manager's administration role does not include it. The platform
+    role `papaia-admin` does, as a composite of every module's admin role. papaia Connect
+    checks the role again on every call.
     """
     return CONNECT_ADMIN_ROLE in claims.roles
 

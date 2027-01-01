@@ -312,6 +312,16 @@ def test_replacing_adds_a_second_account_and_reminds_of_the_old_one(
     assert connect.deleted == [] and len(connect.accounts) == 2
 
 
+def test_a_link_cannot_name_another_account_as_the_replaced_one(
+    client: TestClient, connect: FakeConnect
+) -> None:
+    connect.accounts.append({"id": "acc-else", "label": "Payroll", "username": "1", "path": "",
+                             "owner": "service:svc-else", "target": connect.targets[0]})
+    session = _session(client)
+    for query in ("added=acc-old&replaces=acc-else", "added=acc-old&replaces=acc-old"):
+        assert "still works" not in session.get(f"{PAGE}?{query}").text
+
+
 def test_the_form_asks_not_to_save_the_password_in_the_browser(client: TestClient) -> None:
     body = _session(client).get(f"{PAGE}/new?service_account={OWNER}&target=t-rest").text
     assert body.index("offers to save the password, decline.") < body.index('type="password"')
@@ -428,7 +438,8 @@ def test_whatever_fails_no_secret_is_shown_logged_or_kept(
     cookie = client.cookies.get("papaia_manager_session", "")
     assert b"CANARY" not in base64.b64decode(cookie.split(".")[0] + "==")
     (entry,) = _entries(config_dir)
-    assert entry["result"] == "failed" and entry["params"]["reason"]
+    refused = refuse == (403, "CONNECT-FORBIDDEN")  # a refusal, not an error
+    assert entry["result"] == ("denied" if refused else "failed") and entry["params"]["reason"]
 
 
 def test_a_stored_secret_is_in_no_log_audit_row_address_or_session(
@@ -464,7 +475,9 @@ def test_an_account_that_is_not_there_is_not_deleted(
     client: TestClient, connect: FakeConnect
 ) -> None:
     session = _session(client)
-    assert session.get(f"{PAGE}/nothing/delete").status_code == 404
+    gone = session.get(f"{PAGE}/nothing/delete")
+    assert gone.status_code == 404 and gone.headers["content-type"].startswith("text/html")
+    assert "There is no such account." in gone.text
     for ident in ("nothing", "%2e%2e", "a%20b"):
         answer = session.post(f"{PAGE}/{ident}/delete", data={"pk_csrf": _CSRF})
         assert answer.status_code == 404
