@@ -1002,20 +1002,23 @@ TLS handshake fails, or the registry refuses the token.
 **Service credentials.** The page `/service-accounts` (German "Zugangsdaten für Dienste", group
 *Modules and add-ons*, shown while the platform catalog lists `connect`) is for the credentials a
 service or an add-on uses on its own, for example the keys of a messaging service. Only the realm
-role `connect-admin` opens it; no administration role implies it, and papaia Connect checks it
-again on every call. The page lists the accounts of services with service account, label, target,
-user name and id, never a credential. **Add an account** asks for a service account (from the list
-of the registry) and an approved target first, then for label, user name, path and the secret
-fields that fit the target's protocol. **Replace** stores a second account and reminds to delete
-the old one once the service uses the new id; a stored credential is never changed or shown.
-**Delete** asks first. Storing and deleting need a sign-in of at most five minutes ago. A secret
+role `connect-admin` opens it, and papaia Connect checks it again on every call. `manager-admin`
+does not include the role; the platform role `papaia-admin` does, as it contains the admin role of
+every module, so its holders can use this page. It lists the accounts of services with service
+account, label, target, user name and id, never a credential. **Add an account** asks for a service
+account (from the list of the registry) and an approved target first, then for label, user name,
+path and the secret fields that fit the target's protocol. **Replace** stores a second account and
+reminds to delete the old one once the service uses the new id; a stored credential is never changed
+or shown. **Delete** asks first. Storing and deleting need a sign-in of at most five minutes ago. A secret
 is typed into password fields (a private key is chosen as a file), sent in the body of one request
 of at most 16 KiB and passed on in one call; it is not logged, audited, kept in the session or put
 into a page or address, and a form that is refused comes back with these fields empty. Each
-attempt is an audit entry (`connect.service_account.add` or `.delete`) with the service account,
-the target, the names of the filled fields and the reason of a failure. The page does not set up
-targets: a `connect-admin` proposes one through the registry's interface, and with four eyes on a
-second person approves it there. The routes and the connection are those of the section above.
+attempt to store or delete is an audit entry (`connect.service_account.add` or `.delete`) with the
+reason of a failure: `.add` with the service account, the target and the names of the filled fields,
+`.delete` with the account id. A form sent back for a mistake in a field is no attempt and leaves
+none. The page does not set up targets: a `connect-admin` proposes one through the registry's
+interface, and with four eyes on a second person approves it there. The routes and the connection
+are those of the section above.
 
 **Leftovers and the catalog file.** What a deleted or renamed job embedded stays in
 its collection with the ingester's records of it; *Leftovers* lists those and
