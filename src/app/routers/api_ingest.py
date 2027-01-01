@@ -47,7 +47,6 @@ class RunBody(BaseModel):
     # Empty means "the model the collection records".
     model: str | None = Field(default=None, max_length=255)
     confirm_replace: bool = False
-    confirm_other_jobs: bool = False
 
 
 class UploadBody(BaseModel):
@@ -250,7 +249,6 @@ async def start_run(
                 source=SourceSpec(body.source.kind, body.source.batch, tuple(body.source.paths)),
                 model=body.model,
                 confirm_replace=body.confirm_replace,
-                confirm_other_jobs=body.confirm_other_jobs,
             ),
             user=_user_id(user),
         )

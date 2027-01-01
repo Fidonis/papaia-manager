@@ -94,7 +94,7 @@ COLLECTION_TEXT_KEYS = {
     "identitySwitchOff", "identitySaved",
 }  # fmt: skip
 EMBED_STATE_KEYS = {
-    "collection", "points", "model", "supportsAdd", "ready", "otherJobs", "activeRun",
+    "collection", "points", "model", "supportsAdd", "ready", "activeRun",
 }  # fmt: skip
 MODEL = "nomic-embed-text"
 TODAY = date(2026, 10, 24)

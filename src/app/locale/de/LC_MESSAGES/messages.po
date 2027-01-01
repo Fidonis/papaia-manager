@@ -2394,10 +2394,6 @@ msgstr "Das Ersetzen des Inhalts einer Collection muss bestätigt werden."
 msgid "This ingester cannot update without deleting. Use Replace, or upgrade the ingester to a release with the delete_vanished run option."
 msgstr "Dieser Ingester kann nicht aktualisieren, ohne zu löschen. Verwenden Sie „Ersetzen“, oder aktualisieren Sie den Ingester auf ein Release mit der Lauf-Option delete_vanished."
 
-#, python-format
-msgid "Other ingest jobs write to this collection and would lose their content: %(jobs)s"
-msgstr "Andere Ingest-Jobs schreiben in diese Collection und würden ihren Inhalt verlieren: %(jobs)s"
-
 msgid "A run of this job is still working; wait for it."
 msgstr "Ein Lauf dieses Jobs arbeitet noch; warten Sie darauf."
 
@@ -4594,12 +4590,6 @@ msgstr "({points} Punkte)"
 
 msgid "and fills it from this selection. Searches in it return nothing, or part of the content, until the run is finished. Its roles and its model record are kept."
 msgstr "und füllt sie aus dieser Auswahl neu. Suchen darin liefern nichts oder nur einen Teil des Inhalts, bis der Lauf beendet ist. Ihre Rollen und ihr Modelleintrag bleiben erhalten."
-
-msgid "Other ingest jobs write to this collection and lose their content too:"
-msgstr "Andere Ingest-Jobs schreiben in diese Collection und verlieren ebenfalls ihren Inhalt:"
-
-msgid "Replace their content as well"
-msgstr "Deren Inhalt ebenfalls ersetzen"
 
 msgid "Type the name of the collection to confirm"
 msgstr "Geben Sie zur Bestätigung den Namen der Collection ein"
@@ -10325,9 +10315,6 @@ msgstr "Für %(id)s gibt es keinen offenen Add-on-Vorschlag mehr zu bestätigen.
 msgid "AI map finding"
 msgstr "Befund der KI-Landkarte"
 
-msgid "AI map\nfinding"
-msgstr "Befund der\nKI-Landkarte"
-
 msgid "a new or changed high finding of the AI map"
 msgstr "ein neuer oder geänderter Befund der KI-Landkarte mit hohem Handlungsbedarf"
 
@@ -14980,3 +14967,110 @@ msgstr "Die Verbindungsverwaltung hat die Verbindung ohne Antwort geschlossen. F
 
 msgid "The connection registry did not accept the sign-in the manager passed on. An administrator checks whether the registry admits papaia-manager."
 msgstr "Die Verbindungsverwaltung hat die vom Manager weitergegebene Anmeldung nicht akzeptiert. Ein Administrator prüft, ob sie papaia-manager zulässt."
+
+msgid "This ingester does not report what happened to each file."
+msgstr "Dieser Ingester meldet nicht, was mit jeder Datei geschah."
+
+msgid "This job belongs to the Embedding page, so only single files can be blocked."
+msgstr "Dieser Job gehört zur Embedding-Seite, deshalb lassen sich nur einzelne Dateien sperren."
+
+msgid "The job is not in the job file, so only single files can be blocked."
+msgstr "Der Job steht nicht in der Jobdatei, deshalb lassen sich nur einzelne Dateien sperren."
+
+msgid "Choose a folder. To stop the whole job, disable or delete it."
+msgstr "Wählen Sie einen Ordner. Um den ganzen Job anzuhalten, deaktivieren oder löschen Sie ihn."
+
+#, python-format
+msgid "The name of this folder contains a character that patterns use (%(chars)s). Rename the folder or remove its files from the index one by one."
+msgstr "Der Name dieses Ordners enthält ein Zeichen, das in Mustern eine Bedeutung hat (%(chars)s). Benennen Sie den Ordner um oder sperren Sie seine Dateien einzeln."
+
+msgid "This folder holds too many files to remove at once. Choose its subfolders."
+msgstr "Dieser Ordner enthält zu viele Dateien, um sie auf einmal zu sperren. Sperren Sie seine Unterordner."
+
+#, python-format
+msgid "This collection is filled by ingest jobs, so files cannot be put into it here: %(jobs)s"
+msgstr "Diese Collection wird von Ingest-Jobs gefüllt, deshalb lassen sich hier keine Dateien hinzufügen: %(jobs)s"
+
+msgid "The files of this collection in the folders of their source"
+msgstr "Die Dateien dieser Collection in den Ordnern ihrer Quelle"
+
+msgid "The ingester cannot be reached, so the files cannot be listed now."
+msgstr "Der Ingester ist nicht erreichbar, deshalb lassen sich die Dateien gerade nicht anzeigen."
+
+msgid "No ingest job writes to this collection"
+msgstr "In diese Collection schreibt kein Ingest-Job"
+
+msgid "Its content comes from another program, so there is no source whose folders could be shown."
+msgstr "Ihr Inhalt kommt aus einem anderen Programm, deshalb gibt es keine Quelle, deren Ordner sich anzeigen ließen."
+
+msgid "Shown is what the jobs have read, not every file of the source: types a job leaves out do not appear. A blocked file or folder is no longer found by searches and stays out in later runs. In the source itself nothing changes."
+msgstr "Angezeigt wird, was die Jobs gelesen haben, nicht jede Datei der Quelle: Dateitypen, die ein Job auslässt, erscheinen nicht. Eine gesperrte Datei oder ein gesperrter Ordner wird in Suchen nicht mehr gefunden und bleibt auch bei späteren Läufen draußen. In der Quelle selbst ändert sich nichts."
+
+#, python-format
+msgid "Job %(job_id)s"
+msgstr "Job %(job_id)s"
+
+msgid "Blocking a folder removes everything in it from the index at once: searches no longer find it. Files added to the folder later stay out too, until it is allowed again. The files themselves are not touched."
+msgstr "Das Sperren eines Ordners entfernt alles darin sofort aus dem Index: Suchen finden es nicht mehr. Auch Dateien, die später in den Ordner kommen, bleiben draußen, bis er entsperrt wird. Die Dateien selbst bleiben unverändert."
+
+msgid "Remove this folder from the index?"
+msgstr "Diesen Ordner sperren?"
+
+#, python-brace-format
+msgid "Folder blocked, {count} document removed from the index"
+msgstr "Ordner gesperrt, {count} Dokument aus dem Index entfernt"
+
+#, python-brace-format
+msgid "Folder blocked, {count} documents removed from the index"
+msgstr "Ordner gesperrt, {count} Dokumente aus dem Index entfernt"
+
+msgid "Folder allowed again. The next run indexes its files as new ones."
+msgstr "Ordner entsperrt. Der nächste Lauf nimmt seine Dateien wieder als neue auf."
+
+msgid "It is saved, but the ingester does not use it yet."
+msgstr "Es ist gespeichert, aber der Ingester verwendet es noch nicht."
+
+msgid "Show files"
+msgstr "Dateien anzeigen"
+
+msgid "This collection fills itself"
+msgstr "Diese Collection füllt sich selbst"
+
+msgid "An ingest job keeps it in step with its source. Files are therefore added, changed and deleted there, not here. Single files and folders can be blocked in the file view."
+msgstr "Ein Ingest-Job hält sie mit ihrer Quelle synchron. Dateien werden deshalb dort hinzugefügt, geändert und gelöscht, nicht hier. Einzelne Dateien und Ordner können Sie in der Dateiansicht sperren."
+
+msgid "Filled by:"
+msgstr "Gefüllt von:"
+
+#, python-format
+msgid "Allow %(name)s again"
+msgstr "%(name)s entsperren"
+
+#, python-format
+msgid "Remove %(name)s from the index"
+msgstr "%(name)s sperren"
+
+msgid "Blocked with its folder"
+msgstr "Mit dem Ordner gesperrt"
+
+#, python-format
+msgid "Only the first %(max_matches)s matches are shown. Narrow the search."
+msgstr "Es werden nur die ersten %(max_matches)s Treffer angezeigt. Grenzen Sie die Suche ein."
+
+msgid "Not every file is shown. Use the search to find the others."
+msgstr "Es werden nicht alle Dateien angezeigt. Über die Suche finden Sie die übrigen."
+
+#, python-format
+msgid "%(count)s file"
+msgid_plural "%(count)s files"
+msgstr[0] "%(count)s Datei"
+msgstr[1] "%(count)s Dateien"
+
+#, python-format
+msgid "%(count)s blocked"
+msgid_plural "%(count)s blocked"
+msgstr[0] "%(count)s gesperrt"
+msgstr[1] "%(count)s gesperrt"
+
+msgid "AI map\nfinding"
+msgstr "Befund der\nKI-Landkarte"

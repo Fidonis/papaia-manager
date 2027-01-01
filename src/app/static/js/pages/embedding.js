@@ -64,11 +64,11 @@ export function createEmbedPage(deps) {
   return {
     connection: "default",
     collection: "", points: null, recorded: "", model: "",
-    supportsAdd: true, ready: false, otherJobs: [],
+    supportsAdd: true, ready: false,
     tab: "upload", mode: "add",
     batch: "", selected: {},
     uploading: false, progress: "", uploadErrors: [],
-    error: "", busy: false, typed: "", confirmOthers: false,
+    error: "", busy: false, typed: "",
     runId: "", runActive: false, aborting: false,
     discardItem: null, discardBusy: false, discardError: "",
 
@@ -87,7 +87,6 @@ export function createEmbedPage(deps) {
       this.model = d.model || "";
       this.supportsAdd = d.supportsAdd;
       this.ready = d.ready;
-      this.otherJobs = d.otherJobs;
       this.runId = d.activeRun || "";
       this.runActive = !!d.activeRun;
       this.aborting = false;
@@ -117,9 +116,6 @@ export function createEmbedPage(deps) {
         owner: item && item.owner,
         files: item && item.files,
       });
-    },
-    otherJobList() {
-      return this.otherJobs.join(", ");
     },
 
     // ── what is selected: paths relative to the tree on screen, '' being its root ──
@@ -270,7 +266,6 @@ export function createEmbedPage(deps) {
       this.error = "";
       if (this.mode === "replace") {
         this.typed = "";
-        this.confirmOthers = false;
         this.$refs.confirmDialog.showModal();
         return;
       }
@@ -286,7 +281,6 @@ export function createEmbedPage(deps) {
           model: this.model.trim() || null,
           source: this.source(),
           confirm_replace: this.mode === "replace",
-          confirm_other_jobs: this.confirmOthers,
         });
       this.busy = false;
       if (res.handled) return;

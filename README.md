@@ -821,7 +821,10 @@ failed or stopped run, a forgotten upload) is kept for a retry and deleted after
 `INGEST_UPLOAD_TTL_HOURS` (24 by default); it can also be discarded by hand. The
 **folder** tab picks files and whole folders that are already in the ingester's
 documents folder; those belong to whoever put them there and are never deleted.
-There are two modes. *Add and update* adds new files, replaces the chunks of a
+A collection that an enabled ingest job of its own fills takes no files here: the page
+says which jobs fill it and leads to its files instead, and the API answers 409, because a file
+put in by hand would lack the rights of the job's source and a replacement would drop the job's
+content. There are two modes. *Add and update* adds new files, replaces the chunks of a
 file whose path is already in the collection and whose content changed, skips an
 unchanged file and never deletes anything: a document is identified by its path
 inside the upload (or the folder), so uploading `handbook/a.pdf` again updates
@@ -926,6 +929,19 @@ signed-in person and the optional reason with each decision. The audit log recor
 `rag.ingest.review`, `rag.ingest.block` and `rag.ingest.unblock` with the job, the decision and
 counts, never a document's name or the reason. An unknown job is a 404, a document that is not
 the job's a 422, an ingester without the features a 409.
+
+**The files of a collection.** *Show files* on the Collections page opens
+`/collections/{name}/files`: for each job that writes to the collection, the files the job
+tracks and the ones that are blocked, in the folders of their source, with a search over the
+paths. A folder is read when it is opened. A single file is blocked and allowed again as on the
+*Files* tab. Blocking a **folder** adds `<folder>/**` to the `filters.exclude` of the job, so
+files added to it later stay out, and puts its documents on the block list, which removes them
+from the index at once; allowing the folder takes both back and leaves a file that was blocked on
+its own blocked. The patterns a job inherits from the `defaults:` are written into the job along
+with the new one, because a list of its own replaces them. A folder whose name contains one of
+`* ? [ ] { } \` cannot be excluded by a pattern and is refused; so are the folders of the
+Embedding page's own jobs, which that page writes again. The audit log records
+`rag.ingest.folder.exclude` and `rag.ingest.folder.include` with the job, never the folder.
 
 **Settings of a newer ingester.** The job editor offers *Index the files inside a ZIP archive*
 (`expand_archives`) and the full-text index for an existing collection (`target.text_index`) with
@@ -2013,7 +2029,7 @@ POST   /api/v1/rag/ingest/uploads/{id}/files  # multipart: file, path? (relative
 DELETE /api/v1/rag/ingest/uploads/{id}     # discard it and delete its files
 GET    /api/v1/rag/ingest/tree             # ?source=folder|upload, upload?, path? one level of a tree
 # The run routes take ?connection=<name> (default: "default")
-POST   /api/v1/rag/ingest/runs             # {collection, mode: "add"|"replace", source: {kind, batch?, paths}, model?, confirm_replace?, confirm_other_jobs?} → 202 {run_id, job_id, files, bytes}
+POST   /api/v1/rag/ingest/runs             # {collection, mode: "add"|"replace", source: {kind, batch?, paths}, model?, confirm_replace?} → 202 {run_id, job_id, files, bytes}; 409 for a collection that ingest jobs fill
 GET    /api/v1/rag/ingest/runs             # ?collection= the latest runs of a collection
 GET    /api/v1/rag/ingest/runs/{id}        # ?collection= state, counts, messages, chunks so far
 DELETE /api/v1/rag/ingest/runs/{id}        # abort (the ingester stops between documents)
@@ -2036,6 +2052,8 @@ POST   /api/v1/rag/ingest/jobs/{id}/review   # {sources: [1..500], decision: "ap
 GET    /api/v1/rag/ingest/jobs/{id}/blocks   # the block list
 POST   /api/v1/rag/ingest/jobs/{id}/blocks   # {sources: [1..500], reason?} → {blocked, removed}; takes them out of the index at once
 DELETE /api/v1/rag/ingest/jobs/{id}/blocks   # ?source= take one document off the block list
+POST   /api/v1/rag/ingest/jobs/{id}/folders/block  # {path, reason?} → {documents, applied, note}; excludes the folder and empties it at once
+DELETE /api/v1/rag/ingest/jobs/{id}/folders/block  # ?path= allow the folder again
 GET    /api/v1/rag/ingest/jobs/{id}/preview  # the files the saved filters match
 GET    /api/v1/rag/ingest/jobs/{id}/runs   # the runs of one job
 POST   /api/v1/rag/ingest/jobs/{id}/runs/delete  # {since?, until?, dry_run?} whole days, both included; counts or deletes the history

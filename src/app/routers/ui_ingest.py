@@ -19,7 +19,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.config import Settings, get_settings
 from app.core import connect_registry
-from app.core.ingest import catalog, curation, job_forms, jobspec, service_uploads
+from app.core.ingest import (
+    catalog,
+    curation,
+    filetree,
+    job_forms,
+    jobspec,
+    service_uploads,
+)
 from app.core.ingest.errors import CatalogRejected, IngestError, InvalidRequest, NotFound
 from app.core.ingest.jobs_service import (
     FEATURE_ARCHIVES,
@@ -379,6 +386,81 @@ async def partial_collection_rights(
         if state.reachable
         else None,
         tz=service.timezone(),
+    )
+
+
+def _file_status() -> dict[str, dict[str, str]]:
+    return {
+        "status_text": {key: gettext(text) for key, text in FILE_STATUS_TEXT.items()},
+        "status_help": {key: gettext(text) for key, text in FILE_STATUS_HELP.items()},
+    }
+
+
+@router.get("/collections/{name}/files", response_class=HTMLResponse)
+async def collection_files_page(
+    name: str,
+    request: Request,
+    user: RagAdmin,
+    service: JobsServiceDep,
+    connection: Annotated[str, Query(max_length=128)] = "default",
+) -> HTMLResponse:
+    """The files of a collection as the folders of their source, one tree per job."""
+    view = await service.overview()
+    jobs = [
+        row
+        for row in view.jobs
+        if row.collection == name and row.connection == connection
+    ]
+    tree = filetree.FileTree(service)
+    return _page(
+        request,
+        user,
+        "collection_files.html",
+        collection=name,
+        connection=connection,
+        jobs=[(row, tree.folder_problem(row)) for row in jobs],
+        fed_by_jobs=any(not row.managed for row in jobs),
+        ingester=view.ingester,
+        curation=curation.offered(view.ingester),
+        tz=service.timezone(),
+    )
+
+
+@router.get("/partials/ingest/tree/{job_id}", response_class=HTMLResponse)
+async def partial_file_tree(
+    job_id: str,
+    request: Request,
+    user: RagAdmin,
+    service: JobsServiceDep,
+    path: Annotated[str, Query(max_length=1024)] = "",
+    q: Annotated[str, Query(max_length=200)] = "",
+) -> HTMLResponse:
+    """One folder of a job's tree, or the files a search finds."""
+    tree = filetree.FileTree(service)
+    level: filetree.Level | None = None
+    problem = ""
+    folders_editable = False
+    state, _ = await service.ingester()
+    try:
+        row = await service.job_row(job_id)
+        folders_editable = not tree.folder_problem(row)
+        level = await (tree.search(job_id, q) if q.strip() else tree.level(job_id, path))
+    except NotFound:
+        problem = gettext("The ingester does not know this job.")
+    except (IngestError, InvalidRequest) as exc:
+        problem = str(exc)
+    return _partial(
+        request,
+        user,
+        "partials/ingest_file_tree.html",
+        job_id=job_id,
+        level=level,
+        problem=problem,
+        searching=bool(q.strip()),
+        curation=curation.offered(state),
+        folders_editable=folders_editable,
+        max_matches=filetree.MAX_MATCHES,
+        **_file_status(),
     )
 
 

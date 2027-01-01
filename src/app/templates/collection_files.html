@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "partials/_ingest_macros.html" import state_badge %}
+{% from "partials/_ingest_texts.html" import ingest_island, ingest_module %}
+
+{% set breadcrumb = [{"label": _("Collections"), "href": "/collections?connection=" ~ (connection | urlencode)}] %}
+{% block page_modules %}{{ ingest_module() }}{% endblock %}
+{% block page_title %}<span class="font-mono">{{ collection }}</span>{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 text-sm text-pk-text-muted">{% trans %}The files of this collection in the folders of their source{% endtrans %}</p>{% endblock %}
+
+{% block page_actions %}
+<button type="button" class="btn btn-outline btn-sm" data-ingest-action="refresh">{% trans %}Refresh{% endtrans %}</button>
+{% endblock %}
+
+{# One tree per job that writes to the collection. The top level of each loads with the page, a
+   folder when it is opened first. Blocking goes through the dialog of the job pages; the level
+   the button stands in is asked again afterwards, so the folders that are open stay open. #}
+{% block content %}
+<div class="flex flex-col gap-4">
+  {% if not ingester.usable %}
+  <div class="alert alert-warning text-sm" role="alert">
+    <span>{% trans %}The ingester cannot be reached, so the files cannot be listed now.{% endtrans %}</span>
+  </div>
+  {% elif not jobs %}
+  <div class="flex flex-col items-center py-16 gap-3 text-pk-text-muted text-center">
+    <p class="text-lg font-semibold">{% trans %}No ingest job writes to this collection{% endtrans %}</p>
+    <p class="max-w-xl text-sm">{% trans %}Its content comes from another program, so there is no source whose folders could be shown.{% endtrans %}</p>
+  </div>
+  {% else %}
+  {% if fed_by_jobs %}
+  <p class="text-sm text-pk-text-muted">{% trans %}Shown is what the jobs have read, not every file of the source: types a job leaves out do not appear. A blocked file or folder is no longer found by searches and stays out in later runs. In the source itself nothing changes.{% endtrans %}</p>
+  {% endif %}
+  {% for row, folder_problem in jobs %}
+  <section class="card bg-base-100 border border-base-300">
+    <div class="card-body gap-3 p-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-sm font-semibold">{{ row.source_title }}{% if row.source_detail %} · <span class="font-mono">{{ row.source_detail }}</span>{% endif %}</h2>
+        {{ state_badge(row) }}
+        <a class="link link-hover text-xs text-pk-text-muted" href="/ingest/jobs/{{ row.id }}">{% trans job_id=row.id %}Job {{ job_id }}{% endtrans %}</a>
+      </div>
+      <form class="flex flex-wrap items-center gap-2" data-ingest-no-submit
+            hx-get="/partials/ingest/tree/{{ row.id }}" hx-target="#file-tree-{{ loop.index }}" hx-swap="innerHTML"
+            hx-trigger="input changed delay:400ms from:#file-search-{{ loop.index }}">
+        <input id="file-search-{{ loop.index }}" name="q" type="search" placeholder="{{ _('Search by path') }}" aria-label="{{ _('Search by path') }}"
+               class="input input-bordered input-sm w-64" maxlength="200" autocomplete="off">
+      </form>
+      {% if folder_problem %}<p class="text-xs text-pk-text-muted">{{ folder_problem }}</p>{% endif %}
+      <div id="file-tree-{{ loop.index }}" data-tree-level data-tree-job="{{ row.id }}" data-tree-path="" data-tree-search="file-search-{{ loop.index }}"
+           hx-get="/partials/ingest/tree/{{ row.id }}" hx-trigger="load" hx-swap="innerHTML">
+        <span class="loading loading-spinner loading-sm text-primary"></span>
+      </div>
+    </div>
+  </section>
+  {% endfor %}
+  {% endif %}
+</div>
+
+{% include "partials/_ingest_curation_dialog.html" %}
+{{ ingest_island("collection") }}
+{% endblock %}

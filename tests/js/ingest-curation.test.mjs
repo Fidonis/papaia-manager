@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  allowFolder,
   createCurationDialog,
   createReviewSelection,
   unblock,
@@ -17,6 +18,10 @@ const TEXTS = {
   documentUnblocked: "Document unblocked",
   blockTitle: ["Block {count} document?", "Block {count} documents?"],
   rejectTitle: ["Reject {count} document?", "Reject {count} documents?"],
+  folderTitle: "Block folder?",
+  folderBlocked: ["{count} document gone", "{count} documents gone"],
+  folderAllowed: "Allowed",
+  folderNotActive: "Not active",
 };
 const JOB = "/api/v1/rag/ingest/jobs/hand%20book";
 
@@ -128,4 +133,37 @@ test("unblocking escapes the source in the query", async () => {
   assert.deepEqual(sent, [{ method: "DELETE", url: JOB + "/blocks?source=webdav%3A%2F%2Fa%20b%2Fc%26d.pdf", body: undefined }]);
   assert.deepEqual(toasts, [["success", "Document unblocked"]]);
   assert.equal(calls.after, 1);
+});
+
+test("on a page with several jobs a file is blocked and allowed in its own job", async () => {
+  const { env, sent } = setup({ ok: true, data: { blocked: 1 } });
+  const made = dialog(env);
+  made.open({ kind: "block", job: "other", sources: ["/a"], names: ["a"] });
+  await made.submit();
+  await unblock(env, "/a", "other");
+  assert.equal(sent[0].url, "/api/v1/rag/ingest/jobs/other/blocks");
+  assert.equal(sent[1].url, "/api/v1/rag/ingest/jobs/other/blocks?source=%2Fa");
+});
+
+test("a folder is blocked by its path and the toast counts what left the index", async () => {
+  const { env, sent, toasts, calls } = setup({ ok: true, data: { documents: 3, applied: true, note: "" } });
+  const made = dialog(env);
+  made.open({ kind: "folder", job: "j", sources: ["A & B/C"], names: ["A & B/C/"] });
+  assert.equal(made.title(), "Block folder?");
+  made.reason = " old ";
+  await made.submit();
+  assert.deepEqual(sent, [{ method: "POST", url: "/api/v1/rag/ingest/jobs/j/folders/block", body: { path: "A & B/C", reason: "old" } }]);
+  assert.deepEqual(toasts, [["success", "3 documents gone"]]);
+  assert.equal(calls.after, 1);
+});
+
+test("allowing a folder warns while the ingester does not use the change, and reports a refusal", async () => {
+  const saved = setup({ ok: true, data: { documents: 0, applied: false, note: "<down>" } });
+  await allowFolder(saved.env, "j", "A/B");
+  assert.equal(saved.sent[0].url, "/api/v1/rag/ingest/jobs/j/folders/block?path=A%2FB");
+  assert.deepEqual(saved.toasts, [["warning", "Allowed Not active &lt;down&gt;"]]);
+  const refused = setup({ ok: false, error: "no" });
+  await allowFolder(refused.env, "j", "A/B");
+  assert.deepEqual(refused.toasts, [["error", "no"]]);
+  assert.equal(refused.calls.after, 0);
 });

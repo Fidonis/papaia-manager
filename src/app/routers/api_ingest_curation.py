@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.auth.csrf import verify_csrf
 from app.auth.oidc import OIDCClaims
 from app.core.ingest.curation import MAX_REASON, MAX_SOURCES, Curation
+from app.core.ingest.filetree import FileTree, FolderResult
 from app.routers.rag_deps import JobsServiceDep, RagAdmin, translated
 
 router = APIRouter(prefix="/api/v1/rag/ingest/jobs/{job_id}")
@@ -29,11 +30,25 @@ def get_curation(service: JobsServiceDep) -> Curation:
 CurationDep = Annotated[Curation, Depends(get_curation)]
 
 
+def get_file_tree(service: JobsServiceDep) -> FileTree:
+    return FileTree(service)
+
+
+FileTreeDep = Annotated[FileTree, Depends(get_file_tree)]
+
+
 class BlockBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sources: list[Source] = Field(min_length=1, max_length=MAX_SOURCES)
     reason: str | None = Field(default=None, max_length=MAX_REASON)
+
+
+class FolderBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(min_length=1, max_length=1024)
+    reason: str | None = Field(default=None, max_length=300)
 
 
 class ReviewBody(BlockBody):
@@ -98,3 +113,33 @@ async def unblock_document(
     with translated():
         await curation.unblock(job_id, source, user=_user_id(user))
     return {"unblocked": source}
+
+
+def _folder_payload(result: FolderResult) -> dict[str, Any]:
+    return {"documents": result.documents, "applied": result.applied, "note": result.note}
+
+
+@router.post("/folders/block")
+async def block_folder(
+    job_id: str, request: Request, body: FolderBody, user: RagAdmin, tree: FileTreeDep
+) -> dict[str, Any]:
+    """Exclude a folder from the job and remove its documents from the index at once."""
+    verify_csrf(request)
+    with translated():
+        return _folder_payload(
+            await tree.block_folder(job_id, body.path, reason=body.reason, user=_user_id(user))
+        )
+
+
+@router.delete("/folders/block")
+async def allow_folder(
+    job_id: str,
+    request: Request,
+    user: RagAdmin,
+    tree: FileTreeDep,
+    path: Annotated[str, Query(min_length=1, max_length=1024)],
+) -> dict[str, Any]:
+    """Allow an excluded folder again. 404 when the job does not exclude it."""
+    verify_csrf(request)
+    with translated():
+        return _folder_payload(await tree.allow_folder(job_id, path, user=_user_id(user)))

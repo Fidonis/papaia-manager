@@ -54,6 +54,24 @@ DOCUMENTS: tuple[dict[str, Any], ...] = tuple(
         ("draft-b.pdf", "pending_review", ""),
     )
 )
+# The files of the archive job lie in folders, for the file view of the collection.
+ARCHIVE: tuple[dict[str, Any], ...] = tuple(
+    {
+        "source": f"local://archive/{name}",
+        "rel_path": name,
+        "status": "indexed",
+        "chunk_count": 3,
+        "indexed_at": "2026-10-04T09:00:00+00:00",
+        "quality": None,
+    }
+    for name in (
+        "contents.md",
+        "Minutes/2024/january.pdf",
+        "Minutes/2024/february.pdf",
+        "Minutes/2025/january.pdf",
+        "Contracts/lease.pdf",
+    )
+)
 LEFTOVER = {"job_id": "retired", "collection": "kb", "state_rows": 2, "points": 1200}
 
 
@@ -93,6 +111,7 @@ def stand_ins(app: FastAPI, config: Path) -> FakeIngest:
     ingest.orphans = [dict(LEFTOVER)]
     ingest.features = [*ingest.features, *CURATION_FEATURES]
     ingest.documents["handbook"] = [dict(row) for row in DOCUMENTS]
+    ingest.documents["archive"] = [dict(row) for row in ARCHIVE]
     qdrant = FakeQdrant(API_KEY)
     qdrant.add("kb", size=4)
     fleet = Fleet()
