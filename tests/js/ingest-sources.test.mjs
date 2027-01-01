@@ -41,6 +41,7 @@ const TEXTS = {
   testNoJob: "no job",
   moveUsedBy: "Used by {used}.",
   moveHostMismatch: "{host} is not {hosts}",
+  moveNotEncrypted: "not encrypted",
   moveDone: "<b>{name}</b> moved as <b>{account}</b>",
 };
 
@@ -224,10 +225,10 @@ test("a deleted source is announced, with the operator's command when the allow 
 test("the move plans first, proposes the target of the same server and moves", async () => {
   const { env, sent, toasts, told } = setup({
     [`GET ${ING}/secrets/QI_SECRET_DAV/move`]: {
-      ok: true, data: { name: "QI_SECRET_DAV", problem: "", field: "pass", protocol: "webdav", user: "svc", used_by: ["source:cloud"], hosts: ["cloud.example.org"] },
+      ok: true, data: { name: "QI_SECRET_DAV", problem: "", field: "pass", protocol: "webdav", user: "svc", used_by: ["source:cloud"], hosts: ["cloud.example.org"], servers: [{ host: "cloud.example.org", port: 443 }] },
     },
     [`GET ${ING}/registry/accounts?type=webdav`]: {
-      ok: true, data: { available: true, reason: "", accounts: [], targets: [{ id: "t0", host: "other", protocol: "webdav" }, { id: "t1", host: "cloud.example.org", protocol: "webdav", port: 443 }] },
+      ok: true, data: { available: true, reason: "", accounts: [], targets: [{ id: "t0", host: "other", protocol: "webdav" }, { id: "t1", host: "cloud.example.org", protocol: "webdav", port: 443, tls: true }] },
     },
     [`POST ${ING}/secrets/QI_SECRET_DAV/move`]: { ok: true, data: { account: "acc1" } },
   });
@@ -245,6 +246,40 @@ test("the move plans first, proposes the target of the same server and moves", a
   assert.deepEqual(sent.at(-1).body, { target: "t1", label: "QI_SECRET_DAV", username: "svc", path: "" });
   assert.deepEqual(toasts[0], ["success", "<b>QI_SECRET_DAV</b> moved as <b>acc1</b>"]);
   assert.deepEqual(told, ["credentials"]);
+});
+
+test("a target is chosen in advance only where there is no doubt", async () => {
+  const good = { id: "good", host: "cloud.example.org", protocol: "webdav", port: 443, class_title: "Personal data", tls: true };
+  const open = { ...good, id: "open", class_title: "Internal", tls: false };
+  const here = [{ host: "cloud.example.org", port: 443 }];
+  const chosen = async (targets, servers) => {
+    const { env } = setup({
+      [`GET ${ING}/secrets/QI_SECRET_DAV/move`]: { ok: true, data: { problem: "", protocol: "webdav", used_by: ["x"], hosts: ["cloud.example.org"], servers } },
+      [`GET ${ING}/registry/accounts?type=webdav`]: { ok: true, data: { available: true, targets } },
+    });
+    const move = component(createMoveCredential(env));
+    await move.open({ name: "QI_SECRET_DAV" });
+    assert.equal(move.canMove(), move.target !== "");
+    return move.target;
+  };
+  assert.equal(await chosen([good], here), "good");
+  assert.equal(await chosen([{ ...good, host: "Cloud.Example.org" }], here), "good");
+  // Two for one server, in either order; an unencrypted one; one that does not say.
+  assert.equal(await chosen([open, good], here), "");
+  assert.equal(await chosen([good, { ...good, id: "twin" }], here), "");
+  assert.equal(await chosen([open], here), "");
+  assert.equal(await chosen([{ ...good, tls: undefined }], here), "");
+  // Another port or host, also as the only target; sources of two servers; no server or port.
+  assert.equal(await chosen([{ ...good, port: 8443 }], here), "");
+  assert.equal(await chosen([{ ...good, host: "other" }], here), "");
+  assert.equal(await chosen([good], [...here, { host: "two.example.org", port: 443 }]), "");
+  assert.equal(await chosen([good], []), "");
+  assert.equal(await chosen([good], undefined), "");
+  assert.equal(await chosen([{ ...good, port: null }], [{ host: "cloud.example.org", port: null }]), "");
+
+  const move = component(createMoveCredential(setup({}).env));
+  assert.equal(move.targetLabel(good), "cloud.example.org:443 (webdav) · Personal data");
+  assert.equal(move.targetLabel(open), "cloud.example.org:443 (webdav) · Internal · not encrypted");
 });
 
 test("a credential that cannot move, or a registry that cannot be used, offers no move", async () => {

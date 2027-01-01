@@ -982,7 +982,9 @@ fields of a source also offer the registry accounts owned by the ingester's serv
 (`QI_CONNECT_CLIENT_ID` of `ai/rag/.env`, default `svc-rag-ingest`) for the protocol of the
 source; the choice is written as `${connect:<account>}`. The list of jobs and of locations marks
 each credential as local or from the registry. *Move into the registry* on the
-credentials page moves a stored credential once: it adds the account (the value is decrypted in
+credentials page moves a stored credential once (the list names data class and missing encryption of
+each target; one is chosen in advance only when exactly one approved, encrypted target is for the
+host and port the sources name): it adds the account (the value is decrypted in
 memory for that one call), rewrites every reference in jobs and locations, checks and reloads,
 and removes the stored value only after the ingester took the change; a failure restores the
 file and removes the new account again. The manager calls `GET`, `POST` and `DELETE /api/v1/service-owned/accounts` and

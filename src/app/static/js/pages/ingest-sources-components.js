@@ -278,13 +278,25 @@ export function createMoveCredential(env) {
       if (!reg.ok) { this.reason = reg.error || ""; return; }
       if (!reg.data.available) { this.reason = reg.data.reason || ""; return; }
       this.targets = reg.data.targets || [];
-      const hosts = plan.data.hosts || [];
-      const match = this.targets.find((t) => hosts.indexOf(t.host) !== -1);
-      this.target = match ? match.id : (this.targets.length === 1 ? this.targets[0].id : "");
+      this.target = this.proposed();
     },
     problem() { return this.plan ? this.plan.problem : ""; },
     usedByText() { return this.plan && this.plan.used_by.length ? fmt(texts.moveUsedBy, { used: this.plan.used_by.join(", ") }) : ""; },
-    targetLabel(t) { return t.host + (t.port ? ":" + t.port : "") + " (" + t.protocol + ")"; },
+    // The target to start with, only where there is no doubt: every source names one and the same
+    // server, one approved target is for its host and port, and that one is encrypted. Otherwise
+    // the person chooses; the credential would go to whichever target stands here.
+    proposed() {
+      const servers = this.plan.servers || [];
+      if (servers.length !== 1 || !servers[0].port) return "";
+      const fits = this.targets.filter((t) => t.host.toLowerCase() === servers[0].host && t.port === servers[0].port);
+      return fits.length === 1 && fits[0].tls === true ? fits[0].id : "";
+    },
+    targetLabel(t) {
+      const parts = [t.host + (t.port ? ":" + t.port : "") + " (" + t.protocol + ")"];
+      if (t.class_title) parts.push(t.class_title);
+      if (t.tls !== true) parts.push(texts.moveNotEncrypted);
+      return parts.join(" · ");
+    },
     hostWarning() {
       if (!this.plan || !this.target) return "";
       const chosen = this.targets.find((t) => t.id === this.target);

@@ -2996,6 +2996,7 @@
 {"key": "text.a07e8dbfabcbd374", "text": "The audit log service answered with something that is not a permission report of the published format. Nothing of it is shown.", "kind": "text"},
 {"key": "text.a07f61c893c46637", "text": "No add-ons found", "kind": "text"},
 {"key": "text.a0998805301e54ae", "text": "Take a restore point of this add-on first", "kind": "text"},
+{"key": "text.a09ab6a0a840c9f6", "text": "without encryption", "kind": "text"},
 {"key": "text.a09d84ee156a09c1", "text": "The last runs met no group that is not listed yet.", "kind": "text"},
 {"key": "text.a0c48a915d8b0063", "text": "Held directly by <b>{number}</b> accounts:", "kind": "text"},
 {"key": "text.a0d12bce63af4549", "text": "The bill of materials is not verified or names no source for this module, so it cannot be installed from here.", "kind": "text"},

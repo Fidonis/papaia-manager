@@ -12349,6 +12349,9 @@ msgstr "Noch kein Job verwendet diese Quelle, daher kann kein Testlauf sie auspr
 msgid "Used by {used}."
 msgstr "Verwendet von {used}."
 
+msgid "without encryption"
+msgstr "ohne Verschlüsselung"
+
 msgid "The target {host} is not the server the sources name ({hosts})."
 msgstr "Das Zielsystem {host} ist nicht der Server, den die Quellen nennen ({hosts})."
 

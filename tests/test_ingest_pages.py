@@ -1074,6 +1074,34 @@ def test_with_a_connected_registry_a_stored_credential_can_move(
     assert _NOT_CONNECTED not in body
 
 
+def test_the_targets_come_with_data_class_and_encryption_and_the_plan_with_the_server(
+    client: TestClient, registry: list[str]
+) -> None:
+    from app.core import connect_registry, data_classes
+    from app.routers.api_ingest_sources import person_token
+
+    target = {"protocol": "webdav", "host": "c.test", "port": 443, "kind": "", "state": "approved"}
+    answer = {"accounts": [], "service_accounts": [], "targets": [
+        {**target, "id": "t1", "max_class": "personal", "tls": True},
+        {**target, "id": "t2", "max_class": "internal", "tls": False},
+        {**target, "id": "t3"},
+        {**target, "id": "t4", "state": "proposed"},
+    ]}
+    connect_registry.use(connect_registry.Wiring(
+        "https://connect:8080", lambda *_args: (200, json.dumps(answer).encode()),
+        lambda _token, _cid: "x"))
+    client.app.dependency_overrides[person_token] = lambda: "person"  # type: ignore[attr-defined]
+
+    found = _admin(client).get("/api/v1/rag/ingest/registry/accounts?type=webdav").json()["targets"]
+    assert [(t["id"], t["max_class"], t["class_title"], t["tls"]) for t in found] == [
+        ("t1", "personal", data_classes.title("personal"), True),
+        ("t2", "internal", data_classes.title("internal"), False),
+        ("t3", "", "", False),  # what the registry does not say is not taken for encrypted
+    ]
+    plan = _admin(client).get("/api/v1/rag/ingest/secrets/QI_SECRET_DAV/move").json()
+    assert plan["hosts"] == ["c.test"] and plan["servers"] == [{"host": "c.test", "port": 443}]
+
+
 def test_while_the_manager_is_not_connected_with_the_registry_the_pages_say_so(
     client: TestClient, deployment: Deployment, registry: list[str]
 ) -> None:

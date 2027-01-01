@@ -25,7 +25,7 @@ from app.auth.csrf import verify_csrf
 from app.auth.oidc import OIDCClaims
 from app.auth.user_token import UserTokenUnavailable, user_access_token
 from app.config import Settings, get_settings
-from app.core import connect_registry, kit_audit
+from app.core import connect_registry, data_classes, kit_audit
 from app.core.ingest import registry_move
 from app.core.ingest.client import IngestClient
 from app.core.ingest.errors import IngestError
@@ -501,7 +501,15 @@ async def registry_accounts(
             for account in accounts
         ],
         "targets": [
-            {"id": t.id, "protocol": t.protocol, "host": t.host, "port": t.port}
+            {
+                "id": t.id,
+                "protocol": t.protocol,
+                "host": t.host,
+                "port": t.port,
+                "max_class": t.max_class,
+                "class_title": data_classes.title(t.max_class) if t.max_class else "",
+                "tls": t.tls,
+            }
             for t in targets
             if t.state == "approved" and (protocol is None or t.protocol == protocol)
         ],
@@ -523,6 +531,7 @@ async def secret_move_plan(
         "user": plan.user,
         "used_by": list(plan.used_by),
         "hosts": sorted({use.host for use in plan.uses if use.host}),
+        "servers": [{"host": host, "port": port} for host, port in plan.servers],
     }
 
 
