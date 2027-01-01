@@ -15781,8 +15781,8 @@ msgstr "Rollen von Personen (freiwillig)"
 msgid "Persons with one of these roles: %(roles)s"
 msgstr "Personen mit einer dieser Rollen: %(roles)s"
 
-msgid "Enter roles by their name, without a slash. Groups of persons have no effect here."
-msgstr "Geben Sie Rollen mit ihrem Namen ein, ohne Schrägstrich. Gruppen von Personen wirken hier nicht."
+msgid "Enter roles, not groups. The name of a role has no slash here."
+msgstr "Geben Sie Rollen ein, keine Gruppen. Der Name einer Rolle hat hier keinen Schrägstrich."
 
 msgid "papaia Connect refused the target. Check the address (only letters, digits, dots and hyphens) and the roles (lower case, no spaces). An installation with the security profile for critical infrastructure takes encrypted targets only."
 msgstr "papaia Connect hat das Ziel abgelehnt. Prüfen Sie die Adresse (nur Buchstaben, Ziffern, Punkte und Bindestriche) und die Rollen (Kleinbuchstaben, keine Leerzeichen). Eine Installation mit dem Sicherheitsprofil für kritische Infrastruktur nimmt nur verschlüsselte Ziele an."
@@ -15811,5 +15811,5 @@ msgstr "Schlagen Sie das neue Ziel vor. Ist das Vier-Augen-Prinzip eingeschaltet
 msgid "Store the credentials anew for the new target and enter the new account id in the service. Keep the credentials at hand: nobody can read the stored ones."
 msgstr "Speichern Sie die Zugangsdaten für das neue Ziel neu und tragen Sie die neue Konto-Kennung im Dienst ein. Halten Sie die Zugangsdaten bereit: Die gespeicherten kann niemand auslesen."
 
-msgid "Leave it empty when only services use the server; that is the usual case here, and then no person can store an account for it. Otherwise name roles: everyone who holds one of them may store an account of their own. Groups of persons have no effect here, only roles."
-msgstr "Leer lassen, wenn nur Dienste den Server verwenden; das ist hier der übliche Fall, und keine Person kann dann ein Konto dafür speichern. Nennen Sie sonst Rollen: Alle, die eine davon haben, dürfen ein eigenes Konto speichern. Gruppen von Personen wirken hier nicht, nur Rollen."
+msgid "Leave it empty when only services use the server; that is the usual case here, and then no person can store an account for it. Otherwise name roles: everyone who holds one of them may store an account of their own. Enter roles, not groups."
+msgstr "Leer lassen, wenn nur Dienste den Server verwenden; das ist hier der übliche Fall, und keine Person kann dann ein Konto dafür speichern. Nennen Sie sonst Rollen: Alle, die eine davon haben, dürfen ein eigenes Konto speichern. Geben Sie Rollen ein, keine Gruppen."

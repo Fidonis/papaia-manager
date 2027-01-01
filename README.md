@@ -1033,21 +1033,24 @@ with `connect-admin` may approve an own target that still waits; the audit entri
 demands at least one `group`, a name whose holders may store accounts of their own on the target. It
 compares the name with the realm roles and the full group paths (`/team`) of the person's token and
 takes no name with a slash, so only a realm role has an effect, in lower case and as far as the
-client the person uses passes the role on; the form asks for roles and refuses a path. When the
-field stays empty, because only services use the server, the manager enters `services-only-` with 16
-random hex digits, a role nobody holds, and shows the target as "No person, services only" with that
-name; names of its own that start so are refused in the form. The form also refuses the machine
-itself and link-local addresses (`localhost`, `127.0.0.0/8`, `169.254.0.0/16`, `::1`, `fe80::/10`);
-a name that resolves to such an address is not noticed. The second person sees the account id of the
-proposer. `connect-admin` and the right to change the settings of the installation should not be
-with one person: whoever holds both can switch four eyes off for a moment, and the target counts
-without a second person. The role `papaia-admin` contains `connect-admin` and opens those settings,
-so its holders have both; give it to few people and `connect-admin` alone to the person who looks
-after the credentials. For holders of `papaia-admin`, four eyes therefore protect against mistakes,
-not against intent. What remains is the audit log: switching the setting and an approval by the
-proposer (`selbstfreigabe`) are both recorded there. Let somebody who does not hold `papaia-admin`
-look at these entries regularly. Only the security profile `kritis` keeps four eyes on for
-everybody. Calls: `POST /api/v1/targets` and `POST /api/v1/targets/<id>/approve|withdraw`.
+client the person uses passes the role on; the form asks for roles and refuses a path. A mapper that
+puts groups into tokens for papaia Connect has to send full paths (`full.path`): with plain names a
+group counts like a role of that name, `connect-admin` aside. The mappers the core sets send full
+paths, and it adds none for papaia Connect; check one you added yourself. When the field stays
+empty, because only services use the server, the manager enters `services-only-` with 16 random hex
+digits, a role nobody holds, and shows the target as "No person, services only" with that name;
+names of its own that start so are refused in the form. The form also refuses the machine itself and
+link-local addresses (`localhost`, `127.0.0.0/8`, `169.254.0.0/16`, `::1`, `fe80::/10`); a name that
+resolves to such an address is not noticed. The second person sees the account id of the proposer.
+`connect-admin` and the right to change the settings of the installation should not be with one
+person: whoever holds both can switch four eyes off for a moment, and the target counts without a
+second person. The role `papaia-admin` contains `connect-admin` and opens those settings, so its
+holders have both; give it to few people and `connect-admin` alone to the person who looks after the
+credentials. For holders of `papaia-admin`, four eyes therefore protect against mistakes, not
+against intent. What remains is the audit log: switching the setting and an approval by the proposer
+(`selbstfreigabe`) are both recorded there. Let somebody who does not hold `papaia-admin` look at
+these entries regularly. Only the security profile `kritis` keeps four eyes on for everybody. Calls:
+`POST /api/v1/targets` and `POST /api/v1/targets/<id>/approve|withdraw`.
 
 **Leftovers and the catalog file.** What a deleted or renamed job embedded stays in
 its collection with the ingester's records of it; *Leftovers* lists those and

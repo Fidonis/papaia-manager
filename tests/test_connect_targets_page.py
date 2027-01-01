@@ -246,7 +246,7 @@ def test_the_form_says_when_a_target_counts_at_once(
 def test_the_form_says_what_a_group_means(client: TestClient, connect: FakeTargets) -> None:  # noqa: F811
     said = _text(_as(client, connect).get(f"{PAGE}/new").text)
     assert "then no person can store an account for it" in said
-    assert "Roles of persons" in said and "Groups of persons have no effect here" in said
+    assert "Roles of persons" in said and "Enter roles, not groups." in said
 
 
 @pytest.mark.parametrize(("changes", "says"), [
@@ -263,8 +263,8 @@ def test_the_form_says_what_a_group_means(client: TestClient, connect: FakeTarge
     *(({"groups": g}, "are reserved") for g in (
         "services-only-team", "einkauf, Services-Only-x", "/services-only-team",
         "services-only-0a1b2c3d4e5f6071")),
-    ({"groups": "/team"}, "Enter roles by their name, without a slash."),
-    ({"groups": "sales, /company/team"}, "Enter roles by their name, without a slash."),
+    ({"groups": "/team"}, "Enter roles, not groups."),
+    ({"groups": "sales, /company/team"}, "Enter roles, not groups."),
     ({"port": "0"}, "Enter a number from 1 to 65535."),
     ({"port": "99999999"}, "Enter a number from 1 to 65535."),
     ({"port": "00000700000"}, "Enter a number from 1 to 65535."),

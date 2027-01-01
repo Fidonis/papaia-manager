@@ -75,7 +75,8 @@ KINDS: dict[tuple[str, str], tuple[str, int | None]] = {
 }
 # Connect demands at least one "group": who is in it may store accounts of their own on the target.
 # It compares the names with the realm roles and the full group paths of the person's token, and it
-# takes no name with a slash: a group of Keycloak (`/team`) never matches, only a realm role does.
+# takes no name with a slash: a group of Keycloak (`/team`) does not match while the token carries
+# full paths, only a realm role does.
 # The page therefore asks for roles.
 # When only services use a target, no person may be in it. The manager cannot tell for every
 # person who opens this page which groups and roles exist, so it names one nobody makes by
@@ -265,7 +266,7 @@ def _spec(values: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
         ) % {"prefix": SERVICES_ONLY}
     elif any("/" in g for g in groups):
         errors["groups"] = _(
-            "Enter roles by their name, without a slash. Groups of persons have no effect here."
+            "Enter roles, not groups. The name of a role has no slash here."
         )
     if not groups:
         groups = [SERVICES_ONLY + secrets.token_hex(8)]
