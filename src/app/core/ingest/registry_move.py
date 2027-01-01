@@ -64,6 +64,8 @@ class Use:
     source_type: str
     user: str
     host: str
+    # The port the source connects to; None when the source does not tell.
+    port: int | None = None
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,13 @@ class MovePlan:
         return users.pop() if len(users) == 1 else ""
 
     @property
+    def servers(self) -> tuple[tuple[str, int | None], ...]:
+        """Host and port of every use, each once. A source that names no server (S3 without an
+        endpoint) counts as `("", None)`: the move rewrites it as well, so it is a server of
+        its own and no target is chosen for the others alone."""
+        return tuple(dict.fromkeys((u.host.lower(), u.port) for u in self.uses))
+
+    @property
     def used_by(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys(use.where for use in self.uses))
 
@@ -102,6 +111,28 @@ def _host(source: Mapping[str, Any]) -> str:
         if isinstance(value, str) and value:
             return urlsplit(value if "//" in value else f"//{value}").hostname or ""
     return ""
+
+
+_USUAL_PORT = {"https": 443, "http": 80, "sftp": 22, "smb": 445}
+
+
+def _port(source: Mapping[str, Any]) -> int | None:
+    """The port next to `_host`: the one the source names, else the usual one."""
+    if isinstance(source.get("host"), str) and source["host"]:
+        named = source.get("port")
+        if named in (None, ""):
+            return _USUAL_PORT.get(str(source.get("type") or ""))
+        text = str(named)
+        return int(text) if text.isascii() and text.isdigit() else None
+    for key in ("url", "endpoint"):
+        value = source.get(key)
+        if isinstance(value, str) and value:
+            parts = urlsplit(value if "//" in value else f"//{value}")
+            try:
+                return parts.port or _USUAL_PORT.get(parts.scheme)
+            except ValueError:
+                return None
+    return None
 
 
 def _sources_with_place(document: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -129,7 +160,8 @@ def plan(document: Mapping[str, Any], name: str) -> MovePlan:
         for key in sorted(jobspec.secret_keys_of(source_type)):
             if jobspec.secret_name(source.get(key)) == name:
                 uses.append(
-                    Use(where, key, source_type, str(source.get("user") or ""), _host(source))
+                    Use(where, key, source_type, str(source.get("user") or ""), _host(source),
+                        _port(source))
                 )
     problem = ""
     if not uses:

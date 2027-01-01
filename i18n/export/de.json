@@ -2996,6 +2996,7 @@
 {"key": "text.a07e8dbfabcbd374", "text": "Der Audit-Log-Dienst hat mit etwas geantwortet, das kein Berechtigungsbericht im veröffentlichten Format ist. Davon wird nichts angezeigt.", "kind": "text"},
 {"key": "text.a07f61c893c46637", "text": "Keine Add-ons gefunden", "kind": "text"},
 {"key": "text.a0998805301e54ae", "text": "Zuerst einen Wiederherstellungspunkt dieses Add-ons anlegen", "kind": "text"},
+{"key": "text.a09ab6a0a840c9f6", "text": "ohne Verschlüsselung", "kind": "text"},
 {"key": "text.a09d84ee156a09c1", "text": "Die letzten Läufe fanden keine Gruppe, die noch nicht aufgeführt ist.", "kind": "text"},
 {"key": "text.a0c48a915d8b0063", "text": "Direkt gehalten von <b>{number}</b> Konten:", "kind": "text"},
 {"key": "text.a0d12bce63af4549", "text": "Die Stückliste ist nicht geprüft oder nennt keine Quelle für dieses Modul, deshalb lässt es sich hier nicht installieren.", "kind": "text"},

@@ -39,6 +39,10 @@ based on merged pull requests; this file mirrors the published releases.
 ### Fixed
 - A form sent after the session has ended is no longer sent on to the sign-in with everything typed
   into it, which ended in an error 405. A page says that nothing was saved and leads to the sign-in.
+- **Move into the registry** names data class and missing encryption of every target, and chooses
+  one in advance only when exactly one approved target is for the host and port the sources name
+  and is encrypted. Before, the first target of the same host stood there, or the only one at all,
+  so a credential could go to an unencrypted target unnoticed.
 
 ### Changed
 - The ID token is checked with PyJWT instead of `python-jose`, which has a known weakness without a

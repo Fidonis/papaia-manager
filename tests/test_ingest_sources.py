@@ -517,6 +517,36 @@ def test_the_plan_names_every_use_and_whether_it_can_move() -> None:
     assert plan.field == "pass" and plan.protocol == "webdav"
 
 
+@pytest.mark.parametrize(("source", "server"), [
+    ({"type": "webdav", "url": "https://Cloud.Example.org/dav"}, ("cloud.example.org", 443)),
+    ({"type": "webdav", "url": "http://cloud.example.org:8080/"}, ("cloud.example.org", 8080)),
+    ({"type": "webdav", "url": "http://cloud.example.org/"}, ("cloud.example.org", 80)),
+    ({"type": "webdav", "url": "https://cloud.example.org:99999/"}, ("cloud.example.org", None)),
+    ({"type": "webdav", "url": "cloud.example.org/dav"}, ("cloud.example.org", None)),
+    ({"type": "sftp", "host": "files.example.org"}, ("files.example.org", 22)),
+    ({"type": "sftp", "host": "files.example.org", "port": 2222}, ("files.example.org", 2222)),
+    ({"type": "sftp", "host": "files.example.org", "port": "${env:P}"},
+     ("files.example.org", None)),
+    ({"type": "smb", "host": "files.example.org"}, ("files.example.org", 445)),
+])
+def test_the_plan_names_host_and_port_of_the_server(
+    source: dict[str, Any], server: tuple[str, int | None]
+) -> None:
+    job = {**source, "label": "x", "user": "u", "pass": "${env:QI_SECRET_DAV}"}
+    plan = registry_move.plan(_catalog([], [_job("a", job), _job("b", job)]), "QI_SECRET_DAV")
+    assert plan.servers == (server,)
+
+
+def test_a_source_without_a_server_counts_as_one_of_its_own() -> None:
+    job = {"type": "s3", "bucket": "b", "access_key_id": "AKIA",
+           "secret_access_key": "${env:QI_SECRET_DAV}", "label": "x"}
+    there = _job("there", {**job, "endpoint": "https://s3.example.org"})
+    for elsewhere in (job, {**job, "endpoint": ""}):
+        plan = registry_move.plan(_catalog([], [_job("aws", elsewhere), there]), "QI_SECRET_DAV")
+        assert plan.problem == "" and plan.used_by == ("aws", "there")
+        assert plan.servers == (("", None), ("s3.example.org", 443))
+
+
 def test_an_access_key_id_does_not_move_alone() -> None:
     document = _catalog(
         [],
