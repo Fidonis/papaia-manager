@@ -92,8 +92,10 @@ class MovePlan:
 
     @property
     def servers(self) -> tuple[tuple[str, int | None], ...]:
-        """Host and port of every use that names a server, each once."""
-        return tuple(dict.fromkeys((u.host.lower(), u.port) for u in self.uses if u.host))
+        """Host and port of every use, each once. A source that names no server (S3 without an
+        endpoint) counts as `("", None)`: the move rewrites it as well, so it is a server of
+        its own and no target is chosen for the others alone."""
+        return tuple(dict.fromkeys((u.host.lower(), u.port) for u in self.uses))
 
     @property
     def used_by(self) -> tuple[str, ...]:

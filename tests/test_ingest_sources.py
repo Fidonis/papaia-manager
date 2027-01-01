@@ -537,6 +537,16 @@ def test_the_plan_names_host_and_port_of_the_server(
     assert plan.servers == (server,)
 
 
+def test_a_source_without_a_server_counts_as_one_of_its_own() -> None:
+    job = {"type": "s3", "bucket": "b", "access_key_id": "AKIA",
+           "secret_access_key": "${env:QI_SECRET_DAV}", "label": "x"}
+    there = _job("there", {**job, "endpoint": "https://s3.example.org"})
+    for elsewhere in (job, {**job, "endpoint": ""}):
+        plan = registry_move.plan(_catalog([], [_job("aws", elsewhere), there]), "QI_SECRET_DAV")
+        assert plan.problem == "" and plan.used_by == ("aws", "there")
+        assert plan.servers == (("", None), ("s3.example.org", 443))
+
+
 def test_an_access_key_id_does_not_move_alone() -> None:
     document = _catalog(
         [],

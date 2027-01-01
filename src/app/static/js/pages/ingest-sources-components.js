@@ -301,7 +301,7 @@ export function createMoveCredential(env) {
       if (!this.plan || !this.target) return "";
       const chosen = this.targets.find((t) => t.id === this.target);
       const hosts = this.plan.hosts || [];
-      if (!chosen || !hosts.length || hosts.indexOf(chosen.host) !== -1) return "";
+      if (!chosen || !hosts.length || hosts.some((h) => h.toLowerCase() === chosen.host.toLowerCase())) return "";
       return fmt(texts.moveHostMismatch, { host: chosen.host, hosts: hosts.join(", ") });
     },
     canMove() { return !this.busy && !this.loading && !this.problem() && !this.reason && !!this.target; },

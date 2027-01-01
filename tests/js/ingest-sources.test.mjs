@@ -273,11 +273,19 @@ test("a target is chosen in advance only where there is no doubt", async () => {
   assert.equal(await chosen([{ ...good, port: 8443 }], here), "");
   assert.equal(await chosen([{ ...good, host: "other" }], here), "");
   assert.equal(await chosen([good], [...here, { host: "two.example.org", port: 443 }]), "");
+  assert.equal(await chosen([good], [...here, { host: "", port: null }]), "");
+  assert.equal(await chosen([good], [{ host: "", port: null }]), "");
   assert.equal(await chosen([good], []), "");
   assert.equal(await chosen([good], undefined), "");
   assert.equal(await chosen([{ ...good, port: null }], [{ host: "cloud.example.org", port: null }]), "");
 
   const move = component(createMoveCredential(setup({}).env));
+  move.plan = { hosts: ["Cloud.example.org"] };
+  move.targets = [{ ...good, host: "cloud.Example.org" }, { ...good, id: "else", host: "other" }];
+  move.target = "good";
+  assert.equal(move.hostWarning(), "");
+  move.target = "else";
+  assert.equal(move.hostWarning(), "other is not Cloud.example.org");
   assert.equal(move.targetLabel(good), "cloud.example.org:443 (webdav) · Personal data");
   assert.equal(move.targetLabel(open), "cloud.example.org:443 (webdav) · Internal · not encrypted");
 });
