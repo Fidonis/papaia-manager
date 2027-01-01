@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from app.core.ingest import catalog
+from app.core.ingest import catalog, jobspec
 from app.core.ingest.curation import MAX_REASON, MAX_SOURCES, Curation, offered
 from app.core.ingest.documents import clean_rel
 from app.core.ingest.errors import Conflict, IngestTooOld, InvalidRequest, NotFound
@@ -110,8 +110,24 @@ def _covered(rel: str, excluded: set[str]) -> bool:
     return any(above in excluded for above in _ancestors(rel))
 
 
-def _rel_of(source: str) -> str:
-    """The path of a source `type://label/path`; a label has no slash."""
+def _affixes(job: Mapping[str, Any]) -> tuple[str, str]:
+    """What the job's `source_template` puts before and after the path of a file."""
+    source = job.get("source")
+    source = source if isinstance(source, Mapping) else {}
+    template = str(job.get("source_template") or jobspec.TOP_DEFAULTS["source_template"])
+    head, _, tail = (
+        template.replace("{scheme}", str(source.get("type") or ""))
+        .replace("{label}", str(source.get("label") or ""))
+        .partition("{rel_path}")
+    )
+    return head, tail
+
+
+def _rel_of(source: str, head: str, tail: str) -> str:
+    """The path of a file from its address, which the job builds as head, path, tail."""
+    if source.startswith(head) and source.endswith(tail):
+        return source[len(head) : len(source) - len(tail)] or source
+    # An address from before the pattern was changed: taken as `type://label/path`.
     _, _, rest = source.partition("://")
     _, _, rel = rest.partition("/")
     return rel or source
@@ -150,10 +166,12 @@ class FileTree:
         )
         state, _ = await self._jobs.ingester()
         blocks = await self._curation.blocked(job_id) if offered(state) else []
+        # A blocked file has only its address, not its path.
+        head, tail = _affixes(self._jobs.effective_job(job_id) or {})
         files: dict[str, File] = {}
         for row in rows:
             source = str(row.get("source") or "")
-            rel = str(row.get("rel_path") or _rel_of(source))
+            rel = str(row.get("rel_path") or _rel_of(source, head, tail))
             chunks = row.get("chunk_count")
             files[source] = File(
                 name=rel.rsplit("/", 1)[-1],
@@ -165,7 +183,7 @@ class FileTree:
             )
         for row in blocks:
             source = str(row.get("source") or "")
-            rel = _rel_of(source)
+            rel = _rel_of(source, head, tail)
             files[source] = File(
                 name=rel.rsplit("/", 1)[-1],
                 rel=rel,
@@ -325,15 +343,17 @@ class FileTree:
         folder = await self._checked(job_id, path)
         if folder not in self._excluded(job_id):
             raise NotFound(folder)
-        saved = await self._jobs.set_folder_excluded(
-            job_id, folder_pattern(folder), False, user=user
-        )
+        # The blocks go first, one request each: when one fails, the folder is still excluded
+        # and can be allowed again.
         released = 0
         for row in await self._curation.blocked(job_id):
             source = str(row.get("source") or "")
             if _is_folder_block(str(row.get("reason") or ""), folder):
                 await self._curation.unblock(job_id, source, user=user)
                 released += 1
+        saved = await self._jobs.set_folder_excluded(
+            job_id, folder_pattern(folder), False, user=user
+        )
         return FolderResult(released, saved.applied, saved.note)
 
 

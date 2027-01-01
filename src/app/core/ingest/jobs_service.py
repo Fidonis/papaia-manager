@@ -961,7 +961,8 @@ class JobsService:
                 "This job belongs to the Embedding page and cannot be changed here."
             ))
         inherited = _mapping(jobspec.effective(raw, defaults).get("filters")).get("exclude")
-        patterns = [item for item in inherited or [] if item != pattern]
+        # The ingester ignores a leading slash, so `/a/**` written by hand is the same folder.
+        patterns = [item for item in inherited or [] if str(item).lstrip("/") != pattern]
         if excluded:
             patterns.append(pattern)
         entry = {**raw, "filters": {**_mapping(raw.get("filters")), "exclude": patterns}}

@@ -178,6 +178,29 @@ def test_an_excluded_folder_stays_visible_without_files(
     assert "allow-folder" in _body(client, _TREE + "?path=Archive")
 
 
+def test_a_blocked_file_stays_in_its_folder_whatever_the_address_looks_like(
+    client: TestClient, filled: Deployment
+) -> None:
+    head = "https://wiki.example.org/docs/handbook/"
+    filled.write_catalog(_job(source_template="https://wiki.example.org/docs/{label}/{rel_path}"))
+    filled.ingest.documents["handbook"] = [
+        {**_document(rel), "source": head + rel} for rel in ("Sales/a.pdf", "readme.md")
+    ]
+    assert _block(client, "Sales").json()["documents"] == 1
+
+    assert 'data-tree-path="docs"' not in _body(client, _TREE)
+    inside = _body(client, _TREE + "?path=Sales")
+    assert "a.pdf" in inside and "Blocked with its folder" in inside
+
+
+def test_a_folder_excluded_by_hand_with_a_leading_slash_is_allowed_again(
+    client: TestClient, filled: Deployment
+) -> None:
+    filled.write_catalog(_job(filters={"exclude": ["/Sales/**", "**/*.png"]}))
+    assert _allow(client, "Sales").status_code == 200
+    assert _authored(filled)["filters"]["exclude"] == ["**/*.png"]
+
+
 def test_a_folder_whose_name_is_a_pattern_is_refused_and_nothing_changes(
     client: TestClient, filled: Deployment
 ) -> None:
