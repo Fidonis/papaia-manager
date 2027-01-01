@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{# The form that proposes a target to papaia Connect. #}
+{% import "pk/components.html" as kit with context %}
+
+{% block page_title %}{% trans %}Propose a target{% endtrans %}{% endblock %}
+{% block page_subtitle %}{{ kit.lead(_("Say which server the service signs in to. The credentials follow afterwards, on a page of their own")) }}{% endblock %}
+
+{% block content %}
+{% call kit.stack() %}
+{% if problem %}<div id="connect-target-problem">{{ kit.alert(problem, tone="error") }}</div>{% endif %}
+{% if not stepped_up %}
+{{ kit.alert(_("Proposing a target needs a fresh sign-in. Confirm your sign-in first; it stays valid for five minutes."), tone="info") }}
+{% call kit.cluster() %}
+{{ kit.button(_("Confirm your sign-in"), href=step_up_href, variant="primary", symbol="lock", id="connect-target-step-up") }}
+{{ kit.button(_("Cancel"), href="/connect-targets") }}
+{% endcall %}
+{% else %}
+{% if errors %}{{ kit.error_summary(summary) }}{% endif %}
+{% call kit.form(action="/connect-targets/new") %}
+{{ kit.field("select", "kind", labels.kind, id="target-kind", value=values.kind, options=kinds, required=true, error=errors.kind, hint=_("The documentation of the service says how it connects. Most cloud services are web services.")) }}
+{{ kit.field("text", "host", labels.host, id="target-host", value=values.host, required=true, autocomplete="off", error=errors.host, hint=_("Only the name, for example %(example)s. The documentation of the service names it.", example=example)) }}
+{{ kit.field("text", "port", labels.port, id="target-port", value=values.port, autocomplete="off", error=errors.port, hint=_("Leave it empty for the usual port. Only a database has none.")) }}
+{{ kit.field("select", "max_class", labels.max_class, id="target-max_class", value=values.max_class, options=classes, required=true, error=errors.max_class, hint=_("The most sensitive data that may go to this server. If messages of customers go there, choose the class for personal data.")) }}
+<details><summary>{% trans %}What the classes mean{% endtrans %}</summary>{{ kit.dl(meanings) }}</details>
+{{ kit.field("text", "groups", labels.groups, id="target-groups", value=values.groups, autocomplete="off", error=errors.groups, hint=_("Leave it empty when only services use the server; that is the usual case here, and then no person can store an account for it. Otherwise name roles: everyone who holds one of them may store an account of their own. Enter roles, not groups.")) }}
+{{ kit.field("checkbox", "unencrypted", _("The server offers no encrypted connection"), id="target-unencrypted", value="yes", checked=values.unencrypted != "", hint=_("Tick this only inside your own network. Credentials then travel readable.")) }}
+<p>{% trans %}While the four-eyes principle is off, the target counts as soon as you propose it. While it is on, another person has to approve it first.{% endtrans %}</p>
+{{ kit.form_actions(_("Propose"), cancel_href="/connect-targets") }}
+{% endcall %}
+{% endif %}
+{% endcall %}
+{% endblock %}

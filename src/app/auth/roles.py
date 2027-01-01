@@ -99,6 +99,15 @@ def is_connect_admin(claims: OIDCClaims) -> bool:
     return CONNECT_ADMIN_ROLE in claims.roles
 
 
+# The platform's confirmation role as papaia Connect knows it, for the approval of a target.
+CONNECT_CONFIRM_ROLE = "papaia-confirm"
+
+
+def may_approve_targets(claims: OIDCClaims) -> bool:
+    """True if the account may see the targets that wait for a second person."""
+    return is_connect_admin(claims) or CONNECT_CONFIRM_ROLE in claims.roles
+
+
 def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
     """True if the account may use the manager at all.
 
@@ -107,9 +116,10 @@ def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
     reaches the surfaces of a user too, plus the inventory, which names the role
     itself; so does a confirming person, plus the page "Data subject requests", an
     editor of the shared memory, plus the pages under "Memory", an editor of the
-    models, plus the page "Models", and an administrator of papaia Connect, plus the page
-    "Service credentials". An account holding none of them has no business
-    getting a session.
+    models, plus the page "Models", and an administrator of papaia Connect, plus the pages
+    "Service credentials" and "Targets for credentials"; the role that approves such a target
+    is fixed in papaia Connect and need not be the configured confirmation role. An account
+    holding none of them has no business getting a session.
     """
     return (
         is_admin(claims, settings)
@@ -118,5 +128,5 @@ def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
         or is_confirmer(claims, settings)
         or is_memory_editor(claims)
         or is_model_editor(claims)
-        or is_connect_admin(claims)
+        or may_approve_targets(claims)
     )

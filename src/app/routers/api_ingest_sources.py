@@ -434,6 +434,10 @@ def registry_reason(reason: str) -> str:
         "not_found": _("The account or target was not found in the connection registry."),
         "invalid": _("The connection registry refused the values."),
         "target_not_approved": _("The target is not approved, or no longer."),
+        "four_eyes": _(
+            "You proposed this target yourself. The four-eyes principle asks for another person."
+        ),
+        "state": _("Someone decided about this target in the meantime. Look at the list again."),
     }.get(reason, _("The connection registry does not answer."))
 
 

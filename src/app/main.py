@@ -70,6 +70,7 @@ from app.routers import (
     ui,
     ui_access_report,
     ui_config,
+    ui_connect_targets,
     ui_idp_console,
     ui_ingest,
     ui_knowledge_map,
@@ -152,6 +153,7 @@ def create_app() -> FastAPI:
     app.include_router(ui_notifications.router)
     app.include_router(ui_person_requests.router)
     app.include_router(ui_service_accounts.router)
+    app.include_router(ui_connect_targets.router)
     app.include_router(ui_idp_console.router)
     app.include_router(ui_widgets.router)
     app.include_router(api_audit.router)

@@ -32,6 +32,9 @@ based on merged pull requests; this file mirrors the published releases.
   messaging service. Until now only the move of a stored credential of the RAG system wrote there.
   A secret goes in and is never shown again; storing and deleting need a fresh sign-in. Needs
   papaia-connect 0.2.0 or newer.
+- **Targets for credentials**: the servers papaia Connect may hand credentials out for are
+  proposed, approved, refused and withdrawn in the browser. While the four-eyes setting is on,
+  another person with `connect-admin` or one with `papaia-confirm` approves.
 
 ### Fixed
 - A form sent after the session has ended is no longer sent on to the sign-in with everything typed

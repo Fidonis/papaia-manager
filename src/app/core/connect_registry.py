@@ -13,7 +13,9 @@ administrator API:
     POST   /api/v1/service-owned/accounts        add one (the credential goes in, never out)
     DELETE /api/v1/service-owned/accounts/<id>   remove one
 
-and `GET /api/v1/targets` for the approved targets an account can belong to.
+and `GET /api/v1/targets` for the approved targets an account can belong to. The page "Targets
+for credentials" (`app.routers.ui_connect_targets`) adds `POST /api/v1/targets` (propose),
+`POST /api/v1/targets/<id>/approve` and `.../withdraw`.
 
 Every call carries the signed-in person's own token, exchanged for the audience
 `papaia-connect` with the manager's client (RFC 8693), over mutual TLS with the files of
@@ -96,6 +98,7 @@ Reason = Literal[
     "not_accepted",  # the registry refused the exchanged token
     # the registry's own refusals
     "no_role", "not_found", "unsupported", "invalid", "target_not_approved",
+    "four_eyes", "state",
     "unavailable",  # no answer in time, or one of another shape
 ]  # fmt: skip
 _REASONS: dict[str, Reason] = {
@@ -104,6 +107,8 @@ _REASONS: dict[str, Reason] = {
     "CONNECT-NOT-FOUND": "not_found",
     "CONNECT-INVALID": "invalid",
     "CONNECT-TARGET-NOT-APPROVED": "target_not_approved",
+    "CONNECT-FOUR-EYES": "four_eyes",
+    "CONNECT-STATE": "state",
 }
 
 
@@ -124,6 +129,11 @@ class Target:
     port: int | None
     kind: str
     state: str
+    # Only in the list of targets, not in the target of an account.
+    max_class: str = ""
+    groups: tuple[str, ...] = ()
+    tls: bool = True
+    proposed_by: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,7 +292,7 @@ def _target(raw: Any) -> Target | None:
         return None
     if not isinstance(raw, Mapping):
         raise ConnectError("unavailable")
-    port = raw.get("port")
+    port, groups = raw.get("port"), raw.get("groups")
     return Target(
         id=_text(raw, "id"),
         protocol=_text(raw, "protocol"),
@@ -290,6 +300,10 @@ def _target(raw: Any) -> Target | None:
         port=port if isinstance(port, int) and not isinstance(port, bool) else None,
         kind=_text(raw, "kind"),
         state=_text(raw, "state"),
+        max_class=_text(raw, "max_class"),
+        groups=tuple(str(g) for g in groups) if isinstance(groups, list) else (),
+        tls=raw.get("tls") is True,
+        proposed_by=_text(raw, "proposed_by"),
     )
 
 
@@ -457,6 +471,41 @@ def service_owned(settings: Settings, access_token: str, cid: str) -> ServiceOwn
 def targets(settings: Settings, access_token: str, cid: str) -> tuple[Target, ...]:
     """The targets the registry knows, as the signed-in person may see them."""
     return parse_targets(_call(settings, "GET", TARGETS_PATH, access_token, cid))
+
+
+def _changed_target(answer: bytes) -> Target:
+    target = _target(_json(answer))
+    if target is None or not _ID.fullmatch(target.id):
+        raise ConnectError("unavailable")
+    return target
+
+
+def propose_target(
+    settings: Settings, access_token: str, cid: str, spec: Mapping[str, Any]
+) -> Target:
+    """Propose a target; approved at once while the four-eyes setting is off."""
+    return _changed_target(
+        _call(settings, "POST", TARGETS_PATH, access_token, cid, spec, expect=(200, 201))
+    )
+
+
+def approve_target(settings: Settings, access_token: str, cid: str, target_id: str) -> Target:
+    return _target_step(settings, access_token, cid, target_id, "approve")
+
+
+def withdraw_target(settings: Settings, access_token: str, cid: str, target_id: str) -> Target:
+    """Refuse a waiting target or end an approved one; the registry has one step for both."""
+    return _target_step(settings, access_token, cid, target_id, "withdraw")
+
+
+def _target_step(
+    settings: Settings, access_token: str, cid: str, target_id: str, step: str
+) -> Target:
+    if not _ID.fullmatch(target_id):
+        raise ConnectError("not_found")
+    return _changed_target(
+        _call(settings, "POST", f"{TARGETS_PATH}/{target_id}/{step}", access_token, cid)
+    )
 
 
 def add_service_owned(
