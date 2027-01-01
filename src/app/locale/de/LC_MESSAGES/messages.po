@@ -15400,3 +15400,177 @@ msgstr "Der Weg zu dieser Adresse nimmt keine Daten dieser Klasse an."
 
 msgid "This address points into the installation, where no model server can be."
 msgstr "Diese Adresse zeigt in die Installation, wo kein Modellserver sein kann."
+
+msgid "Service credentials"
+msgstr "Zugangsdaten für Dienste"
+
+msgid "The target is not approved, or no longer."
+msgstr "Das Ziel ist nicht oder nicht mehr freigegeben."
+
+msgid "Access key"
+msgstr "Zugriffsschlüssel"
+
+msgid "Client secret"
+msgstr "Client-Secret"
+
+msgid "Private key (file)"
+msgstr "Privater Schlüssel (Datei)"
+
+msgid "Passphrase of the private key"
+msgstr "Passphrase des privaten Schlüssels"
+
+msgid "Too large."
+msgstr "Zu groß."
+
+msgid "User name or id"
+msgstr "Benutzername oder Kennung"
+
+msgid "Enter 1 to %(max)d characters."
+msgstr "Geben Sie 1 bis %(max)d Zeichen ein."
+
+msgid "Enter a path that starts with / and holds no spaces, or leave it empty."
+msgstr "Geben Sie einen Pfad ein, der mit / beginnt und keine Leerzeichen enthält, oder lassen Sie das Feld leer."
+
+msgid "At most %(max)d characters."
+msgstr "Höchstens %(max)d Zeichen."
+
+msgid "This file is no private key in text form (PEM or OpenSSH)."
+msgstr "Diese Datei ist kein privater Schlüssel in Textform (PEM oder OpenSSH)."
+
+msgid "The value starts or ends with a space. Copy it again without it."
+msgstr "Der Wert beginnt oder endet mit einem Leerzeichen. Kopieren Sie ihn noch einmal ohne."
+
+msgid "Fill in at least one of the secret fields."
+msgstr "Füllen Sie mindestens eines der geheimen Felder aus."
+
+msgid "A passphrase needs the private key it belongs to."
+msgstr "Zu einer Passphrase gehört der private Schlüssel."
+
+msgid "The account may be stored all the same: look at the list before you enter it again."
+msgstr "Das Konto kann trotzdem gespeichert sein: Sehen Sie in der Liste nach, bevor Sie es noch einmal eingeben."
+
+msgid "There is no such account."
+msgstr "Dieses Konto gibt es nicht."
+
+msgid "Delete credentials"
+msgstr "Zugangsdaten löschen"
+
+msgid "The service loses this access at once, and the credentials cannot be brought back. Delete the account only when no service uses its id any more."
+msgstr "Der Dienst verliert diesen Zugang sofort, und die Zugangsdaten lassen sich nicht zurückholen. Löschen Sie das Konto erst, wenn kein Dienst seine Konto-ID mehr verwendet."
+
+msgid "Account id"
+msgstr "Konto-ID"
+
+msgid "Delete for good"
+msgstr "Endgültig löschen"
+
+msgid "Deleting needs a fresh sign-in. Confirm your sign-in first; it stays valid for five minutes."
+msgstr "Zum Löschen ist eine frische Anmeldung nötig. Bestätigen Sie zuerst Ihre Anmeldung; sie gilt fünf Minuten."
+
+msgid "Replace credentials"
+msgstr "Zugangsdaten ersetzen"
+
+msgid "Add credentials"
+msgstr "Zugangsdaten hinzufügen"
+
+msgid "For %(service)s at %(target)s"
+msgstr "Für %(service)s bei %(target)s"
+
+msgid "Choose a service account and an approved target on the list first."
+msgstr "Wählen Sie zuerst in der Liste ein Dienstkonto und ein freigegebenes Ziel."
+
+msgid "To the list"
+msgstr "Zur Liste"
+
+msgid "Storing credentials needs a fresh sign-in. Confirm your sign-in first; it stays valid for five minutes."
+msgstr "Zum Speichern von Zugangsdaten ist eine frische Anmeldung nötig. Bestätigen Sie zuerst Ihre Anmeldung; sie gilt fünf Minuten."
+
+msgid "This stores a second account beside “%(label)s”. The old one works until you delete it."
+msgstr "Damit entsteht ein zweites Konto neben „%(label)s“. Das alte gilt, bis Sie es löschen."
+
+msgid "A name you recognise the account by. Do not enter a secret here."
+msgstr "Ein Name, an dem Sie das Konto erkennen. Geben Sie hier nichts Geheimes ein."
+
+msgid "The name the service signs in with. For S3 the access key ID; for a service without a user name, the ID it asks for. It is shown in the list."
+msgstr "Der Name, mit dem sich der Dienst anmeldet. Bei S3 die Access-Key-ID; bei einem Dienst ohne Benutzernamen die Kennung, nach der er fragt. Er steht in der Liste."
+
+msgid "Only for a share, bucket or folder: its path, starting with a slash. Otherwise leave it empty."
+msgstr "Nur für eine Freigabe, einen Bucket oder einen Ordner: der Pfad, beginnend mit einem Schrägstrich. Sonst leer lassen."
+
+msgid "Secret"
+msgstr "Geheime Angaben"
+
+msgid "Fill in only the fields the service needs; its documentation names them. Nobody can read them again, not even an administrator."
+msgstr "Füllen Sie nur die Felder aus, die der Dienst braucht; seine Dokumentation nennt sie. Niemand kann sie später wieder lesen, auch die Verwaltung nicht."
+
+msgid "Field name in papaia Connect:"
+msgstr "Feldname in papaia Connect:"
+
+msgid "For your protection the secret fields are empty again. Enter them once more."
+msgstr "Zu Ihrem Schutz sind die geheimen Felder wieder leer. Geben Sie sie noch einmal ein."
+
+msgid "Credentials that services and add-ons use on their own, without a person: papaia Connect stores them encrypted and hands them only to the service they belong to"
+msgstr "Zugangsdaten, die Dienste und Add-ons selbst verwenden, ohne eine Person: papaia Connect speichert sie verschlüsselt und gibt sie nur an den Dienst, dem sie gehören"
+
+msgid "This installation runs without papaia Connect, which stores these credentials. An administrator switches it on under Settings, Modules."
+msgstr "Diese Installation läuft ohne papaia Connect, das diese Zugangsdaten speichert. Die Verwaltung schaltet es unter Einstellungen, Module ein."
+
+msgid "Stored. The id of the new account is %(id)s. Enter it where the service asks for its account."
+msgstr "Gespeichert. Die Konto-ID des neuen Kontos ist %(id)s. Tragen Sie sie dort ein, wo der Dienst nach seinem Konto fragt."
+
+msgid "The old account “%(label)s” (%(id)s) still works. Switch the service to the new id first, check that it works, then delete the old account below."
+msgstr "Das alte Konto „%(label)s“ (%(id)s) gilt noch. Stellen Sie zuerst den Dienst auf die neue Konto-ID um, prüfen Sie, dass er läuft, und löschen Sie dann unten das alte Konto."
+
+msgid "The account is deleted. Its credentials cannot be brought back."
+msgstr "Das Konto ist gelöscht. Seine Zugangsdaten lassen sich nicht zurückholen."
+
+msgid "Stored accounts"
+msgstr "Gespeicherte Konten"
+
+msgid "No service has an account yet."
+msgstr "Noch hat kein Dienst ein Konto."
+
+msgid "Target not approved"
+msgstr "Ziel nicht freigegeben"
+
+msgid "Replace %(label)s"
+msgstr "%(label)s ersetzen"
+
+msgid "Delete %(label)s"
+msgstr "%(label)s löschen"
+
+msgid "Add an account"
+msgstr "Konto hinzufügen"
+
+msgid "First choose who uses the account and where it signs in. The next page asks for the credentials."
+msgstr "Wählen Sie zuerst, wer das Konto verwendet und wo er sich anmeldet. Die nächste Seite fragt nach den Zugangsdaten."
+
+msgid "papaia Connect knows no service account that may own credentials. The operator allows it on the host; the operating manual of papaia Connect says how."
+msgstr "papaia Connect kennt kein Dienstkonto, das Zugangsdaten besitzen darf. Der Betrieb lässt es auf dem Host zu; wie, steht im Betriebshandbuch von papaia Connect."
+
+msgid "No target is approved yet."
+msgstr "Noch ist kein Ziel freigegeben."
+
+msgid "The account the service signs in with. Its documentation names it."
+msgstr "Das Konto, mit dem sich der Dienst an der Plattform anmeldet. Seine Dokumentation nennt es."
+
+msgid "The server the credentials are for."
+msgstr "Der Server, für den die Zugangsdaten gelten."
+
+msgid "The target is not in the list"
+msgstr "Das Ziel steht nicht in der Liste"
+
+msgid "A target is a server papaia Connect may hand credentials out for. This page lists the approved ones only. A person who may use this page proposes a new target through the interface of papaia Connect. While the four-eyes principle is on, a second person approves it there: another one who may use this page, or one with the confirmation role. No page offers this yet; the operator does it with the documentation of papaia Connect."
+msgstr "Ein Ziel ist ein Server, für den papaia Connect Zugangsdaten herausgeben darf. Diese Seite zeigt nur freigegebene Ziele. Ein neues Ziel legt eine Person, die diese Seite nutzen darf, über die Schnittstelle von papaia Connect an. Solange das Vier-Augen-Prinzip eingeschaltet ist, gibt es dort eine zweite Person frei: eine weitere, die diese Seite nutzen darf, oder eine mit der Rolle Bestätigung. Eine Seite dafür gibt es noch nicht; der Betrieb erledigt es mit der Dokumentation von papaia Connect."
+
+msgid "Session ended"
+msgstr "Sitzung abgelaufen"
+
+msgid "Your session has ended. Nothing was saved. Sign in and enter the data again."
+msgstr "Ihre Sitzung ist abgelaufen. Es wurde nichts gespeichert. Melden Sie sich an und geben Sie die Daten neu ein."
+
+msgid "If the browser offers to save the password, decline."
+msgstr "Bietet der Browser an, das Passwort zu speichern, lehnen Sie ab."
+
+msgid "Sign in"
+msgstr "Anmelden"

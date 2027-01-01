@@ -85,6 +85,20 @@ def is_model_editor(claims: OIDCClaims) -> bool:
     return MODEL_EDITOR_ROLE in claims.roles
 
 
+# The realm role papaia Connect itself asks for; not a setting, for the same reason.
+CONNECT_ADMIN_ROLE = "connect-admin"
+
+
+def is_connect_admin(claims: OIDCClaims) -> bool:
+    """True if the account may store and delete the credentials of services.
+
+    A right of its own: the manager's administration role does not include it. The platform
+    role `papaia-admin` does, as a composite of every module's admin role. papaia Connect
+    checks the role again on every call.
+    """
+    return CONNECT_ADMIN_ROLE in claims.roles
+
+
 def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
     """True if the account may use the manager at all.
 
@@ -92,8 +106,9 @@ def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
     reaches -- so this is an OR rather than a separate user-only tier. An auditor
     reaches the surfaces of a user too, plus the inventory, which names the role
     itself; so does a confirming person, plus the page "Data subject requests", an
-    editor of the shared memory, plus the pages under "Memory", and an editor of the
-    models, plus the page "Models". An account holding none of them has no business
+    editor of the shared memory, plus the pages under "Memory", an editor of the
+    models, plus the page "Models", and an administrator of papaia Connect, plus the page
+    "Service credentials". An account holding none of them has no business
     getting a session.
     """
     return (
@@ -103,4 +118,5 @@ def has_manager_access(claims: OIDCClaims, settings: Settings) -> bool:
         or is_confirmer(claims, settings)
         or is_memory_editor(claims)
         or is_model_editor(claims)
+        or is_connect_admin(claims)
     )

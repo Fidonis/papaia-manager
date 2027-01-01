@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.routing import Match
 
 from app import csp
 from app.auth import roles
@@ -82,6 +83,7 @@ from app.routers import (
     ui_outgoing,
     ui_person_requests,
     ui_rag,
+    ui_service_accounts,
     ui_widgets,
 )
 from app.templating import templates
@@ -149,6 +151,7 @@ def create_app() -> FastAPI:
     app.include_router(ui_outgoing.router)
     app.include_router(ui_notifications.router)
     app.include_router(ui_person_requests.router)
+    app.include_router(ui_service_accounts.router)
     app.include_router(ui_idp_console.router)
     app.include_router(ui_widgets.router)
     app.include_router(api_audit.router)
@@ -198,9 +201,35 @@ def create_app() -> FastAPI:
         nothing. A 401 they can act on (reload, which re-authenticates in the
         top-level context) is the useful answer. Only a real navigation gets
         the 307, and it carries where to return afterwards.
+
+        A 307 keeps the method and the body, so a form sent after the session ended would
+        go out again, to the login, with whatever was typed into it. Anything but a
+        navigation therefore ends here, on a page that says nothing was saved.
         """
         if request.headers.get("HX-Request") or request.url.path.startswith("/api/"):
             return JSONResponse({"detail": _("session expired")}, status_code=401)
+        if request.method not in ("GET", "HEAD"):
+            page = {**request.scope, "method": "GET"}
+            back = any(route.matches(page)[0] is Match.FULL for route in app.routes)
+            return templates.TemplateResponse(
+                request,
+                "error.html",
+                {
+                    "status_code": status.HTTP_401_UNAUTHORIZED,
+                    "heading": _("Session ended"),
+                    "message": _(
+                        "Your session has ended. Nothing was saved. Sign in and enter the data "
+                        "again."
+                    ),
+                    "sign_in_href": "/auth/login?next="
+                    + quote(request.url.path if back else "/", safe="/"),
+                    "csrf_token": "",
+                    "user": None,
+                    "is_admin": False,
+                },
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                headers={"Cache-Control": "no-store"},
+            )
         return RedirectResponse(url="/auth/login?next=" + quote(request.url.path, safe="/"))
 
     @app.exception_handler(status.HTTP_403_FORBIDDEN)

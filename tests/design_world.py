@@ -45,7 +45,7 @@ PERSONS: dict[str, tuple[str, ...]] = {
     "emil": ("user", "papaia-auditor"),
     "erika": ("user", "papaia-confirm"),
     "mira": ("user", "papaia-admin", "memory-editor"),
-    "nora": ("admin", "user", "agentgateway-editor"),
+    "nora": ("admin", "user", "agentgateway-editor", "connect-admin"),
 }
 CSRF = "design-check-csrf-token-0001"
 # Values for the placeholders of ui/pages.yaml. The pages behind them render the state of
@@ -67,6 +67,7 @@ SAMPLES = {
     # The rule of the team that has a change waiting, and the idea of one of its members.
     "entry_id": fake_memory.ident(8),
     "suggestion_id": fake_memory.ident(13),
+    "account_id": "acc-design-1",
 }
 
 
@@ -330,6 +331,29 @@ def _audit_send(method: str, url: str, headers: Any) -> tuple[int, bytes]:
     return 404, b'{"code": "AUDIT-READ-404"}'
 
 
+# Synthetic answers of the simulated papaia Connect: one account, two approved targets.
+_CONNECT_TARGETS = [
+    {"id": f"target-{n}", "protocol": protocol, "host": host, "port": 443, "kind": kind,
+     "state": "approved"}
+    for n, (protocol, host, kind) in enumerate(
+        (("rest", "api.example.test", ""), ("webdav", "files.example.test", "nextcloud")), 1)
+]  # fmt: skip
+
+
+def _connect_send(method: str, url: str, headers: Any, body: bytes | None) -> tuple[int, bytes]:
+    if method == "GET" and url.endswith("/api/v1/targets"):
+        return 200, json.dumps({"targets": _CONNECT_TARGETS}).encode()
+    if method == "GET" and url.endswith("/api/v1/service-owned/accounts"):
+        account = {
+            "id": SAMPLES["account_id"], "label": "Dokumente", "username": "ingest",
+            "path": "/documents", "owner": "service:svc-sample-sync",
+            "target": _CONNECT_TARGETS[1],
+        }  # fmt: skip
+        listed = {"accounts": [account], "service_accounts": ["svc-sample-sync"]}
+        return 200, json.dumps(listed).encode()
+    return 404, b'{"code": "CONNECT-NOT-FOUND"}'
+
+
 def stand_ins(app: FastAPI) -> FakeKeycloak:
     """Answer the Users and Roles pages from the simulated Keycloak, with synthetic accounts,
     the page "Data subject requests" from the simulated papaia-audit and the permission report
@@ -337,7 +361,7 @@ def stand_ins(app: FastAPI) -> FakeKeycloak:
     pages under "Memory" from a stand-in papaia-memory (tests/fake_memory.py)."""
     from papaia_kit.exchange import ClientSecret, ExchangeClient
 
-    from app.core import person_requests, shared_memory
+    from app.core import connect_registry, person_requests, shared_memory
     from app.core.access_report import ReportService
     from app.core.module_audit import ModuleAuditService
     from app.routers.ui_access_report import get_report_service, get_subject_token
@@ -345,6 +369,7 @@ def stand_ins(app: FastAPI) -> FakeKeycloak:
     from app.routers.ui_model_config import get_model_show
     from app.routers.ui_module_audit import get_module_audit_service, get_module_audit_subject
     from app.routers.ui_person_requests import person_token
+    from app.routers.ui_service_accounts import get_available
     from app.routers.users_deps import get_keycloak_transport, get_user_token
 
     person_requests.use(
@@ -355,6 +380,15 @@ def stand_ins(app: FastAPI) -> FakeKeycloak:
         )
     )
     app.dependency_overrides[person_token] = lambda: TOKEN
+
+    connect_registry.use(
+        connect_registry.Wiring(
+            base_url="https://connect.example.test:8080",
+            send=_connect_send,
+            exchange=lambda token, cid: token,
+        )
+    )
+    app.dependency_overrides[get_available] = lambda: True
 
     keycloak = FakeKeycloak(smtp=True)
     keycloak.add_user("anna", user_id="kc-anna", email="anna@example.test", first="Anna",

@@ -1107,9 +1107,9 @@ def test_only_a_sign_in_keycloak_no_longer_accepts_asks_for_a_new_one(client: Te
     from typing import get_args
 
     from app.core.connect_registry import Reason
-    from app.routers.api_ingest_sources import _registry_reason
+    from app.routers.api_ingest_sources import registry_reason
 
-    texts = {reason: _registry_reason(reason) for reason in get_args(Reason)}
+    texts = {reason: registry_reason(reason) for reason in get_args(Reason)}
     assert [reason for reason, text in texts.items() if "Sign in again" in text] == [
         "unauthenticated"
     ]

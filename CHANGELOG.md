@@ -27,6 +27,16 @@ based on merged pull requests; this file mirrors the published releases.
 - Models & Usage shows prices and spend of agentgateway in the currency of the installation, which
   Settings > Installation sets (#378).
 
+- **Service credentials**: a person with the role `connect-admin` lists, adds, replaces and deletes
+  the credentials that services and add-ons keep in papaia Connect, for example the keys of a
+  messaging service. Until now only the move of a stored credential of the RAG system wrote there.
+  A secret goes in and is never shown again; storing and deleting need a fresh sign-in. Needs
+  papaia-connect 0.2.0 or newer.
+
+### Fixed
+- A form sent after the session has ended is no longer sent on to the sign-in with everything typed
+  into it, which ended in an error 405. A page says that nothing was saved and leads to the sign-in.
+
 ### Changed
 - The ID token is checked with PyJWT instead of `python-jose`, which has a known weakness without a
   fixed release (CVE-2026-85394); the manager was not exposed to it. The messages at sign-in stay

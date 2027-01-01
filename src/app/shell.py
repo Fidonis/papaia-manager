@@ -82,6 +82,8 @@ class NavFlags:
     memory: bool = False
     # An editor of the models, with a core that can change them.
     models: bool = False
+    # An administrator of papaia Connect, on a platform that runs it.
+    connect: bool = False
 
 
 def own_module() -> dict[str, Any]:
@@ -150,7 +152,8 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
     for information and erasure (Betroffenenanträge) in the same group. The memory of the
     company and of teams (Gedächtnis) stands beside the knowledge map, for its editors only:
     an administrator without that role does not see it. The same holds for the page "Models"
-    (Modelle), which stands with the modules and add-ons.
+    (Modelle), which stands with the modules and add-ons, and for "Service credentials"
+    (Zugangsdaten für Dienste) beside it.
     """
     _ = gettext
     review_rows: list[NavRow] = []
@@ -179,6 +182,10 @@ def nav_groups(flags: NavFlags, gettext: Callable[[str], str]) -> list[tuple[str
         if flags.models
         else []
     )
+    if flags.connect:
+        models_rows.append(
+            NavRow("/service-accounts", _("Service credentials"), ("/service-accounts",), "key")
+        )
     if not flags.admin:
         models: list[tuple[str, list[NavRow]]] = (
             [(_("Modules and add-ons"), models_rows)] if models_rows else []

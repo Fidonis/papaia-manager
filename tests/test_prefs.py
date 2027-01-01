@@ -713,9 +713,10 @@ def test_a_refused_exchange_fails_the_write_with_one_row(
 ) -> None:
     issuer.refuse = True
     response = _as(client).post("/_kit/language", data={"language": "de", "pk_csrf": _CSRF})
-    # The realm no longer accepts the session's token: back to the sign-in.
-    assert response.status_code == 307
-    assert response.headers["location"].startswith("/auth/login")
+    # The realm no longer accepts the session's token: a page leads to the sign-in, without
+    # sending the form there.
+    assert response.status_code == 401 and "location" not in response.headers
+    assert 'href="/auth/login?next=/"' in response.text
     assert store.puts == []
     [row] = rows(config_dir)
     validate_event(row)
