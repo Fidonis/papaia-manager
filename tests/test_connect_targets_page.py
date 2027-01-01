@@ -162,7 +162,7 @@ def test_the_pages_lead_from_nothing_to_a_stored_credential(
         assert "api.example.com:443" in _text(body) and "No person, services only" in _text(body)
         done = _post(second, "/t0/approve")
         said = _text(second.get(done.headers["location"]).text)
-        assert "the person who proposed it can store the credentials; tell her." in said
+        assert "The person who proposed it can now store the credentials; tell that person." in said
         session = _as(client, connect)
         body = session.get(PAGE).text
         body = _follow(session, body, "To the credentials")
@@ -206,10 +206,11 @@ def test_a_server_inside_the_network_can_be_proposed(
 @pytest.mark.parametrize(("groups", "says"), [
     (["services-only-0a1b2c3d4e5f6071"],
      "No person, services only (services-only-0a1b2c3d4e5f6071)"),
-    (["services-only-team"], "Members of: services-only-team"),
-    (["services-only-0a1b2c3d4e5f60711"], "Members of: services-only-0a1b2c3d4e5f60711"),
+    (["services-only-team"], "Persons with one of these roles: services-only-team"),
+    (["services-only-0a1b2c3d4e5f60711"],
+     "Persons with one of these roles: services-only-0a1b2c3d4e5f60711"),
     (["services-only-0a1b2c3d4e5f6071", "einkauf"],
-     "Members of: services-only-0a1b2c3d4e5f6071, einkauf"),
+     "Persons with one of these roles: services-only-0a1b2c3d4e5f6071, einkauf"),
 ])
 def test_the_second_person_reads_the_groups_and_who_proposed(
     client: TestClient, connect: FakeTargets, groups: list[str], says: str  # noqa: F811
@@ -245,7 +246,7 @@ def test_the_form_says_when_a_target_counts_at_once(
 def test_the_form_says_what_a_group_means(client: TestClient, connect: FakeTargets) -> None:  # noqa: F811
     said = _text(_as(client, connect).get(f"{PAGE}/new").text)
     assert "then no person can store an account for it" in said
-    assert "whose members may store accounts of their own: everyone in them can." in said
+    assert "Roles of persons" in said and "Groups of persons have no effect here" in said
 
 
 @pytest.mark.parametrize(("changes", "says"), [
@@ -262,6 +263,8 @@ def test_the_form_says_what_a_group_means(client: TestClient, connect: FakeTarge
     *(({"groups": g}, "are reserved") for g in (
         "services-only-team", "einkauf, Services-Only-x", "/services-only-team",
         "services-only-0a1b2c3d4e5f6071")),
+    ({"groups": "/team"}, "Enter roles by their name, without a slash."),
+    ({"groups": "sales, /company/team"}, "Enter roles by their name, without a slash."),
     ({"port": "0"}, "Enter a number from 1 to 65535."),
     ({"port": "99999999"}, "Enter a number from 1 to 65535."),
     ({"port": "00000700000"}, "Enter a number from 1 to 65535."),
@@ -340,6 +343,85 @@ def test_an_administrator_refuses_or_withdraws_after_a_question(
     body = session.get(answer.headers["location"]).text
     assert "is withdrawn." in body and "One withdrawn target is not shown." in body
     assert session.get(f"{PAGE}/old/withdraw").status_code == 404
+
+
+def _four_eyes(monkeypatch: pytest.MonkeyPatch, connect: FakeTargets, on: bool) -> None:
+    connect.four_eyes = on
+    monkeypatch.setattr(ui_connect_targets, "four_eyes_required", lambda _catalog: on)
+
+
+def test_with_four_eyes_off_a_proposer_approves_an_own_waiting_target(
+    client: TestClient, connect: FakeTargets, config_dir: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect.add("mine", "u-nora")
+    connect.add("other", "u-other")
+    session = _as(client, connect)
+    _four_eyes(monkeypatch, connect, False)
+    body = session.get(PAGE).text
+    assert "so you may approve it yourself" in _text(body) and f"{PAGE}/mine/approve" in body
+    page = session.get(f"{PAGE}/mine/approve").text
+    assert "the same person proposed and approved it" in _text(page)
+    assert 'id="connect-target-decide"' in page
+    for ident in ("mine", "other"):
+        assert _post(session, f"/{ident}/approve").status_code == 303
+    own, other = _entries(config_dir)
+    assert own["params"] == {"selbstfreigabe": True} and not other.get("params")
+    # A proposal that counts at once is the same: nobody else looked at it.
+    assert _post(session, "/new", **SPEC).status_code == 303
+    assert _entries(config_dir)[-1]["params"]["selbstfreigabe"] is True
+
+
+def test_papaia_connect_decides_while_it_has_not_seen_the_setting_change(
+    client: TestClient, connect: FakeTargets, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+) -> None:
+    connect.add("mine", "u-nora")
+    session = _as(client, connect)
+    _four_eyes(monkeypatch, connect, False)
+    connect.four_eyes = True
+    assert _post(session, "/mine/approve").status_code == 403
+    assert connect.targets[0]["state"] == "proposed"
+
+
+def test_without_a_platform_catalog_four_eyes_count_as_on(
+    client: TestClient, connect: FakeTargets  # noqa: F811
+) -> None:
+    connect.add("mine", "u-nora")
+    connect.four_eyes = False
+    body = _as(client, connect).get(PAGE).text
+    assert "another person has to approve it" in _text(body) and "/mine/approve" not in body
+
+
+@pytest.mark.parametrize("roles", [ADMIN, CONFIRM])
+def test_an_address_alone_claims_no_change(
+    client: TestClient, connect: FakeTargets, roles: tuple[str, ...]  # noqa: F811
+) -> None:
+    connect.add("ready", "u-other", "approved")
+    connect.add("waits", "u-other")
+    session = _as(client, connect, roles)
+    for ident in ("ready", "waits", "nothing", "%3Cb%3E"):
+        assert "connect-target-changed" not in session.get(f"{PAGE}?done={ident}").text
+
+
+def test_a_change_is_said_only_while_the_target_still_has_that_state(
+    client: TestClient, connect: FakeTargets  # noqa: F811
+) -> None:
+    connect.add("waits", "u-other")
+    session = _as(client, connect)
+    where = _post(session, "/waits/approve").headers["location"]
+    assert "is approved. Next" in session.get(where).text
+    connect.targets[0]["state"] = "withdrawn"
+    assert "connect-target-changed" not in session.get(where).text
+
+
+def test_withdrawing_says_what_stops_and_what_to_do_in_order(
+    client: TestClient, connect: FakeTargets  # noqa: F811
+) -> None:
+    connect.add("old", "u-other", "approved")
+    said = _text(_as(client, connect).get(f"{PAGE}/old/withdraw").text)
+    steps = ["loses its access at once", "no longer handed out", "Propose the new target",
+             "Store the credentials anew"]
+    assert sorted(steps, key=said.index) == steps
 
 
 def test_a_decision_somebody_else_took_meanwhile_is_named(

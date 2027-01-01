@@ -1026,23 +1026,28 @@ Connect decides the rest: while `approvals.four_eyes` is off, the target is appr
 it is on, it waits for another person with `connect-admin` or one with `papaia-confirm`, who
 therefore opens this page as well, sees the waiting targets only and can approve but not refuse.
 Only a `connect-admin` refuses a waiting target or withdraws an approved one (one step in Connect,
-for good). Each change needs a fresh sign-in and is an audit entry (`connect.target.propose`,
-`.approve`, `.withdraw`). Connect demands at least one group, whose members may store accounts of
-their own on the target. When the field stays empty, because only services use the server, the
-manager enters `services-only-` with 16 random hex digits, a name nobody is in, and shows the target
-as "No person, services only" with that name; names of its own that start so are refused in the
-form. The form also refuses the machine itself and link-local addresses (`localhost`, `127.0.0.0/8`,
-`169.254.0.0/16`, `::1`, `fe80::/10`); a name that resolves to such an address is not noticed. The
-second person sees the account id of the proposer. `connect-admin` and the right to change the
-settings of the installation should not be with one person: whoever holds both can switch four eyes
-off for a moment, and the target counts without a second person. The role `papaia-admin` contains
-`connect-admin` and opens those settings, so its holders have both; give it to few people and
-`connect-admin` alone to the person who looks after the credentials. For holders of `papaia-admin`,
-four eyes therefore protect against mistakes, not against intent. What remains is the audit log:
-switching the setting and an approval by the proposer (`selbstfreigabe`) are both recorded there.
-Let somebody who does not hold `papaia-admin` look at these entries regularly. Only the security
-profile `kritis` keeps four eyes on for everybody. Calls: `POST /api/v1/targets` and `POST
-/api/v1/targets/<id>/approve|withdraw`.
+for good). There is one target per protocol, kind, address and port. To change it, withdraw it,
+propose the new one and store the credentials anew. Each change needs a fresh sign-in and is an
+audit entry (`connect.target.propose`, `.approve`, `.withdraw`). Once four eyes are off, a proposer
+with `connect-admin` may approve an own target that still waits; the audit entries mark it. Connect
+demands at least one `group`, a name whose holders may store accounts of their own on the target. It
+compares the name with the realm roles and the full group paths (`/team`) of the person's token and
+takes no name with a slash, so only a realm role has an effect, in lower case and as far as the
+client the person uses passes the role on; the form asks for roles and refuses a path. When the
+field stays empty, because only services use the server, the manager enters `services-only-` with 16
+random hex digits, a role nobody holds, and shows the target as "No person, services only" with that
+name; names of its own that start so are refused in the form. The form also refuses the machine
+itself and link-local addresses (`localhost`, `127.0.0.0/8`, `169.254.0.0/16`, `::1`, `fe80::/10`);
+a name that resolves to such an address is not noticed. The second person sees the account id of the
+proposer. `connect-admin` and the right to change the settings of the installation should not be
+with one person: whoever holds both can switch four eyes off for a moment, and the target counts
+without a second person. The role `papaia-admin` contains `connect-admin` and opens those settings,
+so its holders have both; give it to few people and `connect-admin` alone to the person who looks
+after the credentials. For holders of `papaia-admin`, four eyes therefore protect against mistakes,
+not against intent. What remains is the audit log: switching the setting and an approval by the
+proposer (`selbstfreigabe`) are both recorded there. Let somebody who does not hold `papaia-admin`
+look at these entries regularly. Only the security profile `kritis` keeps four eyes on for
+everybody. Calls: `POST /api/v1/targets` and `POST /api/v1/targets/<id>/approve|withdraw`.
 
 **Leftovers and the catalog file.** What a deleted or renamed job embedded stays in
 its collection with the ingester's records of it; *Leftovers* lists those and

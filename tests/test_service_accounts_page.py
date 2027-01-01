@@ -11,6 +11,7 @@ import base64
 import json
 import logging
 import os
+import re
 import tempfile
 import time
 from collections.abc import Iterator, Mapping
@@ -41,7 +42,7 @@ from itsdangerous import TimestampSigner  # noqa: E402
 from app import main as app_main  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.core import connect_registry as registry  # noqa: E402
-from app.core import kit_audit  # noqa: E402
+from app.core import data_classes, kit_audit  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.routers import ui_person_requests, ui_service_accounts  # noqa: E402
 
@@ -320,6 +321,22 @@ def test_a_link_cannot_name_another_account_as_the_replaced_one(
     session = _session(client)
     for query in ("added=acc-old&replaces=acc-else", "added=acc-old&replaces=acc-old"):
         assert "still works" not in session.get(f"{PAGE}?{query}").text
+
+
+def test_the_choice_tells_data_class_and_missing_encryption_of_every_target(
+    client: TestClient, connect: FakeConnect
+) -> None:
+    twin = {**_target("t-twin", "rest"), "max_class": "internal", "tls": False}
+    connect.targets = [{**_target("t-rest", "rest"), "max_class": "personal", "tls": True}, twin]
+    session = _session(client)
+    options = re.findall(r'<option value="(t-[a-z]+)"[^>]*>([^<]+)<', session.get(PAGE).text)
+    assert dict(options) == {
+        "t-rest": f"rest.example.test:443 (rest) · {data_classes.title('personal')}",
+        "t-twin": f"rest.example.test:443 (rest) · {data_classes.title('internal')}"
+                  " · Not encrypted",
+    }
+    form = session.get(f"{PAGE}/new?service_account={OWNER}&target=t-twin").text
+    assert "Not encrypted" in form
 
 
 def test_the_form_asks_not_to_save_the_password_in_the_browser(client: TestClient) -> None:

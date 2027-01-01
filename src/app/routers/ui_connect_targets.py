@@ -7,7 +7,9 @@ papaia Connect decides everything here (`app.core.connect_registry`):
   installation is off, Connect approves it at once; while it is on, the target waits;
 - a waiting target is approved by another person with `connect-admin` or by one with the
   confirmation role `papaia-confirm`, who therefore opens this page as well and sees the waiting
-  targets only. The proposer is refused (`CONNECT-FOUR-EYES`);
+  targets only. The proposer is refused (`CONNECT-FOUR-EYES`). Once the setting is off, a
+  proposer with `connect-admin` may approve an own target that still waits; the audit entries
+  of Connect and of the manager mark it (`selbstfreigabe`);
 - only `connect-admin` refuses a waiting target or withdraws an approved one, which is the same
   step in Connect. A withdrawn target never comes back; a new one is proposed instead.
 
@@ -28,6 +30,7 @@ from urllib.parse import urlencode
 import anyio
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from papaia_kit.catalog import SELF_APPROVAL_FLAG, four_eyes_required
 
 from app.auth.deps import ConnectAdmin, ConnectTargetsUser, stepped_up
 from app.auth.oidc import OIDCClaims
@@ -35,6 +38,7 @@ from app.auth.roles import is_connect_admin
 from app.config import Settings
 from app.core import connect_registry as registry
 from app.core import data_classes
+from app.core.module_catalog import platform_catalog
 from app.i18n import N_
 from app.i18n import gettext as _
 from app.routers.api_ingest_sources import registry_reason
@@ -69,7 +73,10 @@ KINDS: dict[tuple[str, str], tuple[str, int | None]] = {
     ("carddav", ""): (N_("Address book (CardDAV)"), 443),
     ("sql", ""): (N_("Database (SQL)"), None),
 }
-# Connect demands at least one group: its members may store accounts of their own on the target.
+# Connect demands at least one "group": who is in it may store accounts of their own on the target.
+# It compares the names with the realm roles and the full group paths of the person's token, and it
+# takes no name with a slash: a group of Keycloak (`/team`) never matches, only a realm role does.
+# The page therefore asks for roles.
 # When only services use a target, no person may be in it. The manager cannot tell for every
 # person who opens this page which groups and roles exist, so it names one nobody makes by
 # accident: this and a random part. Only a name of exactly this form is shown as "no person",
@@ -78,6 +85,7 @@ SERVICES_ONLY = "services-only-"
 _NOBODY = re.compile(r"services-only-[0-9a-f]{16}")
 EXAMPLE = "api.example.com"
 _ORDER = {"proposed": 0, "approved": 1}
+_DONE = "connect_target_done"  # in the session: id and state of the target changed last
 _FIELDS = ("kind", "host", "port", "max_class", "groups", "unencrypted")
 
 
@@ -92,6 +100,35 @@ async def _targets(settings: Settings, token: str) -> tuple[registry.Target, ...
     return tuple(sorted(found, key=lambda t: (_ORDER.get(t.state, 2), t.host)))
 
 
+def _self_approval(settings: Settings, user: OIDCClaims) -> bool:
+    """Whether a proposer may approve an own target that waits: only `connect-admin`, and only
+    while the four-eyes setting is off. Read where Connect reads it (the platform catalog; none
+    counts as on). Connect decides, also while it has not seen a change of the setting yet."""
+    return is_connect_admin(user) and not four_eyes_required(
+        platform_catalog(settings.papaia_config_dir))
+
+
+def _remember(request: Request, target: registry.Target) -> None:
+    request.session[_DONE] = [target.id, target.state]
+
+
+def _done(
+    request: Request, found: tuple[registry.Target, ...], ident: str, admin: bool
+) -> dict[str, Any]:
+    """What the list says about the last change: only about one this session made, and only
+    while the target still has the state it got. `done` in an address alone claims nothing."""
+    last = request.session.get(_DONE)
+    if not ident or not isinstance(last, list) or last[:1] != [ident]:
+        return {}
+    target = next((t for t in found if t.id == ident), None)
+    if target is not None and last[1:] != [target.state]:
+        return {}
+    if admin:
+        return {"changed": target} if target else {}
+    # A confirming person only approves, and Connect no longer lists the target to her then.
+    return {"approved": last[1:] == ["approved"]}
+
+
 def _list_page(
     request: Request, user: OIDCClaims, code: int = 200, **context: Any
 ) -> HTMLResponse:
@@ -102,15 +139,16 @@ def _list_page(
 
 
 def _listed(
-    request: Request, user: OIDCClaims, found: tuple[registry.Target, ...], code: int = 200,
-    **context: Any,
+    request: Request, user: OIDCClaims, settings: Settings, found: tuple[registry.Target, ...],
+    code: int = 200, **context: Any,
 ) -> HTMLResponse:
     shown = tuple(t for t in found if t.state in _ORDER)
     if not is_connect_admin(user):
         # The confirming person decides about waiting targets; the others are not hers to use.
         shown = tuple(t for t in shown if t.state == "proposed")
     return _list_page(
-        request, user, code, targets=shown, own=user.sub, ended=len(found) - len(shown), **context)
+        request, user, code, targets=shown, own=user.sub, alone=_self_approval(settings, user),
+        ended=len(found) - len(shown), **context)
 
 
 @router.get(PAGE, response_class=HTMLResponse)
@@ -128,9 +166,7 @@ async def targets_page(
         return _list_page(
             request, user, status_of(exc.reason), problem=registry_reason(exc.reason))
     return _listed(
-        request, user, found,
-        changed=next((t for t in found if done and t.id == done), None), done=bool(done),
-    )
+        request, user, settings, found, **_done(request, found, done, is_connect_admin(user)))
 
 
 # -- proposing -------------------------------------------------------------------------------
@@ -142,7 +178,7 @@ def _new_page(
 ) -> HTMLResponse:
     labels = {"kind": _("Kind of server"), "host": _("Address of the server"),
               "port": _("Port"), "max_class": _("Highest data class"),
-              "groups": _("Groups of persons (optional)")}
+              "groups": _("Roles of persons (optional)")}
     choose = {"value": "", "label": _("Please choose")}
     return render(
         request, user, "connect_target_new.html", code, here=f"{PAGE}/new", values=values,
@@ -190,11 +226,12 @@ def _own_machine(host: str) -> bool:
 
 
 def _group_name(groups: tuple[str, ...]) -> str:
-    """The groups as a page names them: said to be nobody's only in the exact form."""
+    """The groups of a target, which are roles, as a page names them: said to be nobody's only
+    in the exact form."""
     names = ", ".join(groups)
     if groups and all(_NOBODY.fullmatch(g) for g in groups):
         return _("No person, services only (%(name)s)") % {"name": names}
-    return _("Members of: %(groups)s") % {"groups": names}
+    return _("Persons with one of these roles: %(roles)s") % {"roles": names}
 
 
 def _spec(values: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
@@ -226,6 +263,10 @@ def _spec(values: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
             "Names that start with %(prefix)s are reserved. Leave the field empty when only "
             "services use the server."
         ) % {"prefix": SERVICES_ONLY}
+    elif any("/" in g for g in groups):
+        errors["groups"] = _(
+            "Enter roles by their name, without a slash. Groups of persons have no effect here."
+        )
     if not groups:
         groups = [SERVICES_ONLY + secrets.token_hex(8)]
     if errors:
@@ -270,11 +311,13 @@ async def propose_target(
         if exc.reason == "invalid":
             problem = _(
                 "papaia Connect refused the target. Check the address (only letters, digits, "
-                "dots and hyphens) and the groups (lower case, no spaces). An installation with "
+                "dots and hyphens) and the roles (lower case, no spaces). An installation with "
                 "the security profile for critical infrastructure takes encrypted targets only."
             )
         return _new_page(request, user, values, code=status_of(exc.reason), problem=problem)
-    audit(settings, user, "target.propose", target.id, "ok", **about, state=target.state)
+    audit(settings, user, "target.propose", target.id, "ok", **about, state=target.state,
+          **{SELF_APPROVAL_FLAG: target.state == "approved"})
+    _remember(request, target)
     return RedirectResponse(
         f"{PAGE}?{urlencode({'done': target.id})}", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -295,12 +338,13 @@ async def _decide_page(
     if target is None or (step == "approve" and target.state != "proposed"):
         # Decided meanwhile: a page with what happened and the list as it is now.
         return _listed(
-            request, user, found, code if problem else status.HTTP_404_NOT_FOUND,
+            request, user, settings, found, code if problem else status.HTTP_404_NOT_FOUND,
             notice=problem or _("This target is no longer waiting, or does not exist."),
         )
     return render(
         request, user, "connect_target_decide.html", code, step=step, target=target,
         kind=_kind(target), own=target.proposed_by == user.sub, problem=problem,
+        alone=_self_approval(settings, user),
         data_class=data_classes.title(target.max_class),
         groups=_group_name(target.groups),
     )
@@ -321,7 +365,7 @@ async def _decide(
         )
     cid = correlation()
     try:
-        await anyio.to_thread.run_sync(lambda: call(settings, token, cid, target_id))
+        target = await anyio.to_thread.run_sync(lambda: call(settings, token, cid, target_id))
     except registry.ConnectError as exc:
         audit(settings, user, f"target.{step}", target_id, result_of(exc.reason),
               reason=exc.reason)
@@ -329,7 +373,10 @@ async def _decide(
             request, user, settings, token, target_id, step, code=status_of(exc.reason),
             problem=registry_reason(exc.reason),
         )
-    audit(settings, user, f"target.{step}", target_id, "ok")
+    # Connect marks the same in its own audit row: the proposer approved.
+    alone = step == "approve" and target.proposed_by == user.sub
+    audit(settings, user, f"target.{step}", target_id, "ok", **{SELF_APPROVAL_FLAG: alone})
+    _remember(request, target)
     return RedirectResponse(
         f"{PAGE}?{urlencode({'done': target_id})}", status_code=status.HTTP_303_SEE_OTHER)
 

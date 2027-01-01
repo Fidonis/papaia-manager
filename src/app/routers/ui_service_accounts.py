@@ -39,7 +39,7 @@ from app.auth.deps import ConnectAdmin, stepped_up
 from app.auth.oidc import OIDCClaims
 from app.config import Settings, get_settings
 from app.core import connect_registry as registry
-from app.core import kit_audit
+from app.core import data_classes, kit_audit
 from app.core.audit import write_audit_entry
 from app.i18n import N_
 from app.i18n import gettext as _
@@ -120,6 +120,12 @@ def status_of(reason: str) -> int:
     return status.HTTP_503_SERVICE_UNAVAILABLE
 
 
+def _choice_label(target: registry.Target) -> str:
+    """A target in a choice: with what tells two of them for one server apart."""
+    parts = [_place(target), data_classes.title(target.max_class)]
+    return " · ".join(parts if target.tls else [*parts, _("Not encrypted")])
+
+
 def _place(target: registry.Target | None) -> str:
     if target is None:
         return "–"
@@ -141,6 +147,7 @@ def render(
                 user,
                 **{"problem": None, **context},
                 place=_place,
+                choice_label=_choice_label,
                 stepped_up=stepped_up(request),
                 step_up_href=f"/auth/step-up?next={quote(here or request.url.path, safe='')}",
                 pk_lang=frame_language(i18n_runtime.locale_state().locale),

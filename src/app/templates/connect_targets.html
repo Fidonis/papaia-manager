@@ -15,8 +15,8 @@
 {% if notice %}
 <div id="connect-targets-notice">{{ kit.alert(notice, tone="warning") }}</div>
 {% endif %}
-{% if done and not admin %}
-<div id="connect-target-changed">{{ kit.alert(_("Done. Once a target is approved, the person who proposed it can store the credentials; tell her."), tone="success") }}</div>
+{% if approved %}
+<div id="connect-target-changed">{{ kit.alert(_("The target is approved. The person who proposed it can now store the credentials; tell that person."), tone="success") }}</div>
 {% elif changed %}
 <div id="connect-target-changed">
 {% if changed.state == "approved" %}
@@ -43,9 +43,9 @@
   <td>{{ target.host }}:{{ target.port }}{% if not target.tls %}<br>{{ kit.badge(_("Not encrypted"), tone="warning") }}{% endif %}</td>
   <td>{{ kind(target) }}</td>
   <td>{{ class_title(target.max_class) }}</td>
-  <td>{% if target.state == "approved" %}{{ kit.badge(_("Approved"), tone="success") }}{% else %}{{ kit.badge(_("Waiting"), tone="warning") }}{% if target.proposed_by == own %}<br>{% trans %}Proposed by you: another person has to approve it.{% endtrans %}{% endif %}{% endif %}</td>
+  <td>{% if target.state == "approved" %}{{ kit.badge(_("Approved"), tone="success") }}{% else %}{{ kit.badge(_("Waiting"), tone="warning") }}{% if target.proposed_by == own and alone %}<br>{% trans %}Proposed by you. The four-eyes principle is off, so you may approve it yourself.{% endtrans %}{% elif target.proposed_by == own %}<br>{% trans %}Proposed by you: another person has to approve it.{% endtrans %}{% endif %}{% endif %}</td>
   <td>{% call kit.cluster() %}
-    {% if target.state == "proposed" and target.proposed_by != own %}
+    {% if target.state == "proposed" and (target.proposed_by != own or alone) %}
     <a class="pk-btn" data-pk-variant="primary" data-pk-size="sm" href="/connect-targets/{{ target.id | urlencode }}/approve" aria-label="{% trans host=target.host %}Look at it: {{ host }}{% endtrans %}">{% trans %}Look at it{% endtrans %}</a>
     {% endif %}
     {% if admin %}

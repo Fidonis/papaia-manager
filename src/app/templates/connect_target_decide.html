@@ -12,7 +12,13 @@
 {% elif target.state == "proposed" %}
 {{ kit.alert(_("A refused target does not come back. A corrected one is proposed anew."), tone="info") }}
 {% else %}
-{{ kit.alert(_("Every service that signs in to this server loses its access at once. The stored credentials stay, but papaia Connect hands them out no longer. A withdrawn target does not come back."), tone="warning") }}
+{{ kit.alert(_("Every service that signs in to this server with credentials of this target loses its access at once. A withdrawn target does not come back."), tone="warning") }}
+<p>{% trans %}To change a target, withdraw it and replace it. The order is:{% endtrans %}</p>
+<ol>
+  <li>{% trans %}Withdraw the target. From then on its stored credentials are no longer handed out.{% endtrans %}</li>
+  <li>{% trans %}Propose the new target. While the four-eyes principle is on, another person approves it.{% endtrans %}</li>
+  <li>{% trans %}Store the credentials anew for the new target and enter the new account id in the service. Keep the credentials at hand: nobody can read the stored ones.{% endtrans %}</li>
+</ol>
 {% endif %}
 {{ kit.dl([
   (_("Server"), target.host ~ ":" ~ target.port), (_("Kind of server"), kind),
@@ -23,7 +29,10 @@
 {% if target.proposed_by and not own %}
 <p>{% trans %}The id is the account of the person who proposed the target; someone who manages the users can tell whose it is. Ask that person when you did not expect the proposal.{% endtrans %}</p>
 {% endif %}
-{% if step == "approve" and own %}
+{% if step == "approve" and own and alone %}
+{{ kit.alert(_("You proposed this target yourself. The four-eyes principle is off, so you may approve it alone. The audit log records that the same person proposed and approved it."), tone="warning") }}
+{% endif %}
+{% if step == "approve" and own and not alone %}
 {{ kit.alert(_("You proposed this target yourself. The four-eyes principle asks for another person."), tone="warning") }}
 {{ kit.button(_("Back"), href="/connect-targets") }}
 {% elif stepped_up %}
