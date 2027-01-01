@@ -302,7 +302,7 @@ def _target(raw: Any) -> Target | None:
         state=_text(raw, "state"),
         max_class=_text(raw, "max_class"),
         groups=tuple(str(g) for g in groups) if isinstance(groups, list) else (),
-        tls=raw.get("tls") is not False,
+        tls=raw.get("tls") is True,
         proposed_by=_text(raw, "proposed_by"),
     )
 

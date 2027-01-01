@@ -101,7 +101,11 @@ def correlation() -> str:
 
 
 # What the audit log calls a failure that is a refusal, of the registry or of the sign-in.
-_REFUSALS = {"no_role": "denied", "unauthenticated": "refused"}
+_REFUSALS = {"no_role": "denied", "four_eyes": "denied", "unauthenticated": "refused"}
+
+
+def result_of(reason: str) -> str:
+    return _REFUSALS.get(reason, "failed")
 
 
 def status_of(reason: str) -> int:

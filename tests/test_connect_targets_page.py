@@ -257,12 +257,14 @@ def test_the_form_says_what_a_group_means(client: TestClient, connect: FakeTarge
     *(({"host": h}, "the server's own machine or a local one") for h in (
         "localhost", "LOCALHOST.", "db.localhost", "127.0.0.1", "127.9.9.9", "127.1", "2130706433",
         "0x7f.0.0.1", "0.0.0.0", "169.254.169.254", "::1", "[::1]", "fe80::1", "fe80::1%eth0",
-        "::ffff:127.0.0.1")),
+        "::ffff:127.0.0.1", "ip6-localhost", "ip6-loopback", "localhost.localdomain",
+        "localhost6", "localhost6.localdomain6")),
     *(({"groups": g}, "are reserved") for g in (
         "services-only-team", "einkauf, Services-Only-x", "/services-only-team",
         "services-only-0a1b2c3d4e5f6071")),
     ({"port": "0"}, "Enter a number from 1 to 65535."),
     ({"port": "99999999"}, "Enter a number from 1 to 65535."),
+    ({"port": "00000700000"}, "Enter a number from 1 to 65535."),
     ({"kind": "sql:"}, "Enter a number from 1 to 65535."),
     ({"max_class": ""}, "Choose the highest data class."),
 ])
@@ -344,9 +346,28 @@ def test_a_decision_somebody_else_took_meanwhile_is_named(
     client: TestClient, connect: FakeTargets  # noqa: F811
 ) -> None:
     connect.add("raced", "u-other")
-    connect.fail_next = (409, "CONNECT-STATE")
-    answer = _post(_as(client, connect), "/raced/approve")
-    assert answer.status_code == 409 and "in the meantime" in answer.text
+    connect.add("waits", "u-other")
+    session = _as(client, connect)
+    connect.targets[0]["state"] = "approved"  # somebody else was faster
+    answer = _post(session, "/raced/approve")
+    assert answer.status_code == 409 and "in the meantime" in _text(answer.text)
+    assert "waits.example.com" in _text(answer.text)
+    connect.targets[0]["state"] = "withdrawn"
+    late = session.get(f"{PAGE}/raced/approve")
+    assert late.status_code == 404 and late.headers["content-type"].startswith("text/html")
+    assert "no longer waiting" in _text(late.text)
+
+
+def test_a_refusal_of_connect_is_audited_as_denied(
+    client: TestClient, connect: FakeTargets, config_dir: Path  # noqa: F811
+) -> None:
+    connect.add("mine", "u-nora")
+    session = _as(client, connect)
+    assert _post(session, "/mine/approve").status_code == 403
+    connect.fail_next = (403, "CONNECT-FORBIDDEN")
+    assert _post(session, "/mine/withdraw").status_code == 403
+    assert [(e["result"], e["params"]["reason"]) for e in _entries(config_dir)] == [
+        ("denied", "four_eyes"), ("denied", "no_role")]
 
 
 # -- who may, and with what ------------------------------------------------------------------

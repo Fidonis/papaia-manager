@@ -46,6 +46,7 @@ from app.routers.ui_service_accounts import (
     correlation,
     read_form,
     render,
+    result_of,
     status_of,
 )
 
@@ -100,6 +101,18 @@ def _list_page(
     )
 
 
+def _listed(
+    request: Request, user: OIDCClaims, found: tuple[registry.Target, ...], code: int = 200,
+    **context: Any,
+) -> HTMLResponse:
+    shown = tuple(t for t in found if t.state in _ORDER)
+    if not is_connect_admin(user):
+        # The confirming person decides about waiting targets; the others are not hers to use.
+        shown = tuple(t for t in shown if t.state == "proposed")
+    return _list_page(
+        request, user, code, targets=shown, own=user.sub, ended=len(found) - len(shown), **context)
+
+
 @router.get(PAGE, response_class=HTMLResponse)
 async def targets_page(
     request: Request, user: ConnectTargetsUser, settings: SettingsDep, token: TokenDep,
@@ -114,12 +127,8 @@ async def targets_page(
     except registry.ConnectError as exc:
         return _list_page(
             request, user, status_of(exc.reason), problem=registry_reason(exc.reason))
-    shown = tuple(t for t in found if t.state in _ORDER)
-    if not is_connect_admin(user):
-        # The confirming person decides about waiting targets; the others are not hers to use.
-        shown = tuple(t for t in shown if t.state == "proposed")
-    return _list_page(
-        request, user, targets=shown, own=user.sub, ended=len(found) - len(shown),
+    return _listed(
+        request, user, found,
         changed=next((t for t in found if done and t.id == done), None), done=bool(done),
     )
 
@@ -154,11 +163,18 @@ async def new_target(request: Request, user: ConnectAdmin) -> HTMLResponse:
     return _new_page(request, user, dict.fromkeys(_FIELDS, ""))
 
 
+# Names a hosts file commonly gives the machine itself, beside *.localhost.
+_OWN_NAMES = frozenset({
+    "localhost", "localhost.localdomain", "localhost6", "localhost6.localdomain6",
+    "ip6-localhost", "ip6-loopback",
+})
+
+
 def _own_machine(host: str) -> bool:
     """Whether `host` names the machine papaia Connect runs on, or a neighbour by a link-local
     address (there the metadata of a cloud server answers): never a server to sign in to."""
     name = host.strip("[]").rstrip(".")
-    if name == "localhost" or name.endswith(".localhost"):
+    if name in _OWN_NAMES or name.endswith(".localhost"):
         return True
     address: ipaddress.IPv4Address | ipaddress.IPv6Address
     try:
@@ -200,7 +216,7 @@ def _spec(values: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
             "path or spaces."
         ) % {"example": EXAMPLE}
     port = values["port"] or (str(usual[1]) if usual and usual[1] else "")
-    if not (port.isascii() and port.isdigit()) or not 0 < int(port[:6]) < 65536:
+    if not (port.isascii() and port.isdigit()) or not 0 < int(port) < 65536:
         errors["port"] = _("Enter a number from 1 to 65535.")
     if not data_classes.is_known(values["max_class"]):
         errors["max_class"] = _("Choose the highest data class.")
@@ -248,7 +264,8 @@ async def propose_target(
         target = await anyio.to_thread.run_sync(
             lambda: registry.propose_target(settings, token, cid, spec))
     except registry.ConnectError as exc:
-        audit(settings, user, "target.propose", "-", "failed", **about, reason=exc.reason)
+        audit(settings, user, "target.propose", "-", result_of(exc.reason), **about,
+              reason=exc.reason)
         problem = registry_reason(exc.reason)
         if exc.reason == "invalid":
             problem = _(
@@ -276,9 +293,10 @@ async def _decide_page(
             request, user, status_of(exc.reason), problem=registry_reason(exc.reason))
     target = next((t for t in found if t.id == target_id and t.state in _ORDER), None)
     if target is None or (step == "approve" and target.state != "proposed"):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=_("This target is no longer waiting, or does not exist."),
+        # Decided meanwhile: a page with what happened and the list as it is now.
+        return _listed(
+            request, user, found, code if problem else status.HTTP_404_NOT_FOUND,
+            notice=problem or _("This target is no longer waiting, or does not exist."),
         )
     return render(
         request, user, "connect_target_decide.html", code, step=step, target=target,
@@ -305,7 +323,8 @@ async def _decide(
     try:
         await anyio.to_thread.run_sync(lambda: call(settings, token, cid, target_id))
     except registry.ConnectError as exc:
-        audit(settings, user, f"target.{step}", target_id, "failed", reason=exc.reason)
+        audit(settings, user, f"target.{step}", target_id, result_of(exc.reason),
+              reason=exc.reason)
         return await _decide_page(
             request, user, settings, token, target_id, step, code=status_of(exc.reason),
             problem=registry_reason(exc.reason),

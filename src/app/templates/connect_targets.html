@@ -12,6 +12,9 @@
 {% elif problem %}
 <div id="connect-targets-problem">{{ kit.alert(problem, tone="error") }}</div>
 {% else %}
+{% if notice %}
+<div id="connect-targets-notice">{{ kit.alert(notice, tone="warning") }}</div>
+{% endif %}
 {% if done and not admin %}
 <div id="connect-target-changed">{{ kit.alert(_("Done. Once a target is approved, the person who proposed it can store the credentials; tell her."), tone="success") }}</div>
 {% elif changed %}
